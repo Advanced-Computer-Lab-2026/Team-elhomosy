@@ -1,0 +1,82 @@
+/* Ocean Teal design tokens. Import once in main.jsx, before components.css.
+   Never hard-code these values in a page: use var(--name). */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap");
+
+:root {
+  /* Colours */
+  --primary: #0F766E; /* Main action colour: primary buttons, active filter chips, selected tabs, focus rings, links on white. White text on it passes AA. */
+  --primary-hover: #0B5F58; /* Hover and pressed state of primary buttons. */
+  --on-primary: #FFFFFF; /* Text and icons placed on primary. */
+  --accent: #0F766E; /* Small brand accents: logo tile, notification dot, sidebar count badge. */
+  --accent-soft: #D5F0EC; /* Icon tiles in card headers and stats, focus glow around fields, selected schedule course 1. */
+  --bg: #EEF4F3; /* Page background behind cards and tables. */
+  --surface: #FFFFFF; /* Cards, tables, fields, popovers, modals. */
+  --surface-alt: #F3F7F6; /* Table header row, hover rows, notes, segmented control track, unread notifications. */
+  --border: #E5E6EC; /* Default 1px border on cards, fields, tables and dividers. */
+  --border-strong: #CDD2DA; /* Dashed borders on empty filter chips and drop zones, switch track when off. */
+  --text: #101F2C; /* All primary text on surface and bg. */
+  --muted: #5E6172; /* Secondary text: labels, captions, table headers, helper text. 5.9:1 on surface. */
+  --sidebar: #0B2F2D; /* Sidebar background and toast background. */
+  --sidebar-text: #B9D3CF; /* Sidebar link text and icons. */
+  --sidebar-active: #135B54; /* Background of the current sidebar item and sidebar hover. */
+  --sidebar-active-text: #FFFFFF; /* Text of the current sidebar item. */
+  --sidebar-muted: #7FA39E; /* Role label and user role in the sidebar. */
+  --sidebar-border: #1A4643; /* Sidebar outline, toggle and logout button borders. */
+  --success: #15803D; /* Positive states: Processed, Schedule Assigned, Published, Active. */
+  --success-bg: #DCFCE7; /* Background behind success text. */
+  --info: #1D4ED8; /* Review states: Ready for Review, Ready to Process, Upcoming. */
+  --info-bg: #DBEAFE; /* Background behind info text. */
+  --warning: #B45309; /* Waiting states: Pending Approval, Change Request Pending, deadlines. */
+  --warning-bg: #FEF3C7; /* Background behind warning text. */
+  --danger: #B91C1C; /* Errors, destructive actions, Swap Expired, Failed grades. */
+  --danger-bg: #FEE2E2; /* Background behind danger text and danger buttons. */
+  --purple: #7E22CE; /* Open requests: Swap Request Open, Reopened. */
+  --purple-bg: #F3E8FF; /* Background behind purple text. */
+  --neutral: #4B5563; /* Not-yet states: Draft, Not Started, Swap Withdrawn. */
+  --neutral-bg: #EEF0F3; /* Background behind neutral text. */
+  --course-1-bg: #D5F0EC; /* Schedule block, 1st course. */
+  --course-1-fg: #0B4F49; /* Text on course-1-bg. */
+  --course-2-bg: #DBEAFE; /* Schedule block, 2nd course. */
+  --course-2-fg: #1E3A8A; /* Text on course-2-bg. */
+  --course-3-bg: #FEF3C7; /* Schedule block, 3rd course. */
+  --course-3-fg: #78350F; /* Text on course-3-bg. */
+  --course-4-bg: #F3E8FF; /* Schedule block, 4th course. */
+  --course-4-fg: #581C87; /* Text on course-4-bg. */
+  --course-5-bg: #FFE4E6; /* Schedule block, 5th course. */
+  --course-5-fg: #9F1239; /* Text on course-5-bg. */
+
+  /* Fonts */
+  --font-sans: "DM Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Spacing (4px scale) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Corner radius */
+  --radius-xs: 6px; /* Tags, keyboard hints, mini req labels. */
+  --radius-sm: 8px; /* Icon buttons, menu items, segmented items. */
+  --radius-button: 9px; /* Buttons and pagination pages. */
+  --radius-control: 10px; /* Text fields, selects, row-action group, notes, sidebar items. */
+  --radius-list: 12px; /* Search bar, dropdown menus, list items, alerts, OTP cells. */
+  --radius-card: 16px; /* Cards, tables, schedule grid. */
+  --radius-modal: 20px; /* Modals and the auth card. */
+  --radius-pill: 999px; /* Badges, filter chips, switches, req chips. */
+
+  /* Shadows (only floating things) */
+  --shadow-xs: 0 1px 2px rgba(0,0,0,0.08);
+  --shadow-popover: 0 12px 32px rgba(16,31,44,0.14);
+  --shadow-modal: 0 30px 80px rgba(0,0,0,0.25);
+  --shadow-drawer: -20px 0 60px rgba(0,0,0,0.2);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 1.45; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font-family: inherit; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
