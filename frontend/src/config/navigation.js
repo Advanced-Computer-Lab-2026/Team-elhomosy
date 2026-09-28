@@ -1,0 +1,62 @@
+// Sidebar items per role, exactly as in the wireframes. This is the ONLY place the sidebar is defined.
+// `to` must match a `path` in some module's routes.jsx (that file decides the page and who may open it).
+//
+// ROLES here are DISPLAY LABELS for the sidebar, not the database values.
+// Database roles live in constants/enums.js ('student' | 'advisor' | 'coordinator' | 'admin').
+// Use navRoleOf(user) to turn a logged-in user into one of these labels.
+export const ROLES = {
+  ADMIN: "Administrator",
+  COORDINATOR: "Coordinator",
+  ADVISOR: "Advisor",
+  NORMAL_STUDENT: "Normal Student",
+  ADVISING_STUDENT: "Advising Student",
+};
+
+/** Logged-in user (from useAuth) -> sidebar role label, e.g. { role: 'student', student: { studentType: 'advising' } } -> "Advising Student". */
+export function navRoleOf(user) {
+  if (!user) return undefined;
+  if (user.role === "student") {
+    return user.student?.studentType === "advising" ? ROLES.ADVISING_STUDENT : ROLES.NORMAL_STUDENT;
+  }
+  return { admin: ROLES.ADMIN, coordinator: ROLES.COORDINATOR, advisor: ROLES.ADVISOR }[user.role];
+}
+
+const notifications = { id: "notifications", label: "Notifications", icon: "bell", to: "/notifications" };
+const profile = { id: "profile", label: "My Profile", icon: "user", to: "/profile" };
+
+export const NAV_BY_ROLE = {
+  [ROLES.ADMIN]: [
+    { id: "students", label: "Students", icon: "users", to: "/students" },
+    { id: "terms", label: "Academic Terms", icon: "calendar", to: "/terms" },
+    { id: "catalogue", label: "Course Catalogue", icon: "book", to: "/courses" },
+    { id: "offerings", label: "Course Offerings", icon: "layers", to: "/offerings" },
+    notifications,
+    profile,
+  ],
+  [ROLES.COORDINATOR]: [
+    { id: "students", label: "Students", icon: "users", to: "/students" },
+    { id: "advisors", label: "Advisors", icon: "userPlus", to: "/advisors" },
+    { id: "templates", label: "Schedule Templates", icon: "grid", to: "/templates" },
+    notifications,
+    profile,
+  ],
+  [ROLES.ADVISOR]: [
+    { id: "advising-students", label: "Advising Students", icon: "users", to: "/advising-students" },
+    notifications,
+    profile,
+  ],
+  [ROLES.NORMAL_STUDENT]: [
+    { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
+    { id: "swap", label: "Swap Groups", icon: "swap", to: "/swap-groups" },
+    notifications,
+    profile,
+  ],
+  [ROLES.ADVISING_STUDENT]: [
+    { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
+    { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" },
+    { id: "history", label: "Academic History", icon: "grad", to: "/academic-history" },
+    { id: "wallet", label: "Wallet", icon: "wallet", to: "/wallet" },
+    notifications,
+    profile,
+  ],
+};

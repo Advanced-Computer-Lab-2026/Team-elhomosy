@@ -1,0 +1,4 @@
+/* App-level CSS, loaded AFTER styles/tokens.css and styles/components.css.
+   The design system lives in those two files (see docs/UI_GUIDE.md). Build pages from
+   components/ui and the ot- layout helpers; only add something here if it is truly app-wide,
+   and use the tokens (var(--primary), var(--space-4)...), never raw colours. */

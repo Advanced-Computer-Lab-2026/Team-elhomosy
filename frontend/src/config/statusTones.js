@@ -1,0 +1,33 @@
+// The ONE place that decides which colour each workflow status gets.
+// Add new statuses here, never style a status inside a page.
+export const STATUS_TONES = {
+  // neutral: not started yet
+  "Not Started": "neutral",
+  Draft: "neutral",
+  "Swap Withdrawn": "neutral",
+  // info: ready / in review
+  "Ready for Student Review": "info",
+  "Ready for Review": "info",
+  "Ready to Process": "info",
+  Upcoming: "info",
+  // success: done
+  "Schedule Assigned": "success",
+  Processed: "success",
+  "Swap Completed": "success",
+  Published: "success",
+  Active: "success",
+  // warning: waiting on someone
+  "Change Request Pending": "warning",
+  "Pending Approval": "warning",
+  "Awaiting Payment Choice": "warning",
+  "Deferred to Next Installment": "warning",
+  // purple: an open request
+  "Swap Request Open": "purple",
+  Reopened: "purple",
+  // danger: error / expired
+  "Swap Expired": "danger",
+  Deactivated: "danger",
+  Failed: "danger",
+};
+
+export const toneForStatus = (status) => STATUS_TONES[status] ?? "neutral";
