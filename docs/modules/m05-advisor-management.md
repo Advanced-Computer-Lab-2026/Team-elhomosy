@@ -96,7 +96,7 @@ All 10 advising students are "Not Started" now (their statuses change in Sprint 
 | # | Question | Decision (default) |
 |---|---|---|
 | D1 | What is a "valid email" for req 11? | Ends with `@guc.edu.eg`, a user with **role advisor** exists, the account is **active**, and they are **not already** in the system. |
-| D2 | What happens to a removed advisor's students (req 12)? | **Default: they become unassigned** (history row `unassigned` each, blocking step back to "Coordinator must assign an advisor"). The confirm dialog warns "This advisor has N assigned students". *Alternative: block removal until reassigned. Mohamed to confirm.* |
+| D2 | What happens to a removed advisor's students (req 12)? | **Decided (30 Sep): they become unassigned** (history row `unassigned` each, blocking step back to "Coordinator must assign an advisor"). The confirm dialog warns "This advisor has N assigned students". |
 | D3 | Can you assign an advisor who is not in the system? | No → 400. |
 | D4 | Can you assign to a normal student? | No → 400 (only advising students have advisors). |
 | D5 | Where does the coordinator assign advisors (req 14)? | On **my** Advisors page, tab "Assignments", so it stays inside Module 5 (the coordinator sidebar has no "Advising Students" link). |
