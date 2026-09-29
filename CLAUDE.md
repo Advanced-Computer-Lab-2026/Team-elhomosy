@@ -96,8 +96,10 @@ cd backend; npm run token -- coordinator@guc.edu.eg   # dev JWT for Postman: Aut
 - Dev UI gallery: `/ui-gallery` (dev only). The frontend needs `GET /api/auth/me` (Module 1) to show signed-in pages.
 
 ## Git rules (course rules; GitHub use is graded)
-- Branches: `main` (always runs; Scrum Master merges dev -> main) · `dev` (integration) · `feature/mXX-<name>` from dev.
-- Merge via Pull Requests into `dev`. Keep branches updated by merging (`git pull origin dev`), never rebasing.
+- Branches: `main` is the ONLY shared branch (no `dev`); it is what gets evaluated, so it must always run.
+  Work on `feature/mXX-<name>` (or `chore/<what>`) created from `main`.
+- Merge via Pull Requests into `main`, only when the feature fully works; before merging, `git pull origin main` into the
+  branch, check `npm run dev` starts and `npm run build --prefix frontend` passes. Update branches by merging, never rebasing.
 - NEVER `git push --force`, never rebase shared branches, never `git switch -C` / `git checkout -B`.
 - Commit messages: `feat(m05): add advisor by GUC email (req 11)`. Never commit `.env`, `node_modules`, `dist`.
 - Claude: do not run git commands that change state (add/commit/push/checkout/merge/reset...) unless the user asks;
