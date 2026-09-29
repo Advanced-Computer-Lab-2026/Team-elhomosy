@@ -1,0 +1,123 @@
+import { Fragment } from 'react';
+import { Icon } from '../../../components/ui';
+import { DAYS, GUC_SLOTS } from '../../../constants/enums';
+import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
+
+/**
+ * Weekly timetable for Module 8 (templates, swap groups): days down the side, the five GUC slots across,
+ * one colour per course, and a striped "Day off" row for a day without classes.
+ * Uses the shared .ot-sched styles. Module 9 owns the app-wide calendar; switch to it once it exists.
+ *
+ * sessions: [{ day, startTime, endTime, room, code, type, color, ...pick }]   (color = course index 0-4)
+ *   Plain sessions are the chosen classes. For picking groups on the grid, a session can also have:
+ *   - variant: 'option' (dashed, click to choose) | 'blocked' (red, would clash, not clickable)
+ *   - groupNumber, reason (tooltip for blocked), groupKey (all sessions of one group share it), onPick()
+ * hoverKey / onHover(groupKey | null): highlight every session of the group under the mouse.
+ * compact: smaller cells (mini grids, the template pop-up)
+ */
+export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover }) {
+  const minHeight = compact ? 48 : 66;
+
+  return (
+    <div className="ot-sched" role="table" aria-label="Weekly schedule">
+      <div className="ot-sched__corner" role="columnheader" />
+      {GUC_SLOTS.map((s) => (
+        <div key={s.slot} className="ot-sched__slot" role="columnheader">
+          <div className="ot-sched__slotname">Slot {s.slot}</div>
+          <div className="ot-sched__slottime">
+            {s.start} – {s.end}
+          </div>
+        </div>
+      ))}
+
+      {DAYS.map((day, row) => {
+        const today = sessions.filter((s) => s.day === day);
+        const firstRow = row === 0 ? { borderTop: 'none' } : undefined;
+        return (
+          <Fragment key={day}>
+            {/* the grid is flat (no row wrappers), so the first row drops its top border here */}
+            <div className="ot-sched__day" role="rowheader" style={firstRow}>
+              {shortDay(day)}
+            </div>
+            {today.length === 0 ? (
+              <div className="ot-sched__off" style={{ height: minHeight, ...firstRow }}>
+                <Icon name="moon" size={14} />
+                Day off
+              </div>
+            ) : (
+              GUC_SLOTS.map((slot, col) => {
+                const here = today.filter((s) => slotIndexOf(s) === col);
+                const chosenHere = here.filter((s) => !s.variant).length;
+                return (
+                  <div
+                    key={slot.slot}
+                    className="ot-sched__cell"
+                    role="cell"
+                    style={{ height: 'auto', minHeight, ...firstRow, display: 'flex', flexDirection: 'column', gap: 3 }}
+                  >
+                    {here.map((s, k) => (
+                      <Block key={k} s={s} clash={!s.variant && chosenHere > 1} stacked={here.length > 1} compact={compact} hoverKey={hoverKey} onHover={onHover} />
+                    ))}
+                  </div>
+                );
+              })
+            )}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+function Block({ s, clash, stacked, compact, hoverKey, onHover }) {
+  const bg = `var(--course-${s.color + 1}-bg)`;
+  const fg = `var(--course-${s.color + 1}-fg)`;
+  const hovered = s.groupKey && s.groupKey === hoverKey;
+  const when = `${s.day} ${s.startTime}–${s.endTime} · ${s.room}`;
+
+  let style = { background: bg, color: fg };
+  let title = `${s.code} ${TYPE_SHORT[s.type]} · ${when}`;
+  if (s.variant === 'option') {
+    style = { background: hovered ? bg : 'var(--surface)', color: fg, border: `1.5px dashed ${fg}` };
+    title = `Choose ${s.code} ${TYPE_SHORT[s.type]} ${s.groupNumber} · ${when}`;
+  } else if (s.variant === 'blocked') {
+    style = { background: 'var(--danger-bg)', color: 'var(--danger)', border: '1.5px dashed var(--danger)', cursor: 'not-allowed' };
+    title = `${s.code} ${TYPE_SHORT[s.type]} ${s.groupNumber} · ${when} · ${s.reason}`;
+  } else if (clash) {
+    style = { ...style, outline: '2px solid var(--danger)' };
+  }
+  if (hovered && s.variant !== 'blocked') style = { ...style, boxShadow: '0 0 0 2px var(--primary)' };
+  if (stacked) style = { ...style, height: 'auto', flex: '1 1 auto', padding: '3px 6px' };
+
+  const label = s.variant ? `${TYPE_SHORT[s.type]} ${s.groupNumber}` : TYPE_SHORT[s.type];
+  const content = (
+    <>
+      <div className="ot-row" style={{ gap: 4, justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+        <span className="ot-sched__code">{s.variant ? label : s.code}</span>
+        {!s.variant && <span className="ot-sched__type">{label}</span>}
+        {s.variant === 'blocked' && <Icon name="alert" size={12} />}
+      </div>
+      {!compact && !stacked && (
+        <span className="ot-sched__room">
+          <Icon name="pin" size={11} />
+          {s.room}
+        </span>
+      )}
+    </>
+  );
+
+  const hoverProps = s.groupKey && onHover ? { onMouseEnter: () => onHover(s.groupKey), onMouseLeave: () => onHover(null) } : {};
+
+  if (s.variant === 'option') {
+    return (
+      <button type="button" className="ot-sched__block" data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
+        {content}
+      </button>
+    );
+  }
+  return (
+    <div className="ot-sched__block" style={style} title={title} aria-label={title} {...hoverProps}>
+      {content}
+    </div>
+  );
+}
