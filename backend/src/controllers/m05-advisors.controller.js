@@ -1,8 +1,10 @@
+import mongoose from 'mongoose';
 import { User, AdvisorAssignment, AdvisorMembershipLog } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging } from '../utils/query.js';
 import { sendEmail } from '../utils/email.js';
+import { createNotification } from '../utils/notify.js';
 import { ROLES, STUDENT_TYPES, EMAIL_DOMAINS } from '../constants/enums.js';
 
 /**
@@ -12,8 +14,9 @@ import { ROLES, STUDENT_TYPES, EMAIL_DOMAINS } from '../constants/enums.js';
  * Only the Module 5 owner edits this file.
  */
 
-// The workflow blocking step of an advising student with no advisor (the base seed uses the same text).
+// Workflow blocking steps of an advising student before / after getting an advisor (the base seed uses the same text).
 const NEEDS_ADVISOR = 'Coordinator must assign an advisor';
+const NEEDS_DRAFT = 'Advisor must create the draft schedule';
 
 // ---------------------------------------------------------------- small helpers
 
@@ -179,4 +182,69 @@ export const removeAdvisor = asyncHandler(async (req, res) => {
   await notifyByEmail(advisor, false);
 
   res.json({ advisor: advisorView(advisor, 0), unassignedStudents: students.length });
+});
+
+// ---------------------------------------------------------------- PATCH /api/advisors/students/:id/advisor   (req 14)
+
+/**
+ *   PATCH /api/advisors/students/<studentUserId>/advisor   { advisorId, reason? }
+ * Assigns (no advisor yet) or reassigns (had one) an advisor to an ADVISING student.
+ * Req 14 rule "reassignment preserves the student's schedule, requests, plans and advisor history":
+ *  - we only change student.assignedAdvisor (+ workflow timestamps); schedules/requests/plans live in other
+ *    collections and are never touched;
+ *  - every change ADDS an AdvisorAssignment row; old rows are never edited or deleted.
+ * Also notifies the advisor in-app (this is req 119, Sprint 2, for free). 200 { student }
+ */
+export const assignAdvisor = asyncHandler(async (req, res) => {
+  const { advisorId, reason } = req.body ?? {};
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid student id');
+  if (!advisorId) throw new ApiError(400, 'Choose an advisor');
+  if (!mongoose.isValidObjectId(advisorId)) throw new ApiError(400, 'Invalid advisor id');
+
+  const student = await User.findOne({ _id: req.params.id, role: ROLES.STUDENT });
+  if (!student) throw new ApiError(404, 'Student not found');
+  if (student.student.studentType !== STUDENT_TYPES.ADVISING) {
+    throw new ApiError(400, 'Only advising students have an advisor');
+  }
+
+  const advisor = await User.findOne({ _id: advisorId, role: ROLES.ADVISOR });
+  if (!advisor) throw new ApiError(404, 'Advisor not found');
+  if (!advisor.advisor?.inAdvisingSystem) {
+    throw new ApiError(400, `${advisor.fullName} is not in the advising system. Add them first.`);
+  }
+  if (!advisor.isActive) throw new ApiError(400, `${advisor.fullName}'s account is deactivated`);
+
+  const previous = student.student.assignedAdvisor;
+  if (previous && previous.equals(advisor._id)) {
+    throw new ApiError(409, `${advisor.fullName} is already ${student.fullName}'s advisor`);
+  }
+
+  student.student.assignedAdvisor = advisor._id;
+  if (student.student.workflow.blockingStep === NEEDS_ADVISOR) student.student.workflow.blockingStep = NEEDS_DRAFT;
+  student.student.workflow.updatedAt = new Date();
+  await student.save();
+
+  await AdvisorAssignment.create({
+    student: student._id,
+    advisor: advisor._id,
+    previousAdvisor: previous ?? null,
+    action: previous ? 'reassigned' : 'assigned',
+    reason: reason ? String(reason).trim() : undefined,
+    performedBy: req.user._id,
+  });
+
+  try {
+    await createNotification({
+      userId: advisor._id,
+      title: 'New advising student',
+      message: `${student.fullName} (${student.student.studentId}) was assigned to you.`,
+      type: 'advisor_assigned',
+      link: `/advising-students/${student._id}`,
+    });
+  } catch (err) {
+    console.error('Advisor assignment notification failed:', err.message); // never undo the assignment
+  }
+
+  await student.populate('student.assignedAdvisor', 'fullName email');
+  res.json({ student });
 });
