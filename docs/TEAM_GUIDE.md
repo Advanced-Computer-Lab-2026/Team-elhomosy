@@ -16,7 +16,7 @@ You do **not** need an Atlas account or local MongoDB: we all use the team's sha
 ```bash
 git clone <our-repo-url>
 cd <repo>
-git checkout dev                                  # we branch from dev, not main
+git checkout main                                 # our only shared branch
 git checkout -b feature/mXX-<short-name>          # your module branch (lowercase -b)
 npm run install:all                               # installs root + backend + frontend
 
@@ -45,7 +45,7 @@ Now edit `backend/.env`:
   don't delete records other modules rely on.
 - **`npm run seed` WIPES the shared database for the whole team**, then refills it with the seed data.
   Rules:
-  1. Only seed when needed: after pulling `dev` with model/seed changes, or when the data is broken.
+  1. Only seed when needed: after pulling `main` with model/seed changes, or when the data is broken.
   2. **Announce it in the group chat first** ("Seeding acl_team in 5 min") so nobody loses work mid-test.
   3. The script asks you to type the database name (`acl_team`) to confirm. Don't bypass it with `--yes` by hand.
 - Evaluation database `acl_eval`: **only the Scrum Master** uses it. On code-freeze day they point the evaluation
@@ -142,7 +142,7 @@ open a **small separate PR** for just that change, and tell the team in the grou
 ### The schema lives in Git, not in Atlas
 - The Mongoose models in `backend/src/models/` **are** the schema. Atlas only stores data.
 - **Nobody edits the schema or test data by hand in Atlas** (no Atlas UI edits, no Compass edits).
-- We never "merge databases". A schema change is a **code change**: PR into `dev`, then everyone pulls `dev`,
+- We never "merge databases". A schema change is a **code change**: PR into `main`, then everyone pulls `main`,
   and **one person** (whoever merged it, after announcing it) runs `npm run seed` once for the shared database.
 - Test data belongs in the seed files: your module's `backend/src/seed/modules/mXX-*.js`.
 
@@ -184,17 +184,19 @@ Important facts:
 
 ### Branches
 ```
-main      <- always runs. Only the Scrum Master merges dev into main, a few days before each deadline.
-dev       <- integration branch. Everyone's PRs go here.
-feature/m05-advisor-management   <- one branch per module, created from dev
+main      <- the ONLY shared branch. Everyone's PRs merge here. It is what gets evaluated, so it must always run.
+feature/m05-advisor-management   <- one branch per module, created from main
 feature/m05-assign-advisor       <- (optional) short-lived branch for one bigger requirement
+chore/<what>                     <- small shared-file changes (e.g. chore/user-add-field)
 REPORTS   <- weekly Scrum reports only (Scrum Master)
 ```
+We merge feature branches **straight into `main`** through Pull Requests (the course asks for a working
+version on `main`; there is no `dev` branch in our flow).
 
 ### Daily flow
 ```bash
-git checkout dev
-git pull origin dev                               # 1. get the latest base
+git checkout main
+git pull origin main                              # 1. get the latest code
 git checkout -b feature/m05-advisor-management    # 2. first time only (lowercase "-b" never overwrites)
 # ...work...
 git status                                        # 3. check what changed
@@ -205,10 +207,19 @@ git push -u origin feature/m05-advisor-management
 Keep your branch up to date **by merging, not rebasing**:
 ```bash
 git checkout feature/m05-advisor-management
-git pull origin dev      # merges the latest dev into your branch; fix conflicts here, on YOUR branch
+git pull origin main     # merges the latest main into your branch; fix conflicts here, on YOUR branch
 ```
-When a requirement fully works (front end, back end and database), open a **Pull Request into `dev`**,
+When a requirement fully works (front end, back end and database), open a **Pull Request into `main`**,
 ask one teammate to review, then merge.
+
+### Keeping `main` safe (every merge changes what gets evaluated)
+Before you merge a PR into `main`:
+1. Merge the latest `main` into your branch first (`git pull origin main`) and fix any conflicts on your branch.
+2. `npm run install:all` if `package.json` changed, then `npm run dev`: the API and web app must start without errors.
+3. `npm run build --prefix frontend` must succeed.
+4. Click through your pages and one other module's page, to make sure you didn't break shared code.
+5. A teammate reviews the PR. Never merge half-finished work: an unfinished page stays on your branch.
+6. If you merged something that breaks `main`, fix it immediately or revert it with a new PR (never force-push).
 
 ### Rules
 - **Never** `git push --force`, never `git rebase` on shared branches, never `git switch -C` / `checkout -B`.
@@ -225,7 +236,7 @@ ask one teammate to review, then merge.
 | Thu 1 Oct | Weekly report 1 |
 | **Sat 3 Oct** | Backend routes for every module done and tested in Postman |
 | Tue 6 Oct 11:59pm | Team complaints deadline |
-| **Wed 7 Oct** | All PRs merged into `dev` |
+| **Wed 7 Oct** | All PRs merged into `main` (no merges on 9-10 Oct except urgent fixes) |
 | Thu 8 Oct | Weekly report 2 |
 | **Fri 9 Oct** | Code freeze: fresh clone of `main`, `npm run seed`, test EVERY requirement on one laptop |
 | Sat 10 Oct 11:59pm | Sprint 1 deadline |
