@@ -1,5 +1,7 @@
 import { CourseOffering, ScheduleTemplate, StudentSchedule, SchedulingPreference, User } from '../../models/index.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
+// Same label and clash rule the API uses, so seeded templates follow exactly the rules of req 28
+import { clashes, studyGroupLabel } from '../../controllers/m08-templates.controller.js';
 
 /**
  * Seed data for Schedule Templates & Preferences (Module 8). Only this module's owner edits this file.
@@ -76,12 +78,6 @@ const SLOT_TYPES_IN_ENTRY = [
   ['tutorial', 'tutorialGroup'],
   ['lab', 'labGroup'],
 ];
-
-/** "7CS3": the display label of a template, the same format as User.student.studyGroup. */
-export const studyGroupLabel = ({ semester, major, groupNumber }) => `${semester}${major}${groupNumber}`;
-
-/** Two sessions clash when they are on the same day and their times overlap ("HH:mm" strings compare correctly). */
-const clashes = (a, b) => a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime;
 
 /** Groups of one type, starting from the preferred group number and wrapping round, so groups spread out. */
 function rotated(groups, prefer) {
