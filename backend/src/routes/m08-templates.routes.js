@@ -1,14 +1,18 @@
 import { Router } from 'express';
-// import { protect, authorize } from '../middleware/auth.js';
-// import { ROLES } from '../constants/enums.js';
+import { protect, authorize } from '../middleware/auth.js';
+import { ROLES } from '../constants/enums.js';
+import { createTemplate, getTemplate, getTemplateOptions, listTemplates } from '../controllers/m08-templates.controller.js';
 
 /**
  * MODULE 8: Schedule Templates & Preferences  -  mounted at /api/templates
  * Only the Module 8 owner edits this file (avoids merge conflicts).
  * Put the logic in controllers/m08-templates.controller.js
  *
- * Suggested endpoints (change them if you like, but tell the frontend person):
- *   28 POST /api/templates   29 PUT /api/templates/:id
+ * Endpoints:
+ *   28 GET  /api/templates/options?term=&major=&semester=   terms + published offerings for the form   <- done
+ *   28 GET  /api/templates?term=&search=&major=&semester=&status=   and   GET /api/templates/:id     <- done
+ *   28 POST /api/templates                                                                            <- done
+ *   29 PUT /api/templates/:id
  *   30 PATCH /api/templates/:id/students { studentIds }
  *   34 GET /api/templates/swap-destinations
  *   57 PUT /api/templates/preferences/me     58 GET /api/templates/preferences/:studentId
@@ -16,5 +20,11 @@ import { Router } from 'express';
 const router = Router();
 
 router.get('/_ping', (_req, res) => res.json({ module: 8, ok: true }));
+
+// Keep the fixed paths ('/_ping', '/options') above '/:id', otherwise they would be read as a template id.
+router.get('/options', protect, authorize(ROLES.COORDINATOR), getTemplateOptions);
+router.get('/', protect, authorize(ROLES.COORDINATOR), listTemplates);
+router.post('/', protect, authorize(ROLES.COORDINATOR), createTemplate);
+router.get('/:id', protect, authorize(ROLES.COORDINATOR), getTemplate);
 
 export default router;
