@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { User, Course, AcademicRecord } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { paging } from '../utils/query.js';
 import { ROLES, STUDENT_TYPES, RESULT_SEASONS, SEASONS } from '../constants/enums.js';
 
 /**
@@ -238,4 +239,95 @@ export const getHistory = asyncHandler(async (req, res) => {
   }
 
   res.json({ student: studentView(student), completed, current, remaining, transcriptYears });
+});
+
+// ---------------------------------------------------------------- GET /api/academic/:studentId/transcript   (reqs 55, 56)
+
+const YEAR_REGEX = /^\d{4}\/\d{4}$/;
+
+/** Grade shown on the transcript: unattended courses always show "F". */
+const displayGrade = (a) => (a.status === 'unattended' ? 'F' : a.grade);
+const gradePoints = (a) => (a.status === 'unattended' ? UNATTENDED_POINTS : GRADE_POINTS[a.grade]);
+
+/**
+ *   GET /api/academic/me/transcript?year=2024/2025
+ *   GET /api/academic/<student _id>/transcript?year=2024/2025
+ * Final results (passed / failed / unattended) of one academic year, in the sections
+ * Winter -> Winter makeup -> Spring -> Summer -> Spring makeup (a section only appears if it has results).
+ * Each section has a credit-hour weighted GPA that includes every fail in that section.
+ * The frontend builds the PDF (req 56) from this same response, so a student can only export their own.
+ * 200 { student, academicYear, sections: [{ key, label, gpa, creditHours, rows }] }
+ * 400 missing / badly formatted year · 404 no results in that year · + the history errors
+ */
+export const getTranscript = asyncHandler(async (req, res) => {
+  const academicYear = String(req.query.year ?? '').trim();
+  if (!academicYear) throw new ApiError(400, 'Choose an academic year, e.g. ?year=2025/2026');
+  if (!YEAR_REGEX.test(academicYear)) throw new ApiError(400, 'The academic year must look like 2025/2026');
+
+  const student = await resolveStudent(req);
+  const attempts = (await loadAttempts(student._id)).filter((a) => a.status !== 'in_progress' && a.academicYear === academicYear);
+  if (attempts.length === 0) throw new ApiError(404, `No transcript results for ${academicYear}`);
+
+  const sections = SECTIONS.map(({ key, label }) => {
+    const inSection = attempts.filter((a) => a.sectionKey === key);
+    const creditHours = inSection.reduce((sum, a) => sum + a.creditHours, 0);
+    const points = inSection.reduce((sum, a) => sum + gradePoints(a) * a.creditHours, 0);
+    return {
+      key,
+      label,
+      creditHours,
+      gpa: creditHours ? Number((points / creditHours).toFixed(2)) : null,
+      rows: inSection.map((a) => {
+        const courseName = a.course?.name ?? a.courseCode;
+        return {
+          courseCode: a.courseCode,
+          courseName,
+          displayName: a.makeup ? `${courseName} (${a.makeup} makeup)` : courseName,
+          creditHours: a.creditHours,
+          grade: displayGrade(a),
+          status: a.status,
+          makeup: a.makeup,
+        };
+      }),
+    };
+  }).filter((s) => s.rows.length > 0);
+
+  res.json({ student: studentView(student), academicYear, sections });
+});
+
+// ---------------------------------------------------------------- GET /api/academic/:studentId/mandatory-candidates   (req 61)
+
+/**
+ *   GET /api/academic/<student _id>/mandatory-candidates     (advisor, coordinator)
+ * Courses never passed whose latest attempt is failed or unattended. They are mandatory unless an approved
+ * removal applies (removal requests arrive in Sprint 2, so none are applied yet).
+ * A course whose latest attempt is in progress is not a candidate.
+ * 200 { items: [{ courseCode, courseName, creditHours, reason, season, academicYear, whenLabel }], total, page, limit }
+ */
+export const getMandatoryCandidates = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  const attempts = await loadAttempts(student._id); // oldest first
+
+  const byCourse = new Map();
+  for (const a of attempts) byCourse.set(a.courseCode, [...(byCourse.get(a.courseCode) ?? []), a]);
+
+  const candidates = [];
+  for (const courseAttempts of byCourse.values()) {
+    if (courseAttempts.some((a) => a.status === 'passed')) continue;
+    const latest = courseAttempts.at(-1);
+    if (!isFinalFail(latest)) continue;
+    candidates.push({
+      courseCode: latest.courseCode,
+      courseName: latest.course?.name ?? latest.courseCode,
+      creditHours: latest.creditHours,
+      reason: latest.status === 'unattended' ? 'Unattended' : 'Failed',
+      season: latest.season,
+      academicYear: latest.academicYear,
+      whenLabel: termLabel(latest),
+    });
+  }
+  candidates.sort((a, b) => a.academicYear.localeCompare(b.academicYear) || a.courseCode.localeCompare(b.courseCode));
+
+  const { page, limit, skip } = paging(req.query, { defaultLimit: 100 });
+  res.json({ items: candidates.slice(skip, skip + limit), total: candidates.length, page, limit });
 });
