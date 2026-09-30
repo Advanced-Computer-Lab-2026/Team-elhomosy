@@ -1,7 +1,10 @@
 import { Router } from 'express';
-// import { protect, authorize } from '../middleware/auth.js';
-// import { ROLES } from '../constants/enums.js';
-
+ import { protect, authorize } from '../middleware/auth.js';
+import { ROLES } from '../constants/enums.js';
+import {
+  createTerm,
+  updateTerm,
+} from '../controllers/m06-catalogue.controller.js';
 /**
  * MODULE 6: Terms & Course Catalogue  -  mounted at /api/catalogue
  * Only the Module 6 owner edits this file (avoids merge conflicts).
@@ -16,5 +19,6 @@ import { Router } from 'express';
 const router = Router();
 
 router.get('/_ping', (_req, res) => res.json({ module: 6, ok: true }));
-
+router.post('/terms', protect, authorize(ROLES.ADMIN), createTerm);
+router.put('/terms/:id', protect, authorize(ROLES.ADMIN), updateTerm);
 export default router;
