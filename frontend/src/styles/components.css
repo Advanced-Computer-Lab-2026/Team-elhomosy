@@ -181,7 +181,7 @@
 .ot-sidebar__top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .ot-sidebar--collapsed .ot-sidebar__top { flex-direction: column; }
 .ot-sidebar__logo { width: 34px; height: 34px; border-radius: var(--radius-control); background: var(--accent); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.ot-sidebar__brand { flex: 1; font: 700 16px var(--font-sans); color: #ffffff; white-space: nowrap; overflow: hidden; }
+.ot-sidebar__brand { flex: 1; min-width: 0; font: 700 15px var(--font-sans); color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ot-sidebar__toggle { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--sidebar-border); background: transparent; color: var(--sidebar-text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .ot-sidebar__toggle:hover { background: var(--sidebar-active); color: #ffffff; }
 .ot-sidebar__role { padding: 6px 12px; font: 700 11px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--sidebar-muted); }
@@ -286,7 +286,7 @@
 
 /* App shell */
 .ot-shell { display: flex; height: 100vh; background: var(--bg); overflow: hidden; }
-.ot-shell__main { flex: 1; min-width: 0; padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+.ot-shell__main { position: relative; flex: 1; min-width: 0; padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 .ot-page-section { display: flex; flex-direction: column; gap: 14px; }
 
 /* Grid helpers for forms and card grids */
