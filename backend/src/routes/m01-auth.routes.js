@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router } from "express";
+import { protect } from "../middleware/auth.js"; // TEMP-LOCAL-ONLY
 // import { protect, authorize } from '../middleware/auth.js';
 // import { ROLES } from '../constants/enums.js';
 
@@ -14,6 +15,11 @@ import { Router } from 'express';
  */
 const router = Router();
 
-router.get('/_ping', (_req, res) => res.json({ module: 1, ok: true }));
+router.get("/_ping", (_req, res) => res.json({ module: 1, ok: true }));
+
+// TEMP-LOCAL-ONLY: Echo back the authenticated user decoded by the protect middleware
+router.get("/me", protect, (req, res) => {
+  res.json({ user: req.user });
+});
 
 export default router;

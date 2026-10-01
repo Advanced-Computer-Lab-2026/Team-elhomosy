@@ -14,7 +14,15 @@ import {
 import { useUrlFilters } from "../../../hooks";
 export default function StudentsPage() {
   const navigate = useNavigate();
-
+  const FILTER_KEYS = [
+    "studentType",
+    "major",
+    "semester",
+    "standing",
+    "status",
+    "blockingStep",
+    "isActive",
+  ];
   // useUrlFilters synchronizes search, active filter chips, and pagination into the URL query string
   const {
     filters,
@@ -26,8 +34,7 @@ export default function StudentsPage() {
     clearAll,
     setPage,
     queryString,
-  } = useUrlFilters({ defaultLimit: 20 });
-
+  } = useUrlFilters(FILTER_KEYS, { defaultLimit: 20 });
   const [data, setData] = useState({ items: [], total: 0, page: 1, limit: 20 });
   const [loading, setLoading] = useState(false);
 
