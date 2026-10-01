@@ -1,0 +1,18 @@
+import api from '../../api/client';
+
+/**
+ * MODULE 10: every call to the academic API lives in this file, so the pages never write URLs themselves.
+ * studentId = 'me' for the logged-in advising student, or the student's _id for advisors / coordinators.
+ */
+
+/** Summary, completed / current / remaining courses and the years that have a transcript (req 54). */
+export async function fetchHistory(studentId) {
+  const { data } = await api.get(`/academic/${studentId}/history`);
+  return data;
+}
+
+/** One academic year's transcript, e.g. year = '2024/2025' (req 55). Returns { student, academicYear, sections }. */
+export async function fetchTranscript(studentId, year) {
+  const { data } = await api.get(`/academic/${studentId}/transcript`, { params: { year } });
+  return data;
+}
