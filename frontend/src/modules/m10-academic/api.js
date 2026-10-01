@@ -11,6 +11,12 @@ export async function fetchHistory(studentId) {
   return data;
 }
 
+/** Failed / unattended courses that are mandatory-course candidates (req 61, advisors and coordinators only). */
+export async function fetchMandatoryCandidates(studentId) {
+  const { data } = await api.get(`/academic/${studentId}/mandatory-candidates`);
+  return data;
+}
+
 /** One academic year's transcript, e.g. year = '2024/2025' (req 55). Returns { student, academicYear, sections }. */
 export async function fetchTranscript(studentId, year) {
   const { data } = await api.get(`/academic/${studentId}/transcript`, { params: { year } });
