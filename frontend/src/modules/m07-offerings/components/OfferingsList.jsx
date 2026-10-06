@@ -8,7 +8,8 @@ import { fetchOfferings } from '../api';
  * MODULE 7, req 23: the LEFT panel of the Course offerings page.
  * Shows the offerings of the current term, with search and the All / Published / Drafts tabs.
  *
- *   <OfferingsList selectedId={selectedId} onSelect={setSelectedId} />
+ *   <OfferingsList selectedId={selectedId} onSelect={setSelectedId} refreshKey={refreshKey} />
+ *   Changing `refreshKey` (any new number) loads the list again, e.g. after an offering was created or changed.
  *
  * It does not know about the right panel: it only tells its parent which offering was clicked.
  */
@@ -26,7 +27,7 @@ function groupSummary({ lecture, tutorial, lab }) {
   return parts.length ? parts.join(' · ') : 'No groups yet';
 }
 
-export default function OfferingsList({ selectedId, onSelect }) {
+export default function OfferingsList({ selectedId, onSelect, refreshKey = 0 }) {
   const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0, term: null });
   const [loading, setLoading] = useState(true);
@@ -35,7 +36,7 @@ export default function OfferingsList({ selectedId, onSelect }) {
   const status = filters.status?.[0] ?? 'all';
   const hasFilters = Boolean(search) || status !== 'all';
 
-  // Load the list again whenever the search, the tab or the page changes.
+  // Load the list again whenever the search, the tab or the page changes (or the parent asks with refreshKey).
   useEffect(() => {
     let cancelled = false; // ignore an old answer that arrives after a newer request
     setLoading(true);
@@ -53,7 +54,7 @@ export default function OfferingsList({ selectedId, onSelect }) {
     return () => {
       cancelled = true;
     };
-  }, [queryString]);
+  }, [queryString, refreshKey]);
 
   // Open the first offering automatically, so the right panel isn't empty when there is data.
   useEffect(() => {
@@ -95,10 +96,10 @@ export default function OfferingsList({ selectedId, onSelect }) {
                     {o.course.code}
                   </span>
                   <div className="ot-muted">{o.course.name}</div>
+                  <div className="ot-muted">{groupSummary(o.groupCounts)}</div>
                 </div>
               ),
             },
-            { key: 'groups', header: 'Groups', render: (o) => <span className="ot-muted">{groupSummary(o.groupCounts)}</span> },
             { key: 'status', header: 'Status', render: (o) => <StatusBadge status={o.isPublished ? 'Published' : 'Draft'} /> },
           ]}
           empty={

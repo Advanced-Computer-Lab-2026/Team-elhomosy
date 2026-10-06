@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Card, CardHeader, KeyValue, StatusBadge, SegmentedControl, DataTable, Tag, Badge, Note, Alert, Spinner, EmptyState } from '../../../components/ui';
+import { Card, CardHeader, KeyValue, StatusBadge, SegmentedControl, DataTable, Tag, Badge, Note, Alert, Spinner, EmptyState, Button, RowActions } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { GUC_SLOTS } from '../../../constants/enums';
 import { fetchOffering } from '../api';
+import GroupFormDrawer from './GroupFormDrawer';
 
 /**
  * MODULE 7, req 23: the RIGHT panel of the Course offerings page.
  * Shows one offering: its info and every lecture / tutorial / lab group with its sessions and seats.
  *
- *   <OfferingDetail offeringId={selectedId} />
+ *   <OfferingDetail offeringId={selectedId} onChanged={refreshList} />
  *
- * Read-only for now. Later slices add the edit, delete and "Add group" buttons here.
+ * Groups can be added and edited here (req 22 / 25). `onChanged` tells the page that something changed,
+ * so the list on the left can reload its group counts.
  */
 
 const TYPE_LABEL = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
@@ -40,11 +42,12 @@ function eligibleText(eligibleGroups = []) {
 /** A group can meet more than once a week, so each cell lists one line per session. */
 const perSession = (group, render) => group.sessions.map((s, i) => <div key={i}>{render(s)}</div>);
 
-export default function OfferingDetail({ offeringId }) {
+export default function OfferingDetail({ offeringId, onChanged }) {
   const [offering, setOffering] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [groupForm, setGroupForm] = useState({ open: false, group: null }); // group: null = add a new one
 
   // Load the offering again whenever a different one is selected.
   useEffect(() => {
@@ -116,7 +119,14 @@ export default function OfferingDetail({ offeringId }) {
           as="h4"
           title="Groups"
           icon="grid"
-          action={<SegmentedControl label="Group type" options={TYPE_TABS} value={typeFilter} onChange={setTypeFilter} />}
+          action={
+            <div className="ot-row">
+              <SegmentedControl label="Group type" options={TYPE_TABS} value={typeFilter} onChange={setTypeFilter} />
+              <Button size="sm" icon="plus" onClick={() => setGroupForm({ open: true, group: null })}>
+                Add group
+              </Button>
+            </div>
+          }
         />
 
         <DataTable
@@ -141,18 +151,41 @@ export default function OfferingDetail({ offeringId }) {
                   g.remainingCapacity
                 ),
             },
+            {
+              key: 'actions',
+              header: '',
+              render: (g) => (
+                <RowActions onEdit={() => setGroupForm({ open: true, group: g })} editLabel={`Edit ${TYPE_LABEL[g.type].toLowerCase()} ${g.groupNumber}`} />
+              ),
+            },
           ]}
           empty={
             <EmptyState
               icon="grid"
               title="No groups"
               description={typeFilter === 'all' ? 'This offering has no groups yet.' : `This offering has no ${typeFilter} groups.`}
+              action={
+                <Button icon="plus" onClick={() => setGroupForm({ open: true, group: null })}>
+                  Add group
+                </Button>
+              }
             />
           }
         />
 
         <Note>Remaining seats are calculated from the maximum capacity and the number of assigned students.</Note>
       </div>
+
+      <GroupFormDrawer
+        open={groupForm.open}
+        group={groupForm.group}
+        offering={offering}
+        onClose={() => setGroupForm({ open: false, group: null })}
+        onSaved={(updated) => {
+          setOffering(updated); // the server answers with the whole updated offering
+          onChanged?.();
+        }}
+      />
     </Card>
   );
 }
