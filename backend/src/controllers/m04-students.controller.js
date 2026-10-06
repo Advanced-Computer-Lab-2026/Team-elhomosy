@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { User } from "../models/User.js";
 
 /**
  * Req 6, 7, 8: GET /api/students
@@ -20,39 +21,71 @@ export const getStudentsDirectory = async (req, res) => {
       limit = 20,
     } = req.query;
 
-    const query = {};
+    // Filter only student accounts
+    const query = { role: "student" };
 
     // Req 7: Case-insensitive search on student ID, full name, or GUC email
     if (search && search.trim()) {
       const searchRegex = new RegExp(search.trim(), "i");
       query.$or = [
         { studentId: searchRegex },
+        { "student.studentId": searchRegex },
         { fullName: searchRegex },
+        { name: searchRegex },
         { gucEmail: searchRegex },
+        { email: searchRegex },
       ];
     }
 
     // Req 8: Multi-choice filters using $in
     if (studentType) {
-      query.studentType = { $in: studentType.split(",") };
+      const types = studentType.split(",");
+      query.$or = [
+        { studentType: { $in: types } },
+        { "student.studentType": { $in: types } },
+      ];
     }
     if (advisor) {
-      query.assignedAdvisor = { $in: advisor.split(",") };
+      const advisors = advisor.split(",");
+      query.$or = [
+        { assignedAdvisor: { $in: advisors } },
+        { "student.assignedAdvisor": { $in: advisors } },
+      ];
     }
     if (major) {
-      query.major = { $in: major.split(",") };
+      const majors = major.split(",");
+      query.$or = [
+        { major: { $in: majors } },
+        { "student.major": { $in: majors } },
+      ];
     }
     if (semester) {
-      query.currentSemester = { $in: semester.split(",").map(Number) };
+      const sems = semester.split(",").map(Number);
+      query.$or = [
+        { currentSemester: { $in: sems } },
+        { "student.currentSemester": { $in: sems } },
+      ];
     }
     if (standing) {
-      query.academicStanding = { $in: standing.split(",") };
+      const standings = standing.split(",");
+      query.$or = [
+        { academicStanding: { $in: standings } },
+        { "student.academicStanding": { $in: standings } },
+      ];
     }
     if (status) {
-      query.workflowStatus = { $in: status.split(",") };
+      const statuses = status.split(",");
+      query.$or = [
+        { workflowStatus: { $in: statuses } },
+        { "student.workflowStatus": { $in: statuses } },
+      ];
     }
     if (blockingStep) {
-      query.blockingStep = { $in: blockingStep.split(",") };
+      const steps = blockingStep.split(",");
+      query.$or = [
+        { blockingStep: { $in: steps } },
+        { "student.blockingStep": { $in: steps } },
+      ];
     }
     if (isActive !== undefined && isActive !== "") {
       query.isActive = isActive === "true" || isActive === true;
@@ -62,36 +95,42 @@ export const getStudentsDirectory = async (req, res) => {
     const limitNum = Math.max(1, parseInt(limit, 10));
     const skip = (pageNum - 1) * limitNum;
 
-    const collection = mongoose.connection.db.collection("students");
-
     const [items, total] = await Promise.all([
-      collection
-        .find(query)
+      User.find(query)
         .sort({ updatedAt: -1, fullName: 1 })
         .skip(skip)
         .limit(limitNum)
-        .toArray(),
-      collection.countDocuments(query),
+        .lean(),
+      User.countDocuments(query),
     ]);
 
-    // Format output to guarantee all Req 6 required fields
-    const formattedItems = items.map((doc) => ({
-      _id: doc._id,
-      studentId: doc.studentId,
-      fullName: doc.fullName,
-      gucEmail: doc.gucEmail,
-      studentType: doc.studentType,
-      major: doc.major,
-      currentSemester: doc.currentSemester,
-      academicStanding: doc.academicStanding || "Regular",
-      assignedAdvisor: doc.assignedAdvisor || "—",
-      workflowStatus:
-        doc.workflowStatus ||
-        (doc.studentType === "Normal" ? "Schedule Assigned" : "Not Started"),
-      blockingStep: doc.blockingStep || "—",
-      lastUpdate: doc.lastUpdate || "Just now",
-      isActive: doc.isActive !== false,
-    }));
+    // Format output to guarantee all Req 6 required fields are present
+    const formattedItems = items.map((doc) => {
+      const s = doc.student || {};
+      const studentTypeVal = doc.studentType || s.studentType || "Normal";
+
+      return {
+        _id: doc._id,
+        studentId: doc.studentId || s.studentId || "—",
+        fullName: doc.fullName || doc.name || "—",
+        gucEmail: doc.gucEmail || doc.email || "—",
+        studentType: studentTypeVal,
+        major: doc.major || s.major || "—",
+        currentSemester: doc.currentSemester || s.currentSemester || "—",
+        academicStanding:
+          doc.academicStanding || s.academicStanding || "Regular",
+        assignedAdvisor: doc.assignedAdvisor || s.assignedAdvisor || "—",
+        workflowStatus:
+          doc.workflowStatus ||
+          s.workflowStatus ||
+          (studentTypeVal === "Normal" ? "Schedule Assigned" : "Not Started"),
+        blockingStep: doc.blockingStep || s.blockingStep || "—",
+        lastUpdate: doc.updatedAt
+          ? new Date(doc.updatedAt).toLocaleDateString()
+          : "Just now",
+        isActive: doc.isActive !== false,
+      };
+    });
 
     return res.status(200).json({
       items: formattedItems,
@@ -101,11 +140,9 @@ export const getStudentsDirectory = async (req, res) => {
     });
   } catch (error) {
     console.error("Error in getStudentsDirectory:", error);
-    return res
-      .status(500)
-      .json({
-        message: "Internal server error while fetching student directory",
-      });
+    return res.status(500).json({
+      message: "Internal server error while fetching student directory",
+    });
   }
 };
 
@@ -116,16 +153,17 @@ export const getStudentsDirectory = async (req, res) => {
 export const getStudentById = async (req, res) => {
   try {
     const { id } = req.params;
-    const collection = mongoose.connection.db.collection("students");
 
-    const student = await collection.findOne({
-      $or: [
-        mongoose.isValidObjectId(id)
-          ? { _id: new mongoose.Types.ObjectId(id) }
-          : null,
-        { studentId: id },
-      ].filter(Boolean),
-    });
+    const query = {
+      role: "student",
+      $or: [{ studentId: id }, { "student.studentId": id }],
+    };
+
+    if (mongoose.isValidObjectId(id)) {
+      query.$or.unshift({ _id: new mongoose.Types.ObjectId(id) });
+    }
+
+    const student = await User.findOne(query).lean();
 
     if (!student) {
       return res.status(404).json({ message: "Student not found" });
@@ -134,10 +172,8 @@ export const getStudentById = async (req, res) => {
     return res.status(200).json(student);
   } catch (error) {
     console.error("Error in getStudentById:", error);
-    return res
-      .status(500)
-      .json({
-        message: "Internal server error while fetching student details",
-      });
+    return res.status(500).json({
+      message: "Internal server error while fetching student details",
+    });
   }
 };
