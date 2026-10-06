@@ -2,10 +2,24 @@ import { CourseOffering, Course, Term } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging } from '../utils/query.js';
+import { MAJORS } from '../constants/enums.js';
+import {
+  assertGroupChangeValid,
+  assertOfferingValid,
+  assertCanDeleteGroup,
+  assertCanDeleteOffering,
+  assertCanPublish,
+  assertCanUnpublish,
+} from '../services/offeringRules.js';
 
 /**
  * MODULE 7: Course Offerings.
  * Slice 1 (req 23): list the offerings of a term, and open one offering with all its groups.
+ * Slice 2 (req 22): the course picker, creating an offering, and adding groups to it.
+ * Slice 3 (req 25): editing an offering and its groups.
+ * Slice 4 (req 26): deleting a group or a whole offering.
+ * Slice 5 (req 27): publishing and unpublishing.
+ * The business rules (clashes, capacity, "has students") live in services/offeringRules.js.
  * Only the Module 7 owner edits this file.
  */
 
@@ -28,6 +42,31 @@ function seatTotals(groups = []) {
 
 const TYPE_ORDER = { lecture: 0, tutorial: 1, lab: 2 };
 
+/** Which term? The one in ?term=, otherwise the CURRENT term (isCurrent: true). Every term-based endpoint uses this. */
+async function findTerm(termId) {
+  const term = termId ? await Term.findById(termId) : await Term.findOne({ isCurrent: true });
+  if (!term) throw new ApiError(404, termId ? 'Term not found' : 'No current term is set');
+  return term;
+}
+
+const termSummary = (term) => ({ _id: term._id, name: term.name, season: term.season, academicYear: term.academicYear });
+
+/** Loads one offering with its course and term filled in (or throws 404). */
+async function loadOffering(id) {
+  const offering = await CourseOffering.findById(id).populate('course', 'code name creditHours courseType').populate('term');
+  if (!offering) throw new ApiError(404, 'Offering not found');
+  return offering;
+}
+
+/** The JSON the right panel needs: groups in order (lectures, tutorials, labs), plus the group counts and seat totals. */
+function shapeOffering(offering) {
+  const data = offering.toJSON();
+  data.groups.sort((a, b) => TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.groupNumber - b.groupNumber);
+  data.groupCounts = countGroups(data.groups);
+  data.seats = seatTotals(data.groups);
+  return data;
+}
+
 // ---------------------------------------------------------------- GET /api/offerings   (req 23)
 
 /**
@@ -42,8 +81,7 @@ export const listOfferings = asyncHandler(async (req, res) => {
   const { page, limit, skip } = paging(req.query);
 
   // 1) Which term?
-  const term = req.query.term ? await Term.findById(req.query.term) : await Term.findOne({ isCurrent: true });
-  if (!term) throw new ApiError(404, req.query.term ? 'Term not found' : 'No current term is set');
+  const term = await findTerm(req.query.term);
 
   const filter = { term: term._id };
 
@@ -77,8 +115,35 @@ export const listOfferings = asyncHandler(async (req, res) => {
     total: offerings.length,
     page,
     limit,
-    term: { _id: term._id, name: term.name, season: term.season, academicYear: term.academicYear },
+    term: termSummary(term),
   });
+});
+
+// ---------------------------------------------------------------- GET /api/offerings/available-courses   (req 22)
+
+/**
+ * The course picker of the "New offering" form: the catalogue courses that DON'T have an offering
+ * in this term yet, so an admin can't pick the same course twice.
+ *   GET /api/offerings/available-courses?term=<termId>&search=csen
+ * Each course carries `recommendedFor` ([{ major, semester }]) so the form can pre-fill "eligible groups".
+ * Not paged: the whole catalogue is only about a hundred courses, and the picker needs all of them.
+ */
+export const listAvailableCourses = asyncHandler(async (req, res) => {
+  const term = await findTerm(req.query.term);
+
+  const taken = await CourseOffering.distinct('course', { term: term._id });
+  const filter = { _id: { $nin: taken } };
+
+  const search = String(req.query.search ?? '').trim();
+  if (search) {
+    const rx = new RegExp(escapeRegex(search), 'i');
+    filter.$or = [{ code: rx }, { name: rx }];
+  }
+
+  const courses = await Course.find(filter).select('code name creditHours courseType recommendedFor').lean();
+  courses.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+
+  res.json({ items: courses, total: courses.length, term: termSummary(term) });
 });
 
 // ---------------------------------------------------------------- GET /api/offerings/:id   (req 23)
@@ -88,13 +153,221 @@ export const listOfferings = asyncHandler(async (req, res) => {
  * Each group includes `remainingCapacity`, which the model calculates (it is never stored).
  */
 export const getOffering = asyncHandler(async (req, res) => {
-  const offering = await CourseOffering.findById(req.params.id).populate('course', 'code name creditHours courseType').populate('term');
-  if (!offering) throw new ApiError(404, 'Offering not found');
+  const offering = await loadOffering(req.params.id);
+  res.json({ offering: shapeOffering(offering) });
+});
 
-  const data = offering.toJSON();
-  data.groups.sort((a, b) => TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.groupNumber - b.groupNumber);
-  data.groupCounts = countGroups(data.groups);
-  data.seats = seatTotals(data.groups);
+// ---------------------------------------------------------------- POST /api/offerings   (req 22)
 
-  res.json({ offering: data });
+/** ["  Dr. A ", "Dr. A", "Dr. B"] becomes ["Dr. A", "Dr. B"]: trimmed, no empty names, no repeats. */
+function cleanInstructors(value = []) {
+  if (!Array.isArray(value)) throw new ApiError(400, 'Instructors must be a list of names');
+  const names = value.map((name) => String(name).trim()).filter(Boolean);
+  if (names.some((name) => name.length > 100)) throw new ApiError(400, 'An instructor name is too long (100 characters at most)');
+  return [...new Set(names)];
+}
+
+/** [{ major: 'CS', semester: 3 }, ...]: known majors, semester 1 to 10, no repeats. */
+function cleanEligibleGroups(value = []) {
+  if (!Array.isArray(value)) throw new ApiError(400, 'Eligible groups must be a list of { major, semester }');
+  const seen = new Set();
+  const groups = [];
+  for (const item of value) {
+    const semester = Number(item?.semester);
+    if (!MAJORS.includes(item?.major)) throw new ApiError(400, `Unknown major "${item?.major}". Use one of: ${MAJORS.join(', ')}`);
+    if (!Number.isInteger(semester) || semester < 1 || semester > 10) throw new ApiError(400, 'Semester must be a whole number from 1 to 10');
+    const key = `${item.major}-${semester}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    groups.push({ major: item.major, semester });
+  }
+  return groups;
+}
+
+/**
+ * Creates a new offering as a DRAFT with no groups yet (groups are added one by one afterwards).
+ *   POST /api/offerings   { courseId, termId?, instructors?: [name], eligibleGroups?: [{ major, semester }] }
+ *   - termId is optional: without it the offering goes into the CURRENT term.
+ * Only the course is required, because a draft is allowed to be unfinished. Returns 201 { offering }.
+ */
+export const createOffering = asyncHandler(async (req, res) => {
+  const body = req.body ?? {}; // a request with no body at all arrives as undefined, not as {}
+  if (!body.courseId) throw new ApiError(400, 'Choose a course for the offering');
+
+  const term = await findTerm(body.termId);
+  const course = await Course.findById(body.courseId);
+  if (!course) throw new ApiError(404, 'Course not found');
+
+  // one offering per course per term (the database enforces it too, but this message is friendlier)
+  if (await CourseOffering.exists({ term: term._id, course: course._id })) {
+    throw new ApiError(409, `${course.code} already has an offering in ${term.name}`);
+  }
+
+  const created = await CourseOffering.create({
+    term: term._id,
+    course: course._id,
+    instructors: cleanInstructors(body.instructors),
+    eligibleGroups: cleanEligibleGroups(body.eligibleGroups),
+    isPublished: false,
+    groups: [],
+  });
+
+  const offering = await loadOffering(created._id);
+  res.status(201).json({ offering: shapeOffering(offering) });
+});
+
+// ---------------------------------------------------------------- helpers for groups
+
+/** All offerings of one term, with the course code filled in. The rulebook compares a group against all of them. */
+const loadTermOfferings = (termId) => CourseOffering.find({ term: termId }).populate('course', 'code').lean();
+
+const toInt = (value) => (typeof value === 'string' && /^\s*\d+\s*$/.test(value) ? Number(value) : value);
+
+/**
+ * Takes ONLY the editable fields of a group from the request body.
+ * assignedCount is never accepted: the system manages it, an admin can't type it in.
+ */
+function pickGroupInput(body) {
+  return {
+    type: body.type,
+    groupNumber: toInt(body.groupNumber),
+    maxCapacity: toInt(body.maxCapacity),
+    sessions: Array.isArray(body.sessions)
+      ? body.sessions.map((s) => ({ day: s?.day, startTime: s?.startTime, endTime: s?.endTime, room: typeof s?.room === 'string' ? s.room.trim() : s?.room }))
+      : body.sessions,
+  };
+}
+
+/** Finds a group inside an offering (or throws 404). */
+function findGroup(offering, groupId) {
+  const group = offering.groups.id(groupId);
+  if (!group) throw new ApiError(404, 'Group not found');
+  return group;
+}
+
+// ---------------------------------------------------------------- POST /api/offerings/:id/groups   (req 22)
+
+/**
+ * Adds one lecture / tutorial / lab group to an offering.
+ *   POST /api/offerings/:id/groups
+ *   { type: "tutorial", groupNumber: 3, maxCapacity: 25, sessions: [{ day: "Sunday", startTime: "10:00", endTime: "11:30", room: "C7.201" }] }
+ * A group can meet more than once a week, so `sessions` is a list. The rulebook refuses a bad group,
+ * a duplicate group number, and any clash with another group of the term (same room, or same lecturer).
+ */
+export const addGroup = asyncHandler(async (req, res) => {
+  const offering = await loadOffering(req.params.id);
+  const group = pickGroupInput(req.body ?? {});
+
+  assertGroupChangeValid({ offering, group, termOfferings: await loadTermOfferings(offering.term._id) });
+
+  offering.groups.push({ ...group, assignedCount: 0 });
+  await offering.save();
+  res.status(201).json({ offering: shapeOffering(offering) });
+});
+
+// ---------------------------------------------------------------- PUT /api/offerings/:id/groups/:groupId   (req 25)
+
+/**
+ * Edits one group (same body as adding one). Refused if the new times/room clash with another group,
+ * or if the capacity would drop below the number of students already assigned.
+ */
+export const updateGroup = asyncHandler(async (req, res) => {
+  const offering = await loadOffering(req.params.id);
+  const existing = findGroup(offering, req.params.groupId);
+  const group = pickGroupInput(req.body ?? {});
+
+  assertGroupChangeValid({ offering, group, existingGroup: existing, termOfferings: await loadTermOfferings(offering.term._id) });
+
+  existing.set(group);
+  await offering.save();
+  res.json({ offering: shapeOffering(offering) });
+});
+
+// ---------------------------------------------------------------- PUT /api/offerings/:id   (req 25)
+
+/**
+ * Edits the offering itself: its instructors and/or its eligible groups. Send only what changes.
+ *   PUT /api/offerings/:id   { instructors?: [name], eligibleGroups?: [{ major, semester }] }
+ * New instructors are checked against the timetable: a lecturer can't give two lectures at the same time.
+ */
+export const updateOffering = asyncHandler(async (req, res) => {
+  const body = req.body ?? {};
+  if (body.instructors === undefined && body.eligibleGroups === undefined) {
+    throw new ApiError(400, 'Nothing to update. Send instructors and/or eligibleGroups');
+  }
+
+  const offering = await loadOffering(req.params.id);
+
+  if (body.instructors !== undefined) {
+    const instructors = cleanInstructors(body.instructors);
+    assertOfferingValid({
+      offering: { _id: offering._id, course: offering.course, instructors, groups: offering.groups },
+      termOfferings: await loadTermOfferings(offering.term._id),
+    });
+    offering.instructors = instructors;
+  }
+  if (body.eligibleGroups !== undefined) offering.eligibleGroups = cleanEligibleGroups(body.eligibleGroups);
+
+  await offering.save();
+  res.json({ offering: shapeOffering(offering) });
+});
+
+// ---------------------------------------------------------------- DELETE   (req 26)
+
+/** Deletes one group. Refused while students are assigned to it. */
+export const deleteGroup = asyncHandler(async (req, res) => {
+  const offering = await loadOffering(req.params.id);
+  const group = findGroup(offering, req.params.groupId);
+
+  assertCanDeleteGroup(offering, group);
+
+  offering.groups.pull({ _id: group._id });
+  await offering.save();
+  res.json({ offering: shapeOffering(offering) });
+});
+
+/** Deletes a whole offering. Refused while students are assigned to any of its groups. */
+export const deleteOffering = asyncHandler(async (req, res) => {
+  const offering = await loadOffering(req.params.id);
+
+  assertCanDeleteOffering(offering);
+
+  await offering.deleteOne();
+  res.json({ message: `${offering.course.code} offering deleted` });
+});
+
+// ---------------------------------------------------------------- PATCH /api/offerings/publish   (req 27)
+
+/**
+ * Publishes or unpublishes several offerings at once (the checkboxes + the Publish / Unpublish buttons).
+ *   PATCH /api/offerings/publish   { offeringIds: [id, ...], isPublished: true | false }
+ * All or nothing: if even one offering is not allowed (no groups yet / students already use it),
+ * NOTHING changes and the answer lists every offering that blocked it.
+ */
+export const setPublished = asyncHandler(async (req, res) => {
+  const body = req.body ?? {};
+  if (typeof body.isPublished !== 'boolean') throw new ApiError(400, 'isPublished must be true or false');
+  const ids = [...new Set((Array.isArray(body.offeringIds) ? body.offeringIds : []).map(String))];
+  if (ids.length === 0) throw new ApiError(400, 'Select at least one offering');
+
+  const offerings = await CourseOffering.find({ _id: { $in: ids } }).populate('course', 'code name');
+  if (offerings.length !== ids.length) throw new ApiError(404, 'Some of the selected offerings no longer exist');
+
+  const problems = [];
+  for (const offering of offerings) {
+    try {
+      if (body.isPublished) assertCanPublish(offering);
+      else assertCanUnpublish(offering);
+    } catch (err) {
+      if (!err.statusCode) throw err;
+      problems.push({ offeringId: offering._id, course: offering.course?.code, message: err.message });
+    }
+  }
+  if (problems.length) {
+    const verb = body.isPublished ? 'published' : 'unpublished';
+    throw new ApiError(409, problems.length === 1 ? problems[0].message : `${problems.length} offerings can't be ${verb}. ${problems[0].message}`, problems);
+  }
+
+  await CourseOffering.updateMany({ _id: { $in: ids } }, { $set: { isPublished: body.isPublished } });
+  res.json({ updated: ids.length, isPublished: body.isPublished });
 });
