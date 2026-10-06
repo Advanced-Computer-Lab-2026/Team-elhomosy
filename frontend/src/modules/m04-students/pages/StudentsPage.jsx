@@ -14,7 +14,15 @@ import {
 import { useUrlFilters } from "../../../hooks";
 export default function StudentsPage() {
   const navigate = useNavigate();
-
+  const FILTER_KEYS = [
+    "studentType",
+    "major",
+    "semester",
+    "standing",
+    "status",
+    "blockingStep",
+    "isActive",
+  ];
   // useUrlFilters synchronizes search, active filter chips, and pagination into the URL query string
   const {
     filters,
@@ -26,8 +34,7 @@ export default function StudentsPage() {
     clearAll,
     setPage,
     queryString,
-  } = useUrlFilters({ defaultLimit: 20 });
-
+  } = useUrlFilters(FILTER_KEYS, { defaultLimit: 20 });
   const [data, setData] = useState({ items: [], total: 0, page: 1, limit: 20 });
   const [loading, setLoading] = useState(false);
 
@@ -132,52 +139,52 @@ export default function StudentsPage() {
   const columns = [
     {
       id: "student",
+      key: "student",
       header: "Student",
       cell: (row) => <NameCell name={row.fullName} email={row.gucEmail} />,
+      render: (row) => <NameCell name={row.fullName} email={row.gucEmail} />,
     },
     {
       id: "studentId",
+      key: "studentId",
       header: "ID",
       cell: (row) => <span className="ot-mono">{row.studentId}</span>,
+      render: (row) => <span className="ot-mono">{row.studentId}</span>,
     },
     {
       id: "studentType",
+      key: "studentType",
       header: "Type",
       cell: (row) => <Tag label={row.studentType} />,
+      render: (row) => <Tag label={row.studentType} />,
     },
     {
       id: "major",
+      key: "major",
       header: "Major",
       cell: (row) => row.major,
+      render: (row) => row.major,
     },
     {
       id: "currentSemester",
+      key: "currentSemester",
       header: "Sem",
       cell: (row) => row.currentSemester,
+      render: (row) => row.currentSemester,
     },
     {
       id: "assignedAdvisor",
+      key: "assignedAdvisor",
       header: "Advisor",
       cell: (row) => row.assignedAdvisor || "—",
+      render: (row) => row.assignedAdvisor || "—",
     },
     {
       id: "workflowStatus",
-      header: "Workflow status",
+      key: "workflowStatus",
+      header: "Workflow Status",
       cell: (row) => <StatusBadge status={row.workflowStatus} />,
-    },
-    {
-      id: "blockingStep",
-      header: "Blocking step",
-      cell: (row) => row.blockingStep || "—",
-    },
-    {
-      id: "lastUpdate",
-      header: "Last update",
-      cell: (row) => (
-        <span style={{ color: "var(--muted)", fontSize: "12px" }}>
-          {row.lastUpdate}
-        </span>
-      ),
+      render: (row) => <StatusBadge status={row.workflowStatus} />,
     },
   ];
 
@@ -200,7 +207,8 @@ export default function StudentsPage() {
       {/* Req 7: Live search box with 300ms debounce */}
       <SearchBar
         value={search}
-        onChange={setSearch}
+        onChange={(val) => setSearch(val)}
+        onSearch={(val) => setSearch(val)}
         placeholder="Search by student ID, full name or GUC email"
       />
 
@@ -218,9 +226,10 @@ export default function StudentsPage() {
       {/* Req 6 & Req 9: Data table with clickable rows navigating to student details */}
       <DataTable
         columns={columns}
-        data={data.items}
+        rows={data.items || []}
+        data={data.items || []}
         loading={loading}
-        emptyMessage="No students match"
+        emptyMessage="No results"
         onRowClick={(row) => navigate(`/students/${row.studentId || row._id}`)}
       />
 

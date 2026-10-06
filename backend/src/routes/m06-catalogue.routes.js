@@ -4,6 +4,7 @@ import { ROLES } from '../constants/enums.js';
 import {
   createTerm,
   updateTerm,
+  listTerms, 
 } from '../controllers/m06-catalogue.controller.js';
 /**
  * MODULE 6: Terms & Course Catalogue  -  mounted at /api/catalogue
@@ -19,6 +20,7 @@ import {
 const router = Router();
 
 router.get('/_ping', (_req, res) => res.json({ module: 6, ok: true }));
+router.get('/terms', protect, listTerms);
 router.post('/terms', protect, authorize(ROLES.ADMIN), createTerm);
 router.put('/terms/:id', protect, authorize(ROLES.ADMIN), updateTerm);
 export default router;
