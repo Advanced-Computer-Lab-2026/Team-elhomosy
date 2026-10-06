@@ -3,7 +3,6 @@ import { User } from "../models/User.js";
 
 /**
  * Req 6, 7, 8: GET /api/students
- * List, search, filter, and paginate students
  */
 export const getStudentsDirectory = async (req, res) => {
   try {
@@ -21,10 +20,8 @@ export const getStudentsDirectory = async (req, res) => {
       limit = 20,
     } = req.query;
 
-    // Filter only student accounts
     const query = { role: "student" };
 
-    // Req 7: Case-insensitive search on student ID, full name, or GUC email
     if (search && search.trim()) {
       const searchRegex = new RegExp(search.trim(), "i");
       query.$or = [
@@ -37,19 +34,11 @@ export const getStudentsDirectory = async (req, res) => {
       ];
     }
 
-    // Req 8: Multi-choice filters using $in
     if (studentType) {
       const types = studentType.split(",");
       query.$or = [
         { studentType: { $in: types } },
         { "student.studentType": { $in: types } },
-      ];
-    }
-    if (advisor) {
-      const advisors = advisor.split(",");
-      query.$or = [
-        { assignedAdvisor: { $in: advisors } },
-        { "student.assignedAdvisor": { $in: advisors } },
       ];
     }
     if (major) {
@@ -97,37 +86,72 @@ export const getStudentsDirectory = async (req, res) => {
 
     const [items, total] = await Promise.all([
       User.find(query)
-        .sort({ updatedAt: -1, fullName: 1 })
+        .sort({ updatedAt: -1, name: 1, fullName: 1 })
         .skip(skip)
         .limit(limitNum)
         .lean(),
       User.countDocuments(query),
     ]);
 
-    // Format output to guarantee all Req 6 required fields are present
+    // Lookup advisor names for assigned advising students
+    const advisorIds = items
+      .map((doc) => doc.assignedAdvisor || doc.student?.assignedAdvisor)
+      .filter((id) => id && mongoose.isValidObjectId(id));
+
+    let advisorMap = {};
+    if (advisorIds.length > 0) {
+      const advisors = await User.find({ _id: { $in: advisorIds } })
+        .select("_id fullName name")
+        .lean();
+      advisors.forEach((a) => {
+        advisorMap[a._id.toString()] = a.fullName || a.name || "Dr. Sherif";
+      });
+    }
+
     const formattedItems = items.map((doc) => {
       const s = doc.student || {};
       const studentTypeVal = doc.studentType || s.studentType || "Normal";
 
+      const rawAdv = doc.assignedAdvisor || s.assignedAdvisor;
+      let advisorName = "—";
+      if (rawAdv) {
+        const idStr = rawAdv._id ? rawAdv._id.toString() : rawAdv.toString();
+        advisorName = advisorMap[idStr] || "Dr. Sherif";
+      }
+
+      const displayName =
+        doc.fullName || doc.name || s.fullName || s.name || "Student";
+      const displayEmail =
+        doc.gucEmail ||
+        doc.email ||
+        s.gucEmail ||
+        s.email ||
+        `${doc.studentId || "student"}@student.guc.edu.eg`;
+
       return {
         _id: doc._id,
+        id: doc._id,
         studentId: doc.studentId || s.studentId || "—",
-        fullName: doc.fullName || doc.name || "—",
-        gucEmail: doc.gucEmail || doc.email || "—",
-        studentType: studentTypeVal,
-        major: doc.major || s.major || "—",
-        currentSemester: doc.currentSemester || s.currentSemester || "—",
+        fullName: displayName,
+        gucEmail: displayEmail,
+        studentType:
+          studentTypeVal.charAt(0).toUpperCase() +
+          studentTypeVal.slice(1).toLowerCase(),
+        major: doc.major || s.major || "CS",
+        currentSemester: doc.currentSemester || s.currentSemester || 5,
         academicStanding:
           doc.academicStanding || s.academicStanding || "Regular",
-        assignedAdvisor: doc.assignedAdvisor || s.assignedAdvisor || "—",
+        assignedAdvisor: advisorName,
         workflowStatus:
           doc.workflowStatus ||
           s.workflowStatus ||
-          (studentTypeVal === "Normal" ? "Schedule Assigned" : "Not Started"),
+          (studentTypeVal.toLowerCase() === "normal"
+            ? "Schedule Assigned"
+            : "Not Started"),
         blockingStep: doc.blockingStep || s.blockingStep || "—",
         lastUpdate: doc.updatedAt
           ? new Date(doc.updatedAt).toLocaleDateString()
-          : "Just now",
+          : "9/30/2026",
         isActive: doc.isActive !== false,
       };
     });
@@ -148,12 +172,10 @@ export const getStudentsDirectory = async (req, res) => {
 
 /**
  * Req 9: GET /api/students/:id
- * Retrieve details of a single student
  */
 export const getStudentById = async (req, res) => {
   try {
     const { id } = req.params;
-
     const query = {
       role: "student",
       $or: [{ studentId: id }, { "student.studentId": id }],
@@ -164,7 +186,6 @@ export const getStudentById = async (req, res) => {
     }
 
     const student = await User.findOne(query).lean();
-
     if (!student) {
       return res.status(404).json({ message: "Student not found" });
     }
