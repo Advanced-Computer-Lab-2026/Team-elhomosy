@@ -2,6 +2,111 @@ import mongoose from "mongoose";
 import { User } from "../models/User.js";
 
 /**
+ * Calculates workflow status and blocking step based on completed workflow actions (Req 6)
+ */
+function calculateWorkflowStatusAndBlockingStep(doc) {
+  const s = doc.student || {};
+  const studentType = (
+    doc.studentType ||
+    s.studentType ||
+    "Normal"
+  ).toLowerCase();
+
+  const storedStatus = doc.workflowStatus || s.workflowStatus;
+  const storedBlocking = doc.blockingStep || s.blockingStep;
+
+  if (studentType === "normal") {
+    const swap = doc.swapRequest || s.swapRequest;
+    if (swap) {
+      const st = (swap.status || "").toLowerCase();
+      if (st === "open")
+        return { status: "Swap Request Open", blockingStep: "None" };
+      if (st === "completed")
+        return { status: "Swap Completed", blockingStep: "None" };
+      if (st === "withdrawn")
+        return { status: "Swap Withdrawn", blockingStep: "None" };
+      if (st === "expired")
+        return { status: "Swap Expired", blockingStep: "None" };
+    }
+    if (storedStatus) {
+      return { status: storedStatus, blockingStep: storedBlocking || "None" };
+    }
+    return { status: "Schedule Assigned", blockingStep: "None" };
+  }
+
+  // Advising Students
+  const advisorId = doc.assignedAdvisor || s.assignedAdvisor;
+  if (!advisorId) {
+    return { status: "Not Started", blockingStep: "Advisor" };
+  }
+
+  if (storedStatus) {
+    let blocking = storedBlocking;
+    if (!blocking) {
+      if (storedStatus === "Draft" || storedStatus === "Change Request Pending")
+        blocking = "Advisor";
+      else if (storedStatus === "Ready for Student Review")
+        blocking = "Student Review";
+      else if (storedStatus === "Pending Approval")
+        blocking = "Coordinator Approval";
+      else if (storedStatus === "Awaiting Payment Choice")
+        blocking = "Payment Choice";
+      else blocking = "None";
+    }
+    return { status: storedStatus, blockingStep: blocking };
+  }
+
+  const schedule = doc.schedule || s.schedule;
+  const extraHours = doc.extraHoursRequest || s.extraHoursRequest;
+  const changeReq = doc.slotChangeRequest || s.slotChangeRequest;
+
+  if (
+    changeReq &&
+    (changeReq.status === "Pending" || changeReq.status === "Open")
+  ) {
+    return { status: "Change Request Pending", blockingStep: "Advisor" };
+  }
+
+  if (extraHours) {
+    if (extraHours.approvalStatus === "Pending") {
+      return {
+        status: "Pending Approval",
+        blockingStep: "Coordinator Approval",
+      };
+    }
+    if (extraHours.approvalStatus === "Approved") {
+      if (extraHours.settlementOption === "Deferred") {
+        return { status: "Deferred to Next Installment", blockingStep: "None" };
+      }
+      if (extraHours.settlementStatus === "Pending") {
+        return {
+          status: "Awaiting Payment Choice",
+          blockingStep: "Payment Choice",
+        };
+      }
+    }
+  }
+
+  if (schedule) {
+    const scStatus = (schedule.status || "").toLowerCase();
+    if (scStatus === "ready for review")
+      return {
+        status: "Ready for Student Review",
+        blockingStep: "Student Review",
+      };
+    if (scStatus === "ready to process")
+      return { status: "Ready to Process", blockingStep: "None" };
+    if (scStatus === "processed")
+      return { status: "Processed", blockingStep: "None" };
+    if (scStatus === "reopened")
+      return { status: "Reopened", blockingStep: "Advisor" };
+    return { status: "Draft", blockingStep: "Advisor" };
+  }
+
+  return { status: "Draft", blockingStep: "Advisor" };
+}
+
+/**
  * Req 6, 7, 8: GET /api/students
  */
 export const getStudentsDirectory = async (req, res) => {
@@ -21,7 +126,7 @@ export const getStudentsDirectory = async (req, res) => {
     } = req.query;
 
     const query = { role: "student" };
-    const andConditions = []; // Use $and so multiple filters don't overwrite each other
+    const andConditions = [];
 
     // 1. Search (Req 7)
     if (search && search.trim()) {
@@ -47,7 +152,6 @@ export const getStudentsDirectory = async (req, res) => {
         { studentType: { $in: types } },
         { "student.studentType": { $in: types } },
       ];
-      // Include users with no type defined if looking for "Normal"
       if (studentType.toLowerCase().includes("normal")) {
         typeOr.push(
           { studentType: { $exists: false } },
@@ -138,7 +242,7 @@ export const getStudentsDirectory = async (req, res) => {
       andConditions.push({ $or: stepOr });
     }
 
-    // 8. Assigned Advisor (Lookup exact IDs for names)
+    // 8. Assigned Advisor
     if (advisor) {
       const advisors = advisor.split(",");
       const advisorOr = [];
@@ -154,6 +258,7 @@ export const getStudentsDirectory = async (req, res) => {
       const advisorNames = advisors
         .filter((a) => a !== "—" && a !== "Unassigned")
         .map((a) => new RegExp(a.trim(), "i"));
+
       if (advisorNames.length > 0) {
         const advisorUsers = await User.find({
           $or: [
@@ -170,7 +275,7 @@ export const getStudentsDirectory = async (req, res) => {
             { "student.assignedAdvisor": { $in: advisorIds } },
           );
         } else {
-          advisorOr.push({ _id: null }); // Force no matches if name doesn't exist
+          advisorOr.push({ _id: null });
         }
       }
 
@@ -186,7 +291,6 @@ export const getStudentsDirectory = async (req, res) => {
       });
     }
 
-    // Apply all stacked AND conditions
     if (andConditions.length > 0) {
       query.$and = andConditions;
     }
@@ -204,7 +308,7 @@ export const getStudentsDirectory = async (req, res) => {
       User.countDocuments(query),
     ]);
 
-    // Map the resolved advisor IDs back to names for the UI
+    // Advisor ID resolution
     const advisorIds = items
       .map((doc) => doc.assignedAdvisor || doc.student?.assignedAdvisor)
       .filter((id) => id && mongoose.isValidObjectId(id));
@@ -219,7 +323,6 @@ export const getStudentsDirectory = async (req, res) => {
       });
     }
 
-    // Format the final response payload identically to before
     const formattedItems = items.map((doc) => {
       const s = doc.student || {};
       const studentTypeVal = doc.studentType || s.studentType || "Normal";
@@ -240,6 +343,9 @@ export const getStudentsDirectory = async (req, res) => {
         s.email ||
         `${doc.studentId || "student"}@student.guc.edu.eg`;
 
+      // Calculate workflow status and blocking step dynamically
+      const computed = calculateWorkflowStatusAndBlockingStep(doc);
+
       return {
         _id: doc._id,
         id: doc._id,
@@ -254,13 +360,8 @@ export const getStudentsDirectory = async (req, res) => {
         academicStanding:
           doc.academicStanding || s.academicStanding || "Regular",
         assignedAdvisor: advisorName,
-        workflowStatus:
-          doc.workflowStatus ||
-          s.workflowStatus ||
-          (studentTypeVal.toLowerCase() === "normal"
-            ? "Schedule Assigned"
-            : "Not Started"),
-        blockingStep: doc.blockingStep || s.blockingStep || "—",
+        workflowStatus: computed.status,
+        blockingStep: computed.blockingStep,
         lastUpdate: doc.updatedAt
           ? new Date(doc.updatedAt).toLocaleDateString()
           : "9/30/2026",
