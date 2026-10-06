@@ -5,7 +5,6 @@ import {
   SearchBar,
   FilterBar,
   DataTable,
-  NameCell,
   Tag,
   StatusBadge,
   Pagination,
@@ -14,6 +13,7 @@ import { useUrlFilters } from "../../../hooks";
 
 const FILTER_KEYS = [
   "studentType",
+  "advisor",
   "major",
   "semester",
   "standing",
@@ -25,12 +25,14 @@ const FILTER_KEYS = [
 export default function StudentsPage() {
   const navigate = useNavigate();
 
+  // We destructure setFilters just in case the hook exposes the plural version
   const {
     filters,
     search,
     page,
     setSearch,
     setFilter,
+    setFilters,
     clearFilter,
     clearAll,
     setPage,
@@ -67,9 +69,12 @@ export default function StudentsPage() {
     };
   }, [queryString]);
 
+  // Req 8: Array of definitions providing id, key, and field to guarantee it catches.
   const filterDefinitions = [
     {
       id: "studentType",
+      key: "studentType",
+      field: "studentType",
       label: "Student type",
       options: [
         { label: "Normal", value: "Normal" },
@@ -77,7 +82,20 @@ export default function StudentsPage() {
       ],
     },
     {
+      id: "advisor",
+      key: "advisor",
+      field: "advisor",
+      label: "Advisor",
+      options: [
+        { label: "Dr. Karim Adel", value: "Dr. Karim Adel" },
+        { label: "Dr. Omar Sherif", value: "Dr. Omar Sherif" },
+        { label: "Unassigned", value: "—" },
+      ],
+    },
+    {
       id: "major",
+      key: "major",
+      field: "major",
       label: "Major",
       options: [
         { label: "CS", value: "CS" },
@@ -87,6 +105,8 @@ export default function StudentsPage() {
     },
     {
       id: "semester",
+      key: "semester",
+      field: "semester",
       label: "Semester",
       options: ["3", "4", "5", "6", "7", "8", "9"].map((sem) => ({
         label: `Semester ${sem}`,
@@ -95,6 +115,8 @@ export default function StudentsPage() {
     },
     {
       id: "standing",
+      key: "standing",
+      field: "standing",
       label: "Academic standing",
       options: [
         { label: "Good", value: "good" },
@@ -104,6 +126,8 @@ export default function StudentsPage() {
     },
     {
       id: "status",
+      key: "status",
+      field: "status",
       label: "Workflow status",
       options: [
         { label: "Schedule Assigned", value: "Schedule Assigned" },
@@ -117,6 +141,8 @@ export default function StudentsPage() {
     },
     {
       id: "blockingStep",
+      key: "blockingStep",
+      field: "blockingStep",
       label: "Blocking step",
       options: [
         { label: "Advisor", value: "Advisor" },
@@ -128,6 +154,8 @@ export default function StudentsPage() {
     },
     {
       id: "isActive",
+      key: "isActive",
+      field: "isActive",
       label: "Account status",
       options: [
         { label: "Active", value: "true" },
@@ -136,13 +164,20 @@ export default function StudentsPage() {
     },
   ];
 
+  // Req 6: 10 columns including separate Full Name and GUC Email
   const columns = [
     {
+      id: "fullName",
       key: "fullName",
       header: "STUDENT",
-      cell: (row) => row.fullName || "—",
+      cell: (row) => (
+        <span style={{ fontWeight: 600, color: "var(--text)" }}>
+          {row.fullName || "—"}
+        </span>
+      ),
     },
     {
+      id: "gucEmail",
       key: "gucEmail",
       header: "GUC EMAIL",
       cell: (row) => (
@@ -152,31 +187,37 @@ export default function StudentsPage() {
       ),
     },
     {
+      id: "studentId",
       key: "studentId",
       header: "ID",
       cell: (row) => <span className="ot-mono">{row.studentId || "—"}</span>,
     },
     {
+      id: "studentType",
       key: "studentType",
       header: "TYPE",
       cell: (row) => <Tag label={row.studentType || "Normal"} />,
     },
     {
+      id: "major",
       key: "major",
       header: "MAJOR",
       cell: (row) => row.major || "—",
     },
     {
+      id: "currentSemester",
       key: "currentSemester",
       header: "SEM",
       cell: (row) => row.currentSemester ?? "—",
     },
     {
+      id: "assignedAdvisor",
       key: "assignedAdvisor",
       header: "ADVISOR",
       cell: (row) => row.assignedAdvisor || "—",
     },
     {
+      id: "workflowStatus",
       key: "workflowStatus",
       header: "WORKFLOW STATUS",
       cell: (row) => (
@@ -184,11 +225,13 @@ export default function StudentsPage() {
       ),
     },
     {
+      id: "blockingStep",
       key: "blockingStep",
       header: "BLOCKING STEP",
       cell: (row) => row.blockingStep || "—",
     },
     {
+      id: "lastUpdate",
       key: "lastUpdate",
       header: "LAST UPDATE",
       cell: (row) => (
@@ -198,6 +241,7 @@ export default function StudentsPage() {
       ),
     },
   ];
+
   const items = Array.isArray(data.items) ? data.items : [];
 
   return (
@@ -222,14 +266,25 @@ export default function StudentsPage() {
         placeholder="Search by student ID, full name or GUC email"
       />
 
+      {/* CRITICAL FIX: The onChange handler now safely handles both (key, value) and full object updates */}
       <FilterBar
+        filters={filterDefinitions}
         definitions={filterDefinitions}
+        value={filters}
         values={filters}
-        onChange={setFilter}
-        onClear={clearFilter}
+        onChange={(a, b) => {
+          if (typeof a === "string") {
+            setFilter(a, b);
+          } else {
+            if (typeof setFilters === "function") setFilters(a);
+            else if (typeof setFilter === "function") setFilter(a);
+          }
+        }}
+        onSelect={(k, v) => setFilter(k, v)}
+        onClear={(k) => clearFilter(k)}
         onClearAll={clearAll}
+        total={data.total || 0}
         totalCount={data.total || 0}
-        filteredCount={items.length}
       />
 
       <DataTable

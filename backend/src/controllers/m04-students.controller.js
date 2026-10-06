@@ -21,63 +21,174 @@ export const getStudentsDirectory = async (req, res) => {
     } = req.query;
 
     const query = { role: "student" };
+    const andConditions = []; // Use $and so multiple filters don't overwrite each other
 
+    // 1. Search (Req 7)
     if (search && search.trim()) {
       const searchRegex = new RegExp(search.trim(), "i");
-      query.$or = [
-        { studentId: searchRegex },
-        { "student.studentId": searchRegex },
-        { fullName: searchRegex },
-        { name: searchRegex },
-        { gucEmail: searchRegex },
-        { email: searchRegex },
-      ];
+      andConditions.push({
+        $or: [
+          { studentId: searchRegex },
+          { "student.studentId": searchRegex },
+          { fullName: searchRegex },
+          { name: searchRegex },
+          { gucEmail: searchRegex },
+          { email: searchRegex },
+        ],
+      });
     }
 
+    // 2. Student Type
     if (studentType) {
-      const types = studentType.split(",");
-      query.$or = [
+      const types = studentType
+        .split(",")
+        .map((t) => new RegExp(`^${t.trim()}$`, "i"));
+      const typeOr = [
         { studentType: { $in: types } },
         { "student.studentType": { $in: types } },
       ];
+      // Include users with no type defined if looking for "Normal"
+      if (studentType.toLowerCase().includes("normal")) {
+        typeOr.push(
+          { studentType: { $exists: false } },
+          { "student.studentType": { $exists: false } },
+        );
+      }
+      andConditions.push({ $or: typeOr });
     }
+
+    // 3. Major
     if (major) {
-      const majors = major.split(",");
-      query.$or = [
-        { major: { $in: majors } },
-        { "student.major": { $in: majors } },
-      ];
+      const majors = major
+        .split(",")
+        .map((m) => new RegExp(`^${m.trim()}$`, "i"));
+      andConditions.push({
+        $or: [{ major: { $in: majors } }, { "student.major": { $in: majors } }],
+      });
     }
+
+    // 4. Semester
     if (semester) {
       const sems = semester.split(",").map(Number);
-      query.$or = [
-        { currentSemester: { $in: sems } },
-        { "student.currentSemester": { $in: sems } },
-      ];
+      andConditions.push({
+        $or: [
+          { currentSemester: { $in: sems } },
+          { "student.currentSemester": { $in: sems } },
+        ],
+      });
     }
+
+    // 5. Academic Standing
     if (standing) {
-      const standings = standing.split(",");
-      query.$or = [
+      const standings = standing
+        .split(",")
+        .map((s) => new RegExp(`^${s.trim()}$`, "i"));
+      const standOr = [
         { academicStanding: { $in: standings } },
         { "student.academicStanding": { $in: standings } },
       ];
+      if (standing.toLowerCase().includes("regular")) {
+        standOr.push(
+          { academicStanding: { $exists: false } },
+          { "student.academicStanding": { $exists: false } },
+        );
+      }
+      andConditions.push({ $or: standOr });
     }
+
+    // 6. Workflow Status
     if (status) {
-      const statuses = status.split(",");
-      query.$or = [
+      const statuses = status
+        .split(",")
+        .map((s) => new RegExp(`^${s.trim()}$`, "i"));
+      const statusOr = [
         { workflowStatus: { $in: statuses } },
         { "student.workflowStatus": { $in: statuses } },
       ];
+      if (
+        status.toLowerCase().includes("not started") ||
+        status.toLowerCase().includes("schedule assigned")
+      ) {
+        statusOr.push(
+          { workflowStatus: { $exists: false } },
+          { "student.workflowStatus": { $exists: false } },
+        );
+      }
+      andConditions.push({ $or: statusOr });
     }
+
+    // 7. Blocking Step
     if (blockingStep) {
-      const steps = blockingStep.split(",");
-      query.$or = [
+      const steps = blockingStep
+        .split(",")
+        .map((s) => new RegExp(`^${s.trim()}$`, "i"));
+      const stepOr = [
         { blockingStep: { $in: steps } },
         { "student.blockingStep": { $in: steps } },
       ];
+      if (
+        blockingStep.toLowerCase().includes("none") ||
+        blockingStep.includes("—")
+      ) {
+        stepOr.push(
+          { blockingStep: { $exists: false } },
+          { "student.blockingStep": { $exists: false } },
+        );
+      }
+      andConditions.push({ $or: stepOr });
     }
+
+    // 8. Assigned Advisor (Lookup exact IDs for names)
+    if (advisor) {
+      const advisors = advisor.split(",");
+      const advisorOr = [];
+
+      if (advisors.includes("—") || advisors.includes("Unassigned")) {
+        advisorOr.push(
+          { assignedAdvisor: { $exists: false } },
+          { assignedAdvisor: null },
+          { "student.assignedAdvisor": { $exists: false } },
+        );
+      }
+
+      const advisorNames = advisors
+        .filter((a) => a !== "—" && a !== "Unassigned")
+        .map((a) => new RegExp(a.trim(), "i"));
+      if (advisorNames.length > 0) {
+        const advisorUsers = await User.find({
+          $or: [
+            { fullName: { $in: advisorNames } },
+            { name: { $in: advisorNames } },
+          ],
+        })
+          .select("_id")
+          .lean();
+        const advisorIds = advisorUsers.map((u) => u._id);
+        if (advisorIds.length > 0) {
+          advisorOr.push(
+            { assignedAdvisor: { $in: advisorIds } },
+            { "student.assignedAdvisor": { $in: advisorIds } },
+          );
+        } else {
+          advisorOr.push({ _id: null }); // Force no matches if name doesn't exist
+        }
+      }
+
+      if (advisorOr.length > 0) {
+        andConditions.push({ $or: advisorOr });
+      }
+    }
+
+    // 9. Account Status
     if (isActive !== undefined && isActive !== "") {
-      query.isActive = isActive === "true" || isActive === true;
+      andConditions.push({
+        isActive: isActive === "true" || isActive === true,
+      });
+    }
+
+    // Apply all stacked AND conditions
+    if (andConditions.length > 0) {
+      query.$and = andConditions;
     }
 
     const pageNum = Math.max(1, parseInt(page, 10));
@@ -93,7 +204,7 @@ export const getStudentsDirectory = async (req, res) => {
       User.countDocuments(query),
     ]);
 
-    // Lookup advisor names for assigned advising students
+    // Map the resolved advisor IDs back to names for the UI
     const advisorIds = items
       .map((doc) => doc.assignedAdvisor || doc.student?.assignedAdvisor)
       .filter((id) => id && mongoose.isValidObjectId(id));
@@ -108,6 +219,7 @@ export const getStudentsDirectory = async (req, res) => {
       });
     }
 
+    // Format the final response payload identically to before
     const formattedItems = items.map((doc) => {
       const s = doc.student || {};
       const studentTypeVal = doc.studentType || s.studentType || "Normal";
