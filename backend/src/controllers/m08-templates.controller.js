@@ -1,9 +1,9 @@
 import mongoose from 'mongoose';
-import { CourseOffering, ScheduleTemplate, StudentSchedule, Term } from '../models/index.js';
-import { MAJORS, SLOT_TYPES } from '../constants/enums.js';
+import { CourseOffering, ScheduleTemplate, StudentSchedule, Term, User } from '../models/index.js';
+import { MAJORS, NORMAL_WORKFLOW_STATUSES, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { escapeRegex, paging, toArray } from '../utils/query.js';
+import { escapeRegex, paging, studentSearch, toArray } from '../utils/query.js';
 
 /**
  * MODULE 8: Schedule Templates & Preferences.
@@ -631,5 +631,191 @@ export const updateTemplate = asyncHandler(async (req, res) => {
   }
 
   res.json({ template: await presentTemplate(template._id), moves, swappedWith: others.map((o) => o.studyGroup) });
+});
+
+// ---------------------------------------------------------------- normal students and their study groups (req 30)
+
+// The workflow status a normal student gets once a standard schedule group is assigned (derived, never typed in)
+const SCHEDULE_ASSIGNED = NORMAL_WORKFLOW_STATUSES[0]; // 'Schedule Assigned'
+const NO_GROUP = 'none'; // ?group=none -> students not in any study group this term
+
+/**
+ * GET /api/templates/students?term=&search=&major=CS,DMET&semester=5,7&group=7CS1,none&page=&limit=
+ * The "Student groups" page: every active normal student with the study group they follow in the term (current term
+ * by default). search = student ID, full name or GUC email; group = study group labels and/or "none".
+ * Returns { items, total, page, limit, term, groups } where groups = the term's study group labels (for the filter).
+ */
+export const listGroupStudents = asyncHandler(async (req, res) => {
+  const term = await resolveTerm(req.query.term);
+  const { page, limit, skip } = paging(req.query, { defaultLimit: 20, maxLimit: 100 });
+
+  // Which study group each student follows this term
+  const schedules = await StudentSchedule.find({ term: term._id, kind: 'standard', template: { $ne: null } })
+    .populate('template', 'studyGroup')
+    .select('student template')
+    .lean();
+  const groupOf = new Map(schedules.filter((s) => s.template).map((s) => [String(s.student), s.template.studyGroup]));
+  const labels = (await ScheduleTemplate.find({ term: term._id }).select('studyGroup semester major groupNumber').sort({ semester: 1, major: 1, groupNumber: 1 }).lean()).map((t) => t.studyGroup);
+
+  const filter = {
+    role: ROLES.STUDENT,
+    isActive: true,
+    'student.studentType': STUDENT_TYPES.NORMAL,
+    ...studentSearch(req.query.search),
+  };
+  const majors = toArray(req.query.major);
+  if (majors) filter['student.major'] = { $in: majors };
+  const semesters = toArray(req.query.semester)?.map(Number).filter(Number.isInteger);
+  if (semesters?.length) filter['student.currentSemester'] = { $in: semesters };
+  const groups = toArray(req.query.group);
+  if (groups?.length) {
+    const inGroups = [...groupOf].filter(([, label]) => groups.includes(label)).map(([id]) => new mongoose.Types.ObjectId(id));
+    const or = [{ _id: { $in: inGroups } }];
+    if (groups.includes(NO_GROUP)) or.push({ _id: { $nin: [...groupOf.keys()].map((id) => new mongoose.Types.ObjectId(id)) } });
+    filter.$and = [{ $or: or }];
+  }
+
+  const [students, total] = await Promise.all([
+    User.find(filter).sort({ 'student.currentSemester': 1, 'student.major': 1, fullName: 1 }).skip(skip).limit(limit).lean(),
+    User.countDocuments(filter),
+  ]);
+
+  res.json({
+    items: students.map((u) => ({
+      _id: u._id,
+      fullName: u.fullName,
+      email: u.email,
+      studentId: u.student.studentId,
+      major: u.student.major,
+      semester: u.student.currentSemester,
+      currentGroup: groupOf.get(String(u._id)) ?? null, // e.g. "7CS1", or null when not in any group this term
+    })),
+    total,
+    page,
+    limit,
+    term: termSummary(term),
+    groups: labels,
+  });
+});
+
+/**
+ * PATCH /api/templates/:id/students   Body: { studentIds: [...] }   (req 30)
+ * Assigns (or reassigns) normal students to this study group. Each student's processed schedule becomes a copy of
+ * the template, and they take one seat in each of its groups; a student moving from another group gives those seats
+ * back. Rules:
+ *  - published templates only; normal students with an active account, of the template's major and semester
+ *  - all or nothing: if any group is full (net of the students leaving it) nothing changes, and the message says which
+ *  - students already in this group are skipped
+ * Afterwards each student's workflow status is "Schedule Assigned" and their study group label is the template's.
+ */
+export const assignStudents = asyncHandler(async (req, res) => {
+  if (!isId(req.params.id)) throw new ApiError(400, 'Invalid template id');
+  const template = await ScheduleTemplate.findById(req.params.id);
+  if (!template) throw new ApiError(404, 'Template not found');
+  if (!template.isPublished) throw new ApiError(400, `${template.studyGroup} is a draft. Publish it before assigning students`);
+
+  const ids = Array.isArray(req.body.studentIds) ? [...new Set(req.body.studentIds.map(String))] : [];
+  if (ids.length === 0) throw new ApiError(400, 'Choose at least one student');
+  if (ids.length > 200) throw new ApiError(400, 'Assign at most 200 students at a time');
+  if (ids.some((id) => !isId(id))) throw new ApiError(400, 'Invalid student id');
+
+  const students = await User.find({ _id: { $in: ids } });
+  if (students.length !== ids.length) throw new ApiError(404, 'One of the chosen students no longer exists');
+  for (const u of students) {
+    const s = u.student;
+    if (u.role !== ROLES.STUDENT || s?.studentType !== STUDENT_TYPES.NORMAL) throw new ApiError(400, `${u.fullName} is not a normal student`);
+    if (!u.isActive) throw new ApiError(400, `${u.fullName}'s account is deactivated`);
+    if (s.major !== template.major || s.currentSemester !== template.semester) {
+      throw new ApiError(400, `${u.fullName} is ${s.major} semester ${s.currentSemester}, but ${template.studyGroup} is for ${template.major} semester ${template.semester}`);
+    }
+  }
+
+  // Their current schedules this term: who is already here, who moves from another group, who has none yet
+  const existing = await StudentSchedule.find({ term: template.term, student: { $in: ids } }).populate('template', 'studyGroup');
+  const scheduleOf = new Map(existing.map((s) => [String(s.student), s]));
+  const moving = students.filter((u) => String(scheduleOf.get(String(u._id))?.template?._id) !== String(template._id));
+  const skipped = students.length - moving.length;
+  if (moving.length === 0) {
+    return res.json({ template: await presentTemplate(template._id), assigned: 0, skipped, moved: [] });
+  }
+
+  // Seats: everyone takes the template's groups; students moving from another group give theirs back (net per group)
+  const after = template.entries.map((x) => plainEntry(x.toObject()));
+  const changes = seatChanges(
+    moving.map((u) => {
+      const old = scheduleOf.get(String(u._id));
+      return { count: 1, before: old ? old.entries.map((x) => plainEntry(x.toObject())) : [], after };
+    })
+  );
+  const taken = [];
+  const snapshots = moving.map((u) => ({ student: u._id, before: scheduleOf.get(String(u._id))?.toObject() ?? null }));
+  const now = new Date();
+  let wroteSchedules = false;
+  try {
+    for (const c of changes.filter((x) => x.n > 0)) {
+      const doc = await CourseOffering.findById(c.offering);
+      const g = doc.groups.id(c.group);
+      if (!(await takeSeats(c.offering, g, c.n))) {
+        const fresh = (await CourseOffering.findById(c.offering)).groups.id(c.group);
+        const free = Math.max(0, fresh.maxCapacity - fresh.assignedCount);
+        throw new ApiError(409, `${await groupName(c.offering, c.group)} has ${free} seat${free === 1 ? '' : 's'} left, but ${c.n} more student${c.n === 1 ? '' : 's'} would need it. Nobody was assigned`);
+      }
+      taken.push(c);
+    }
+
+    // The processed schedule = a copy of the template (one schedule per student per term)
+    wroteSchedules = true;
+    await StudentSchedule.bulkWrite(
+      moving.map((u) => ({
+        updateOne: {
+          filter: { student: u._id, term: template.term },
+          update: {
+            $set: {
+              kind: 'standard',
+              template: template._id,
+              groupNumber: template.groupNumber,
+              status: 'processed',
+              entries: after.map((e) => ({ ...e, isMandatory: false })),
+              processedAt: now,
+            },
+            $inc: { version: 1 },
+          },
+          upsert: true,
+        },
+      }))
+    );
+  } catch (err) {
+    // Put every schedule back exactly as it was (raw write, so timestamps stay too), then give back the seats taken
+    if (wroteSchedules) {
+      for (const snap of snapshots) {
+        if (snap.before) await StudentSchedule.collection.replaceOne({ _id: snap.before._id }, snap.before);
+        else await StudentSchedule.deleteOne({ student: snap.student, term: template.term });
+      }
+    }
+    for (const c of taken) await releaseSeats(c.offering, c.group, c.n);
+    throw err;
+  }
+
+  await User.updateMany(
+    { _id: { $in: moving.map((u) => u._id) } },
+    {
+      $set: {
+        'student.studyGroup': template.studyGroup,
+        'student.workflow.status': SCHEDULE_ASSIGNED,
+        'student.workflow.blockingStep': null,
+        'student.workflow.updatedAt': now,
+      },
+    }
+  );
+  for (const c of changes.filter((x) => x.n < 0)) await releaseSeats(c.offering, c.group, -c.n);
+
+  res.json({
+    template: await presentTemplate(template._id),
+    assigned: moving.length,
+    skipped,
+    moved: moving
+      .filter((u) => scheduleOf.get(String(u._id))?.template)
+      .map((u) => ({ fullName: u.fullName, from: scheduleOf.get(String(u._id)).template.studyGroup })),
+  });
 });
 
