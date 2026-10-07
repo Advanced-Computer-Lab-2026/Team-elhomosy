@@ -30,3 +30,10 @@ export const fetchSwapDestinations = () => api.get('/templates/swap-destinations
 
 // Req 29 (students who follow the template move with it: schedules + seats)
 export const updateTemplate = (id, body) => api.put(`/templates/${id}`, body).then((r) => ({ ...r.data.template, moves: r.data.moves ?? [] }));
+
+// Req 57 (advising student): my scheduling preferences for the current term
+// -> { term: { name, advisingDeadline }, open, preferences }   (preferences = null when none submitted yet)
+export const fetchMyPreferences = () => api.get('/templates/preferences/me').then((r) => r.data);
+
+// Req 57: submit / update them (refused after the advising deadline) -> same shape as fetchMyPreferences
+export const saveMyPreferences = (body) => api.put('/templates/preferences/me', body).then((r) => r.data);

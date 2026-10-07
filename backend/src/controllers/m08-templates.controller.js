@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
-import { CourseOffering, ScheduleTemplate, StudentSchedule, Term, User } from '../models/index.js';
-import { MAJORS, NORMAL_WORKFLOW_STATUSES, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js';
+import { CourseOffering, PREFERENCE_KEYS, ScheduleTemplate, SchedulingPreference, StudentSchedule, Term, User } from '../models/index.js';
+import { DAYS, GUC_SLOTS, MAJORS, NORMAL_WORKFLOW_STATUSES, ROLES, SLOT_TYPES, STUDENT_TYPES, TIME_REGEX } from '../constants/enums.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, studentSearch, toArray } from '../utils/query.js';
@@ -10,6 +10,8 @@ import { escapeRegex, paging, studentSearch, toArray } from '../utils/query.js';
  * Slice 1 (req 28): create a standard schedule template, list templates, open one, and the
  * options (terms + published offerings) the create form picks from.
  * Slice 2 (req 29): update a template; students who follow it move with it (schedules + seats).
+ * Req 30 assigns students to a template, req 34 shows a normal student the groups they could swap into, and
+ * req 57 lets an advising student submit their scheduling preferences.
  * Rule for both: lectures can be shared, but each study group has its OWN tutorial and lab groups.
  * Only the Module 8 owner edits this file.
  */
@@ -871,3 +873,132 @@ export const getSwapDestinations = asyncHandler(async (req, res) => {
   res.json({ term: termInfo, current: forStudent(current), groups: groups.filter(Boolean).map(forStudent) });
 });
 
+// ---------------------------------------------------------------- /api/templates/preferences/me   (req 57)
+
+const DAY_LISTS = ['preferredDays', 'avoidedDays', 'desiredDaysOff'];
+const RANGE_LISTS = ['preferredTimeRanges', 'avoidedTimeRanges'];
+const MAX_ITEMS = 20; // per kind, so one request can't grow the document without limit
+const DAY_START = GUC_SLOTS[0].start; // 08:15, slot 1 starts
+const DAY_END = GUC_SLOTS.at(-1).end; // 17:15, slot 5 ends
+
+/** Editing is open until the end of the advising deadline day. */
+const preferencesOpen = (term) => {
+  const end = new Date(term.advisingDeadline);
+  end.setUTCHours(23, 59, 59, 999);
+  return Date.now() <= end.getTime();
+};
+
+const preferenceTerm = (term) => ({ ...termSummary(term), advisingDeadline: term.advisingDeadline });
+
+const rangesOf = (list) => list.map(({ day, start, end }) => ({ day, start, end }));
+
+/** What the student (and later their advisor, req 58) sees; null when nothing was submitted. */
+const presentPreferences = (p) =>
+  p
+    ? {
+        preferredDays: p.preferredDays,
+        avoidedDays: p.avoidedDays,
+        desiredDaysOff: p.desiredDaysOff,
+        preferredTimeRanges: rangesOf(p.preferredTimeRanges),
+        avoidedTimeRanges: rangesOf(p.avoidedTimeRanges),
+        preferredGroups: p.preferredGroups,
+        note: p.note ?? '',
+        priorityOrder: p.priorityOrder,
+        updatedAt: p.updatedAt,
+      }
+    : null;
+
+const listOf = (body, key) => {
+  const v = body[key] ?? [];
+  if (!Array.isArray(v)) throw new ApiError(400, `${key} must be a list`);
+  if (v.length > MAX_ITEMS) throw new ApiError(400, `At most ${MAX_ITEMS} items per preference type`);
+  return v;
+};
+
+/**
+ * Checks and cleans a preferences body (req 57). Rules:
+ *  - days are teaching days (Saturday..Thursday); a time range's day may also be 'Any'
+ *  - every time range has a valid start and end ("HH:mm"), ends after it starts and stays inside the teaching
+ *    day (08:15, the start of slot 1, to 17:15, the end of slot 5)
+ *  - group numbers are whole numbers from 1
+ *  - the same day can't be both preferred and avoided, and a desired day off can't also be a preferred day
+ *  - priorityOrder has no repeats and only known kinds; empty kinds are dropped and filled kinds missing
+ *    from it are added at the end, so the order always covers exactly what was submitted
+ */
+function cleanPreferences(body) {
+  const clean = {};
+
+  for (const key of DAY_LISTS) {
+    const days = listOf(body, key);
+    const bad = days.find((d) => !DAYS.includes(d));
+    if (bad !== undefined) throw new ApiError(400, `"${bad}" is not a teaching day`);
+    clean[key] = DAYS.filter((d) => days.includes(d)); // week order, no repeats
+  }
+
+  for (const key of RANGE_LISTS) {
+    const seen = new Set();
+    clean[key] = [];
+    for (const r of listOf(body, key)) {
+      const day = r?.day ?? 'Any';
+      if (day !== 'Any' && !DAYS.includes(day)) throw new ApiError(400, `"${day}" is not a teaching day`);
+      if (!TIME_REGEX.test(r?.start ?? '') || !TIME_REGEX.test(r?.end ?? '')) {
+        throw new ApiError(400, 'Every time range needs a start and an end time (HH:mm)');
+      }
+      if (r.end <= r.start) throw new ApiError(400, `The time range ${r.start}-${r.end} must end after it starts`);
+      if (r.start < DAY_START || r.end > DAY_END) throw new ApiError(400, `Times must be between ${DAY_START} and ${DAY_END}, the teaching day`);
+      const k = `${day} ${r.start} ${r.end}`;
+      if (!seen.has(k)) clean[key].push({ day, start: r.start, end: r.end });
+      seen.add(k);
+    }
+  }
+
+  const groups = listOf(body, 'preferredGroups');
+  if (groups.some((g) => !Number.isInteger(g) || g < 1)) throw new ApiError(400, 'Group numbers must be whole numbers from 1');
+  clean.preferredGroups = [...new Set(groups)].sort((a, b) => a - b);
+
+  const both = clean.preferredDays.find((d) => clean.avoidedDays.includes(d));
+  if (both) throw new ApiError(400, `${both} can't be both a preferred and an avoided day`);
+  const offAndPreferred = clean.desiredDaysOff.find((d) => clean.preferredDays.includes(d));
+  if (offAndPreferred) throw new ApiError(400, `${offAndPreferred} can't be both a day off and a preferred day`);
+
+  const note = body.note ?? '';
+  if (typeof note !== 'string') throw new ApiError(400, 'The note must be text');
+  if (note.trim().length > 1000) throw new ApiError(400, 'The note can be at most 1000 characters');
+  clean.note = note.trim();
+
+  const order = body.priorityOrder ?? [];
+  if (!Array.isArray(order)) throw new ApiError(400, 'priorityOrder must be a list');
+  const unknown = order.find((k) => !PREFERENCE_KEYS.includes(k));
+  if (unknown !== undefined) throw new ApiError(400, `Unknown preference type "${unknown}"`);
+  if (new Set(order).size !== order.length) throw new ApiError(400, 'Each preference type can appear only once in the priority order');
+  const filled = PREFERENCE_KEYS.filter((k) => clean[k].length > 0);
+  clean.priorityOrder = [...order.filter((k) => filled.includes(k)), ...filled.filter((k) => !order.includes(k))];
+
+  return clean;
+}
+
+/**
+ * GET: the logged-in advising student's preferences for the current term (null when none yet), the term with its
+ * advising deadline, and whether editing is still open.
+ */
+export const getMyPreferences = asyncHandler(async (req, res) => {
+  const term = await resolveTerm();
+  const prefs = await SchedulingPreference.findOne({ student: req.user._id, term: term._id }).lean();
+  res.json({ term: preferenceTerm(term), open: preferencesOpen(term), preferences: presentPreferences(prefs) });
+});
+
+/**
+ * PUT: submit or update (upsert) the logged-in advising student's preferences for the current term.
+ * Refused after the term's advising deadline. Preferences are wishes: nothing here changes a schedule.
+ */
+export const saveMyPreferences = asyncHandler(async (req, res) => {
+  const term = await resolveTerm();
+  if (!preferencesOpen(term)) throw new ApiError(403, 'The advising deadline has passed, so preferences can no longer be changed');
+  const clean = cleanPreferences(req.body ?? {});
+  const prefs = await SchedulingPreference.findOneAndUpdate(
+    { student: req.user._id, term: term._id },
+    { $set: clean },
+    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+  ).lean();
+  res.json({ term: preferenceTerm(term), open: true, preferences: presentPreferences(prefs) });
+});
