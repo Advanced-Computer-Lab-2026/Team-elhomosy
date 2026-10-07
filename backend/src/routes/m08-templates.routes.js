@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { protect, authorize } from '../middleware/auth.js';
 import { ROLES } from '../constants/enums.js';
-import { createTemplate, getTemplate, getTemplateOptions, listTemplates } from '../controllers/m08-templates.controller.js';
+import { createTemplate, getTemplate, getTemplateOptions, listTemplates, updateTemplate } from '../controllers/m08-templates.controller.js';
 
 /**
  * MODULE 8: Schedule Templates & Preferences  -  mounted at /api/templates
@@ -9,10 +9,10 @@ import { createTemplate, getTemplate, getTemplateOptions, listTemplates } from '
  * Put the logic in controllers/m08-templates.controller.js
  *
  * Endpoints:
- *   28 GET  /api/templates/options?term=&major=&semester=   terms + published offerings for the form   <- done
+ *   28 GET  /api/templates/options?term=&major=&semester=&exclude=   terms + published offerings for the form   <- done
  *   28 GET  /api/templates?term=&search=&major=&semester=&status=   and   GET /api/templates/:id     <- done
  *   28 POST /api/templates                                                                            <- done
- *   29 PUT /api/templates/:id
+ *   29 PUT  /api/templates/:id                                                                        <- done
  *   30 PATCH /api/templates/:id/students { studentIds }
  *   34 GET /api/templates/swap-destinations
  *   57 PUT /api/templates/preferences/me     58 GET /api/templates/preferences/:studentId
@@ -26,5 +26,6 @@ router.get('/options', protect, authorize(ROLES.COORDINATOR), getTemplateOptions
 router.get('/', protect, authorize(ROLES.COORDINATOR), listTemplates);
 router.post('/', protect, authorize(ROLES.COORDINATOR), createTemplate);
 router.get('/:id', protect, authorize(ROLES.COORDINATOR), getTemplate);
+router.put('/:id', protect, authorize(ROLES.COORDINATOR), updateTemplate);
 
 export default router;
