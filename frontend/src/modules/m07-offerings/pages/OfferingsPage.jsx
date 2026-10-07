@@ -11,10 +11,12 @@ import NewOfferingDrawer from '../components/NewOfferingDrawer';
  */
 export default function OfferingsPage() {
   const [selectedId, setSelectedId] = useState(null);
-  const [refreshKey, setRefreshKey] = useState(0); // bump it to make the list reload
+  const [listKey, setListKey] = useState(0); // bump it to make the list reload
+  const [detailKey, setDetailKey] = useState(0); // bump it to make the right panel reload
   const [creating, setCreating] = useState(false);
 
-  const refreshList = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const refreshList = useCallback(() => setListKey((k) => k + 1), []);
+  const refreshDetail = useCallback(() => setDetailKey((k) => k + 1), []);
 
   return (
     <>
@@ -29,8 +31,16 @@ export default function OfferingsPage() {
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)', gap: 'var(--space-4)', alignItems: 'start' }}>
-        <OfferingsList selectedId={selectedId} onSelect={setSelectedId} refreshKey={refreshKey} />
-        <OfferingDetail offeringId={selectedId} onChanged={refreshList} />
+        <OfferingsList selectedId={selectedId} onSelect={setSelectedId} refreshKey={listKey} onPublished={refreshDetail} />
+        <OfferingDetail
+          offeringId={selectedId}
+          refreshKey={detailKey}
+          onChanged={refreshList}
+          onDeleted={() => {
+            setSelectedId(null); // the list then opens its first offering by itself
+            refreshList();
+          }}
+        />
       </div>
 
       <NewOfferingDrawer

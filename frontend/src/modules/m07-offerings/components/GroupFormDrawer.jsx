@@ -3,6 +3,7 @@ import { Drawer, Button, IconButton, Select, TextField, SegmentedControl, Alert,
 import { errorMessage } from '../../../api/client';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
 import { addGroup, updateGroup } from '../api';
+import { expectedSessions } from '../sessionRules';
 
 /**
  * MODULE 7, req 22 (add) and req 25 (edit): the drawer for ONE lecture / tutorial / lab group.
@@ -11,6 +12,8 @@ import { addGroup, updateGroup } from '../api';
  *   <GroupFormDrawer open={open} onClose={close} offering={offering} group={groupOrNull} onSaved={(updatedOffering) => ...} />
  *
  * A group can meet more than once a week ("2 hours = 1 session"), so it has a list of sessions.
+ * How many is decided by the course (see sessionRules.js): the form shows exactly that many rows,
+ * and only lets the admin add or remove rows when there is no rule yet.
  * The form checks the obvious things; the server checks clashes with the rest of the term and
  * answers with a clear message, which is shown at the top of the drawer.
  */
@@ -26,6 +29,8 @@ const SLOT_OPTIONS = GUC_SLOTS.map((s) => ({ value: `${s.start}-${s.end}`, label
 const DAY_OPTIONS = DAYS.map((d) => ({ value: d, label: d }));
 
 const emptySession = () => ({ day: '', time: '', room: '' });
+/** Cut a list of sessions down, or pad it with empty rows, to exactly n. */
+const resize = (list, n) => (n <= list.length ? list.slice(0, n) : [...list, ...Array.from({ length: n - list.length }, emptySession)]);
 /** The next free group number for a type, e.g. tutorials 1-4 exist -> 5. */
 const nextNumber = (groups, type) => Math.max(0, ...groups.filter((g) => g.type === type).map((g) => g.groupNumber)) + 1;
 
@@ -40,35 +45,45 @@ export default function GroupFormDrawer({ open, onClose, offering, group, onSave
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [adjustedFrom, setAdjustedFrom] = useState(null); // edit only: the group had a different number of sessions
 
   // Every time the drawer opens: fill the form from the group being edited, or with sensible defaults.
   useEffect(() => {
     if (!open) return;
     setErrors({});
     setError('');
+    setAdjustedFrom(null);
     if (group) {
       setType(group.type);
       setGroupNumber(String(group.groupNumber));
       setMaxCapacity(String(group.maxCapacity));
-      setSessions(group.sessions.map((s) => ({ day: s.day, time: `${s.startTime}-${s.endTime}`, room: s.room })));
+      const current = group.sessions.map((s) => ({ day: s.day, time: `${s.startTime}-${s.endTime}`, room: s.room }));
+      const rule = expectedSessions(offering, group.type, group._id);
+      if (rule && rule.count !== current.length) setAdjustedFrom(current.length); // e.g. test data made before the rule
+      setSessions(rule ? resize(current, rule.count) : current);
     } else {
       const groups = offering?.groups ?? [];
       const first = groups.some((g) => g.type === 'lecture') ? 'tutorial' : 'lecture';
       setType(first);
       setGroupNumber(String(nextNumber(groups, first)));
       setMaxCapacity(String(DEFAULT_CAPACITY[first]));
-      setSessions([emptySession()]);
+      setSessions(resize([], expectedSessions(offering, first)?.count ?? 1));
     }
   }, [open, group, offering]);
 
   // When adding, switching the type also suggests the next number and a usual capacity.
   const changeType = (value) => {
     setType(value);
+    const rule = expectedSessions(offering, value, group?._id);
+    if (rule) setSessions((current) => resize(current, rule.count));
     if (!editing) {
       setGroupNumber(String(nextNumber(offering?.groups ?? [], value)));
       setMaxCapacity(String(DEFAULT_CAPACITY[value]));
     }
   };
+
+  // the number of weekly sessions this group must have (null = the admin decides)
+  const rule = expectedSessions(offering, type, group?._id);
 
   const setSession = (index, changes) => setSessions(sessions.map((s, i) => (i === index ? { ...s, ...changes } : s)));
   const removeSession = (index) => setSessions(sessions.filter((_, i) => i !== index));
@@ -142,6 +157,11 @@ export default function GroupFormDrawer({ open, onClose, offering, group, onSave
       }
     >
       {error && <Alert tone="danger">{error}</Alert>}
+      {adjustedFrom != null && rule && (
+        <Alert tone="warning">
+          This group had {adjustedFrom} sessions. {rule.message}, so the form now shows {rule.count}. Save to fix it.
+        </Alert>
+      )}
 
       <SegmentedControl label="Group type" options={TYPES} value={type} onChange={changeType} />
 
@@ -171,7 +191,7 @@ export default function GroupFormDrawer({ open, onClose, offering, group, onSave
             <Select label={`Day (session ${i + 1})`} options={DAY_OPTIONS} value={s.day} onChange={(day) => setSession(i, { day })} placeholder="Day" width={140} />
             <Select label="Time" options={timeOptions} value={s.time} onChange={(time) => setSession(i, { time })} placeholder="Time" />
             <TextField label="Room" placeholder="C7.201" value={s.room} onChange={(e) => setSession(i, { room: e.target.value })} width={110} />
-            {sessions.length > 1 && <IconButton icon="trash" tone="danger" label={`Remove session ${i + 1}`} onClick={() => removeSession(i)} />}
+            {!rule && sessions.length > 1 && <IconButton icon="trash" tone="danger" label={`Remove session ${i + 1}`} onClick={() => removeSession(i)} />}
           </div>
           {errors[`session${i}`] && (
             <div className="ot-field ot-field--error">
@@ -183,12 +203,18 @@ export default function GroupFormDrawer({ open, onClose, offering, group, onSave
         </div>
       ))}
 
-      <div>
-        <Button size="sm" variant="ghost" icon="plus" onClick={() => setSessions([...sessions, emptySession()])}>
-          Add another session
-        </Button>
-      </div>
-      <Note>Add a second session when the group meets twice a week (2 hours = 1 session).</Note>
+      {rule ? (
+        <Note>{rule.message}.</Note>
+      ) : (
+        <>
+          <div>
+            <Button size="sm" variant="ghost" icon="plus" onClick={() => setSessions([...sessions, emptySession()])}>
+              Add another session
+            </Button>
+          </div>
+          <Note>This is the first {type} of this course, so you choose how often it meets. The next {type}s will have to match it.</Note>
+        </>
+      )}
     </Drawer>
   );
 }
