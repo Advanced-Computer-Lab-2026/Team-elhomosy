@@ -1,0 +1,149 @@
+/* Module 1: log-in screen (req 1). Split layout: brand panel on the left, form on the right.
+   Colours come from the design tokens only; the brand panel's tiles use the white text colour at different opacities. */
+
+.m01-login {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--bg);
+}
+
+/* ---------- Brand panel (left) ---------- */
+.m01-login__brand {
+  display: flex;
+  flex-direction: column;
+  padding: 36px 40px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.m01-login__logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 700 17px var(--font-sans);
+}
+
+.m01-login__logo-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.m01-login__brand-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+  max-width: 400px;
+}
+
+/* A stylised weekly timetable: 6 days x 5 slots, some "booked" (bright), most free (dim). */
+.m01-login__grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
+  max-width: 350px;
+}
+
+.m01-login__cell {
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--on-primary);
+  opacity: 0.12;
+}
+.m01-login__cell--mid {
+  opacity: 0.3;
+}
+.m01-login__cell--on {
+  opacity: 0.92;
+}
+
+.m01-login__headline {
+  margin: 0;
+  font: 800 34px/1.1 var(--font-sans);
+  letter-spacing: -0.02em;
+}
+
+.m01-login__tagline {
+  margin: 0;
+  font: 400 14px/1.6 var(--font-sans);
+  opacity: 0.85;
+}
+
+.m01-login__brand-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font: 500 12px var(--font-sans);
+  opacity: 0.85;
+}
+
+.m01-login__brand-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Form panel (right) ---------- */
+.m01-login__panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+}
+
+.m01-login__form {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.m01-login__title {
+  margin: 0;
+  font: 700 26px var(--font-sans);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.m01-login__subtitle {
+  margin: -10px 0 4px;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+
+.m01-login__forgot {
+  align-self: flex-end;
+  margin-top: -8px;
+  font: 600 12px var(--font-sans);
+  color: var(--text);
+  text-decoration: underline;
+}
+.m01-login__forgot:hover {
+  color: var(--primary);
+}
+
+.m01-login__note {
+  margin: 0;
+  text-align: center;
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+/* Small screens: hide the brand panel, keep the form. */
+@media (max-width: 860px) {
+  .m01-login {
+    grid-template-columns: 1fr;
+  }
+  .m01-login__brand {
+    display: none;
+  }
+}
