@@ -1,6 +1,7 @@
 import { Course } from '../models/index.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
+import { findCurrentTerm, deadlineStatus } from '../services/termDeadlines.js';
 import { analyseCsv, checkPrerequisites, summariseErrors } from '../services/courseCsv.js';
 
 /**
