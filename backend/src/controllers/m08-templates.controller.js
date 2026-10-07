@@ -1002,3 +1002,28 @@ export const saveMyPreferences = asyncHandler(async (req, res) => {
   ).lean();
   res.json({ term: preferenceTerm(term), open: true, preferences: presentPreferences(prefs) });
 });
+
+// ---------------------------------------------------------------- GET /api/templates/preferences/:studentId   (req 58)
+
+/**
+ * For an advisor or the coordinator working on an advising student's draft schedule: the student's latest
+ * preferences for the current term, in their priority order, with the last update time (preferences = null when the
+ * student submitted none). Read-only. Like the rest of the advising pages (reqs 50-53), any advisor in the advising
+ * system may open any advising student.
+ */
+export const getStudentPreferences = asyncHandler(async (req, res) => {
+  if (!isId(req.params.studentId)) throw new ApiError(400, 'Invalid student id');
+  const student = await User.findOne({ _id: req.params.studentId, role: ROLES.STUDENT, 'student.studentType': STUDENT_TYPES.ADVISING })
+    .select('fullName email student.studentId student.major student.currentSemester')
+    .lean();
+  if (!student) throw new ApiError(404, 'Advising student not found');
+
+  const term = await resolveTerm();
+  const prefs = await SchedulingPreference.findOne({ student: student._id, term: term._id }).lean();
+  res.json({
+    student: { _id: student._id, fullName: student.fullName, email: student.email, studentId: student.student.studentId, major: student.student.major, semester: student.student.currentSemester },
+    term: preferenceTerm(term),
+    open: preferencesOpen(term),
+    preferences: presentPreferences(prefs),
+  });
+});

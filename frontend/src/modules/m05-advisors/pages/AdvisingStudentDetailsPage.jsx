@@ -83,6 +83,9 @@ export default function AdvisingStudentDetailsPage() {
                 {student.advisor ? 'Reassign advisor' : 'Assign advisor'}
               </Button>
             )}
+            <Button icon="sliders" as={Link} to={`/advising-students/${student._id}/preferences`}>
+              Preferences
+            </Button>
             <Button variant="primary" icon="grad" as={Link} to={`/advising-students/${student._id}/academic-history?from=advising-students`}>
               Academic history
             </Button>

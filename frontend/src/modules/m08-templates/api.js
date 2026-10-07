@@ -37,3 +37,7 @@ export const fetchMyPreferences = () => api.get('/templates/preferences/me').the
 
 // Req 57: submit / update them (refused after the advising deadline) -> same shape as fetchMyPreferences
 export const saveMyPreferences = (body) => api.put('/templates/preferences/me', body).then((r) => r.data);
+
+// Req 58 (advisor / coordinator): an advising student's latest preferences, read-only
+// -> { student: { fullName, studentId, ... }, term, open, preferences }   (preferences = null when none submitted)
+export const fetchStudentPreferences = (studentId) => api.get(`/templates/preferences/${studentId}`).then((r) => r.data);
