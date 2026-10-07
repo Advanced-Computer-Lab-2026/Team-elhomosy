@@ -26,13 +26,19 @@ export async function fetchOffering(id) {
 
 // ---------------------------------------------------------------- creating (req 22)
 
-/** Courses that have NO offering in the current term yet. Returns { items, total, term }. */
-export async function fetchAvailableCourses() {
-  const { data } = await api.get('/offerings/available-courses');
+/** Every term, newest first, with the current one marked. Returns { items: [{ _id, name, isCurrent, ... }] }. */
+export async function fetchTerms() {
+  const { data } = await api.get('/offerings/terms');
   return data;
 }
 
-/** body: { courseId, instructors: [name], eligibleGroups: [{ major, semester }] }. Returns the new (draft) offering. */
+/** Courses that have NO offering in that term yet (the current term when termId is empty). Returns { items, total, term }. */
+export async function fetchAvailableCourses(termId) {
+  const { data } = await api.get('/offerings/available-courses', { params: termId ? { term: termId } : {} });
+  return data;
+}
+
+/** body: { courseId, termId?, instructors: [name], eligibleGroups: [{ major, semester }] }. Returns the new (draft) offering. */
 export async function createOffering(body) {
   const { data } = await api.post('/offerings', body);
   return data.offering;

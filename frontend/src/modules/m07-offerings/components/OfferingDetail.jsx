@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Card,
-  CardHeader,
+  Icon,
+  IconButton,
+  Switch,
   KeyValue,
   StatusBadge,
   SegmentedControl,
   DataTable,
   Tag,
-  Badge,
   Note,
   Alert,
   Spinner,
@@ -35,6 +36,7 @@ import EditOfferingDrawer from './EditOfferingDrawer';
  */
 
 const TYPE_LABEL = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
+const TYPE_SHORT = { lecture: 'LEC', tutorial: 'TUT', lab: 'LAB' };
 const TYPE_TABS = [
   { value: 'all', label: 'All' },
   { value: 'lecture', label: 'Lectures' },
@@ -42,11 +44,29 @@ const TYPE_TABS = [
   { value: 'lab', label: 'Labs' },
 ];
 
-/** "08:15" to "09:45" becomes "Slot 1 · 08:15 – 09:45" (the standard GUC slots). Other times are shown as they are. */
-function timeLabel({ startTime, endTime }) {
+/** "08:15" to "09:45" becomes "Slot 1" (hover shows the times). Other times are shown as a range. */
+function SlotCell({ startTime, endTime }) {
   const slot = GUC_SLOTS.find((s) => s.start === startTime && s.end === endTime);
   const range = `${startTime} – ${endTime}`;
-  return slot ? `Slot ${slot.slot} · ${range}` : range;
+  return <span title={range}>{slot ? `Slot ${slot.slot}` : range}</span>;
+}
+
+/** Wireframe group codes: lecture "1", tutorial "T05", lab "L05". */
+const groupCode = (g) => (g.type === 'lecture' ? String(g.groupNumber) : `${g.type === 'tutorial' ? 'T' : 'L'}${String(g.groupNumber).padStart(2, '0')}`);
+
+/** The capacity bar from the design system: teal while there is room, red when full. */
+function CapacityBar({ assigned, max }) {
+  const percent = max > 0 ? Math.min(100, Math.round((assigned / max) * 100)) : 0;
+  return (
+    <div className={`ot-cap${assigned >= max ? ' ot-cap--full' : ''}`}>
+      <span className="ot-cap__track">
+        <span className="ot-cap__fill" style={{ width: `${percent}%` }} />
+      </span>
+      <span className="ot-cap__text">
+        {assigned}/{max}
+      </span>
+    </div>
+  );
 }
 
 /** [{CS,3},{DMET,3}] becomes "CS, DMET · Sem 3" */
@@ -195,74 +215,67 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
 
   return (
     <Card>
-      <CardHeader
-        title={course.code}
-        icon="layers"
-        action={
-          <div className="ot-row">
-            <StatusBadge status={offering.isPublished ? 'Published' : 'Draft'} />
-            <Button size="sm" variant="ghost" icon="pencil" onClick={() => setEditOpen(true)}>
-              Edit details
-            </Button>
-            <Button size="sm" variant="secondary" icon={offering.isPublished ? 'x' : 'check'} loading={busy && !confirm} onClick={togglePublished}>
-              {offering.isPublished ? 'Unpublish' : 'Publish'}
-            </Button>
-            <Button size="sm" variant="ghost" icon="trash" onClick={() => setConfirm({ kind: 'offering' })}>
-              Delete
-            </Button>
-          </div>
-        }
-      />
       <div className="ot-col">
-        <div className="ot-muted">
-          {course.name} · {term.name}
+        {/* header: code + status on the left, Published switch + edit + delete on the right (wireframe) */}
+        <div className="ot-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <div className="ot-col" style={{ gap: 4 }}>
+            <div className="ot-row">
+              <h2 className="ot-mono" style={{ margin: 0 }}>
+                {course.code}
+              </h2>
+              <StatusBadge status={offering.isPublished ? 'Published' : 'Draft'} />
+            </div>
+            <span className="ot-muted">
+              {course.name} · {term.name}
+            </span>
+          </div>
+          <div className="ot-row">
+            <Switch label="Published" checked={offering.isPublished} onChange={togglePublished} disabled={busy} />
+            <IconButton icon="pencil" label="Edit details" onClick={() => setEditOpen(true)} />
+            <IconButton icon="trash" tone="danger" label="Delete offering" onClick={() => setConfirm({ kind: 'offering' })} />
+          </div>
         </div>
 
         {actionError && <Alert tone="danger">{actionError}</Alert>}
 
-        <div className="ot-grid ot-grid--4">
-          <KeyValue label="Year / term" value={`${term.academicYear} · ${term.season}`} />
-          <KeyValue label="Instructors" value={offering.instructors.join(', ') || null} />
-          <KeyValue label="Eligible groups" value={eligibleText(offering.eligibleGroups)} />
-          <KeyValue label="Capacity" value={`${seats.assigned} / ${seats.total} seats`} />
+        <div className="ot-grid ot-grid--4" style={{ background: 'var(--surface-alt)', borderRadius: 'var(--radius-list)', padding: 'var(--space-4)' }}>
+          <KeyValue icon="calendar" label="Year / term" value={`${term.academicYear} · ${term.season}`} />
+          <KeyValue icon="user" label="Instructors" value={offering.instructors.join(', ') || null} />
+          <KeyValue icon="users" label="Eligible groups" value={eligibleText(offering.eligibleGroups)} />
+          <KeyValue icon="layers" label="Capacity" value={`${seats.assigned} / ${seats.total} seats`} />
         </div>
 
-        <CardHeader
-          as="h4"
-          title="Groups"
-          icon="grid"
-          action={
-            <div className="ot-row">
-              <SegmentedControl label="Group type" options={TYPE_TABS} value={typeFilter} onChange={setTypeFilter} />
-              <Button size="sm" icon="plus" onClick={() => setGroupForm({ open: true, group: null })}>
-                Add group
-              </Button>
-            </div>
-          }
-        />
+        <div className="ot-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <div className="ot-row">
+            <strong>Groups</strong>
+            <SegmentedControl label="Group type" options={TYPE_TABS} value={typeFilter} onChange={setTypeFilter} />
+          </div>
+          <Button size="sm" icon="plus" onClick={() => setGroupForm({ open: true, group: null })}>
+            Add group
+          </Button>
+        </div>
 
         <DataTable
           caption="Groups of this offering"
           rows={rows}
           columns={[
-            { key: 'type', header: 'Type', render: (g) => <Tag>{TYPE_LABEL[g.type]}</Tag> },
-            { key: 'groupNumber', header: 'Group' },
-            { key: 'day', header: 'Day', render: (g) => perSession(g, (s) => s.day) },
-            { key: 'time', header: 'Time', render: (g) => perSession(g, timeLabel) },
-            { key: 'room', header: 'Room', render: (g) => perSession(g, (s) => s.room) },
-            { key: 'assigned', header: 'Assigned', render: (g) => `${g.assignedCount} / ${g.maxCapacity}` },
+            { key: 'type', header: 'Type', render: (g) => <Tag>{TYPE_SHORT[g.type]}</Tag> },
+            { key: 'groupNumber', header: 'Group', render: (g) => <strong>{groupCode(g)}</strong> },
+            { key: 'day', header: 'Day', render: (g) => perSession(g, (s) => <span title={s.day}>{s.day.slice(0, 3)}</span>) },
+            { key: 'slot', header: 'Slot', render: (g) => perSession(g, (s) => <SlotCell {...s} />) },
             {
-              key: 'left',
-              header: 'Left',
+              key: 'room',
+              header: 'Room',
               render: (g) =>
-                g.remainingCapacity === 0 ? (
-                  <Badge tone="danger" dot={false}>
-                    Full
-                  </Badge>
-                ) : (
-                  g.remainingCapacity
-                ),
+                perSession(g, (s) => (
+                  <span className="ot-row" style={{ gap: 4 }}>
+                    <Icon name="pin" size={14} />
+                    {s.room}
+                  </span>
+                )),
             },
+            { key: 'assigned', header: 'Assigned', render: (g) => <CapacityBar assigned={g.assignedCount} max={g.maxCapacity} /> },
+            { key: 'left', header: 'Left', render: (g) => <strong>{g.remainingCapacity}</strong> },
             {
               key: 'actions',
               header: '',
@@ -290,7 +303,9 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
           }
         />
 
-        <Note>Remaining seats are calculated from the maximum capacity and the number of assigned students.</Note>
+        <Note>
+          Remaining seats are calculated. Edits that clash or drop capacity below assigned are blocked; groups with students cannot be deleted.
+        </Note>
       </div>
 
       <GroupFormDrawer
