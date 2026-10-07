@@ -1,4 +1,6 @@
-import { WalletTransaction } from '../models/index.js';
+import mongoose from 'mongoose';
+import { User, WalletTransaction } from '../models/index.js';
+import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { paging } from '../utils/query.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
@@ -68,4 +70,22 @@ export const getMyWallet = asyncHandler(async (req, res) => {
   ]);
 
   res.json({ balance: req.user.student?.walletBalance ?? 0, items, total, page, limit });
+});
+
+// ---------------------------------------------------------------- PATCH /api/profile/users/:id/status  (req 10)
+
+/**
+ * Admin activates or deactivates an account. Only `isActive` changes, so all academic, scheduling and
+ * audit history stays. `protect` already refuses every request from an inactive account.
+ */
+export const setAccountStatus = asyncHandler(async (req, res) => {
+  const { isActive } = req.body ?? {};
+  if (typeof isActive !== 'boolean') throw new ApiError(400, 'isActive must be true or false');
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid user id');
+  if (req.user._id.equals(req.params.id)) throw new ApiError(400, 'You cannot change the status of your own account');
+
+  const user = await User.findByIdAndUpdate(req.params.id, { $set: { isActive } }, { new: true });
+  if (!user) throw new ApiError(404, 'User not found');
+
+  res.json({ user: { _id: user._id, fullName: user.fullName, email: user.email, role: user.role, isActive: user.isActive } });
 });
