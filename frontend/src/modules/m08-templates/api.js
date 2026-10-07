@@ -24,5 +24,9 @@ export const fetchGroupStudents = (query) => api.get(`/templates/students?${quer
 // Req 30: assign / reassign students -> { template, assigned, skipped, moved: [{ fullName, from }] }
 export const assignStudents = (id, studentIds) => api.patch(`/templates/${id}/students`, { studentIds }).then((r) => r.data);
 
+// Req 34 (normal student): groups they could move to in a whole-schedule swap, each with its full weekly schedule
+// -> { term: { name, swapDeadline }, current, groups }   (current = null when the student has no group yet)
+export const fetchSwapDestinations = () => api.get('/templates/swap-destinations').then((r) => r.data);
+
 // Req 29 (students who follow the template move with it: schedules + seats)
 export const updateTemplate = (id, body) => api.put(`/templates/${id}`, body).then((r) => ({ ...r.data.template, moves: r.data.moves ?? [] }));
