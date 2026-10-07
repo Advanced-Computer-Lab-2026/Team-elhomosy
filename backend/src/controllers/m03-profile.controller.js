@@ -1,4 +1,6 @@
+import { WalletTransaction } from '../models/index.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { paging } from '../utils/query.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 
 /**
@@ -48,4 +50,22 @@ export const getMyProfile = asyncHandler(async (req, res) => {
 export const getMyAdvisor = asyncHandler(async (req, res) => {
   await req.user.populate({ path: 'student.assignedAdvisor', select: 'fullName email' });
   res.json({ advisor: advisorView(req.user.student?.assignedAdvisor) });
+});
+
+// ---------------------------------------------------------------- GET /api/profile/wallet  (req 89)
+
+/**
+ * The advising student's wallet: current balance + transaction history, newest first.
+ * Each row: credit (refund) or debit (payment), amount, date, related request/payment and resulting balance.
+ */
+export const getMyWallet = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = paging(req.query);
+  const filter = { student: req.user._id };
+
+  const [items, total] = await Promise.all([
+    WalletTransaction.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    WalletTransaction.countDocuments(filter),
+  ]);
+
+  res.json({ balance: req.user.student?.walletBalance ?? 0, items, total, page, limit });
 });
