@@ -14,7 +14,6 @@ import { Router } from 'express';
  *      GET  /api/auth/me      -> current user (frontend calls this on page load)
  */
 const router = Router();
-
 router.get('/_ping', (_req, res) => res.json({ module: 1, ok: true }));
 
 
