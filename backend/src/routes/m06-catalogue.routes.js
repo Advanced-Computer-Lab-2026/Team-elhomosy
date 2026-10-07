@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { importCourses } from '../controllers/m06-import.controller.js';
  import { protect, authorize } from '../middleware/auth.js';
 import { ROLES } from '../constants/enums.js';
 import {
@@ -31,6 +32,7 @@ router.put('/terms/:id', protect, authorize(ROLES.ADMIN), updateTerm);
 
 // Courses (reqs 18-21): any logged-in user may read; only administrators may change.
 router.get('/courses', protect, listCourses);
+router.post('/courses/import', protect, authorize(ROLES.ADMIN), importCourses);
 router.get('/courses/:id', protect, getCourse);
 router.post('/courses', protect, authorize(ROLES.ADMIN), createCourse);
 router.put('/courses/:id', protect, authorize(ROLES.ADMIN), updateCourse);
