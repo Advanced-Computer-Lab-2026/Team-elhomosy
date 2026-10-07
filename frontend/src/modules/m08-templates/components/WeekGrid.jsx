@@ -15,10 +15,12 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  *   - groupNumber, reason (tooltip for blocked), owner (study group, for swap), groupKey (all sessions of one
  *     group share it), onPick()
  * hoverKey / onHover(groupKey | null): highlight every session of the group under the mouse.
- * compact: smaller cells (mini grids, the template pop-up)
+ * compact: smaller cells (the template pop-up); rooms are hidden unless showRooms
+ * rowHeight / showRooms: fine-tune (e.g. a tight full schedule that still shows rooms)
  */
-export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover }) {
-  const minHeight = compact ? 48 : 66;
+export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover, rowHeight, showRooms }) {
+  const minHeight = rowHeight ?? (compact ? 48 : 66);
+  const rooms = showRooms ?? !compact;
 
   return (
     <div className="ot-sched" role="table" aria-label="Weekly schedule">
@@ -58,7 +60,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
                     style={{ height: 'auto', minHeight, ...firstRow, display: 'flex', flexDirection: 'column', gap: 3 }}
                   >
                     {here.map((s, k) => (
-                      <Block key={k} s={s} clash={!s.variant && chosenHere > 1} stacked={here.length > 1} compact={compact} hoverKey={hoverKey} onHover={onHover} />
+                      <Block key={k} s={s} clash={!s.variant && chosenHere > 1} stacked={here.length > 1} rooms={rooms} hoverKey={hoverKey} onHover={onHover} />
                     ))}
                   </div>
                 );
@@ -71,7 +73,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
   );
 }
 
-function Block({ s, clash, stacked, compact, hoverKey, onHover }) {
+function Block({ s, clash, stacked, rooms, hoverKey, onHover }) {
   const bg = `var(--course-${s.color + 1}-bg)`;
   const fg = `var(--course-${s.color + 1}-fg)`;
   const hovered = s.groupKey && s.groupKey === hoverKey;
@@ -104,7 +106,7 @@ function Block({ s, clash, stacked, compact, hoverKey, onHover }) {
         {s.variant === 'swap' && <Icon name="swap" size={12} />}
       </div>
       {s.variant === 'swap' && <span style={{ fontSize: 11, fontWeight: 600 }}>{s.owner}</span>}
-      {!compact && !stacked && (
+      {rooms && !stacked && (
         <span className="ot-sched__room">
           <Icon name="pin" size={11} />
           {s.room}
