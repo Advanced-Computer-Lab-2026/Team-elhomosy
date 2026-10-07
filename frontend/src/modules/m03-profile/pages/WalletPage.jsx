@@ -52,7 +52,7 @@ export default function WalletPage() {
           <Stat label="Wallet balance" value={loading ? '…' : money(data.balance)} icon="wallet" />
         </div>
         <Card>
-          <CardHeader title="Transaction history" icon="file" req="89" />
+          <CardHeader title="Transaction history" icon="file" />
           <DataTable
             columns={COLUMNS}
             rows={data.items}

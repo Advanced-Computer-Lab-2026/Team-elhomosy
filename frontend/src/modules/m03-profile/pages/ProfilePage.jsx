@@ -30,7 +30,7 @@ export default function ProfilePage() {
       {profile && (
         <div className="ot-col">
           <Card>
-            <CardHeader title="Account" icon="user" req="4" />
+            <CardHeader title="Account" icon="user" />
             <div className="ot-grid ot-grid--2">
               <KeyValue label="Full name" value={profile.fullName} icon="user" />
               <KeyValue label="GUC email" value={profile.email} icon="mail" />
@@ -40,7 +40,7 @@ export default function ProfilePage() {
 
           {student && (
             <Card>
-              <CardHeader title="Student details" icon="grad" req="4" />
+              <CardHeader title="Student details" icon="grad" />
               <div className="ot-grid ot-grid--4">
                 <KeyValue label="Student ID" value={student.studentId} />
                 <KeyValue label="Student type" value={STUDENT_TYPE_LABELS[student.studentType]} />
