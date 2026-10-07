@@ -148,6 +148,41 @@ export function assertCapacityNotBelowAssigned(maxCapacity, assignedCount = 0) {
   }
 }
 
+// ---------------------------------------------------------------- sessions per week
+
+const timesWord = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+const sessionsWord = (n) => `${n} session${n === 1 ? '' : 's'}`;
+
+/**
+ * How many weekly sessions a group of this type must have, or null when there is no rule yet.
+ *   1) From the course's hours, "2 hours = 1 session": a 4-hour tutorial meets twice a week.
+ *   2) If the course has 0 hours for this type (0 can mean "not filled in", e.g. after a CSV import),
+ *      the other groups of the same type in this offering decide: all tutorials of a course meet
+ *      the same number of times.
+ *   3) Otherwise (the first group of that type, no hours known), anything goes.
+ * Returns { count, message } so the screen and the server can explain it the same way.
+ */
+export function expectedSessions(offering, type, ignoreGroupId) {
+  const code = offering?.course?.code || 'This course';
+  const hours = offering?.course?.[`${type}Hours`];
+  if (typeof hours === 'number' && hours > 0) {
+    const count = Math.max(1, Math.ceil(hours / 2));
+    return { count, message: `${code} ${type}s are ${hours} hours a week, so each ${type} group meets ${timesWord(count)} (${sessionsWord(count)})` };
+  }
+  const sibling = (offering?.groups ?? []).find((g) => g.type === type && !(ignoreGroupId != null && String(g._id) === String(ignoreGroupId)));
+  if (sibling) {
+    const count = sibling.sessions?.length ?? 1;
+    return { count, message: `${code} ${type}s meet ${timesWord(count)} a week (like ${type} ${sibling.groupNumber}), so this group needs ${sessionsWord(count)}` };
+  }
+  return null;
+}
+
+/** Every group of the same type in one course meets the same number of times a week. */
+export function assertSessionCount({ offering, group, ignoreGroupId }) {
+  const rule = expectedSessions(offering, group.type, ignoreGroupId);
+  if (rule && Array.isArray(group.sessions) && group.sessions.length !== rule.count) throw new ApiError(400, rule.message);
+}
+
 // ---------------------------------------------------------------- the main entry points for the controller
 
 /**
@@ -168,12 +203,14 @@ export function assertOfferingValid({ offering, termOfferings }) {
 
 /**
  * Req 22/25: add a group (no `existingGroup`) or edit one (pass the stored `existingGroup`).
+ * Also checks the number of weekly sessions (see expectedSessions).
  * `offering` is the stored offering that owns the group; `group` is the new/edited group data.
  */
 export function assertGroupChangeValid({ offering, group, existingGroup, termOfferings }) {
   const candidate = existingGroup ? { ...group, _id: existingGroup._id } : group;
 
   validateGroupInput(candidate);
+  assertSessionCount({ offering, group: candidate, ignoreGroupId: existingGroup?._id });
   assertNoDuplicateGroup(offering.groups, candidate);
   if (existingGroup) assertCapacityNotBelowAssigned(candidate.maxCapacity, existingGroup.assignedCount);
 
