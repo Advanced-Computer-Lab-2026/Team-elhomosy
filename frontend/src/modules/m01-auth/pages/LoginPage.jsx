@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Button, Card, CardHeader, PageHeader, PasswordField, TextField, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
@@ -39,7 +39,7 @@ export default function LoginPage() {
 
   return (
     <div style={{ maxWidth: 520, margin: '40px auto 0', padding: '0 16px' }}>
-      <PageHeader title="Log in" subtitle="Use your GUC account to access the scheduling system." />
+      <PageHeader title="Log in" subtitle="Use your GUC account to access the scheduling system." showBell={false} />
 
       <Card style={{ marginTop: 18 }}>
         <CardHeader title="Sign in" icon="lock" />
@@ -69,6 +69,12 @@ export default function LoginPage() {
             placeholder="Enter your password"
             required
           />
+
+          <div style={{ textAlign: 'right', marginTop: -8 }}>
+            <Link to="/forgot-password" style={{ color: 'var(--primary)', fontWeight: 600, fontSize: 13 }}>
+              Forgot password?
+            </Link>
+          </div>
 
           <Button type="submit" variant="primary" size="md" block loading={loading}>
             {loading ? 'Signing in…' : 'Sign in'}
