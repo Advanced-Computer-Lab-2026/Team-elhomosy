@@ -3,7 +3,10 @@ import api from '../../api/client';
 /**
  * MODULE 7: every call to the offerings API lives in this file,
  * so the pages never write URLs themselves.
+ * Each function returns what the screen needs, or throws. Show the error with errorMessage(err).
  */
+
+// ---------------------------------------------------------------- viewing (req 23)
 
 /**
  * The list for the left panel.
@@ -19,4 +22,64 @@ export async function fetchOfferings(queryString = '') {
 export async function fetchOffering(id) {
   const { data } = await api.get(`/offerings/${id}`);
   return data.offering;
+}
+
+// ---------------------------------------------------------------- creating (req 22)
+
+/** Every term, newest first, with the current one marked. Returns { items: [{ _id, name, isCurrent, ... }] }. */
+export async function fetchTerms() {
+  const { data } = await api.get('/offerings/terms');
+  return data;
+}
+
+/** Courses that have NO offering in that term yet (the current term when termId is empty). Returns { items, total, term }. */
+export async function fetchAvailableCourses(termId) {
+  const { data } = await api.get('/offerings/available-courses', { params: termId ? { term: termId } : {} });
+  return data;
+}
+
+/** body: { courseId, termId?, instructors: [name], eligibleGroups: [{ major, semester }] }. Returns the new (draft) offering. */
+export async function createOffering(body) {
+  const { data } = await api.post('/offerings', body);
+  return data.offering;
+}
+
+/** group: { type, groupNumber, maxCapacity, sessions: [{ day, startTime, endTime, room }] }. Returns the updated offering. */
+export async function addGroup(offeringId, group) {
+  const { data } = await api.post(`/offerings/${offeringId}/groups`, group);
+  return data.offering;
+}
+
+// ---------------------------------------------------------------- editing (req 25)
+
+/** Same body as addGroup. Returns the updated offering. */
+export async function updateGroup(offeringId, groupId, group) {
+  const { data } = await api.put(`/offerings/${offeringId}/groups/${groupId}`, group);
+  return data.offering;
+}
+
+/** changes: { instructors?, eligibleGroups? } (send only what changes). Returns the updated offering. */
+export async function updateOffering(offeringId, changes) {
+  const { data } = await api.put(`/offerings/${offeringId}`, changes);
+  return data.offering;
+}
+
+// ---------------------------------------------------------------- deleting (req 26)
+
+/** Returns the updated offering (without that group). */
+export async function deleteGroup(offeringId, groupId) {
+  const { data } = await api.delete(`/offerings/${offeringId}/groups/${groupId}`);
+  return data.offering;
+}
+
+export async function deleteOffering(offeringId) {
+  await api.delete(`/offerings/${offeringId}`);
+}
+
+// ---------------------------------------------------------------- publishing (req 27)
+
+/** All or nothing: if one offering is blocked, nothing changes. Returns { updated, isPublished }. */
+export async function setPublished(offeringIds, isPublished) {
+  const { data } = await api.patch('/offerings/publish', { offeringIds, isPublished });
+  return data;
 }

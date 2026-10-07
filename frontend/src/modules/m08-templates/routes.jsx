@@ -1,6 +1,8 @@
 import TemplatesPage from './pages/TemplatesPage';
+import StudentGroupsPage from './pages/StudentGroupsPage';
 import SwapGroupsPage from './pages/SwapGroupsPage';
 import PreferencesPage from './pages/PreferencesPage';
+import StudentPreferencesPage from './pages/StudentPreferencesPage';
 
 /**
  * Module 8 pages. Only the Module 8 owner edits this file.
@@ -11,8 +13,10 @@ import PreferencesPage from './pages/PreferencesPage';
  */
 const routes = [
   { path: '/templates', element: <TemplatesPage />, roles: ['coordinator'] },
+  { path: '/student-groups', element: <StudentGroupsPage />, roles: ['coordinator'] }, // req 30
   { path: '/swap-groups', element: <SwapGroupsPage />, roles: ['normal_student'] },
   { path: '/preferences', element: <PreferencesPage />, roles: ['advising_student'] },
+  { path: '/advising-students/:id/preferences', element: <StudentPreferencesPage />, roles: ['advisor', 'coordinator'] }, // req 58
 ];
 
 export default routes;

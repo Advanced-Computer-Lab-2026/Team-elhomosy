@@ -10,5 +10,34 @@ export const fetchTemplates = (params) => api.get('/templates', { params }).then
 
 export const fetchTemplate = (id) => api.get(`/templates/${id}`).then((r) => r.data.template);
 
+// body.takes: [{ offering, field, replacement? }] = take a tutorial/lab another study group owns; the owner gets our
+// saved group of that part (exchange) or the confirmed free `replacement`.
+// Both return the template with `moves`: [{ studyGroup, type, groupNumber }] (where other study groups moved).
+
 // Req 28
-export const createTemplate = (body) => api.post('/templates', body).then((r) => r.data.template);
+export const createTemplate = (body) => api.post('/templates', body).then((r) => ({ ...r.data.template, moves: r.data.moves ?? [] }));
+
+// Req 30: normal students with the study group they follow this term (Student groups page)
+// params: search, major, semester, group ("7CS1,none"), page, limit -> { items, total, page, limit, term, groups }
+export const fetchGroupStudents = (query) => api.get(`/templates/students?${query}`).then((r) => r.data);
+
+// Req 30: assign / reassign students -> { template, assigned, skipped, moved: [{ fullName, from }] }
+export const assignStudents = (id, studentIds) => api.patch(`/templates/${id}/students`, { studentIds }).then((r) => r.data);
+
+// Req 34 (normal student): groups they could move to in a whole-schedule swap, each with its full weekly schedule
+// -> { term: { name, swapDeadline }, current, groups }   (current = null when the student has no group yet)
+export const fetchSwapDestinations = () => api.get('/templates/swap-destinations').then((r) => r.data);
+
+// Req 29 (students who follow the template move with it: schedules + seats)
+export const updateTemplate = (id, body) => api.put(`/templates/${id}`, body).then((r) => ({ ...r.data.template, moves: r.data.moves ?? [] }));
+
+// Req 57 (advising student): my scheduling preferences for the current term
+// -> { term: { name, advisingDeadline }, open, preferences }   (preferences = null when none submitted yet)
+export const fetchMyPreferences = () => api.get('/templates/preferences/me').then((r) => r.data);
+
+// Req 57: submit / update them (refused after the advising deadline) -> same shape as fetchMyPreferences
+export const saveMyPreferences = (body) => api.put('/templates/preferences/me', body).then((r) => r.data);
+
+// Req 58 (advisor / coordinator): an advising student's latest preferences, read-only
+// -> { student: { fullName, studentId, ... }, term, open, preferences }   (preferences = null when none submitted)
+export const fetchStudentPreferences = (studentId) => api.get(`/templates/preferences/${studentId}`).then((r) => r.data);

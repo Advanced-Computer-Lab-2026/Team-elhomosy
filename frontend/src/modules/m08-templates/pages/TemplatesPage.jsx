@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Button, Card, CardHeader, DataTable, EmptyState, KeyValue, NameCell, Note, PageHeader, SegmentedControl, Select, Spinner, StatusBadge,
+  Alert, Button, Card, CardHeader, DataTable, EmptyState, KeyValue, NameCell, PageHeader, SegmentedControl, Select, Spinner, StatusBadge,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchTemplate, fetchTemplateOptions, fetchTemplates } from '../api';
@@ -15,7 +15,7 @@ const SEMESTER_OPTIONS = Array.from({ length: 10 }, (_, i) => ({ value: String(i
 /**
  * Schedule templates (Module 8, coordinator).
  * Pick term + major + semester, then a group (G1, G2...) to see its weekly schedule.
- * "New template" opens the create pop-up. (Req 29 edit and req 30 assign plug into this page.)
+ * "New template" opens the create pop-up (req 28); "Edit template" opens the same pop-up for the selected one (req 29).
  * The choice lives in the URL (?term=&major=&semester=&group=) so refresh and shared links keep it.
  */
 export default function TemplatesPage() {
@@ -32,7 +32,7 @@ export default function TemplatesPage() {
   const [template, setTemplate] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
+  const [modal, setModal] = useState(null); // null | 'create' | 'edit'
   const [reload, setReload] = useState(0);
 
   const update = (changes) =>
@@ -99,7 +99,7 @@ export default function TemplatesPage() {
   const nextGroupNumber = String(Math.max(0, ...templates.map((t) => t.groupNumber)) + 1);
 
   const onSaved = (t) => {
-    setModalOpen(false);
+    setModal(null);
     update({ term: t.term._id, major: t.major, semester: t.semester, group: t.groupNumber });
     setReload((n) => n + 1);
   };
@@ -110,7 +110,7 @@ export default function TemplatesPage() {
         title="Schedule templates"
         subtitle="The standard weekly schedule of each study group of normal students."
         actions={
-          <Button variant="primary" icon="plus" onClick={() => setModalOpen(true)} disabled={!termId}>
+          <Button variant="primary" icon="plus" onClick={() => setModal('create')} disabled={!termId}>
             New template
           </Button>
         }
@@ -149,7 +149,7 @@ export default function TemplatesPage() {
                 icon="grid"
                 title={`No templates for ${major} semester ${semester} yet`}
                 description="Create the first group's standard schedule."
-                action={<Button size="sm" icon="plus" onClick={() => setModalOpen(true)}>New template</Button>}
+                action={<Button size="sm" icon="plus" onClick={() => setModal('create')}>New template</Button>}
               />
             )
           )}
@@ -161,7 +161,23 @@ export default function TemplatesPage() {
           <CardHeader
             title={`${selected.studyGroup} · ${selected.major} · Semester ${selected.semester} · Group ${selected.groupNumber}`}
             icon="calendar"
-            action={<StatusBadge status={selected.isPublished ? 'Published' : 'Draft'} />}
+            action={
+              <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
+                <StatusBadge status={selected.isPublished ? 'Published' : 'Draft'} />
+                {/* Req 30 lives on the Student groups page; this opens it filtered to this group's students */}
+                <Button
+                  size="sm"
+                  icon="users"
+                  as={Link}
+                  to={`/student-groups?major=${selected.major}&semester=${selected.semester}&group=${selected.studyGroup}`}
+                >
+                  Manage students
+                </Button>
+                <Button size="sm" icon="pencil" onClick={() => setModal('edit')} disabled={!template || template._id !== selected._id}>
+                  Edit template
+                </Button>
+              </div>
+            }
           />
           {detailError && <Alert tone="danger" title="Could not load this template">{detailError}</Alert>}
           {detailLoading && !template ? (
@@ -171,8 +187,8 @@ export default function TemplatesPage() {
               <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
                 <div className="ot-grid ot-grid--4">
                   <KeyValue label="Term" icon="calendar" value={template.term.name} />
-                  <KeyValue label="Courses" icon="book" value={template.entries.length} />
-                  <KeyValue label="Credit hours" icon="clock" value={creditHours} />
+                  <KeyValue label="Courses" icon="book" value={`${template.entries.length} · ${creditHours} credit hours`} />
+                  <KeyValue label="Students" icon="users" value={template.studentCount} />
                   <KeyValue label="Last updated" icon="clock" value={new Date(template.updatedAt).toLocaleString()} />
                 </div>
 
@@ -201,7 +217,6 @@ export default function TemplatesPage() {
                   ]}
                   empty={<EmptyState icon="book" title="No courses in this template" />}
                 />
-                {!template.isPublished && <Note>Draft: publish it before assigning students to this group.</Note>}
               </div>
             )
           )}
@@ -209,10 +224,11 @@ export default function TemplatesPage() {
       )}
 
       <TemplateModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        open={modal !== null}
+        onClose={() => setModal(null)}
         onSaved={onSaved}
         defaults={{ term: termId, major, semester, groupNumber: nextGroupNumber }}
+        template={modal === 'edit' ? template : null}
       />
     </>
   );

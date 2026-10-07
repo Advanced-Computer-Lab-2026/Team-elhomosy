@@ -1,19 +1,42 @@
-import { useEffect, useState } from 'react';
-import { Card, CardHeader, KeyValue, StatusBadge, SegmentedControl, DataTable, Tag, Badge, Note, Alert, Spinner, EmptyState } from '../../../components/ui';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Card,
+  Icon,
+  IconButton,
+  Switch,
+  KeyValue,
+  StatusBadge,
+  SegmentedControl,
+  DataTable,
+  Tag,
+  Note,
+  Alert,
+  Spinner,
+  EmptyState,
+  Button,
+  RowActions,
+  ConfirmDialog,
+  useToast,
+} from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { GUC_SLOTS } from '../../../constants/enums';
-import { fetchOffering } from '../api';
+import { fetchOffering, deleteGroup, deleteOffering, setPublished } from '../api';
+import GroupFormDrawer from './GroupFormDrawer';
+import EditOfferingDrawer from './EditOfferingDrawer';
 
 /**
- * MODULE 7, req 23: the RIGHT panel of the Course offerings page.
- * Shows one offering: its info and every lecture / tutorial / lab group with its sessions and seats.
+ * MODULE 7: the RIGHT panel of the Course offerings page. One offering, its info and all its groups.
+ *   req 23  view it            req 22  add a group           req 25  edit details or a group
+ *   req 26  delete a group or the offering                   req 27  publish / unpublish it
  *
- *   <OfferingDetail offeringId={selectedId} />
- *
- * Read-only for now. Later slices add the edit, delete and "Add group" buttons here.
+ *   <OfferingDetail offeringId={selectedId} refreshKey={detailKey} onChanged={refreshList} onDeleted={afterDelete} />
+ *   - refreshKey: change it to reload (e.g. after the list published this offering)
+ *   - onChanged:  something changed here, so the list on the left should reload
+ *   - onDeleted:  the whole offering was deleted
  */
 
 const TYPE_LABEL = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
+const TYPE_SHORT = { lecture: 'LEC', tutorial: 'TUT', lab: 'LAB' };
 const TYPE_TABS = [
   { value: 'all', label: 'All' },
   { value: 'lecture', label: 'Lectures' },
@@ -21,11 +44,29 @@ const TYPE_TABS = [
   { value: 'lab', label: 'Labs' },
 ];
 
-/** "08:15" to "09:45" becomes "Slot 1 · 08:15 – 09:45" (the standard GUC slots). Other times are shown as they are. */
-function timeLabel({ startTime, endTime }) {
+/** "08:15" to "09:45" becomes "Slot 1" (hover shows the times). Other times are shown as a range. */
+function SlotCell({ startTime, endTime }) {
   const slot = GUC_SLOTS.find((s) => s.start === startTime && s.end === endTime);
   const range = `${startTime} – ${endTime}`;
-  return slot ? `Slot ${slot.slot} · ${range}` : range;
+  return <span title={range}>{slot ? `Slot ${slot.slot}` : range}</span>;
+}
+
+/** Wireframe group codes: lecture "1", tutorial "T05", lab "L05". */
+const groupCode = (g) => (g.type === 'lecture' ? String(g.groupNumber) : `${g.type === 'tutorial' ? 'T' : 'L'}${String(g.groupNumber).padStart(2, '0')}`);
+
+/** The capacity bar from the design system: teal while there is room, red when full. */
+function CapacityBar({ assigned, max }) {
+  const percent = max > 0 ? Math.min(100, Math.round((assigned / max) * 100)) : 0;
+  return (
+    <div className={`ot-cap${assigned >= max ? ' ot-cap--full' : ''}`}>
+      <span className="ot-cap__track">
+        <span className="ot-cap__fill" style={{ width: `${percent}%` }} />
+      </span>
+      <span className="ot-cap__text">
+        {assigned}/{max}
+      </span>
+    </div>
+  );
 }
 
 /** [{CS,3},{DMET,3}] becomes "CS, DMET · Sem 3" */
@@ -39,23 +80,40 @@ function eligibleText(eligibleGroups = []) {
 
 /** A group can meet more than once a week, so each cell lists one line per session. */
 const perSession = (group, render) => group.sessions.map((s, i) => <div key={i}>{render(s)}</div>);
+const groupName = (g) => `${TYPE_LABEL[g.type]} ${g.groupNumber}`;
+const students = (n) => `${n} student${n === 1 ? ' is' : 's are'}`;
 
-export default function OfferingDetail({ offeringId }) {
+export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, onDeleted }) {
+  const toast = useToast();
   const [offering, setOffering] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
 
-  // Load the offering again whenever a different one is selected.
+  const [groupForm, setGroupForm] = useState({ open: false, group: null }); // group: null = add a new one
+  const [editOpen, setEditOpen] = useState(false);
+  const [confirm, setConfirm] = useState(null); // { kind: 'group', group } | { kind: 'offering' }
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(''); // e.g. "cannot be unpublished: students already have it"
+
+  // Load the offering whenever another one is selected, or the page asks with refreshKey.
+  // Only a NEW selection shows the spinner and resets the type tab.
+  const lastId = useRef(null);
   useEffect(() => {
     if (!offeringId) {
       setOffering(null);
+      lastId.current = null;
       return undefined;
     }
+    const isNewSelection = lastId.current !== offeringId;
+    lastId.current = offeringId;
     let cancelled = false; // ignore an old answer that arrives after a newer request
-    setLoading(true);
+    if (isNewSelection) {
+      setLoading(true);
+      setTypeFilter('all');
+      setActionError('');
+    }
     setError('');
-    setTypeFilter('all');
     fetchOffering(offeringId)
       .then((o) => {
         if (!cancelled) setOffering(o);
@@ -69,7 +127,49 @@ export default function OfferingDetail({ offeringId }) {
     return () => {
       cancelled = true;
     };
-  }, [offeringId]);
+  }, [offeringId, refreshKey]);
+
+  // A server answer with the whole updated offering: show it and tell the page.
+  const applyUpdate = (updated) => {
+    setOffering(updated);
+    setActionError('');
+    onChanged?.();
+  };
+
+  const togglePublished = async () => {
+    setBusy(true);
+    setActionError('');
+    try {
+      await setPublished([offering._id], !offering.isPublished);
+      toast(`${offering.course.code} ${offering.isPublished ? 'unpublished' : 'published'}`);
+      applyUpdate({ ...offering, isPublished: !offering.isPublished });
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    setBusy(true);
+    setActionError('');
+    try {
+      if (confirm.kind === 'group') {
+        const updated = await deleteGroup(offering._id, confirm.group._id);
+        toast(`${groupName(confirm.group)} deleted`);
+        applyUpdate(updated);
+      } else {
+        await deleteOffering(offering._id);
+        toast(`${offering.course.code} offering deleted`);
+        onDeleted?.();
+      }
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
+  };
 
   if (!offeringId) {
     return (
@@ -96,50 +196,97 @@ export default function OfferingDetail({ offeringId }) {
 
   const { course, term, seats } = offering;
   const rows = typeFilter === 'all' ? offering.groups : offering.groups.filter((g) => g.type === typeFilter);
+  const offeringStudents = seats?.assigned ?? 0;
+
+  // What the confirm dialog says. A group/offering with students can't be deleted, so we say so right away.
+  let dialog = null;
+  if (confirm?.kind === 'group') {
+    const g = confirm.group;
+    dialog =
+      g.assignedCount > 0
+        ? { title: `${groupName(g)} can't be deleted`, text: `${students(g.assignedCount)} assigned to it. Move or remove them first.`, blocked: true }
+        : { title: `Delete ${groupName(g).toLowerCase()}?`, text: `${course.code} ${groupName(g).toLowerCase()} and its sessions will be removed. This can't be undone.` };
+  } else if (confirm?.kind === 'offering') {
+    dialog =
+      offeringStudents > 0
+        ? { title: `${course.code} can't be deleted`, text: `${students(offeringStudents)} assigned to its groups. Move or remove them first.`, blocked: true }
+        : { title: `Delete the ${course.code} offering?`, text: `All its groups will be removed from ${term.name}. The course stays in the catalogue. This can't be undone.` };
+  }
 
   return (
     <Card>
-      <CardHeader title={course.code} icon="layers" action={<StatusBadge status={offering.isPublished ? 'Published' : 'Draft'} />} />
       <div className="ot-col">
-        <div className="ot-muted">
-          {course.name} · {term.name}
+        {/* header: code + status on the left, Published switch + edit + delete on the right (wireframe) */}
+        <div className="ot-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <div className="ot-col" style={{ gap: 4 }}>
+            <div className="ot-row">
+              <h2 className="ot-mono" style={{ margin: 0 }}>
+                {course.code}
+              </h2>
+              <StatusBadge status={offering.isPublished ? 'Published' : 'Draft'} />
+            </div>
+            <span className="ot-muted">
+              {course.name} · {term.name}
+            </span>
+          </div>
+          <div className="ot-row">
+            <Switch label="Published" checked={offering.isPublished} onChange={togglePublished} disabled={busy} />
+            <IconButton icon="pencil" label="Edit details" onClick={() => setEditOpen(true)} />
+            <IconButton icon="trash" tone="danger" label="Delete offering" onClick={() => setConfirm({ kind: 'offering' })} />
+          </div>
         </div>
 
-        <div className="ot-grid ot-grid--4">
-          <KeyValue label="Year / term" value={`${term.academicYear} · ${term.season}`} />
-          <KeyValue label="Instructors" value={offering.instructors.join(', ') || null} />
-          <KeyValue label="Eligible groups" value={eligibleText(offering.eligibleGroups)} />
-          <KeyValue label="Capacity" value={`${seats.assigned} / ${seats.total} seats`} />
+        {actionError && <Alert tone="danger">{actionError}</Alert>}
+
+        <div className="ot-grid ot-grid--4" style={{ background: 'var(--surface-alt)', borderRadius: 'var(--radius-list)', padding: 'var(--space-4)' }}>
+          <KeyValue icon="calendar" label="Year / term" value={`${term.academicYear} · ${term.season}`} />
+          <KeyValue icon="user" label="Instructors" value={offering.instructors.join(', ') || null} />
+          <KeyValue icon="users" label="Eligible groups" value={eligibleText(offering.eligibleGroups)} />
+          <KeyValue icon="layers" label="Capacity" value={`${seats.assigned} / ${seats.total} seats`} />
         </div>
 
-        <CardHeader
-          as="h4"
-          title="Groups"
-          icon="grid"
-          action={<SegmentedControl label="Group type" options={TYPE_TABS} value={typeFilter} onChange={setTypeFilter} />}
-        />
+        <div className="ot-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <div className="ot-row">
+            <strong>Groups</strong>
+            <SegmentedControl label="Group type" options={TYPE_TABS} value={typeFilter} onChange={setTypeFilter} />
+          </div>
+          <Button size="sm" icon="plus" onClick={() => setGroupForm({ open: true, group: null })}>
+            Add group
+          </Button>
+        </div>
 
         <DataTable
           caption="Groups of this offering"
           rows={rows}
           columns={[
-            { key: 'type', header: 'Type', render: (g) => <Tag>{TYPE_LABEL[g.type]}</Tag> },
-            { key: 'groupNumber', header: 'Group' },
-            { key: 'day', header: 'Day', render: (g) => perSession(g, (s) => s.day) },
-            { key: 'time', header: 'Time', render: (g) => perSession(g, timeLabel) },
-            { key: 'room', header: 'Room', render: (g) => perSession(g, (s) => s.room) },
-            { key: 'assigned', header: 'Assigned', render: (g) => `${g.assignedCount} / ${g.maxCapacity}` },
+            { key: 'type', header: 'Type', render: (g) => <Tag>{TYPE_SHORT[g.type]}</Tag> },
+            { key: 'groupNumber', header: 'Group', render: (g) => <strong>{groupCode(g)}</strong> },
+            { key: 'day', header: 'Day', render: (g) => perSession(g, (s) => <span title={s.day}>{s.day.slice(0, 3)}</span>) },
+            { key: 'slot', header: 'Slot', render: (g) => perSession(g, (s) => <SlotCell {...s} />) },
             {
-              key: 'left',
-              header: 'Left',
+              key: 'room',
+              header: 'Room',
               render: (g) =>
-                g.remainingCapacity === 0 ? (
-                  <Badge tone="danger" dot={false}>
-                    Full
-                  </Badge>
-                ) : (
-                  g.remainingCapacity
-                ),
+                perSession(g, (s) => (
+                  <span className="ot-row" style={{ gap: 4 }}>
+                    <Icon name="pin" size={14} />
+                    {s.room}
+                  </span>
+                )),
+            },
+            { key: 'assigned', header: 'Assigned', render: (g) => <CapacityBar assigned={g.assignedCount} max={g.maxCapacity} /> },
+            { key: 'left', header: 'Left', render: (g) => <strong>{g.remainingCapacity}</strong> },
+            {
+              key: 'actions',
+              header: '',
+              render: (g) => (
+                <RowActions
+                  onEdit={() => setGroupForm({ open: true, group: g })}
+                  onDelete={() => setConfirm({ kind: 'group', group: g })}
+                  editLabel={`Edit ${groupName(g).toLowerCase()}`}
+                  deleteLabel={`Delete ${groupName(g).toLowerCase()}`}
+                />
+              ),
             },
           ]}
           empty={
@@ -147,12 +294,39 @@ export default function OfferingDetail({ offeringId }) {
               icon="grid"
               title="No groups"
               description={typeFilter === 'all' ? 'This offering has no groups yet.' : `This offering has no ${typeFilter} groups.`}
+              action={
+                <Button icon="plus" onClick={() => setGroupForm({ open: true, group: null })}>
+                  Add group
+                </Button>
+              }
             />
           }
         />
 
-        <Note>Remaining seats are calculated from the maximum capacity and the number of assigned students.</Note>
+        <Note>
+          Remaining seats are calculated. Edits that clash or drop capacity below assigned are blocked; groups with students cannot be deleted.
+        </Note>
       </div>
+
+      <GroupFormDrawer
+        open={groupForm.open}
+        group={groupForm.group}
+        offering={offering}
+        onClose={() => setGroupForm({ open: false, group: null })}
+        onSaved={applyUpdate}
+      />
+      <EditOfferingDrawer open={editOpen} offering={offering} onClose={() => setEditOpen(false)} onSaved={applyUpdate} />
+      <ConfirmDialog
+        open={Boolean(dialog)}
+        title={dialog?.title}
+        tone={dialog?.blocked ? 'info' : 'danger'}
+        confirmLabel={dialog?.blocked ? 'OK' : 'Delete'}
+        loading={busy}
+        onClose={() => setConfirm(null)}
+        onConfirm={dialog?.blocked ? () => setConfirm(null) : confirmDelete}
+      >
+        {dialog?.text}
+      </ConfirmDialog>
     </Card>
   );
 }

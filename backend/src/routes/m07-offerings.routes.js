@@ -1,22 +1,19 @@
-
-// import { protect, authorize } from '../middleware/auth.js';
-// import { ROLES } from '../constants/enums.js';
-
-/**
- * MODULE 7: Course Offerings  -  mounted at /api/offerings
- * Only the Module 7 owner edits this file (avoids merge conflicts).
- * Put the logic in controllers/m07-offerings.controller.js
- *
- * Suggested endpoints (change them if you like, but tell the frontend person):
- *   22 POST /api/offerings              23 GET /api/offerings?term=  and GET /api/offerings/:id
- *   25 PUT  /api/offerings/:id  and PUT /api/offerings/:id/groups/:groupId
- *   26 DELETE /api/offerings/:id  and DELETE /api/offerings/:id/groups/:groupId
- *   27 PATCH /api/offerings/publish { termId, offeringIds, isPublished }
- */
 import { Router } from 'express';
 import { protect, authorize } from '../middleware/auth.js';
 import { ROLES } from '../constants/enums.js';
-import { listOfferings, getOffering } from '../controllers/m07-offerings.controller.js';
+import {
+  listOfferings,
+  listTerms,
+  listAvailableCourses,
+  getOffering,
+  createOffering,
+  addGroup,
+  updateGroup,
+  updateOffering,
+  deleteGroup,
+  deleteOffering,
+  setPublished,
+} from '../controllers/m07-offerings.controller.js';
 
 /**
  * MODULE 7: Course Offerings  -  mounted at /api/offerings
@@ -25,17 +22,35 @@ import { listOfferings, getOffering } from '../controllers/m07-offerings.control
  *
  * Suggested endpoints (change them if you like, but tell the frontend person):
  *   23 GET /api/offerings?term=&status=&search=  and GET /api/offerings/:id      <- done
- *   22 POST /api/offerings
- *   25 PUT  /api/offerings/:id  and PUT /api/offerings/:id/groups/:groupId
- *   26 DELETE /api/offerings/:id  and DELETE /api/offerings/:id/groups/:groupId
- *   27 PATCH /api/offerings/publish { termId, offeringIds, isPublished }
+ *   23 GET /api/offerings/terms (term picker)                                  <- done
+ *   22 GET /api/offerings/available-courses (course picker)  <- done
+ *   22 POST /api/offerings (creates a draft offering, no groups yet)  <- done
+ *   22 POST /api/offerings/:id/groups  (add a group)                  <- done
+ *   25 PUT  /api/offerings/:id  and PUT /api/offerings/:id/groups/:groupId  <- done
+ *   26 DELETE /api/offerings/:id  and DELETE /api/offerings/:id/groups/:groupId  <- done
+ *   27 PATCH /api/offerings/publish { offeringIds, isPublished }      <- done
  */
 const router = Router();
 
 router.get('/_ping', (_req, res) => res.json({ module: 7, ok: true }));
 
-// Keep '/_ping' above '/:id', otherwise "_ping" would be read as an offering id.
+// Keep '/_ping', '/available-courses' and '/terms' above '/:id', otherwise they would be read as an offering id.
 router.get('/', protect, authorize(ROLES.ADMIN), listOfferings);
+router.get('/available-courses', protect, authorize(ROLES.ADMIN), listAvailableCourses); // must stay above '/:id'
+router.get('/terms', protect, authorize(ROLES.ADMIN), listTerms); // must stay above '/:id'
 router.get('/:id', protect, authorize(ROLES.ADMIN), getOffering);
+router.post('/', protect, authorize(ROLES.ADMIN), createOffering);
+
+// req 22 / 25 / 26: groups inside an offering
+router.post('/:id/groups', protect, authorize(ROLES.ADMIN), addGroup);
+router.put('/:id/groups/:groupId', protect, authorize(ROLES.ADMIN), updateGroup);
+router.delete('/:id/groups/:groupId', protect, authorize(ROLES.ADMIN), deleteGroup);
+
+// req 27: bulk publish / unpublish ('/publish' is its own path, it is not an offering id)
+router.patch('/publish', protect, authorize(ROLES.ADMIN), setPublished);
+
+// req 25 / 26: the offering itself
+router.put('/:id', protect, authorize(ROLES.ADMIN), updateOffering);
+router.delete('/:id', protect, authorize(ROLES.ADMIN), deleteOffering);
 
 export default router;
