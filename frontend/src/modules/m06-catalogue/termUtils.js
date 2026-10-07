@@ -19,6 +19,10 @@ export function termStatus(term, now = new Date()) {
   return { label: 'Upcoming', tone: 'info' };
 }
 
+   /** True once the whole day of a deadline is over (same rule as the backend, UTC). */
+   export const isDeadlinePassed = (date, now = new Date()) =>
+     Boolean(date) && now.getTime() >= new Date(date).getTime() + 24 * 60 * 60 * 1000;
+
 // Must match SEASONS in backend/src/constants/enums.js
 export const SEASON_OPTIONS = ['Winter', 'Spring', 'Summer'];
 

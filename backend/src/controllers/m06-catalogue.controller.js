@@ -8,6 +8,7 @@ import {
 } from '../models/index.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
+import { findCurrentTerm, deadlineStatus } from '../services/termDeadlines.js';
 
 const TERM_FIELDS = [
   'academicYear',
@@ -44,6 +45,13 @@ export const listTerms = asyncHandler(async (_req, res) => {
   const items = await Term.find().sort({ termStart: -1 });
   res.json({ items, total: items.length, page: 1, limit: items.length });
 });
+
+export const getCurrentTermInfo = asyncHandler(async (_req, res) => {
+  const term = await findCurrentTerm();
+  if (!term) throw new ApiError(404, 'No current term is set');
+  res.json({ term, ...deadlineStatus(term) });
+});
+
 
 // POST /api/catalogue/terms  (req 16)
 export const createTerm = asyncHandler(async (req, res) => {
