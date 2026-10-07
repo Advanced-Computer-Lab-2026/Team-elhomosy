@@ -40,3 +40,14 @@ export async function fetchAllCourseCodes() {
   } while (codes.length < total && page <= 20);
   return codes;
 }
+/** Phase 1: check the CSV without saving anything. */
+export async function previewCourseImport(csv) {
+  const { data } = await api.post('/catalogue/courses/import', { csv, dryRun: true });
+  return data;
+}
+
+/** Phase 2: really import (the server refuses if there are any errors). */
+export async function importCourseCsv(csv) {
+  const { data } = await api.post('/catalogue/courses/import', { csv, dryRun: false });
+  return data;
+}

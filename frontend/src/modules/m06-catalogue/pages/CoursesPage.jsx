@@ -17,6 +17,7 @@ import {
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
+import ImportCoursesModal from '../components/ImportCoursesModal.jsx';
 import { deleteCourse, fetchCourse, fetchCourses } from '../coursesApi.js';
 import CourseFormDrawer from '../components/CourseFormDrawer.jsx';
 import CourseDetailsDrawer from '../components/CourseDetailsDrawer.jsx';
@@ -64,6 +65,7 @@ export default function CoursesPage() {
 
   const [form, setForm] = useState({ open: false, course: null });
   const [details, setDetails] = useState({ open: false, course: null });
+  const [importOpen, setImportOpen] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -204,14 +206,18 @@ export default function CoursesPage() {
   return (
     <>
       <PageHeader
-        title="Course Catalogue"
-        req="18 · 19 · 20 · 21"
-        actions={
-          <Button variant="primary" icon="plus" onClick={openCreate}>
-            New course
-          </Button>
-        }
-      />
+  title="Course Catalogue"
+  actions={
+    <>
+      <Button variant="secondary" icon="upload" onClick={() => setImportOpen(true)}>
+        Import CSV
+      </Button>
+      <Button variant="primary" icon="plus" onClick={openCreate}>
+        New course
+      </Button>
+    </>
+  }
+/>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <SearchBar
@@ -271,6 +277,16 @@ export default function CoursesPage() {
       <CourseDetailsDrawer open={details.open} course={details.course} onClose={closeDetails} onEdit={openEdit} />
 
       <CourseFormDrawer open={form.open} course={form.course} onClose={closeForm} onSaved={handleSaved} />
+
+      <ImportCoursesModal
+  open={importOpen}
+  onClose={() => setImportOpen(false)}
+  onImported={(r) => {
+    toast(`Imported ${r.rows} courses (${r.created} new, ${r.updated} updated)`);
+    setImportOpen(false);
+    reload();
+  }}
+/>
 
       <Modal
         open={Boolean(toDelete)}
