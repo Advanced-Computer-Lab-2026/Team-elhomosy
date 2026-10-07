@@ -819,3 +819,55 @@ export const assignStudents = asyncHandler(async (req, res) => {
   });
 });
 
+// ---------------------------------------------------------------- GET /api/templates/swap-destinations   (req 34)
+
+/** The fields a student sees of a study group: its number and full weekly schedule (no seat or student counts). */
+const forStudent = (t) => ({
+  _id: t._id,
+  studyGroup: t.studyGroup,
+  major: t.major,
+  semester: t.semester,
+  groupNumber: t.groupNumber,
+  entries: t.entries.map((e) => {
+    const part = (g) => (g ? { _id: g._id, type: g.type, groupNumber: g.groupNumber, sessions: g.sessions } : null);
+    return { offering: e.offering, course: e.course, lectureGroup: part(e.lectureGroup), tutorialGroup: part(e.tutorialGroup), labGroup: part(e.labGroup) };
+  }),
+});
+
+/**
+ * For a NORMAL student (always the logged-in one, so students only ever see their own options):
+ * the study groups they could move to in a whole-schedule swap, each with its full weekly schedule.
+ * A group is eligible when it is in the same term, published, of the same major and semester as the student's
+ * group, not their own group, and has EXACTLY the same set of courses as the student's schedule (no extra, no missing).
+ * Returns { term: { ...name, swapDeadline }, current, groups } (current = null when the student has no group yet).
+ * Viewing only: requesting a swap is req 35 (Sprint 2).
+ */
+export const getSwapDestinations = asyncHandler(async (req, res) => {
+  const term = await resolveTerm();
+  const termInfo = { ...termSummary(term), swapDeadline: term.swapDeadline };
+
+  const schedule = await StudentSchedule.findOne({ student: req.user._id, term: term._id, kind: 'standard', template: { $ne: null } })
+    .populate('template', 'major semester')
+    .lean();
+  if (!schedule?.template) return res.json({ term: termInfo, current: null, groups: [] });
+
+  // The student's own course set: from THEIR schedule (what they actually follow)
+  const mine = new Set(schedule.entries.map((e) => String(e.course)));
+  const sameCourses = (t) => t.entries.length === mine.size && t.entries.every((e) => mine.has(String(e.course)));
+
+  const candidates = await ScheduleTemplate.find({
+    term: term._id,
+    isPublished: true,
+    major: schedule.template.major,
+    semester: schedule.template.semester,
+    _id: { $ne: schedule.template._id },
+  })
+    .select('entries.course groupNumber')
+    .sort({ groupNumber: 1 })
+    .lean();
+  const eligible = candidates.filter(sameCourses);
+
+  const [current, ...groups] = await Promise.all([schedule.template._id, ...eligible.map((t) => t._id)].map((id) => presentTemplate(id)));
+  res.json({ term: termInfo, current: forStudent(current), groups: groups.filter(Boolean).map(forStudent) });
+});
+

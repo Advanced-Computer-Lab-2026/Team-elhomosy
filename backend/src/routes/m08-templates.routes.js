@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { protect, authorize } from '../middleware/auth.js';
-import { ROLES } from '../constants/enums.js';
+import { protect, authorize, requireStudentType } from '../middleware/auth.js';
+import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import {
-  assignStudents, createTemplate, getTemplate, getTemplateOptions, listGroupStudents, listTemplates, updateTemplate,
+  assignStudents, createTemplate, getSwapDestinations, getTemplate, getTemplateOptions, listGroupStudents, listTemplates, updateTemplate,
 } from '../controllers/m08-templates.controller.js';
 
 /**
@@ -17,14 +17,16 @@ import {
  *   29 PUT  /api/templates/:id                                                                        <- done
  *   30 GET   /api/templates/students?search=&major=&semester=&group=   normal students + their group          <- done
  *   30 PATCH /api/templates/:id/students { studentIds }   assign / reassign                                <- done
- *   34 GET /api/templates/swap-destinations
+ *   34 GET   /api/templates/swap-destinations   (normal student) eligible groups for a whole-schedule swap    <- done
  *   57 PUT /api/templates/preferences/me     58 GET /api/templates/preferences/:studentId
  */
 const router = Router();
 
 router.get('/_ping', (_req, res) => res.json({ module: 8, ok: true }));
 
-// Keep the fixed paths ('/_ping', '/options', '/students') above '/:id', otherwise they would be read as a template id.
+// Keep the fixed paths ('/_ping', '/options', '/students', '/swap-destinations') above '/:id', otherwise they would be
+// read as a template id.
+router.get('/swap-destinations', protect, requireStudentType(STUDENT_TYPES.NORMAL), getSwapDestinations);
 router.get('/options', protect, authorize(ROLES.COORDINATOR), getTemplateOptions);
 router.get('/students', protect, authorize(ROLES.COORDINATOR), listGroupStudents);
 router.get('/', protect, authorize(ROLES.COORDINATOR), listTemplates);
