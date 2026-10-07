@@ -97,6 +97,8 @@ All 10 advising students are "Not Started" now (their statuses change in Sprint 
 |---|---|---|
 | D1 | What is a "valid email" for req 11? | Ends with `@guc.edu.eg`, a user with **role advisor** exists, the account is **active**, and they are **not already** in the system. |
 | D2 | What happens to a removed advisor's students (req 12)? | **Decided (30 Sep): they become unassigned** (history row `unassigned` each, blocking step back to "Coordinator must assign an advisor"). The confirm dialog warns "This advisor has N assigned students". |
+| D7 | How does the coordinator remove an advisor (req 12)? | **Decided (7 Oct): both ways.** "Remove advisor" button → type the GUC email → name shown → confirm; or the bin icon on an advisor's row → confirm dialog. |
+| D8 | Demo data for the status / pending-request filters (req 52)? | **Decided (7 Oct): keep it honest.** All advising students stay "Not Started" with no pending requests until Sprint 2 creates real ones; the filters work, and other values correctly return "No advising students match". |
 | D3 | Can you assign an advisor who is not in the system? | No → 400. |
 | D4 | Can you assign to a normal student? | No → 400 (only advising students have advisors). |
 | D5 | Where does the coordinator assign advisors (req 14)? | On **my** Advisors page, tab "Assignments", so it stays inside Module 5 (the coordinator sidebar has no "Advising Students" link). |

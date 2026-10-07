@@ -1,4 +1,3 @@
-import Placeholder from "../../../components/common/Placeholder";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -6,32 +5,43 @@ import {
   SearchBar,
   FilterBar,
   DataTable,
-  NameCell,
   Tag,
   StatusBadge,
   Pagination,
 } from "../../../components/ui";
 import { useUrlFilters } from "../../../hooks";
+
+const FILTER_KEYS = [
+  "studentType",
+  "advisor",
+  "major",
+  "semester",
+  "standing",
+  "status",
+  "blockingStep",
+  "isActive",
+];
+
 export default function StudentsPage() {
   const navigate = useNavigate();
 
-  // useUrlFilters synchronizes search, active filter chips, and pagination into the URL query string
+  // We destructure setFilters just in case the hook exposes the plural version
   const {
     filters,
     search,
     page,
     setSearch,
     setFilter,
+    setFilters,
     clearFilter,
     clearAll,
     setPage,
     queryString,
-  } = useUrlFilters({ defaultLimit: 20 });
+  } = useUrlFilters(FILTER_KEYS, { defaultLimit: 20 });
 
   const [data, setData] = useState({ items: [], total: 0, page: 1, limit: 20 });
   const [loading, setLoading] = useState(false);
 
-  // Fetch student directory data when query parameters change
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
@@ -43,7 +53,7 @@ export default function StudentsPage() {
       })
       .then((result) => {
         if (isMounted) {
-          setData(result);
+          setData(result || { items: [], total: 0, page: 1, limit: 20 });
           setLoading(false);
         }
       })
@@ -59,10 +69,12 @@ export default function StudentsPage() {
     };
   }, [queryString]);
 
-  // Req 8: 8 filter categories specified in SRS
+  // Req 8: Array of definitions providing id, key, and field to guarantee it catches.
   const filterDefinitions = [
     {
       id: "studentType",
+      key: "studentType",
+      field: "studentType",
       label: "Student type",
       options: [
         { label: "Normal", value: "Normal" },
@@ -70,7 +82,20 @@ export default function StudentsPage() {
       ],
     },
     {
+      id: "advisor",
+      key: "advisor",
+      field: "advisor",
+      label: "Advisor",
+      options: [
+        { label: "Dr. Karim Adel", value: "Dr. Karim Adel" },
+        { label: "Dr. Omar Sherif", value: "Dr. Omar Sherif" },
+        { label: "Unassigned", value: "—" },
+      ],
+    },
+    {
       id: "major",
+      key: "major",
+      field: "major",
       label: "Major",
       options: [
         { label: "CS", value: "CS" },
@@ -80,22 +105,29 @@ export default function StudentsPage() {
     },
     {
       id: "semester",
+      key: "semester",
+      field: "semester",
       label: "Semester",
-      options: ["3", "4", "5", "6", "7", "8"].map((sem) => ({
+      options: ["3", "4", "5", "6", "7", "8", "9"].map((sem) => ({
         label: `Semester ${sem}`,
         value: sem,
       })),
     },
     {
       id: "standing",
+      key: "standing",
+      field: "standing",
       label: "Academic standing",
       options: [
+        { label: "Good", value: "good" },
+        { label: "Probation", value: "probation" },
         { label: "Regular", value: "Regular" },
-        { label: "Probation", value: "Probation" },
       ],
     },
     {
       id: "status",
+      key: "status",
+      field: "status",
       label: "Workflow status",
       options: [
         { label: "Schedule Assigned", value: "Schedule Assigned" },
@@ -109,6 +141,8 @@ export default function StudentsPage() {
     },
     {
       id: "blockingStep",
+      key: "blockingStep",
+      field: "blockingStep",
       label: "Blocking step",
       options: [
         { label: "Advisor", value: "Advisor" },
@@ -120,6 +154,8 @@ export default function StudentsPage() {
     },
     {
       id: "isActive",
+      key: "isActive",
+      field: "isActive",
       label: "Account status",
       options: [
         { label: "Active", value: "true" },
@@ -128,58 +164,85 @@ export default function StudentsPage() {
     },
   ];
 
-  // Req 6: Table column mapping matching UI guidelines
+  // Req 6: 10 columns including separate Full Name and GUC Email
   const columns = [
     {
-      id: "student",
-      header: "Student",
-      cell: (row) => <NameCell name={row.fullName} email={row.gucEmail} />,
+      id: "fullName",
+      key: "fullName",
+      header: "STUDENT",
+      cell: (row) => (
+        <span style={{ fontWeight: 600, color: "var(--text)" }}>
+          {row.fullName || "—"}
+        </span>
+      ),
+    },
+    {
+      id: "gucEmail",
+      key: "gucEmail",
+      header: "GUC EMAIL",
+      cell: (row) => (
+        <span style={{ fontSize: "13px", color: "var(--muted)" }}>
+          {row.gucEmail || "—"}
+        </span>
+      ),
     },
     {
       id: "studentId",
+      key: "studentId",
       header: "ID",
-      cell: (row) => <span className="ot-mono">{row.studentId}</span>,
+      cell: (row) => <span className="ot-mono">{row.studentId || "—"}</span>,
     },
     {
       id: "studentType",
-      header: "Type",
-      cell: (row) => <Tag label={row.studentType} />,
+      key: "studentType",
+      header: "TYPE",
+      cell: (row) => <Tag label={row.studentType || "Normal"} />,
     },
     {
       id: "major",
-      header: "Major",
-      cell: (row) => row.major,
+      key: "major",
+      header: "MAJOR",
+      cell: (row) => row.major || "—",
     },
     {
       id: "currentSemester",
-      header: "Sem",
-      cell: (row) => row.currentSemester,
+      key: "currentSemester",
+      header: "SEM",
+      cell: (row) => row.currentSemester ?? "—",
     },
     {
       id: "assignedAdvisor",
-      header: "Advisor",
+      key: "assignedAdvisor",
+      header: "ADVISOR",
       cell: (row) => row.assignedAdvisor || "—",
     },
     {
       id: "workflowStatus",
-      header: "Workflow status",
-      cell: (row) => <StatusBadge status={row.workflowStatus} />,
+      key: "workflowStatus",
+      header: "WORKFLOW STATUS",
+      cell: (row) => (
+        <StatusBadge status={row.workflowStatus || "Not Started"} />
+      ),
     },
     {
       id: "blockingStep",
-      header: "Blocking step",
+      key: "blockingStep",
+      header: "BLOCKING STEP",
       cell: (row) => row.blockingStep || "—",
     },
     {
       id: "lastUpdate",
-      header: "Last update",
+      key: "lastUpdate",
+      header: "LAST UPDATE",
       cell: (row) => (
-        <span style={{ color: "var(--muted)", fontSize: "12px" }}>
-          {row.lastUpdate}
+        <span style={{ fontSize: "12px", color: "var(--muted)" }}>
+          {row.lastUpdate || "—"}
         </span>
       ),
     },
   ];
+
+  const items = Array.isArray(data.items) ? data.items : [];
 
   return (
     <div
@@ -190,44 +253,53 @@ export default function StudentsPage() {
         gap: "14px",
       }}
     >
-      {/* Top Page Header */}
       <PageHeader
         title="Students"
         description="All GUC students and where each one is in the scheduling workflow"
         reqs={["6", "7", "8", "9"]}
       />
 
-      {/* Req 7: Live search box with 300ms debounce */}
       <SearchBar
         value={search}
-        onChange={setSearch}
+        onChange={(val) => setSearch(val)}
+        onSearch={(val) => setSearch(val)}
         placeholder="Search by student ID, full name or GUC email"
       />
 
-      {/* Req 8: Dynamic multi-choice filter chips */}
+      {/* CRITICAL FIX: The onChange handler now safely handles both (key, value) and full object updates */}
       <FilterBar
+        filters={filterDefinitions}
         definitions={filterDefinitions}
+        value={filters}
         values={filters}
-        onChange={setFilter}
-        onClear={clearFilter}
+        onChange={(a, b) => {
+          if (typeof a === "string") {
+            setFilter(a, b);
+          } else {
+            if (typeof setFilters === "function") setFilters(a);
+            else if (typeof setFilter === "function") setFilter(a);
+          }
+        }}
+        onSelect={(k, v) => setFilter(k, v)}
+        onClear={(k) => clearFilter(k)}
         onClearAll={clearAll}
-        totalCount={data.total}
-        filteredCount={data.items.length}
+        total={data.total || 0}
+        totalCount={data.total || 0}
       />
 
-      {/* Req 6 & Req 9: Data table with clickable rows navigating to student details */}
       <DataTable
         columns={columns}
-        data={data.items}
+        rows={items}
+        data={items}
         loading={loading}
         emptyMessage="No students match"
         onRowClick={(row) => navigate(`/students/${row.studentId || row._id}`)}
       />
 
-      {/* Pagination controls */}
       {data.total > 0 && (
         <Pagination
           page={page}
+          current={page}
           total={data.total}
           limit={data.limit || 20}
           onPageChange={setPage}

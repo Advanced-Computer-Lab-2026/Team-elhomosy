@@ -1,6 +1,7 @@
 import { CourseOffering, ScheduleTemplate, StudentSchedule, SchedulingPreference, User } from '../../models/index.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
-// Same label and clash rule the API uses, so seeded templates follow exactly the rules of req 28
+import { env } from '../../config/env.js';
+// Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
 import { clashes, studyGroupLabel } from '../../controllers/m08-templates.controller.js';
 
 /**
@@ -8,15 +9,18 @@ import { clashes, studyGroupLabel } from '../../controllers/m08-templates.contro
  * ctx = { users, advisors, advisingStudents, normalStudents, admin, coordinator, courses, courseByCode, terms, currentTerm }
  *
  * Runs AFTER Module 7, and builds everything from its PUBLISHED offerings in the current term:
- *  - one standard template per major + semester + group (req 28), with clash-free lecture/tutorial/lab groups
+ *  - one standard template per major + semester + group (req 28), with clash-free groups: the lecture is
+ *    shared, but every template gets its OWN tutorial and lab groups (so Module 7 needs one tutorial/lab group
+ *    per study group: e.g. CSEN 701 is taken by 7CS1-3 and 7DMET1-2, so it needs 5 tutorials)
  *  - every normal student assigned to their group's template: a processed StudentSchedule, seats taken with
  *    atomic $inc, workflow status 'Schedule Assigned' (req 30)
  *  - 7CS1 / 7CS2 / 7CS3 share the same course set, so Omar Khalil (7CS1) has swap destinations (req 34);
  *    7DMET groups have a different course set, so they are correctly excluded
  *  - preferences for 3 advising students (reqs 57, 58). Youssef Ibrahim has none on purpose, so the
  *    "no preferences yet" state and a first submission can both be demoed.
+ *  - 12 extra normal students in NO study group yet, to demo assigning on the Student groups page (req 30)
  *
- * You only edit the two tables below.
+ * You only edit the tables below.
  */
 
 // One row = one template. Its courses are the published offerings eligible for that major + semester.
@@ -27,6 +31,7 @@ const TEMPLATES = [
   { major: 'CS', semester: 7, groupNumber: 3, published: true }, // no students: an extra swap destination
   { major: 'DMET', semester: 7, groupNumber: 1, published: true },
   { major: 'DMET', semester: 7, groupNumber: 2, published: true },
+  { major: 'DMET', semester: 7, groupNumber: 3, published: true }, // no students: with it, every DMET 703 tutorial is owned
   // ---- Semester 5 ----
   { major: 'CS', semester: 5, groupNumber: 1, published: true },
   { major: 'CS', semester: 5, groupNumber: 2, published: true },
@@ -71,7 +76,32 @@ const PREFERENCES = {
   },
 };
 
+// Extra normal students who are NOT in any study group yet, to demo assigning (req 30) on the Student groups page.
+// Their majors and semesters match the templates above. (The main seed students in seed/data/users.js are all assigned.)
+const UNASSIGNED_NORMAL_STUDENTS = [
+  // ---- CS semester 7 ----
+  { fullName: 'Ahmed Samir', studentId: '58-16021', major: 'CS', semester: 7, gpa: 1.9 },
+  { fullName: 'Nour Hesham', studentId: '58-16058', major: 'CS', semester: 7, gpa: 2.2 },
+  { fullName: 'Youssef Magdy', studentId: '58-16113', major: 'CS', semester: 7, gpa: 1.4 },
+  { fullName: 'Laila Hassan', studentId: '58-16147', major: 'CS', semester: 7, gpa: 2.7 },
+  // ---- DMET semester 7 ----
+  { fullName: 'Mariam Adel', studentId: '58-16230', major: 'DMET', semester: 7, gpa: 2.0 },
+  { fullName: 'Omar Fawzy', studentId: '58-16276', major: 'DMET', semester: 7, gpa: 2.5 },
+  // ---- CS semester 5 ----
+  { fullName: 'Hassan Tarek', studentId: '61-26034', major: 'CS', semester: 5, gpa: 1.6 },
+  { fullName: 'Rawan Khaled', studentId: '61-26071', major: 'CS', semester: 5, gpa: 2.3 },
+  { fullName: 'Karim Ehab', studentId: '61-26119', major: 'CS', semester: 5, gpa: 2.9 },
+  // ---- DMET semester 5 ----
+  { fullName: 'Salma Ashraf', studentId: '61-26182', major: 'DMET', semester: 5, gpa: 1.8 },
+  // ---- semester 3 ----
+  { fullName: 'Mohamed Nabil', studentId: '64-14025', major: 'CS', semester: 3, gpa: 2.1 },
+  { fullName: 'Farah Sherif', studentId: '64-14068', major: 'DMET', semester: 3, gpa: 1.7 },
+];
+
 // ---------------------------------------------------------------- helpers (you don't need to edit these)
+
+/** "Ahmed Samir" -> "ahmed.samir@student.guc.edu.eg" (same rule as seed/data/users.js) */
+const studentEmail = (fullName) => `${fullName.toLowerCase().replace(/\s+/g, '.')}@student.guc.edu.eg`;
 
 const SLOT_TYPES_IN_ENTRY = [
   ['lecture', 'lectureGroup'],
@@ -89,14 +119,18 @@ function rotated(groups, prefer) {
 /**
  * Picks one lecture, tutorial and lab group per offering (when the offering has that type) so that no two
  * sessions in the template clash and every chosen group still has `seatsNeeded` free seats.
+ * Lectures may be shared, but tutorial and lab groups in `ownTaken` (used by another template) are skipped:
+ * each study group has its own (same rule as the API).
  * Backtracking: small inputs (2-3 offerings, a few groups each), so it is instant.
  */
-export function pickGroups(offerings, prefer, seatsNeeded) {
+export function pickGroups(offerings, prefer, seatsNeeded, ownTaken = new Set()) {
   const picks = []; // [{ offering, type, field, candidates }]
   for (const offering of offerings) {
     for (const [type, field] of SLOT_TYPES_IN_ENTRY) {
       const candidates = rotated(
-        offering.groups.filter((g) => g.type === type && g.maxCapacity - g.assignedCount >= seatsNeeded),
+        offering.groups.filter(
+          (g) => g.type === type && g.maxCapacity - g.assignedCount >= seatsNeeded && (type === 'lecture' || !ownTaken.has(String(g._id)))
+        ),
         prefer
       );
       const hasType = offering.groups.some((g) => g.type === type);
@@ -148,27 +182,36 @@ export default async function seed(ctx) {
   for (const s of ctx.normalStudents) (studentsByGroup[s.student.studyGroup] ||= []).push(s);
 
   // ---- Templates (req 28) ----
-  const position = {}; // per semester, so tutorials of 7CS1 / 7CS2 / 7CS3 / 7DMET1... differ where possible
-  const templateDocs = TEMPLATES.map((row) => {
+  // Each template needs its own tutorial/lab groups, so the templates WITH students pick first: if Module 7 has
+  // too few groups, an empty template is the one skipped (with a warning), not a group of real students.
+  const studentsOf = (row) => (row.published ? (studentsByGroup[studyGroupLabel(row)] || []).length : 0);
+  const ordered = [...TEMPLATES].sort((a, b) => studentsOf(b) - studentsOf(a));
+  const ownTaken = new Set(); // tutorial/lab group ids already given to a template
+  const templateDocs = [];
+  for (const row of ordered) {
     const studyGroup = studyGroupLabel(row);
     const ofs = offeringsFor(offerings, row.major, row.semester);
     if (ofs.length === 0) throw new Error(`Module 8 seed: no published offerings for ${row.major} semester ${row.semester}`);
 
-    position[row.semester] = (position[row.semester] || 0) + 1;
-    const seats = row.published ? (studentsByGroup[studyGroup] || []).length : 0;
-    const entries = pickGroups(ofs, position[row.semester], seats);
-    if (!entries) throw new Error(`Module 8 seed: cannot build a clash-free template for ${studyGroup} from Module 7's offerings`);
+    const seats = studentsOf(row);
+    const entries = pickGroups(ofs, row.groupNumber, seats, ownTaken);
+    if (!entries) {
+      console.warn(`  ! Module 8 seed: skipped template ${studyGroup}: Module 7's offerings have no free clash-free tutorial/lab groups left for it`);
+      continue;
+    }
 
-    // Count these seats in memory too, so a later template sharing the same group sees them as taken
+    // Remember what this template took: its own tutorial/lab groups, and the seats (in memory) for later templates
     for (const entry of entries) {
       const offering = ofs.find((o) => o._id.equals(entry.offering));
-      for (const [, field] of SLOT_TYPES_IN_ENTRY) {
-        if (entry[field]) offering.groups.id(entry[field]).assignedCount += seats;
+      for (const [type, field] of SLOT_TYPES_IN_ENTRY) {
+        if (!entry[field]) continue;
+        offering.groups.id(entry[field]).assignedCount += seats;
+        if (type !== 'lecture') ownTaken.add(String(entry[field]));
       }
     }
 
-    return { term: term._id, major: row.major, semester: row.semester, groupNumber: row.groupNumber, studyGroup, isPublished: row.published, entries };
-  });
+    templateDocs.push({ term: term._id, major: row.major, semester: row.semester, groupNumber: row.groupNumber, studyGroup, isPublished: row.published, entries });
+  }
   const templates = await ScheduleTemplate.insertMany(templateDocs);
 
   // ---- Assign normal students to their group's published template (req 30) ----
@@ -230,4 +273,27 @@ export default async function seed(ctx) {
     return { student: student._id, term: term._id, ...prefs };
   });
   await SchedulingPreference.insertMany(preferenceDocs);
+
+  // ---- Extra normal students with no study group yet (to demo assigning, req 30) ----
+  // User.create (not insertMany) so the password-hashing hook runs, like the main seed
+  await User.create(
+    UNASSIGNED_NORMAL_STUDENTS.map((s) => ({
+      fullName: s.fullName,
+      email: studentEmail(s.fullName),
+      role: 'student',
+      password: env.SEED_PASSWORD,
+      student: {
+        studentId: s.studentId,
+        studentType: STUDENT_TYPES.NORMAL,
+        major: s.major,
+        currentSemester: s.semester,
+        studyGroup: null,
+        gpa: s.gpa,
+        academicStanding: 'good',
+        completedHours: (s.semester - 1) * 30,
+        // Not 'Schedule Assigned' yet: that status comes only from assigning a group (derived, never typed in)
+        workflow: { status: null, blockingStep: 'Coordinator must assign a schedule group', updatedAt: new Date() },
+      },
+    }))
+  );
 }

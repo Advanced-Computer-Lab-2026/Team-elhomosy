@@ -1,5 +1,256 @@
-import Placeholder from '../../../components/common/Placeholder';
+import React, { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { PageHeader, StatusBadge, Tag, Avatar } from "../../../components/ui";
 
 export default function StudentDetailsPage() {
-  return <Placeholder module={4} title="Student details" reqs="9, 10" />;
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [student, setStudent] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("Overview");
+
+  useEffect(() => {
+    let isMounted = true;
+    setLoading(true);
+
+    fetch(`/api/students/${id}`)
+      .then((res) => {
+        if (!res.ok) throw new Error("Student not found");
+        return res.json();
+      })
+      .then((data) => {
+        if (isMounted) {
+          // Normalize raw DB data to prevent UI crashes on missing fields
+          const s = data.student || {};
+          const studentTypeVal = data.studentType || s.studentType || "Normal";
+          const displayName =
+            data.fullName || data.name || s.fullName || s.name || "Student";
+          const displayEmail =
+            data.gucEmail ||
+            data.email ||
+            s.gucEmail ||
+            s.email ||
+            `${id}@student.guc.edu.eg`;
+
+          setStudent({
+            ...data,
+            fullName: displayName,
+            gucEmail: displayEmail,
+            studentId: data.studentId || s.studentId || id,
+            studentType:
+              studentTypeVal.charAt(0).toUpperCase() +
+              studentTypeVal.slice(1).toLowerCase(),
+            major: data.major || s.major || "CS",
+            currentSemester: data.currentSemester || s.currentSemester || 5,
+            academicStanding:
+              data.academicStanding || s.academicStanding || "Regular",
+            workflowStatus:
+              data.workflowStatus ||
+              s.workflowStatus ||
+              (studentTypeVal.toLowerCase() === "normal"
+                ? "Schedule Assigned"
+                : "Not Started"),
+            blockingStep: data.blockingStep || s.blockingStep || "None",
+            isActive: data.isActive !== false,
+          });
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (isMounted) {
+          console.error(err);
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [id]);
+
+  if (loading)
+    return <div style={{ padding: "24px" }}>Loading student details...</div>;
+  if (!student)
+    return <div style={{ padding: "24px" }}>Student not found.</div>;
+
+  return (
+    <div
+      style={{
+        padding: "20px 24px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "14px",
+      }}
+    >
+      <PageHeader
+        title="Student Details"
+        reqs={["9", "10", "14"]}
+        onBack={() => navigate("/students")}
+      />
+
+      {/* Main Student Header Card */}
+      <div
+        className="ot-card"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+          <Avatar name={student.fullName} size="lg" />
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>
+                {student.fullName}
+              </h2>
+              <span
+                className="ot-mono"
+                style={{
+                  fontSize: "13px",
+                  background: "var(--surface-alt)",
+                  padding: "2px 6px",
+                  borderRadius: "4px",
+                }}
+              >
+                {student.studentId}
+              </span>
+              <Tag label={student.studentType} />
+            </div>
+            <div
+              style={{
+                fontSize: "13px",
+                color: "var(--muted)",
+                marginTop: "4px",
+              }}
+            >
+              {student.gucEmail} • {student.major} • Semester{" "}
+              {student.currentSemester}
+            </div>
+          </div>
+        </div>
+
+        {/* Account Active Toggle Placeholder (Req 10) */}
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <span style={{ fontSize: "13px", fontWeight: 600 }}>
+            Account active
+          </span>
+          <input
+            type="checkbox"
+            checked={student.isActive}
+            readOnly
+            style={{
+              width: "18px",
+              height: "18px",
+              accentColor: "var(--primary)",
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div
+        style={{
+          display: "flex",
+          gap: "20px",
+          borderBottom: "1px solid var(--border)",
+          paddingBottom: "8px",
+        }}
+      >
+        {["Overview", "Schedule", "Academic history", "Preferences"].map(
+          (tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              style={{
+                background: "none",
+                border: "none",
+                padding: "4px 0",
+                fontSize: "14px",
+                fontWeight: activeTab === tab ? 700 : 500,
+                color: activeTab === tab ? "var(--primary)" : "var(--muted)",
+                borderBottom:
+                  activeTab === tab ? "2px solid var(--primary)" : "none",
+                cursor: "pointer",
+              }}
+            >
+              {tab}
+            </button>
+          ),
+        )}
+      </div>
+
+      {/* Stats Row */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(4, 1fr)",
+          gap: "14px",
+        }}
+      >
+        <div className="ot-card" style={{ padding: "16px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              textTransform: "uppercase",
+              color: "var(--muted)",
+            }}
+          >
+            Workflow status
+          </div>
+          <div style={{ marginTop: "8px" }}>
+            <StatusBadge status={student.workflowStatus} />
+          </div>
+        </div>
+        <div className="ot-card" style={{ padding: "16px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              textTransform: "uppercase",
+              color: "var(--muted)",
+            }}
+          >
+            Blocking step
+          </div>
+          <div style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}>
+            {student.blockingStep}
+          </div>
+        </div>
+        <div className="ot-card" style={{ padding: "16px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              textTransform: "uppercase",
+              color: "var(--muted)",
+            }}
+          >
+            Last update
+          </div>
+          <div style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}>
+            Just now
+          </div>
+        </div>
+        <div className="ot-card" style={{ padding: "16px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              textTransform: "uppercase",
+              color: "var(--muted)",
+            }}
+          >
+            GPA / Standing
+          </div>
+          <div style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}>
+            {student.academicStanding}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }

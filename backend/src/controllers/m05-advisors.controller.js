@@ -1,8 +1,10 @@
+import mongoose from 'mongoose';
 import { User, AdvisorAssignment, AdvisorMembershipLog } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { escapeRegex, paging } from '../utils/query.js';
+import { escapeRegex, paging, studentSearch, toArray } from '../utils/query.js';
 import { sendEmail } from '../utils/email.js';
+import { createNotification } from '../utils/notify.js';
 import { ROLES, STUDENT_TYPES, EMAIL_DOMAINS } from '../constants/enums.js';
 
 /**
@@ -12,8 +14,9 @@ import { ROLES, STUDENT_TYPES, EMAIL_DOMAINS } from '../constants/enums.js';
  * Only the Module 5 owner edits this file.
  */
 
-// The workflow blocking step of an advising student with no advisor (the base seed uses the same text).
+// Workflow blocking steps of an advising student before / after getting an advisor (the base seed uses the same text).
 const NEEDS_ADVISOR = 'Coordinator must assign an advisor';
+const NEEDS_DRAFT = 'Advisor must create the draft schedule';
 
 // ---------------------------------------------------------------- small helpers
 
@@ -179,4 +182,177 @@ export const removeAdvisor = asyncHandler(async (req, res) => {
   await notifyByEmail(advisor, false);
 
   res.json({ advisor: advisorView(advisor, 0), unassignedStudents: students.length });
+});
+
+// ---------------------------------------------------------------- PATCH /api/advisors/students/:id/advisor   (req 14)
+
+/**
+ *   PATCH /api/advisors/students/<studentUserId>/advisor   { advisorId, reason? }
+ * Assigns (no advisor yet) or reassigns (had one) an advisor to an ADVISING student.
+ * Req 14 rule "reassignment preserves the student's schedule, requests, plans and advisor history":
+ *  - we only change student.assignedAdvisor (+ workflow timestamps); schedules/requests/plans live in other
+ *    collections and are never touched;
+ *  - every change ADDS an AdvisorAssignment row; old rows are never edited or deleted.
+ * Also notifies the advisor in-app (this is req 119, Sprint 2, for free). 200 { student }
+ */
+export const assignAdvisor = asyncHandler(async (req, res) => {
+  const { advisorId, reason } = req.body ?? {};
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid student id');
+  if (!advisorId) throw new ApiError(400, 'Choose an advisor');
+  if (!mongoose.isValidObjectId(advisorId)) throw new ApiError(400, 'Invalid advisor id');
+
+  const student = await User.findOne({ _id: req.params.id, role: ROLES.STUDENT });
+  if (!student) throw new ApiError(404, 'Student not found');
+  if (student.student.studentType !== STUDENT_TYPES.ADVISING) {
+    throw new ApiError(400, 'Only advising students have an advisor');
+  }
+
+  const advisor = await User.findOne({ _id: advisorId, role: ROLES.ADVISOR });
+  if (!advisor) throw new ApiError(404, 'Advisor not found');
+  if (!advisor.advisor?.inAdvisingSystem) {
+    throw new ApiError(400, `${advisor.fullName} is not in the advising system. Add them first.`);
+  }
+  if (!advisor.isActive) throw new ApiError(400, `${advisor.fullName}'s account is deactivated`);
+
+  const previous = student.student.assignedAdvisor;
+  if (previous && previous.equals(advisor._id)) {
+    throw new ApiError(409, `${advisor.fullName} is already ${student.fullName}'s advisor`);
+  }
+
+  student.student.assignedAdvisor = advisor._id;
+  if (student.student.workflow.blockingStep === NEEDS_ADVISOR) student.student.workflow.blockingStep = NEEDS_DRAFT;
+  student.student.workflow.updatedAt = new Date();
+  await student.save();
+
+  await AdvisorAssignment.create({
+    student: student._id,
+    advisor: advisor._id,
+    previousAdvisor: previous ?? null,
+    action: previous ? 'reassigned' : 'assigned',
+    reason: reason ? String(reason).trim() : undefined,
+    performedBy: req.user._id,
+  });
+
+  try {
+    await createNotification({
+      userId: advisor._id,
+      title: 'New advising student',
+      message: `${student.fullName} (${student.student.studentId}) was assigned to you.`,
+      type: 'advisor_assigned',
+      link: `/advising-students/${student._id}`,
+    });
+  } catch (err) {
+    console.error('Advisor assignment notification failed:', err.message); // never undo the assignment
+  }
+
+  await student.populate('student.assignedAdvisor', 'fullName email');
+  res.json({ student });
+});
+
+// ---------------------------------------------------------------- advising students (reqs 50-53)
+
+const ADVISING_STUDENT = { role: ROLES.STUDENT, 'student.studentType': STUDENT_TYPES.ADVISING };
+const ADVISOR_FIELDS = 'fullName email advisor.inAdvisingSystem';
+
+/** One advising student as the list and details pages need it (assignedAdvisor must be populated). */
+const advisingStudentView = (u) => {
+  const s = u.student;
+  const advisor = s.assignedAdvisor;
+  return {
+    _id: u._id,
+    fullName: u.fullName,
+    email: u.email,
+    isActive: u.isActive,
+    studentId: s.studentId,
+    faculty: s.faculty,
+    major: s.major,
+    currentSemester: s.currentSemester,
+    studyGroup: s.studyGroup,
+    gpa: s.gpa ?? null,
+    academicStanding: s.academicStanding,
+    completedHours: s.completedHours,
+    enrollmentStatus: s.enrollmentStatus,
+    advisingReasons: s.advisingReasons ?? [],
+    advisor: advisor
+      ? { _id: advisor._id, fullName: advisor.fullName, email: advisor.email, inAdvisingSystem: Boolean(advisor.advisor?.inAdvisingSystem) }
+      : null,
+    workflow: {
+      status: s.workflow?.status ?? null,
+      blockingStep: s.workflow?.blockingStep ?? null,
+      pendingRequestTypes: s.workflow?.pendingRequestTypes ?? [],
+      updatedAt: s.workflow?.updatedAt ?? null,
+    },
+  };
+};
+
+// ---------------------------------------------------------------- GET /api/advisors/students   (reqs 50, 51, 52)
+
+/**
+ * ALL advising students, including other advisors' students (req 50).
+ *   GET /api/advisors/students?search=&advisor=me,<advisorId>,none&major=CS,DMET&reason=&status=&pendingType=&page=1&limit=20
+ *   - search       student ID, full name or GUC email (req 51), case-insensitive
+ *   - advisor      "me" = the logged-in advisor ("My assigned students"), "none" = unassigned, or advisor ids
+ *   - major, reason (advising reason), status (workflow status), pendingType (pending-request type)   (req 52)
+ * Values inside one filter = OR, different filters = AND, no filters = everyone. Returns { items, total, page, limit }.
+ */
+export const listAdvisingStudents = asyncHandler(async (req, res) => {
+  const q = req.query;
+  const { page, limit, skip } = paging(q);
+  const filter = { ...ADVISING_STUDENT, ...studentSearch(q.search) };
+
+  const advisorValues = toArray(q.advisor);
+  if (advisorValues) {
+    const ids = advisorValues.map((v) => {
+      if (v === 'me') return req.user._id;
+      if (v === 'none') return null;
+      if (!mongoose.isValidObjectId(v)) throw new ApiError(400, `Invalid advisor filter: ${v}`);
+      return new mongoose.Types.ObjectId(v);
+    });
+    filter['student.assignedAdvisor'] = { $in: ids };
+  }
+  const inFilter = (param, field) => {
+    const values = toArray(q[param]);
+    if (values) filter[field] = { $in: values };
+  };
+  inFilter('major', 'student.major');
+  inFilter('reason', 'student.advisingReasons');
+  inFilter('status', 'student.workflow.status');
+  inFilter('pendingType', 'student.workflow.pendingRequestTypes');
+
+  const [students, total] = await Promise.all([
+    User.find(filter).populate('student.assignedAdvisor', ADVISOR_FIELDS).sort({ fullName: 1 }).skip(skip).limit(limit),
+    User.countDocuments(filter),
+  ]);
+  res.json({ items: students.map(advisingStudentView), total, page, limit });
+});
+
+// ---------------------------------------------------------------- GET /api/advisors/students/:id   (req 53)
+
+/**
+ * One advising student's advising details. ANY advisor may open ANY advising student (req 53).
+ *   GET /api/advisors/students/<studentUserId>
+ * Returns { student, advisorHistory } where advisorHistory is newest first (req 14's preserved history).
+ */
+export const getAdvisingStudent = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid student id');
+  const student = await User.findOne({ _id: req.params.id, ...ADVISING_STUDENT }).populate('student.assignedAdvisor', ADVISOR_FIELDS);
+  if (!student) throw new ApiError(404, 'Advising student not found');
+
+  const rows = await AdvisorAssignment.find({ student: student._id })
+    .sort({ createdAt: -1 })
+    .populate('advisor previousAdvisor', 'fullName email')
+    .populate('performedBy', 'fullName email role');
+
+  const person = (p) => (p ? { _id: p._id, fullName: p.fullName, email: p.email, ...(p.role && { role: p.role }) } : null);
+  const advisorHistory = rows.map((r) => ({
+    _id: r._id,
+    action: r.action,
+    advisor: person(r.advisor),
+    previousAdvisor: person(r.previousAdvisor),
+    performedBy: person(r.performedBy),
+    reason: r.reason ?? null,
+    createdAt: r.createdAt,
+  }));
+
+  res.json({ student: advisingStudentView(student), advisorHistory });
 });
