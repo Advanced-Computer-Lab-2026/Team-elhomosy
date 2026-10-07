@@ -1,4 +1,5 @@
 import TemplatesPage from './pages/TemplatesPage';
+import StudentGroupsPage from './pages/StudentGroupsPage';
 import SwapGroupsPage from './pages/SwapGroupsPage';
 import PreferencesPage from './pages/PreferencesPage';
 
@@ -11,6 +12,7 @@ import PreferencesPage from './pages/PreferencesPage';
  */
 const routes = [
   { path: '/templates', element: <TemplatesPage />, roles: ['coordinator'] },
+  { path: '/student-groups', element: <StudentGroupsPage />, roles: ['coordinator'] }, // req 30
   { path: '/swap-groups', element: <SwapGroupsPage />, roles: ['normal_student'] },
   { path: '/preferences', element: <PreferencesPage />, roles: ['advising_student'] },
 ];

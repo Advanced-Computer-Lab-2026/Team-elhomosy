@@ -10,8 +10,10 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  *
  * sessions: [{ day, startTime, endTime, room, code, type, color, ...pick }]   (color = course index 0-4)
  *   Plain sessions are the chosen classes. For picking groups on the grid, a session can also have:
- *   - variant: 'option' (dashed, click to choose) | 'blocked' (red, would clash, not clickable)
- *   - groupNumber, reason (tooltip for blocked), groupKey (all sessions of one group share it), onPick()
+ *   - variant: 'option' (dashed, click to choose) | 'swap' (purple, another study group's: click to take it)
+ *              | 'blocked' (red, would clash, not clickable)
+ *   - groupNumber, reason (tooltip for blocked), owner (study group, for swap), groupKey (all sessions of one
+ *     group share it), onPick()
  * hoverKey / onHover(groupKey | null): highlight every session of the group under the mouse.
  * compact: smaller cells (mini grids, the template pop-up)
  */
@@ -80,6 +82,9 @@ function Block({ s, clash, stacked, compact, hoverKey, onHover }) {
   if (s.variant === 'option') {
     style = { background: hovered ? bg : 'var(--surface)', color: fg, border: `1.5px dashed ${fg}` };
     title = `Choose ${s.code} ${TYPE_SHORT[s.type]} ${s.groupNumber} · ${when}`;
+  } else if (s.variant === 'swap') {
+    style = { background: hovered ? 'var(--purple-bg)' : 'var(--surface)', color: 'var(--purple)', border: '1.5px dashed var(--purple)' };
+    title = `Take from ${s.owner}: ${s.code} ${TYPE_SHORT[s.type]} ${s.groupNumber} · ${when}`;
   } else if (s.variant === 'blocked') {
     style = { background: 'var(--danger-bg)', color: 'var(--danger)', border: '1.5px dashed var(--danger)', cursor: 'not-allowed' };
     title = `${s.code} ${TYPE_SHORT[s.type]} ${s.groupNumber} · ${when} · ${s.reason}`;
@@ -96,7 +101,9 @@ function Block({ s, clash, stacked, compact, hoverKey, onHover }) {
         <span className="ot-sched__code">{s.variant ? label : s.code}</span>
         {!s.variant && <span className="ot-sched__type">{label}</span>}
         {s.variant === 'blocked' && <Icon name="alert" size={12} />}
+        {s.variant === 'swap' && <Icon name="swap" size={12} />}
       </div>
+      {s.variant === 'swap' && <span style={{ fontSize: 11, fontWeight: 600 }}>{s.owner}</span>}
       {!compact && !stacked && (
         <span className="ot-sched__room">
           <Icon name="pin" size={11} />
@@ -108,7 +115,7 @@ function Block({ s, clash, stacked, compact, hoverKey, onHover }) {
 
   const hoverProps = s.groupKey && onHover ? { onMouseEnter: () => onHover(s.groupKey), onMouseLeave: () => onHover(null) } : {};
 
-  if (s.variant === 'option') {
+  if (s.variant === 'option' || s.variant === 'swap') {
     return (
       <button type="button" className="ot-sched__block" data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
         {content}
