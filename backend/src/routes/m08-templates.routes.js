@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { protect, authorize, requireStudentType } from '../middleware/auth.js';
+import { protect, authorize, requireActiveAdvisor, requireStudentType } from '../middleware/auth.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import {
-  assignStudents, createTemplate, getMyPreferences, getSwapDestinations, getTemplate, getTemplateOptions, listGroupStudents, listTemplates, saveMyPreferences, updateTemplate,
+  assignStudents, createTemplate, getMyPreferences, getStudentPreferences, getSwapDestinations, getTemplate, getTemplateOptions, listGroupStudents, listTemplates, saveMyPreferences, updateTemplate,
 } from '../controllers/m08-templates.controller.js';
 
 /**
@@ -20,16 +20,17 @@ import {
  *   34 GET   /api/templates/swap-destinations   (normal student) eligible groups for a whole-schedule swap    <- done
  *   57 GET   /api/templates/preferences/me   (advising student) my preferences + advising deadline          <- done
  *   57 PUT   /api/templates/preferences/me   submit / update them (until the advising deadline)             <- done
- *   58 GET   /api/templates/preferences/:studentId
+ *   58 GET   /api/templates/preferences/:studentId   (advisor / coordinator) an advising student's preferences <- done
  */
 const router = Router();
 
 router.get('/_ping', (_req, res) => res.json({ module: 8, ok: true }));
 
-// Keep the fixed paths ('/_ping', '/options', '/students', '/swap-destinations', '/preferences/me') above '/:id', otherwise they would be
+// Keep the fixed paths ('/_ping', '/options', '/students', '/swap-destinations', '/preferences/...') above '/:id', otherwise they would be
 // read as a template id.
 router.get('/preferences/me', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyPreferences);
 router.put('/preferences/me', protect, requireStudentType(STUDENT_TYPES.ADVISING), saveMyPreferences);
+router.get('/preferences/:studentId', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), requireActiveAdvisor, getStudentPreferences);
 router.get('/swap-destinations', protect, requireStudentType(STUDENT_TYPES.NORMAL), getSwapDestinations);
 router.get('/options', protect, authorize(ROLES.COORDINATOR), getTemplateOptions);
 router.get('/students', protect, authorize(ROLES.COORDINATOR), listGroupStudents);
