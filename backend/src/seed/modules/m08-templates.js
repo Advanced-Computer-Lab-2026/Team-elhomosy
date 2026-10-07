@@ -1,5 +1,6 @@
 import { CourseOffering, ScheduleTemplate, StudentSchedule, SchedulingPreference, User } from '../../models/index.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
+import { env } from '../../config/env.js';
 // Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
 import { clashes, studyGroupLabel } from '../../controllers/m08-templates.controller.js';
 
@@ -17,8 +18,9 @@ import { clashes, studyGroupLabel } from '../../controllers/m08-templates.contro
  *    7DMET groups have a different course set, so they are correctly excluded
  *  - preferences for 3 advising students (reqs 57, 58). Youssef Ibrahim has none on purpose, so the
  *    "no preferences yet" state and a first submission can both be demoed.
+ *  - 12 extra normal students in NO study group yet, to demo assigning on the Student groups page (req 30)
  *
- * You only edit the two tables below.
+ * You only edit the tables below.
  */
 
 // One row = one template. Its courses are the published offerings eligible for that major + semester.
@@ -74,7 +76,32 @@ const PREFERENCES = {
   },
 };
 
+// Extra normal students who are NOT in any study group yet, to demo assigning (req 30) on the Student groups page.
+// Their majors and semesters match the templates above. (The main seed students in seed/data/users.js are all assigned.)
+const UNASSIGNED_NORMAL_STUDENTS = [
+  // ---- CS semester 7 ----
+  { fullName: 'Ahmed Samir', studentId: '58-16021', major: 'CS', semester: 7, gpa: 1.9 },
+  { fullName: 'Nour Hesham', studentId: '58-16058', major: 'CS', semester: 7, gpa: 2.2 },
+  { fullName: 'Youssef Magdy', studentId: '58-16113', major: 'CS', semester: 7, gpa: 1.4 },
+  { fullName: 'Laila Hassan', studentId: '58-16147', major: 'CS', semester: 7, gpa: 2.7 },
+  // ---- DMET semester 7 ----
+  { fullName: 'Mariam Adel', studentId: '58-16230', major: 'DMET', semester: 7, gpa: 2.0 },
+  { fullName: 'Omar Fawzy', studentId: '58-16276', major: 'DMET', semester: 7, gpa: 2.5 },
+  // ---- CS semester 5 ----
+  { fullName: 'Hassan Tarek', studentId: '61-26034', major: 'CS', semester: 5, gpa: 1.6 },
+  { fullName: 'Rawan Khaled', studentId: '61-26071', major: 'CS', semester: 5, gpa: 2.3 },
+  { fullName: 'Karim Ehab', studentId: '61-26119', major: 'CS', semester: 5, gpa: 2.9 },
+  // ---- DMET semester 5 ----
+  { fullName: 'Salma Ashraf', studentId: '61-26182', major: 'DMET', semester: 5, gpa: 1.8 },
+  // ---- semester 3 ----
+  { fullName: 'Mohamed Nabil', studentId: '64-14025', major: 'CS', semester: 3, gpa: 2.1 },
+  { fullName: 'Farah Sherif', studentId: '64-14068', major: 'DMET', semester: 3, gpa: 1.7 },
+];
+
 // ---------------------------------------------------------------- helpers (you don't need to edit these)
+
+/** "Ahmed Samir" -> "ahmed.samir@student.guc.edu.eg" (same rule as seed/data/users.js) */
+const studentEmail = (fullName) => `${fullName.toLowerCase().replace(/\s+/g, '.')}@student.guc.edu.eg`;
 
 const SLOT_TYPES_IN_ENTRY = [
   ['lecture', 'lectureGroup'],
@@ -246,4 +273,27 @@ export default async function seed(ctx) {
     return { student: student._id, term: term._id, ...prefs };
   });
   await SchedulingPreference.insertMany(preferenceDocs);
+
+  // ---- Extra normal students with no study group yet (to demo assigning, req 30) ----
+  // User.create (not insertMany) so the password-hashing hook runs, like the main seed
+  await User.create(
+    UNASSIGNED_NORMAL_STUDENTS.map((s) => ({
+      fullName: s.fullName,
+      email: studentEmail(s.fullName),
+      role: 'student',
+      password: env.SEED_PASSWORD,
+      student: {
+        studentId: s.studentId,
+        studentType: STUDENT_TYPES.NORMAL,
+        major: s.major,
+        currentSemester: s.semester,
+        studyGroup: null,
+        gpa: s.gpa,
+        academicStanding: 'good',
+        completedHours: (s.semester - 1) * 30,
+        // Not 'Schedule Assigned' yet: that status comes only from assigning a group (derived, never typed in)
+        workflow: { status: null, blockingStep: 'Coordinator must assign a schedule group', updatedAt: new Date() },
+      },
+    }))
+  );
 }
