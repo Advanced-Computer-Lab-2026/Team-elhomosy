@@ -53,7 +53,7 @@ const termSummary = (term) => ({ _id: term._id, name: term.name, season: term.se
 
 /** Loads one offering with its course and term filled in (or throws 404). */
 async function loadOffering(id) {
-  const offering = await CourseOffering.findById(id).populate('course', 'code name creditHours courseType').populate('term');
+  const offering = await CourseOffering.findById(id).populate('course', 'code name creditHours courseType lectureHours tutorialHours labHours').populate('term');
   if (!offering) throw new ApiError(404, 'Offering not found');
   return offering;
 }
