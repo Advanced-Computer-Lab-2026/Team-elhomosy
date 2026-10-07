@@ -11,7 +11,7 @@ export default function PreferencesView({ preferences }) {
   const ranked = preferences ? rankedKinds(preferences) : [];
 
   if (ranked.length === 0 && !preferences?.note) {
-    return <EmptyState icon="sliders" title="No preferences submitted" description="The student has not stated any scheduling preferences this term." />;
+    return <EmptyState icon="sliders" title="No preferences submitted" description="The student has not stated any scheduling preferences this term. They still receive a schedule as usual." />;
   }
 
   return (
