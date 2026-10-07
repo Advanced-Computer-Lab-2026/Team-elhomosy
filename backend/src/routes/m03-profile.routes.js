@@ -1,14 +1,14 @@
 import { Router } from 'express';
 import { protect, requireStudentType } from '../middleware/auth.js';
 import { STUDENT_TYPES } from '../constants/enums.js';
-import { getMyAdvisor } from '../controllers/m03-profile.controller.js';
+import { getMyProfile, getMyAdvisor } from '../controllers/m03-profile.controller.js';
 
 /**
  * MODULE 3: Profile, Accounts & Wallet  -  mounted at /api/profile
  * Only the Module 3 owner edits this file (avoids merge conflicts).
  * Logic lives in controllers/m03-profile.controller.js
  *
- *   4  GET   /api/profile                  -> my profile (role-dependent fields)
+ *   4  GET   /api/profile                  -> my profile (role-dependent fields)                <- done
  *   15 GET   /api/profile/advisor          -> my assigned advisor (advising students)   <- done
  *   89 GET   /api/profile/wallet           -> balance + transactions
  *   10 PATCH /api/profile/users/:id/status { isActive } (admin)
@@ -17,6 +17,7 @@ const router = Router();
 
 router.get('/_ping', (_req, res) => res.json({ module: 3, ok: true }));
 
+router.get('/', protect, getMyProfile);
 router.get('/advisor', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyAdvisor);
 
 export default router;
