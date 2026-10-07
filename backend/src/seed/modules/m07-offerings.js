@@ -14,17 +14,21 @@ import { DAYS, GUC_SLOTS } from '../../constants/enums.js';
 // One row = one offering.   L / T / LAB = how many lecture / tutorial / lab GROUPS it has.
 const OFFERINGS = [
   // ---- Semester 3 ----
-  { code: 'CSEN 301', instructors: ['Dr. Amr Talaat'], published: true, L: 1, T: 5, LAB: 3 },
-  { code: 'ELCT 301', instructors: ['Dr. Sherif Nagy'], published: true, L: 1, T: 4, LAB: 3 },
+  { code: 'CSEN 301', instructors: ['Dr. Amr Talaat'], published: true, L: 2, T: 5, LAB: 3 },
+  { code: 'ELCT 301', instructors: ['Dr. Sherif Nagy'], published: true, L: 2, T: 4, LAB: 3 },
   { code: 'MATH 301', instructors: ['Dr. Hoda Ghali'], published: false, L: 1, T: 5, LAB: 0 }, // DRAFT
   // ---- Semester 5 ----
-  { code: 'CSEN 501', instructors: ['Dr. Wael Khalil'], published: true, L: 1, T: 4, LAB: 3 },
-  { code: 'MATH 501', instructors: ['Dr. Laila Abdel Hamid'], published: true, L: 1, T: 4, LAB: 0 },
+  // Module 8 needs one tutorial/lab group per study group (4 groups in semester 5) + 2 spare ones to switch to
+  { code: 'CSEN 501', instructors: ['Dr. Wael Khalil'], published: true, L: 2, T: 6, LAB: 6 },
+  { code: 'MATH 501', instructors: ['Dr. Laila Abdel Hamid'], published: true, L: 2, T: 6, LAB: 0 },
   { code: 'CSEN 503', instructors: ['Dr. Tamer Fouad'], published: false, L: 1, T: 4, LAB: 0 }, // DRAFT
   // ---- Semester 7 ----
-  { code: 'CSEN 701', instructors: ['Dr. Mona Yehia', 'Dr. Ehab Ramzy'], published: true, L: 1, T: 3, LAB: 0 },
-  { code: 'CSEN 703', instructors: ['Dr. Rania Salem'], published: true, L: 1, T: 3, LAB: 0 },
-  { code: 'DMET 703', instructors: ['Dr. Yasser Sabry'], published: true, L: 1, T: 3, LAB: 0 },
+  // Module 8 needs one tutorial group per study group (+ spares to switch to): CSEN 701 is taken by 7CS1-3 AND
+  // 7DMET1-3 (6 + 1 spare), CSEN 703 by 7CS1-3 (3 + 2 spare). DMET 703 has NO spare on purpose: 7DMET1-3 own all 3,
+  // so the "take a group another study group owns" flow can be demoed.
+  { code: 'CSEN 701', instructors: ['Dr. Mona Yehia', 'Dr. Ehab Ramzy'], published: true, L: 2, T: 7, LAB: 0 },
+  { code: 'CSEN 703', instructors: ['Dr. Rania Salem'], published: true, L: 2, T: 5, LAB: 0 },
+  { code: 'DMET 703', instructors: ['Dr. Yasser Sabry'], published: true, L: 2, T: 3, LAB: 0 },
 ];
 
 const CAPACITY = { lecture: 300, tutorial: 25, lab: 20 };

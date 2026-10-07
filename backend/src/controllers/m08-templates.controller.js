@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { CourseOffering, ScheduleTemplate, Term } from '../models/index.js';
+import { CourseOffering, ScheduleTemplate, StudentSchedule, Term } from '../models/index.js';
 import { MAJORS, SLOT_TYPES } from '../constants/enums.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -9,6 +9,8 @@ import { escapeRegex, paging, toArray } from '../utils/query.js';
  * MODULE 8: Schedule Templates & Preferences.
  * Slice 1 (req 28): create a standard schedule template, list templates, open one, and the
  * options (terms + published offerings) the create form picks from.
+ * Slice 2 (req 29): update a template; students who follow it move with it (schedules + seats).
+ * Rule for both: lectures can be shared, but each study group has its OWN tutorial and lab groups.
  * Only the Module 8 owner edits this file.
  */
 
@@ -126,6 +128,114 @@ export async function assertUniqueGroup({ term, major, semester, groupNumber, st
   if (await ScheduleTemplate.exists(filter)) throw new ApiError(409, `Template ${studyGroup} already exists for ${term.name}`);
 }
 
+/**
+ * Tutorial and lab groups already used by OTHER templates of the term: Map(groupId -> { _id, studyGroup: "7CS2" }).
+ * Lectures are left out on purpose: one lecture group is shared by all study groups of a semester.
+ */
+async function groupOwners(termId, excludeIds = []) {
+  const filter = { term: termId };
+  if (excludeIds.length) filter._id = { $nin: excludeIds };
+  const templates = await ScheduleTemplate.find(filter).select('studyGroup entries.tutorialGroup entries.labGroup').lean();
+  const owners = new Map();
+  for (const t of templates) {
+    for (const e of t.entries) {
+      for (const gid of [e.tutorialGroup, e.labGroup]) if (gid) owners.set(String(gid), { _id: t._id, studyGroup: t.studyGroup });
+    }
+  }
+  return owners;
+}
+
+/** "CSEN 701 tutorial 4", for messages. */
+async function groupName(offeringId, groupId) {
+  const offering = await CourseOffering.findById(offeringId).populate('course', 'code');
+  const group = offering?.groups.id(groupId);
+  return group ? `${offering.course.code} ${group.type} ${group.groupNumber}` : 'a group';
+}
+
+/** 409 when a chosen tutorial or lab group already belongs to another template of the term (not counting `excludeIds`). */
+export async function assertOwnGroups(termId, entries, excludeIds = []) {
+  const owners = await groupOwners(termId, excludeIds);
+  for (const e of entries) {
+    for (const field of ['tutorialGroup', 'labGroup']) {
+      const owner = e[field] && owners.get(String(e[field]));
+      if (!owner) continue;
+      throw new ApiError(409, `${await groupName(e.offering, e[field])} is already used by ${owner.studyGroup}. Each study group needs its own tutorial and lab groups`);
+    }
+  }
+}
+
+/** Map(templateId -> number of students whose schedule follows it). */
+async function studentCounts(templateIds) {
+  const rows = await StudentSchedule.aggregate([
+    { $match: { template: { $in: templateIds } } },
+    { $group: { _id: '$template', count: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), r.count]));
+}
+
+/**
+ * Takes `n` seats in one group ATOMICALLY: the update only matches while the group still has n free seats
+ * (and its capacity is what we read), so two coordinators or advisors can never take the same last seat.
+ * Returns false when the seats are no longer there.
+ */
+export async function takeSeats(offeringId, group, n) {
+  const { modifiedCount } = await CourseOffering.updateOne(
+    { _id: offeringId, groups: { $elemMatch: { _id: group._id, maxCapacity: group.maxCapacity, assignedCount: { $lte: group.maxCapacity - n } } } },
+    { $inc: { 'groups.$.assignedCount': n } }
+  );
+  return modifiedCount === 1;
+}
+
+/** Gives `n` seats back to a group (atomic, and never below zero). */
+export async function releaseSeats(offeringId, groupId, n) {
+  const { modifiedCount } = await CourseOffering.updateOne(
+    { _id: offeringId, groups: { $elemMatch: { _id: groupId, assignedCount: { $gte: n } } } },
+    { $inc: { 'groups.$.assignedCount': -n } }
+  );
+  if (modifiedCount !== 1) console.warn(`Module 8: could not release ${n} seat(s) of group ${groupId} in offering ${offeringId}`);
+}
+
+/** "offering|group" for every group a template uses -> { offering, group } */
+const groupKeysOf = (entries) =>
+  new Map(
+    entries.flatMap((e) =>
+      Object.values(FIELD_OF)
+        .filter((f) => e[f])
+        .map((f) => [`${e.offering}|${e[f]}`, { offering: e.offering, group: e[f] }])
+    )
+  );
+
+/**
+ * Net seat change per group when templates change: [{ offering, group, n }] (n > 0 = seats to take, n < 0 = to give back).
+ * participants: [{ count, before, after }] = students following a template, its entries before and after.
+ * Netting matters for swaps: 7CS1 leaving tutorial 1 while 7CS3 joins it only needs the difference.
+ */
+function seatChanges(participants) {
+  const net = new Map();
+  const add = (key, v, n) => {
+    const cur = net.get(key) ?? { ...v, n: 0 };
+    cur.n += n;
+    net.set(key, cur);
+  };
+  for (const { count, before, after } of participants) {
+    if (!count) continue;
+    const b = groupKeysOf(before);
+    const a = groupKeysOf(after);
+    for (const [k, v] of a) if (!b.has(k)) add(k, v, count);
+    for (const [k, v] of b) if (!a.has(k)) add(k, v, -count);
+  }
+  return [...net.values()].filter((c) => c.n !== 0);
+}
+
+/** A template entry as plain ids (the shape validateEntries() takes, and what a template stores). */
+const plainEntry = (e) => ({
+  offering: e.offering,
+  course: e.course,
+  lectureGroup: e.lectureGroup ?? null,
+  tutorialGroup: e.tutorialGroup ?? null,
+  labGroup: e.labGroup ?? null,
+});
+
 /** A template with its courses and chosen groups spelled out (sessions, rooms, seats) for the UI. */
 async function presentTemplate(id) {
   const template = await ScheduleTemplate.findById(id)
@@ -151,29 +261,51 @@ async function presentTemplate(id) {
     })
     .sort((a, b) => a.course.code.localeCompare(b.course.code, undefined, { numeric: true }));
 
-  return { ...template, term: termSummary(template.term), entries };
+  const studentCount = await StudentSchedule.countDocuments({ template: template._id });
+  return { ...template, term: termSummary(template.term), entries, studentCount };
 }
 
 // ---------------------------------------------------------------- GET /api/templates/options   (req 28 form)
 
 /**
  * What the create form can pick from:
- *   GET /api/templates/options?term=<termId>&major=CS&semester=7
+ *   GET /api/templates/options?term=<termId>&major=CS&semester=7&exclude=<templateId being edited>
  *   - terms      every term (newest first), for the term picker
  *   - term       the chosen term (the current one by default)
  *   - offerings  the term's PUBLISHED offerings with all their groups and remaining seats.
  *                `eligible` is true when Module 7 marked the offering for this major + semester;
  *                eligible ones come first, but any published offering may be used (e.g. an elective).
+ *                A tutorial/lab group already used by another template has `usedBy: "7CS2"`, plus `ownerBusy`
+ *                (the owner's other class times) and `ownerStudents`, so the edit pop-up only offers possible swaps.
  */
 export const getTemplateOptions = asyncHandler(async (req, res) => {
   const term = await resolveTerm(req.query.term);
   const { major } = req.query;
   const semester = Number(req.query.semester);
+  const exclude = isId(req.query.exclude) ? req.query.exclude : null;
 
-  const [terms, offerings] = await Promise.all([
+  const [terms, offerings, used, allOfTerm, otherTemplates] = await Promise.all([
     Term.find().sort({ termStart: -1 }),
     CourseOffering.find({ term: term._id, isPublished: true }).populate('course', 'code name creditHours').lean(),
+    groupOwners(term._id, exclude ? [exclude] : []),
+    CourseOffering.find({ term: term._id }).select('groups._id groups.sessions').lean(),
+    ScheduleTemplate.find({ term: term._id, ...(exclude && { _id: { $ne: exclude } }) }).select('entries').lean(),
   ]);
+
+  // For swapping (req 29): each owned tutorial/lab group carries its owner's busy times (the owner's OTHER classes)
+  // and how many students follow the owner, so the UI only offers swaps the owner can really take.
+  const sessionsById = new Map(allOfTerm.flatMap((o) => o.groups.map((g) => [String(g._id), g.sessions])));
+  const counts = await studentCounts(otherTemplates.map((t) => t._id));
+  const ownerInfo = new Map(); // groupId -> { busy, students }
+  for (const t of otherTemplates) {
+    const ids = t.entries.flatMap((e) => [e.lectureGroup, e.tutorialGroup, e.labGroup]).filter(Boolean).map(String);
+    for (const e of t.entries) {
+      for (const gid of [e.tutorialGroup, e.labGroup].filter(Boolean).map(String)) {
+        const busy = ids.filter((x) => x !== gid).flatMap((x) => sessionsById.get(x) ?? []);
+        ownerInfo.set(gid, { busy, students: counts.get(String(t._id)) ?? 0 });
+      }
+    }
+  }
 
   const items = offerings
     .filter((o) => o.course)
@@ -182,7 +314,18 @@ export const getTemplateOptions = asyncHandler(async (req, res) => {
       course: o.course,
       eligible: Boolean(major && semester) && o.eligibleGroups.some((g) => g.major === major && g.semester === semester),
       groups: o.groups
-        .map((g) => ({ _id: g._id, type: g.type, groupNumber: g.groupNumber, sessions: g.sessions, maxCapacity: g.maxCapacity, assignedCount: g.assignedCount, remainingCapacity: g.maxCapacity - g.assignedCount }))
+        .map((g) => ({
+          _id: g._id,
+          type: g.type,
+          groupNumber: g.groupNumber,
+          sessions: g.sessions,
+          maxCapacity: g.maxCapacity,
+          assignedCount: g.assignedCount,
+          remainingCapacity: g.maxCapacity - g.assignedCount,
+          usedBy: used.get(String(g._id))?.studyGroup ?? null,
+          ownerBusy: used.has(String(g._id)) ? ownerInfo.get(String(g._id))?.busy ?? [] : undefined,
+          ownerStudents: used.has(String(g._id)) ? ownerInfo.get(String(g._id))?.students ?? 0 : undefined,
+        }))
         .sort((a, b) => TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.groupNumber - b.groupNumber),
     }))
     .sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.course.code.localeCompare(b.course.code, undefined, { numeric: true }));
@@ -220,6 +363,7 @@ export const listTemplates = asyncHandler(async (req, res) => {
     ScheduleTemplate.countDocuments(filter),
   ]);
 
+  const counts = await studentCounts(templates.map((t) => t._id));
   const items = templates.map((t) => ({
     _id: t._id,
     studyGroup: t.studyGroup,
@@ -228,6 +372,7 @@ export const listTemplates = asyncHandler(async (req, res) => {
     groupNumber: t.groupNumber,
     isPublished: t.isPublished,
     courseCodes: t.entries.map((e) => e.course?.code).filter(Boolean).sort(),
+    studentCount: counts.get(String(t._id)) ?? 0,
     updatedAt: t.updatedAt,
   }));
 
@@ -243,34 +388,248 @@ export const getTemplate = asyncHandler(async (req, res) => {
   res.json({ template });
 });
 
+// ---------------------------------------------------------------- taking a group another study group owns (reqs 28/29)
+
+/**
+ * Each study group owns its tutorial/lab groups, so a template can only use another group's one by TAKING it, and the
+ * owner always gets a replacement of the same course and part:
+ *  - the group this template has SAVED for that course part (an exchange, when editing), or
+ *  - a FREE group the coordinator confirmed (when creating, or for a course this template did not have yet).
+ * takes: [{ offering, field: 'tutorialGroup' | 'labGroup', replacement? }]
+ * Returns `others` (the owners' templates after the move) and `moves` (for the message), after checking that every
+ * owner's timetable still works and that no tutorial/lab ends up with two owners. Called only when takes are sent,
+ * so plain create/edit never runs this code.
+ */
+async function planTakes({ termId, entries, takes, selfId = null, selfSaved = [] }) {
+  const takeByKey = new Map(takes.map((t) => [`${t?.offering}|${t?.field}`, t]));
+  const owners = await groupOwners(termId, selfId ? [selfId] : []);
+  const byOwner = new Map(); // ownerId -> { studyGroup, list: [{ offering, field, take, give }] }
+  const usedHere = new Set(entries.flatMap((e) => [e.tutorialGroup, e.labGroup]).filter(Boolean).map(String));
+
+  for (const e of entries) {
+    for (const field of ['tutorialGroup', 'labGroup']) {
+      const owner = e[field] && owners.get(String(e[field]));
+      if (!owner) continue;
+      const name = await groupName(e.offering, e[field]);
+      const take = takeByKey.get(`${e.offering}|${field}`);
+      if (!take) {
+        throw new ApiError(409, `${name} is already used by ${owner.studyGroup}. Each study group needs its own tutorial and lab groups`);
+      }
+      // What the owner gets instead: our saved group of this course part (exchange), else the confirmed free group
+      let give = selfSaved.find((x) => String(x.offering) === String(e.offering))?.[field] ?? null;
+      if (!give) {
+        if (!isId(take.replacement)) throw new ApiError(400, `Choose a free group for ${owner.studyGroup} to move to instead of ${name}`);
+        const offering = await CourseOffering.findById(e.offering);
+        const repl = offering?.groups.id(take.replacement);
+        const takenGroup = offering?.groups.id(e[field]);
+        if (!repl || repl.type !== takenGroup.type) throw new ApiError(400, `The replacement for ${owner.studyGroup} must be another ${takenGroup.type} group of the same course`);
+        if (owners.has(String(repl._id)) || usedHere.has(String(repl._id))) {
+          throw new ApiError(409, `${await groupName(e.offering, repl._id)} is no longer free, so ${owner.studyGroup} cannot move there`);
+        }
+        give = repl._id;
+      }
+      const item = byOwner.get(String(owner._id)) ?? { studyGroup: owner.studyGroup, list: [] };
+      item.list.push({ offering: e.offering, field, take: e[field], give });
+      byOwner.set(String(owner._id), item);
+    }
+  }
+
+  const others = [];
+  const moves = [];
+  for (const [ownerId, { studyGroup, list }] of byOwner) {
+    const doc = await ScheduleTemplate.findById(ownerId);
+    const before = doc.entries.map((x) => plainEntry(x.toObject()));
+    const after = before.map((x) => {
+      const move = list.find((s) => String(s.offering) === String(x.offering) && String(x[s.field]) === String(s.take));
+      return move ? { ...x, [move.field]: move.give } : x;
+    });
+    try {
+      await validateEntries(termId, after);
+    } catch (err) {
+      throw new ApiError(409, `This would break ${studyGroup}'s timetable: ${err.message}`);
+    }
+    others.push({ doc, studyGroup, before, after, count: await StudentSchedule.countDocuments({ template: doc._id }) });
+    for (const m of list) {
+      const offering = await CourseOffering.findById(m.offering);
+      const g = offering.groups.id(m.give);
+      moves.push({ studyGroup, type: g.type, groupNumber: g.groupNumber });
+    }
+  }
+
+  // No tutorial/lab may end up with two owners (this template, the owners, everyone else)
+  const involved = [...(selfId ? [selfId] : []), ...others.map((o) => o.doc._id)];
+  await assertOwnGroups(termId, entries, involved);
+  for (const o of others) await assertOwnGroups(termId, o.after, involved);
+  const seen = new Map();
+  for (const [label, list] of [['this template', entries], ...others.map((o) => [o.studyGroup, o.after])]) {
+    for (const gid of list.flatMap((x) => [x.tutorialGroup, x.labGroup]).filter(Boolean).map(String)) {
+      if (seen.has(gid) && seen.get(gid) !== label) throw new ApiError(409, `${seen.get(gid)} and ${label} would share a group. Pick another one`);
+      seen.set(gid, label);
+    }
+  }
+  return { others, moves };
+}
+
+/**
+ * Saves template changes and moves the students who follow them, so that nothing is left half-done:
+ * seats are taken where the NET change is positive (atomic, refused if full), then the owners' templates and this one
+ * are saved, then the students' schedules follow, then freed seats are given back. On a failure before the saves are
+ * done, taken seats are released and saved templates are put back.
+ * self: { count, before, after } for the template being saved; saveSelf() saves it and returns the document.
+ */
+async function applyTemplateChanges({ self, others, saveSelf }) {
+  const changes = seatChanges([self, ...others]);
+  const taken = [];
+  const savedOthers = [];
+  let saved;
+  try {
+    for (const c of changes.filter((x) => x.n > 0)) {
+      const doc = await CourseOffering.findById(c.offering);
+      const g = doc.groups.id(c.group);
+      if (!(await takeSeats(c.offering, g, c.n))) {
+        const fresh = (await CourseOffering.findById(c.offering)).groups.id(c.group);
+        const free = Math.max(0, fresh.maxCapacity - fresh.assignedCount);
+        throw new ApiError(409, `${await groupName(c.offering, c.group)} has ${free} seat${free === 1 ? '' : 's'} left, but ${c.n} more student${c.n === 1 ? '' : 's'} would need it`);
+      }
+      taken.push(c);
+    }
+    for (const o of others) {
+      o.doc.set({ entries: o.after });
+      await o.doc.save();
+      savedOthers.push(o);
+    }
+    saved = await saveSelf();
+  } catch (err) {
+    for (const o of savedOthers) {
+      o.doc.set({ entries: o.before });
+      await o.doc.save();
+    }
+    for (const c of taken) await releaseSeats(c.offering, c.group, c.n);
+    throw err;
+  }
+
+  // Students follow their template (only when its groups really changed), then freed seats go back
+  for (const p of [{ id: saved._id, ...self }, ...others.map((o) => ({ id: o.doc._id, ...o }))]) {
+    const changed = seatChanges([{ count: 1, before: p.before, after: p.after }]).length > 0;
+    if (!p.count || !changed) continue;
+    await StudentSchedule.updateMany(
+      { template: p.id },
+      { $set: { entries: p.after.map((e) => ({ ...plainEntry(e), isMandatory: false })) }, $inc: { version: 1 } }
+    );
+  }
+  for (const c of changes.filter((x) => x.n < 0)) await releaseSeats(c.offering, c.group, -c.n);
+  return saved;
+}
+
+/** takes from the body (`swaps` is the older name used by the edit pop-up) */
+const takesOf = (body) => (Array.isArray(body.takes) ? body.takes : Array.isArray(body.swaps) ? body.swaps : []);
+
 // ---------------------------------------------------------------- POST /api/templates   (req 28)
 
 /**
- * Body: { term, major, semester, groupNumber, isPublished?, entries: [{ offering, lectureGroup, tutorialGroup, labGroup }] }
+ * Body: { term, major, semester, groupNumber, isPublished?, entries: [{ offering, lectureGroup, tutorialGroup, labGroup }],
+ *         takes?: [{ offering, field, replacement }] }
  * The course of each entry and the "7CS3" label are filled in here, never trusted from the client.
- * Creating a template takes NO seats: seats are taken when students are assigned to it (req 30).
+ * Creating a template takes NO seats: seats are taken when students are assigned to it (req 30). Only when it takes a
+ * group another study group owns do that group's students move (to the confirmed free replacement).
  */
 export const createTemplate = asyncHandler(async (req, res) => {
   const header = await validateHeader(req.body);
   await assertUniqueGroup(header);
   const entries = await validateEntries(header.term._id, req.body.entries);
+  const takes = takesOf(req.body);
+  const fields = {
+    term: header.term._id,
+    major: header.major,
+    semester: header.semester,
+    groupNumber: header.groupNumber,
+    studyGroup: header.studyGroup,
+    isPublished: req.body.isPublished === true,
+    entries,
+  };
+  const duplicate = () => new ApiError(409, `Template ${header.studyGroup} already exists for ${header.term.name}`);
 
+  // Plain create: only free groups
+  if (takes.length === 0) {
+    await assertOwnGroups(header.term._id, entries);
+    let created;
+    try {
+      created = await ScheduleTemplate.create(fields);
+    } catch (err) {
+      // Two coordinators saving the same group at the same moment: the unique index catches the second one
+      if (err.code === 11000) throw duplicate();
+      throw err;
+    }
+    return res.status(201).json({ template: await presentTemplate(created._id), moves: [] });
+  }
+
+  // Create while taking groups other study groups own: they move to the confirmed free replacements
+  const { others, moves } = await planTakes({ termId: header.term._id, entries, takes });
   let created;
   try {
-    created = await ScheduleTemplate.create({
-      term: header.term._id,
-      major: header.major,
-      semester: header.semester,
-      groupNumber: header.groupNumber,
-      studyGroup: header.studyGroup,
-      isPublished: req.body.isPublished === true,
-      entries,
+    created = await applyTemplateChanges({
+      self: { count: 0, before: [], after: entries },
+      others,
+      saveSelf: () => ScheduleTemplate.create(fields),
     });
   } catch (err) {
-    // Two coordinators saving the same group at the same moment: the unique index catches the second one
+    if (err.code === 11000) throw duplicate();
+    throw err;
+  }
+  res.status(201).json({ template: await presentTemplate(created._id), moves });
+});
+
+// ---------------------------------------------------------------- PUT /api/templates/:id   (req 29)
+
+/**
+ * Body: same as create ({ major, semester, groupNumber, isPublished, entries, takes? }). The term never changes.
+ * Same checks as create, plus, while students follow the template (their StudentSchedule points to it):
+ *  - major / semester / group number are locked (they ARE that group), and it cannot be unpublished
+ *  - the students move with it (schedules + seats), see applyTemplateChanges
+ * Taking another study group's tutorial/lab: see planTakes (an exchange with this template's saved group, or a
+ * confirmed free replacement for a course the template did not have yet).
+ */
+export const updateTemplate = asyncHandler(async (req, res) => {
+  if (!isId(req.params.id)) throw new ApiError(400, 'Invalid template id');
+  const template = await ScheduleTemplate.findById(req.params.id);
+  if (!template) throw new ApiError(404, 'Template not found');
+  if (req.body.term && String(req.body.term) !== String(template.term)) throw new ApiError(400, 'The term of a template cannot be changed');
+
+  const header = await validateHeader({ ...req.body, term: template.term });
+  const termId = header.term._id;
+  const isPublished = req.body.isPublished === undefined ? template.isPublished : req.body.isPublished === true;
+  const studentCount = await StudentSchedule.countDocuments({ template: template._id });
+  const followers = studentCount === 1 ? '1 student follows' : `${studentCount} students follow`; // "2 students follow 7CS1"
+
+  if (studentCount > 0) {
+    const renamed = header.major !== template.major || header.semester !== template.semester || header.groupNumber !== template.groupNumber;
+    if (renamed) throw new ApiError(400, `${followers} ${template.studyGroup}, so its major, semester and group number cannot change`);
+    if (!isPublished) throw new ApiError(400, `${template.studyGroup} cannot be unpublished while ${followers} it`);
+  }
+  await assertUniqueGroup(header, template._id);
+  const entries = await validateEntries(termId, req.body.entries);
+  const selfBefore = template.entries.map((x) => plainEntry(x.toObject()));
+
+  const takes = takesOf(req.body);
+  let others = [];
+  let moves = [];
+  if (takes.length > 0) ({ others, moves } = await planTakes({ termId, entries, takes, selfId: template._id, selfSaved: selfBefore }));
+  else await assertOwnGroups(termId, entries, [template._id]);
+
+  try {
+    await applyTemplateChanges({
+      self: { count: studentCount, before: selfBefore, after: entries },
+      others,
+      saveSelf: async () => {
+        template.set({ major: header.major, semester: header.semester, groupNumber: header.groupNumber, studyGroup: header.studyGroup, isPublished, entries });
+        return template.save();
+      },
+    });
+  } catch (err) {
     if (err.code === 11000) throw new ApiError(409, `Template ${header.studyGroup} already exists for ${header.term.name}`);
     throw err;
   }
 
-  res.status(201).json({ template: await presentTemplate(created._id) });
+  res.json({ template: await presentTemplate(template._id), moves, swappedWith: others.map((o) => o.studyGroup) });
 });
+

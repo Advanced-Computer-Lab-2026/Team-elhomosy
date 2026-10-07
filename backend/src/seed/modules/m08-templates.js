@@ -1,6 +1,6 @@
 import { CourseOffering, ScheduleTemplate, StudentSchedule, SchedulingPreference, User } from '../../models/index.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
-// Same label and clash rule the API uses, so seeded templates follow exactly the rules of req 28
+// Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
 import { clashes, studyGroupLabel } from '../../controllers/m08-templates.controller.js';
 
 /**
@@ -8,7 +8,9 @@ import { clashes, studyGroupLabel } from '../../controllers/m08-templates.contro
  * ctx = { users, advisors, advisingStudents, normalStudents, admin, coordinator, courses, courseByCode, terms, currentTerm }
  *
  * Runs AFTER Module 7, and builds everything from its PUBLISHED offerings in the current term:
- *  - one standard template per major + semester + group (req 28), with clash-free lecture/tutorial/lab groups
+ *  - one standard template per major + semester + group (req 28), with clash-free groups: the lecture is
+ *    shared, but every template gets its OWN tutorial and lab groups (so Module 7 needs one tutorial/lab group
+ *    per study group: e.g. CSEN 701 is taken by 7CS1-3 and 7DMET1-2, so it needs 5 tutorials)
  *  - every normal student assigned to their group's template: a processed StudentSchedule, seats taken with
  *    atomic $inc, workflow status 'Schedule Assigned' (req 30)
  *  - 7CS1 / 7CS2 / 7CS3 share the same course set, so Omar Khalil (7CS1) has swap destinations (req 34);
@@ -27,6 +29,7 @@ const TEMPLATES = [
   { major: 'CS', semester: 7, groupNumber: 3, published: true }, // no students: an extra swap destination
   { major: 'DMET', semester: 7, groupNumber: 1, published: true },
   { major: 'DMET', semester: 7, groupNumber: 2, published: true },
+  { major: 'DMET', semester: 7, groupNumber: 3, published: true }, // no students: with it, every DMET 703 tutorial is owned
   // ---- Semester 5 ----
   { major: 'CS', semester: 5, groupNumber: 1, published: true },
   { major: 'CS', semester: 5, groupNumber: 2, published: true },
@@ -89,14 +92,18 @@ function rotated(groups, prefer) {
 /**
  * Picks one lecture, tutorial and lab group per offering (when the offering has that type) so that no two
  * sessions in the template clash and every chosen group still has `seatsNeeded` free seats.
+ * Lectures may be shared, but tutorial and lab groups in `ownTaken` (used by another template) are skipped:
+ * each study group has its own (same rule as the API).
  * Backtracking: small inputs (2-3 offerings, a few groups each), so it is instant.
  */
-export function pickGroups(offerings, prefer, seatsNeeded) {
+export function pickGroups(offerings, prefer, seatsNeeded, ownTaken = new Set()) {
   const picks = []; // [{ offering, type, field, candidates }]
   for (const offering of offerings) {
     for (const [type, field] of SLOT_TYPES_IN_ENTRY) {
       const candidates = rotated(
-        offering.groups.filter((g) => g.type === type && g.maxCapacity - g.assignedCount >= seatsNeeded),
+        offering.groups.filter(
+          (g) => g.type === type && g.maxCapacity - g.assignedCount >= seatsNeeded && (type === 'lecture' || !ownTaken.has(String(g._id)))
+        ),
         prefer
       );
       const hasType = offering.groups.some((g) => g.type === type);
@@ -148,27 +155,36 @@ export default async function seed(ctx) {
   for (const s of ctx.normalStudents) (studentsByGroup[s.student.studyGroup] ||= []).push(s);
 
   // ---- Templates (req 28) ----
-  const position = {}; // per semester, so tutorials of 7CS1 / 7CS2 / 7CS3 / 7DMET1... differ where possible
-  const templateDocs = TEMPLATES.map((row) => {
+  // Each template needs its own tutorial/lab groups, so the templates WITH students pick first: if Module 7 has
+  // too few groups, an empty template is the one skipped (with a warning), not a group of real students.
+  const studentsOf = (row) => (row.published ? (studentsByGroup[studyGroupLabel(row)] || []).length : 0);
+  const ordered = [...TEMPLATES].sort((a, b) => studentsOf(b) - studentsOf(a));
+  const ownTaken = new Set(); // tutorial/lab group ids already given to a template
+  const templateDocs = [];
+  for (const row of ordered) {
     const studyGroup = studyGroupLabel(row);
     const ofs = offeringsFor(offerings, row.major, row.semester);
     if (ofs.length === 0) throw new Error(`Module 8 seed: no published offerings for ${row.major} semester ${row.semester}`);
 
-    position[row.semester] = (position[row.semester] || 0) + 1;
-    const seats = row.published ? (studentsByGroup[studyGroup] || []).length : 0;
-    const entries = pickGroups(ofs, position[row.semester], seats);
-    if (!entries) throw new Error(`Module 8 seed: cannot build a clash-free template for ${studyGroup} from Module 7's offerings`);
+    const seats = studentsOf(row);
+    const entries = pickGroups(ofs, row.groupNumber, seats, ownTaken);
+    if (!entries) {
+      console.warn(`  ! Module 8 seed: skipped template ${studyGroup}: Module 7's offerings have no free clash-free tutorial/lab groups left for it`);
+      continue;
+    }
 
-    // Count these seats in memory too, so a later template sharing the same group sees them as taken
+    // Remember what this template took: its own tutorial/lab groups, and the seats (in memory) for later templates
     for (const entry of entries) {
       const offering = ofs.find((o) => o._id.equals(entry.offering));
-      for (const [, field] of SLOT_TYPES_IN_ENTRY) {
-        if (entry[field]) offering.groups.id(entry[field]).assignedCount += seats;
+      for (const [type, field] of SLOT_TYPES_IN_ENTRY) {
+        if (!entry[field]) continue;
+        offering.groups.id(entry[field]).assignedCount += seats;
+        if (type !== 'lecture') ownTaken.add(String(entry[field]));
       }
     }
 
-    return { term: term._id, major: row.major, semester: row.semester, groupNumber: row.groupNumber, studyGroup, isPublished: row.published, entries };
-  });
+    templateDocs.push({ term: term._id, major: row.major, semester: row.semester, groupNumber: row.groupNumber, studyGroup, isPublished: row.published, entries });
+  }
   const templates = await ScheduleTemplate.insertMany(templateDocs);
 
   // ---- Assign normal students to their group's published template (req 30) ----
