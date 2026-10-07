@@ -18,7 +18,7 @@ export default function AssignedAdvisorCard() {
 
   return (
     <Card>
-      <CardHeader title="My advisor" icon="user" req="15" />
+      <CardHeader title="My advisor" icon="user" />
       {loading && <Spinner label="Loading your advisor…" />}
       {!loading && error && <Alert tone="danger">{error}</Alert>}
       {!loading && !error && !advisor && (
