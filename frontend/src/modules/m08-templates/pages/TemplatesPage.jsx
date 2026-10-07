@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Button, Card, CardHeader, DataTable, EmptyState, KeyValue, NameCell, Note, PageHeader, SegmentedControl, Select, Spinner, StatusBadge,
+  Alert, Button, Card, CardHeader, DataTable, EmptyState, KeyValue, NameCell, PageHeader, SegmentedControl, Select, Spinner, StatusBadge,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchTemplate, fetchTemplateOptions, fetchTemplates } from '../api';
@@ -164,6 +164,15 @@ export default function TemplatesPage() {
             action={
               <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
                 <StatusBadge status={selected.isPublished ? 'Published' : 'Draft'} />
+                {/* Req 30 lives on the Student groups page; this opens it filtered to this group's students */}
+                <Button
+                  size="sm"
+                  icon="users"
+                  as={Link}
+                  to={`/student-groups?major=${selected.major}&semester=${selected.semester}&group=${selected.studyGroup}`}
+                >
+                  Manage students
+                </Button>
                 <Button size="sm" icon="pencil" onClick={() => setModal('edit')} disabled={!template || template._id !== selected._id}>
                   Edit template
                 </Button>
@@ -208,7 +217,6 @@ export default function TemplatesPage() {
                   ]}
                   empty={<EmptyState icon="book" title="No courses in this template" />}
                 />
-                {!template.isPublished && <Note>Draft: publish it before assigning students to this group.</Note>}
               </div>
             )
           )}
