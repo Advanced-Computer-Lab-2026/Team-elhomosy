@@ -10,5 +10,12 @@ export const fetchTemplates = (params) => api.get('/templates', { params }).then
 
 export const fetchTemplate = (id) => api.get(`/templates/${id}`).then((r) => r.data.template);
 
+// body.takes: [{ offering, field, replacement? }] = take a tutorial/lab another study group owns; the owner gets our
+// saved group of that part (exchange) or the confirmed free `replacement`.
+// Both return the template with `moves`: [{ studyGroup, type, groupNumber }] (where other study groups moved).
+
 // Req 28
-export const createTemplate = (body) => api.post('/templates', body).then((r) => r.data.template);
+export const createTemplate = (body) => api.post('/templates', body).then((r) => ({ ...r.data.template, moves: r.data.moves ?? [] }));
+
+// Req 29 (students who follow the template move with it: schedules + seats)
+export const updateTemplate = (id, body) => api.put(`/templates/${id}`, body).then((r) => ({ ...r.data.template, moves: r.data.moves ?? [] }));
