@@ -54,9 +54,11 @@ export default function FilterBar({ filters = [], values, defaultValues = {}, on
   const [current, setCurrent] = useControllable(values, defaultValues, onChange);
   const vals = current ?? {};
   const [openId, setOpenId] = useState(null);
-  const rootRef = useRef(null);
+  // Only the OPEN chip and its menu count as "inside": a click anywhere else (empty space in the filter row,
+  // the result count, the table, another chip...) closes the menu.
+  const openRef = useRef(null);
   const close = useCallback(() => setOpenId(null), []);
-  useDismiss(rootRef, openId !== null, close);
+  useDismiss(openRef, openId !== null, close);
 
   const setFilter = (id, arr) => {
     const next = { ...vals };
@@ -67,7 +69,7 @@ export default function FilterBar({ filters = [], values, defaultValues = {}, on
   const anyActive = filters.some((f) => (vals[f.id] ?? []).length > 0);
 
   return (
-    <div className="ot-filterbar" ref={rootRef}>
+    <div className="ot-filterbar">
       <span className="ot-filterbar__label">
         <Icon name="filter" size={14} />
         Filters
@@ -90,7 +92,7 @@ export default function FilterBar({ filters = [], values, defaultValues = {}, on
         };
 
         return (
-          <div key={f.id} className="ot-chipwrap">
+          <div key={f.id} className="ot-chipwrap" ref={isOpen ? openRef : undefined}>
             <FilterChip
               label={f.label}
               active={selected.length > 0}

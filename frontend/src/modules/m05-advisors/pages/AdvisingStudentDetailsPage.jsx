@@ -18,7 +18,7 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { fetchAdvisingStudent } from '../api';
-import { ASSIGNMENT_ACTION_LABELS, formatDate, formatDateTime, pendingTypeLabel, reasonLabel } from '../utils';
+import { ASSIGNMENT_ACTION_LABELS, formatDate, formatDateTime, majorLabel, pendingTypeLabel, reasonLabel } from '../utils';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
 
 const ACTION_TONES = { assigned: 'success', reassigned: 'info', unassigned: 'warning' };
@@ -73,7 +73,6 @@ export default function AdvisingStudentDetailsPage() {
     <>
       <PageHeader
         title={student.fullName}
-        req="53"
         breadcrumbs={crumbs}
         subtitle={`${student.studentId} · ${student.email}`}
         actions={
@@ -125,7 +124,7 @@ export default function AdvisingStudentDetailsPage() {
           <KeyValue label="Student ID" value={<span className="ot-mono">{student.studentId}</span>} />
           <KeyValue label="GUC email" value={<span style={{ overflowWrap: 'anywhere' }}>{student.email}</span>} />
           <KeyValue label="Faculty" value={student.faculty} />
-          <KeyValue label="Major" value={student.major} />
+          <KeyValue label="Major" value={majorLabel(student.major)} />
           <KeyValue label="Current semester" value={student.currentSemester} />
           <KeyValue label="Study group" value={student.studyGroup} />
           <KeyValue label="GPA" value={student.gpa != null ? student.gpa.toFixed(2) : '—'} />
@@ -140,7 +139,7 @@ export default function AdvisingStudentDetailsPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Advisor history" icon="clock" req="14" />
+        <CardHeader title="Advisor history" icon="clock" />
         <DataTable
           caption="Advisor history"
           rows={data.advisorHistory}
