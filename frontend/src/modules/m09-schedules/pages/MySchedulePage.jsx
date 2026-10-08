@@ -5,6 +5,7 @@ import { useToast } from '../../../components/ui/Toast';
 import { Button } from '../../../components/ui';
 import { Icon } from '../../../components/ui';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
+import { toWeekSessions } from '../schedule';
 
 export default function MySchedulePage() {
   const toast = useToast();
@@ -45,28 +46,8 @@ export default function MySchedulePage() {
     );
   }
 
-  const GUC_SLOTS = [
-    { slot: 1, start: '08:00', end: '10:00' },
-    { slot: 2, start: '10:00', end: '12:00' },
-    { slot: 3, start: '12:00', end: '14:00' },
-    { slot: 4, start: '14:00', end: '16:00' },
-    { slot: 5, start: '16:00', end: '18:00' },
-  ];
-
-  const finalSessions = schedule?.courses.flatMap((course, courseIdx) =>
-    course.slots.map(slot => {
-      const slotConfig = GUC_SLOTS[slot.slot - 1] || GUC_SLOTS[0];
-      return {
-        day: slot.day,
-        startTime: slotConfig.start,
-        endTime: slotConfig.end,
-        room: slot.room,
-        code: course.courseCode,
-        type: slot.type,
-        color: courseIdx % 5,
-      };
-    })
-  ) || [];
+  // Real GUC slot times (slot 1 = 08:15-09:45), shared with the staff view
+  const finalSessions = toWeekSessions(schedule);
 
   const handlePrint = () => {
     window.print();
