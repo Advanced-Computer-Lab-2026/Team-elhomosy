@@ -1,0 +1,112 @@
+/* Role dashboards (Home page). Layout only; every colour and size comes from the design tokens. */
+
+.dash-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+/* Dashboards are built in ROWS. Boxes in the same row always have the same height (grid "stretch"),
+   so no two boxes side by side end at different heights. A box alone in its row spans the full width. */
+.dash-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); /* main box + term box */
+  gap: var(--space-4);
+  align-items: stretch;
+}
+.dash-row--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dash-row--full {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dash-row > * {
+  min-width: 0;
+}
+
+.dash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-list .ot-listitem {
+  cursor: pointer;
+}
+.dash-list a.ot-listitem:hover {
+  background: var(--surface-alt);
+}
+
+.dash-meta {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+/* One deadline / date row in the term card. */
+.dash-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.dash-date:first-of-type {
+  border-top: none;
+}
+.dash-date__label {
+  font: 600 13px var(--font-sans);
+  color: var(--text);
+}
+.dash-date__value {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+/* Advisor workload bars (coordinator). */
+.dash-workload {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: 8px 0;
+}
+.dash-workload__name {
+  font: 600 13px var(--font-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Today's classes (normal student). */
+.dash-class {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 12px;
+  border-radius: var(--radius-list);
+  background: var(--surface-alt);
+}
+.dash-class__time {
+  font: 700 13px var(--font-sans);
+  color: var(--primary);
+}
+.dash-class__name {
+  font: 600 13px var(--font-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .dash-row,
+  .dash-row--3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .dash-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
