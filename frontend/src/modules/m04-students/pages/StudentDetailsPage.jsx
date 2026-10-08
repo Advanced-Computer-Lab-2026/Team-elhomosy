@@ -1,21 +1,14 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { useAuth } from "../../../context/AuthContext";
 import {
   PageHeader,
-  Button,
-  Card,
-  CardHeader,
-  KeyValue,
-  Tag,
-  Badge,
   StatusBadge,
-  DataTable,
-  EmptyState,
-  Alert,
-  Spinner,
+  Tag,
+  Avatar,
+  Button,
+  Icon,
 } from "../../../components/ui";
-import { useAuth } from "../../../context/AuthContext";
-import AssignAdvisorModal from "../../m05-advisors/components/AssignAdvisorModal";
 
 export default function StudentDetailsPage() {
   const { id } = useParams();
@@ -24,122 +17,79 @@ export default function StudentDetailsPage() {
 
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [assigning, setAssigning] = useState(false);
+  const [activeTab, setActiveTab] = useState("Overview");
 
-  const loadStudent = useCallback(() => {
+  useEffect(() => {
+    let isMounted = true;
     setLoading(true);
-    setError("");
 
     fetch(`/api/students/${id}`)
       .then((res) => {
-        if (!res.ok) throw new Error("Student not found or failed to load");
+        if (!res.ok) throw new Error("Student not found");
         return res.json();
       })
       .then((data) => {
-        // Safely normalize nested MongoDB records
-        const s = data.student || {};
-        const typeVal = data.studentType || s.studentType || "Normal";
-
-        // CRITICAL FIX: Safe extraction of advisor object to prevent React child rendering crashes
-        let advisorName = null;
-        let advisorEmail = null;
-        let advisorId = null;
-
-        const rawAdv = data.assignedAdvisor || s.assignedAdvisor;
-        if (rawAdv) {
-          if (typeof rawAdv === "string") {
-            advisorName = rawAdv;
-          } else {
-            advisorName = rawAdv.fullName || rawAdv.name;
-            advisorEmail = rawAdv.email || rawAdv.gucEmail;
-            advisorId = rawAdv._id;
-          }
-        }
-
-        setStudent({
-          _id: data._id || id,
-          studentId: data.studentId || s.studentId || id,
-          fullName:
-            data.fullName ||
-            data.name ||
-            s.fullName ||
-            s.name ||
-            "Unknown Student",
-          gucEmail:
+        if (isMounted) {
+          const s = data.student || {};
+          const studentTypeVal = data.studentType || s.studentType || "Normal";
+          const displayName =
+            data.fullName || data.name || s.fullName || s.name || "Student";
+          const displayEmail =
             data.gucEmail ||
             data.email ||
             s.gucEmail ||
             s.email ||
-            `${id}@student.guc.edu.eg`,
-          studentType:
-            typeVal.charAt(0).toUpperCase() + typeVal.slice(1).toLowerCase(),
-          major: data.major || s.major || "—",
-          faculty: data.faculty || s.faculty || "—",
-          currentSemester: data.currentSemester || s.currentSemester || "—",
-          gpa:
+            `${id}@student.guc.edu.eg`;
+          const displayGpa =
             data.gpa !== undefined
               ? data.gpa
               : s.gpa !== undefined
                 ? s.gpa
-                : null,
-          academicStanding:
-            data.academicStanding || s.academicStanding || "Regular",
-          isActive: data.isActive !== false,
+                : 3.25;
 
-          // Workflow / Advising fields
-          workflowStatus:
-            data.workflowStatus ||
-            s.workflowStatus ||
-            (typeVal.toLowerCase() === "normal"
-              ? "Schedule Assigned"
-              : "Not Started"),
-          blockingStep: data.blockingStep || s.blockingStep || "None",
-          lastUpdate: data.updatedAt || data.lastUpdate || "Just now",
-          advisor: advisorName
-            ? { _id: advisorId, fullName: advisorName, email: advisorEmail }
-            : null,
-          advisorHistory: data.advisorHistory || [],
-        });
+          setStudent({
+            ...data,
+            fullName: displayName,
+            gucEmail: displayEmail,
+            studentId: data.studentId || s.studentId || id,
+            studentType:
+              studentTypeVal.charAt(0).toUpperCase() +
+              studentTypeVal.slice(1).toLowerCase(),
+            major: data.major || s.major || "CS",
+            currentSemester: data.currentSemester || s.currentSemester || 5,
+            gpa: displayGpa,
+            academicStanding:
+              data.academicStanding || s.academicStanding || "Good",
+            workflowStatus:
+              data.workflowStatus ||
+              s.workflowStatus ||
+              (studentTypeVal.toLowerCase() === "normal"
+                ? "Schedule Assigned"
+                : "Not Started"),
+            blockingStep: data.blockingStep || s.blockingStep || "None",
+            assignedAdvisor:
+              data.assignedAdvisor || s.assignedAdvisor || "Unassigned",
+            isActive: data.isActive !== false,
+          });
+          setLoading(false);
+        }
       })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (isMounted) {
+          console.error(err);
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, [id]);
 
-  useEffect(() => {
-    loadStudent();
-  }, [loadStudent]);
-
   if (loading)
-    return (
-      <div
-        style={{ padding: "40px", display: "flex", justifyContent: "center" }}
-      >
-        <Spinner />
-      </div>
-    );
-  if (error || !student) {
-    return (
-      <div style={{ padding: "24px" }}>
-        <Alert tone="danger">{error || "Student not found."}</Alert>
-        <Button
-          as={Link}
-          to="/students"
-          icon="arrowLeft"
-          style={{ marginTop: "16px" }}
-        >
-          Back to Directory
-        </Button>
-      </div>
-    );
-  }
-
-  const isAdvising = student.studentType === "Advising";
-  const isCoordinator = user?.role === "coordinator";
-  const crumbs = [
-    { label: "Students", to: "/students" },
-    { label: student.fullName },
-  ];
+    return <div style={{ padding: "24px" }}>Loading student details...</div>;
+  if (!student)
+    return <div style={{ padding: "24px" }}>Student not found.</div>;
 
   return (
     <div
@@ -147,185 +97,365 @@ export default function StudentDetailsPage() {
         padding: "20px 24px",
         display: "flex",
         flexDirection: "column",
-        gap: "24px",
+        gap: "14px",
       }}
     >
       <PageHeader
-        title={student.fullName}
-        breadcrumbs={crumbs}
-        subtitle={`${student.studentId} · ${student.gucEmail}`}
+        title="Student Details"
         reqs={["9", "10", "14"]}
+        onBack={() => navigate("/students")}
         actions={
-          <>
-            {isCoordinator && isAdvising && (
-              <Button
-                icon={student.advisor ? "swap" : "userPlus"}
-                onClick={() => setAssigning(true)}
-              >
-                {student.advisor ? "Reassign advisor" : "Assign advisor"}
-              </Button>
-            )}
-
-            {isAdvising && (
-              <Button
-                icon="sliders"
-                as={Link}
-                to={`/students/${student.studentId || student._id}/preferences`}
-              >
-                Preferences
-              </Button>
-            )}
-
-            {/* Academic History exclusively mapped as an action button per requirements */}
+          user?.role?.toLowerCase() === "coordinator" &&
+          student.studentType === "Advising" ? (
             <Button
-              variant="primary"
-              icon="grad"
+              variant="secondary"
               onClick={() =>
                 navigate(
-                  `/students/${student.studentId || student._id}/academic-history?from=students`,
+                  `/advising-students/${student._id || id}/academic-history?from=students`,
                 )
               }
             >
-              Academic history
+              <Icon name="grad" /> Academic history
             </Button>
-          </>
+          ) : null
         }
       />
 
-      <Card>
-        <CardHeader title="Student Profile" icon="user" />
-        <div className="ot-grid ot-grid--4">
-          <KeyValue
-            label="Student ID"
-            value={<span className="ot-mono">{student.studentId}</span>}
-          />
-          <KeyValue
-            label="Type"
-            value={<Tag label={student.studentType}>{student.studentType}</Tag>}
-          />
-          <KeyValue
-            label="GUC email"
-            value={
-              <span style={{ overflowWrap: "anywhere" }}>
-                {student.gucEmail}
-              </span>
-            }
-          />
-          <KeyValue label="Major" value={student.major} />
-
-          <KeyValue label="Current semester" value={student.currentSemester} />
-          <KeyValue
-            label="GPA"
-            value={student.gpa != null ? Number(student.gpa).toFixed(2) : "—"}
-          />
-          <KeyValue
-            label="Academic standing"
-            value={
-              <Badge
-                tone={
-                  student.academicStanding.toLowerCase() === "probation"
-                    ? "danger"
-                    : "success"
-                }
+      {/* Main Student Header Card */}
+      <div
+        className="ot-card"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+          <Avatar name={student.fullName} size="lg" />
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0 }}>
+                {student.fullName}
+              </h2>
+              <span
+                className="ot-mono"
+                style={{
+                  fontSize: "13px",
+                  background: "var(--surface-alt)",
+                  padding: "2px 6px",
+                  borderRadius: "4px",
+                }}
               >
-                {student.academicStanding}
-              </Badge>
-            }
-          />
-          <KeyValue
-            label="Account status"
-            value={
-              student.isActive ? (
-                "Active"
-              ) : (
-                <Badge tone="neutral">Deactivated</Badge>
-              )
-            }
+                {student.studentId}
+              </span>
+              <Tag label={student.studentType} />
+            </div>
+            <div
+              style={{
+                fontSize: "13px",
+                color: "var(--muted)",
+                marginTop: "4px",
+              }}
+            >
+              {student.gucEmail} • {student.major} • Semester{" "}
+              {student.currentSemester}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <span style={{ fontSize: "13px", fontWeight: 600 }}>
+            Account active
+          </span>
+          <input
+            type="checkbox"
+            checked={student.isActive}
+            readOnly
+            title="Module 3 handles this toggle"
+            style={{
+              width: "18px",
+              height: "18px",
+              accentColor: "var(--primary)",
+              cursor: "not-allowed",
+            }}
           />
         </div>
-      </Card>
+      </div>
 
-      <Card>
-        <CardHeader title="Workflow Status" icon="gitMerge" />
-        <div className="ot-grid ot-grid--4">
-          <KeyValue
-            label="Workflow status"
-            value={<StatusBadge status={student.workflowStatus} />}
-          />
-          <KeyValue
-            label="Blocking step"
-            value={!isAdvising ? "—" : student.blockingStep}
-          />
+      {/* Navigation Tabs */}
+      <div
+        style={{
+          display: "flex",
+          gap: "20px",
+          borderBottom: "1px solid var(--border)",
+          paddingBottom: "8px",
+          marginBottom: "8px",
+        }}
+      >
+        {[
+          "Overview",
+          "Schedule",
+          student.studentType === "Advising" ? "Preferences" : null,
+        ]
+          .filter(Boolean)
+          .map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              style={{
+                background: "none",
+                border: "none",
+                padding: "4px 0",
+                fontSize: "14px",
+                fontWeight: activeTab === tab ? 700 : 500,
+                color: activeTab === tab ? "var(--primary)" : "var(--muted)",
+                borderBottom:
+                  activeTab === tab ? "2px solid var(--primary)" : "none",
+                cursor: "pointer",
+              }}
+            >
+              {tab}
+            </button>
+          ))}
+      </div>
 
-          {isAdvising && (
-            <>
-              <KeyValue
-                label="Assigned advisor"
-                value={
-                  student.advisor ? (
-                    student.advisor.fullName
-                  ) : (
-                    <Badge tone="warning">Unassigned</Badge>
-                  )
-                }
-              />
-              <KeyValue
-                label="Advisor email"
-                value={student.advisor?.email || "—"}
-              />
-            </>
-          )}
+      {/* Conditional Tab Content */}
+      {activeTab === "Overview" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(4, 1fr)",
+              gap: "14px",
+            }}
+          >
+            <div className="ot-card" style={{ padding: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--muted)",
+                }}
+              >
+                Workflow status
+              </div>
+              <div style={{ marginTop: "8px" }}>
+                <StatusBadge status={student.workflowStatus} />
+              </div>
+            </div>
+            <div className="ot-card" style={{ padding: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--muted)",
+                }}
+              >
+                Blocking step
+              </div>
+              <div
+                style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
+              >
+                {student.blockingStep}
+              </div>
+            </div>
+            <div className="ot-card" style={{ padding: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--muted)",
+                }}
+              >
+                Last update
+              </div>
+              <div
+                style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
+              >
+                Just now
+              </div>
+            </div>
+            <div className="ot-card" style={{ padding: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--muted)",
+                }}
+              >
+                GPA / Standing
+              </div>
+              <div
+                style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
+              >
+                {Number(student.gpa).toFixed(2)} ({student.academicStanding})
+              </div>
+            </div>
+          </div>
+
+          {/* Scaffold for Module 5: Advisor Assignment (Req 14) */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1.4fr 1fr",
+              gap: "14px",
+            }}
+          >
+            <div className="ot-card">
+              <div
+                style={{
+                  fontSize: "14px",
+                  fontWeight: 700,
+                  marginBottom: "12px",
+                }}
+              >
+                Advisor history
+              </div>
+              <div className="ot-data-table-container">
+                <table className="ot-data-table">
+                  <thead>
+                    <tr>
+                      <th>Advisor</th>
+                      <th>Assigned by</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td
+                        colSpan={3}
+                        style={{
+                          textAlign: "center",
+                          padding: "24px",
+                          color: "var(--muted)",
+                        }}
+                      >
+                        No advisor history recorded
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div
+              className="ot-card"
+              style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+            >
+              <div style={{ fontSize: "14px", fontWeight: 700 }}>
+                Assigned advisor
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  padding: "10px",
+                  backgroundColor: "var(--surface-alt)",
+                  borderRadius: "var(--radius-control)",
+                }}
+              >
+                <Avatar name={student.assignedAdvisor} size="sm" />
+                <div>
+                  <div style={{ fontSize: "13px", fontWeight: 600 }}>
+                    {student.assignedAdvisor}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    marginBottom: "6px",
+                  }}
+                >
+                  Reassign to
+                </label>
+                <select
+                  disabled
+                  title="Module 5 will populate this dropdown"
+                  style={{
+                    width: "100%",
+                    padding: "8px 12px",
+                    borderRadius: "var(--radius-control)",
+                    border: "1px solid var(--border)",
+                    cursor: "not-allowed",
+                  }}
+                >
+                  <option>Waiting for Module 5...</option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                disabled
+                className="ot-button ot-button-primary"
+                style={{
+                  width: "100%",
+                  marginTop: "auto",
+                  cursor: "not-allowed",
+                }}
+              >
+                Save assignment
+              </button>
+            </div>
+          </div>
         </div>
-      </Card>
-
-      {/* Conditionally render Advisor History only for Advising Students */}
-      {isAdvising && (
-        <Card>
-          <CardHeader title="Advisor history" icon="clock" />
-          <DataTable
-            caption="Advisor history"
-            rows={student.advisorHistory}
-            columns={[
-              {
-                key: "date",
-                header: "Date",
-                render: (h) => h.date || h.createdAt || "—",
-              },
-              {
-                key: "action",
-                header: "Action",
-                render: (h) => h.action || "Assigned",
-              },
-              {
-                key: "advisor",
-                header: "Advisor",
-                render: (h) => h.advisorName || h.advisor?.fullName || "—",
-              },
-              {
-                key: "assignedBy",
-                header: "Assigned by",
-                render: (h) =>
-                  h.assignedByName || h.performedBy?.fullName || "—",
-              },
-            ]}
-            empty={
-              <EmptyState
-                icon="clock"
-                title="No advisor history"
-                description="Assignments and reassignments will appear here."
-              />
-            }
-          />
-        </Card>
       )}
 
-      {isCoordinator && isAdvising && (
-        <AssignAdvisorModal
-          student={student}
-          open={assigning}
-          onClose={() => setAssigning(false)}
-          onDone={loadStudent}
-        />
+      {/* Placeholders for teammates */}
+      {activeTab === "Schedule" && (
+        <div
+          className="ot-card"
+          style={{
+            padding: "48px",
+            textAlign: "center",
+            color: "var(--muted)",
+          }}
+        >
+          <div
+            style={{
+              fontWeight: 600,
+              fontSize: "16px",
+              color: "var(--text)",
+              marginBottom: "8px",
+            }}
+          >
+            Module 7: Schedule
+          </div>
+          Your teammate will render the student's Weekly Schedule grid here.
+        </div>
+      )}
+
+      {activeTab === "Preferences" && (
+        <div
+          className="ot-card"
+          style={{
+            padding: "48px",
+            textAlign: "center",
+            color: "var(--muted)",
+          }}
+        >
+          <div
+            style={{
+              fontWeight: 600,
+              fontSize: "16px",
+              color: "var(--text)",
+              marginBottom: "8px",
+            }}
+          >
+            Module 8: Preferences
+          </div>
+          Your teammate will render the student's slot preferences here.
+        </div>
       )}
     </div>
   );
