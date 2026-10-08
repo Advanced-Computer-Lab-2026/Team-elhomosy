@@ -32,7 +32,7 @@ export default function AdvisingStudentsPage() {
   const { user } = useAuth();
   const isAdvisor = user?.role === 'advisor';
   const isCoordinator = user?.role === 'coordinator';
-  const advisorOptions = useAdvisorFilterOptions({ includeMe: isAdvisor });
+  const advisorOptions = useAdvisorFilterOptions({ includeMe: isAdvisor, selfId: user?._id });
   const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0 });
   const [loading, setLoading] = useState(true);
