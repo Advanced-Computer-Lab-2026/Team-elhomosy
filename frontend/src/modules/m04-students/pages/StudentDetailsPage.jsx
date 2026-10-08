@@ -14,6 +14,8 @@ import {
   Alert,
   Spinner,
 } from "../../../components/ui";
+import WeekGrid from "../../m08-templates/components/WeekGrid";
+import api, { errorMessage } from "../../../api/client";
 import { useAuth } from "../../../context/AuthContext";
 import AssignAdvisorModal from "../../m05-advisors/components/AssignAdvisorModal";
 
@@ -24,6 +26,9 @@ export default function StudentDetailsPage() {
 
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("Overview");
+  const [scheduleData, setScheduleData] = useState(null);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
   const [error, setError] = useState("");
   const [assigning, setAssigning] = useState(false);
 
@@ -107,6 +112,21 @@ export default function StudentDetailsPage() {
   }, [id]);
 
   useEffect(() => {
+    if (activeTab === "Schedule" && student) {
+      async function fetchSchedule() {
+        setScheduleLoading(true);
+        try {
+          const { data } = await api.get(`/schedules/student/${student._id || id}`);
+          setScheduleData(data.data);
+        } catch (err) {
+          console.error("Error fetching student schedule:", err);
+        } finally {
+          setScheduleLoading(false);
+        }
+      }
+      fetchSchedule();
+    }
+  }, [activeTab, student, id]);
     loadStudent();
   }, [loadStudent]);
 
@@ -140,6 +160,30 @@ export default function StudentDetailsPage() {
     { label: "Students", to: "/students" },
     { label: student.fullName },
   ];
+
+  // Map backend schedule data to WeekGrid format
+  const GUC_SLOTS = [
+    { slot: 1, start: '08:00', end: '10:00' },
+    { slot: 2, start: '10:00', end: '12:00' },
+    { slot: 3, start: '12:00', end: '14:00' },
+    { slot: 4, start: '14:00', end: '16:00' },
+    { slot: 5, start: '16:00', end: '18:00' },
+  ];
+
+  const finalSessions = scheduleData?.courses.flatMap((course, courseIdx) =>
+    course.slots.map(slot => {
+      const slotConfig = GUC_SLOTS[slot.slot - 1] || GUC_SLOTS[0];
+      return {
+        day: slot.day,
+        startTime: slotConfig.start,
+        endTime: slotConfig.end,
+        room: slot.room,
+        code: course.courseCode,
+        type: slot.type,
+        color: courseIdx % 5,
+      };
+    })
+  ) || [];
 
   return (
     <div
@@ -278,6 +322,38 @@ export default function StudentDetailsPage() {
         </div>
       </Card>
 
+      {activeTab === "Schedule" && (
+        <div className="ot-card" style={{ padding: "24px" }}>
+          {scheduleLoading ? (
+            <div className="ot-loading">Loading schedule...</div>
+          ) : scheduleData ? (
+            <div className="ot-schedule-container">
+              <WeekGrid sessions={finalSessions} showRooms />
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: "48px",
+                textAlign: "center",
+                color: "var(--muted)",
+              }}
+            >
+              <div
+                style={{
+                  fontWeight: 600,
+                  fontSize: "16px",
+                  color: "var(--text)",
+                  marginBottom: "8px",
+                }}
+              >
+                No Schedule Available
+              </div>
+              {student.studentType === "Advising"
+                ? "Your advisor hasn't finished your schedule yet."
+                : "You haven't been assigned to a schedule group yet."}
+            </div>
+          )}
+        </div>
       {/* Conditionally render Advisor History only for Advising Students */}
       {isAdvising && (
         <Card>
