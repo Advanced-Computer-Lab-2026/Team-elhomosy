@@ -57,7 +57,7 @@ export default function TranscriptPanel({ studentId, years }) {
   if (years.length === 0) {
     return (
       <Card>
-        <CardHeader title="Transcript" icon="file" req="55" />
+        <CardHeader title="Transcript" icon="file" />
         <EmptyState icon="file" title="No final results yet" description="The transcript shows years with at least one final result." />
       </Card>
     );
@@ -112,7 +112,6 @@ export default function TranscriptPanel({ studentId, years }) {
         <CardHeader
           title="Transcript"
           icon="file"
-          req="55"
           action={
             <div className="ot-row" style={{ alignItems: 'flex-end' }}>
               <Select label="Academic year" options={years} value={year} onChange={setYear} width={180} />

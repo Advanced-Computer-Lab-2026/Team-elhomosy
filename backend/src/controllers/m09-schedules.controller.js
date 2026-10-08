@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import { StudentSchedule } from '../models/StudentSchedule.js';
 import { CourseOffering } from '../models/CourseOffering.js';
 import { GUC_SLOTS } from '../constants/enums.js';

@@ -6,7 +6,7 @@ import useDebounce from "../../hooks/useDebounce";
 /**
  * Full-width 44px search that sits above every list, directly above <FilterBar>.
  * - onSearch fires 300 ms after the user stops typing (debounced), so pass it straight to your fetch/URL.
- * - "/" anywhere on the page focuses it. The x clears it.
+ * - "/" anywhere on the page focuses it (no visible hint). The x clears it.
  * value: the committed search (e.g. from useUrlFilters). The input keeps its own typing state.
  */
 export default function SearchBar({ value = "", onSearch, placeholder, label, delay = 300, shortcut = true }) {
@@ -56,7 +56,7 @@ export default function SearchBar({ value = "", onSearch, placeholder, label, de
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") onSearch?.(text.trim()); if (e.key === "Escape" && text) clear(); }}
       />
-      {text ? <IconButton icon="x" label="Clear search" onClick={clear} /> : shortcut && <kbd className="ot-kbd">/</kbd>}
+      {text && <IconButton icon="x" label="Clear search" onClick={clear} />}
     </label>
   );
 }

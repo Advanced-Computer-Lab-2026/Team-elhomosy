@@ -54,7 +54,6 @@ export default function AssignAdvisorModal({ student, open, onClose, onDone }) {
       icon="users"
       title={current ? 'Reassign advisor' : 'Assign advisor'}
       description={student ? `${student.fullName} · ${student.studentId}` : undefined}
-      req="14"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

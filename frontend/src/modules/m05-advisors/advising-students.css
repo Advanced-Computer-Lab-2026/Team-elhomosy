@@ -1,0 +1,7 @@
+/* Module 5: the advising-students table has many columns (ID, major, advisor, status, blocking step, assign button),
+   so its cells use slightly less side padding than the default 16px, so it fits a 1366px laptop without scrolling. */
+.m05-compact-table .ot-table th,
+.m05-compact-table .ot-table td {
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+}
