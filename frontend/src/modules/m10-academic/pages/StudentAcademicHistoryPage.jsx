@@ -1,34 +1,41 @@
 import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import AcademicHistoryView from '../components/AcademicHistoryView';
 
 /**
  * MODULE 10 (reqs 54, 55, 56, 61): an advising student's academic history, for advisors and coordinators.
- *   /advising-students/:id/academic-history?from=advising-students   (link from Module 5's student page)
- *   /advising-students/:id/academic-history?from=students            (link from Module 4's student page)
- * The breadcrumb leads back to the page the user came from, so nobody needs the browser's back button.
- * Unknown origin (e.g. a typed URL): coordinators go back to /students/:id, advisors to /advising-students/:id.
- * Advisors cannot open /students/:id (coordinator/admin only), so they always get the advising-students trail.
+ *   /advising-students/:id/academic-history   (link from Module 5's student page; advisor, coordinator)
+ *   /students/:id/academic-history            (link from Module 4's student page; coordinator)
+ * The path decides the breadcrumb, so it leads back to the page the user came from (no browser back button
+ * needed) and the sidebar highlights the matching section.
+ * Old Module 4 links (/advising-students/:id/academic-history?from=students) are redirected to the /students
+ * URL for coordinators. Advisors cannot open /students/..., so they are never redirected.
  */
 
-function backTrail(from, role, id) {
-  const advising = { list: { label: 'Advising students', to: '/advising-students' }, details: `/advising-students/${id}` };
-  const students = { list: { label: 'Students', to: '/students' }, details: `/students/${id}` };
-  if (role === 'advisor') return advising;
-  if (from === 'advising-students') return advising;
-  return students; // coordinator: from=students or unknown
+function backTrail(underStudents, id) {
+  return underStudents
+    ? { list: { label: 'Students', to: '/students' }, details: `/students/${id}` }
+    : { list: { label: 'Advising students', to: '/advising-students' }, details: `/advising-students/${id}` };
 }
 
 export default function StudentAcademicHistoryPage() {
   const { id } = useParams();
+  const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const [history, setHistory] = useState(null);
 
+  const underStudents = pathname.startsWith('/students/');
+
+  if (!underStudents && searchParams.get('from') === 'students' && user?.role === 'coordinator') {
+    const tab = searchParams.get('tab');
+    return <Navigate replace to={`/students/${id}/academic-history${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`} />;
+  }
+
   const student = history?.student;
-  const trail = backTrail(searchParams.get('from'), user?.role, id);
+  const trail = backTrail(underStudents, id);
 
   return (
     <>

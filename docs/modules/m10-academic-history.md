@@ -99,7 +99,7 @@ is not a candidate. No removal logic in Sprint 1.
 | D1 | Which not-yet-passed attempts count in the overall GPA? | The latest failed/unattended attempt of a never-passed course, once, at 5.0. Unattended counts. |
 | D2 | Stored grade of an unattended row | `'F'` (status `unattended`) |
 | D3 | Offering season of elective slots | "Winter, Spring" |
-| D4 | Way back from the staff page | `?from=advising-students|students`. Unknown/missing: coordinator → `/students/:id`, advisor → `/advising-students/:id`. Advisors always get the advising trail (they can't open `/students/:id`). |
+| D4 | Way back from the staff page | The **path** decides (updated 8 Oct): `/students/:id/academic-history` → back to `/students/:id`; `/advising-students/:id/academic-history` → back to `/advising-students/:id`. `?from=students` is only kept so old links redirect a coordinator to the `/students/...` URL. |
 | Q1 | Remaining order | By the course's semester for the student's major, then code; bachelor at 8; slots at the end of 9 / 10. A **Semester** column is shown. |
 | Q4 | Second makeup in the seed | Only for students with 1–2 failed courses, where **unattended counts as failed**. |
 | Q6 | Inactive student (Nada Essam) | No in-progress rows. |
@@ -149,6 +149,7 @@ by `placeAttempts`) → one handler per requirement: `getHistory`, `getTranscrip
 **Files (all in `frontend/src/modules/m10-academic/`):**
 ```
 routes.jsx                            /academic-history (advising_student) + /advising-students/:id/academic-history (advisor, coordinator)
+                                      + /students/:id/academic-history (coordinator), same staff page
 api.js                                fetchHistory, fetchTranscript, fetchMandatoryCandidates
 pages/AcademicHistoryPage.jsx         student page: PageHeader + <AcademicHistoryView studentId="me" />
 pages/StudentAcademicHistoryPage.jsx  staff page: breadcrumb back to the origin + <AcademicHistoryView studentId={id} staff />
@@ -166,20 +167,27 @@ pdf/transcriptPdf.js                  builds the PDF (jsPDF), loaded only when t
 | Role | Sees |
 |---|---|
 | Advising student | Sidebar "Academic History" → `/academic-history`: Completed · Current · Remaining · Transcript (+ PDF). No mandatory tab. |
-| Advisor (in the system) / Coordinator | `/advising-students/:id/academic-history` (from Module 5 / Module 4 buttons): the same tabs + **Mandatory candidates**. |
-| Admin, Normal student | No link anywhere; the staff URL leads to `/forbidden`; the API returns 403. |
+| Advisor (in the system) | `/advising-students/:id/academic-history` (from Module 5's button): the same tabs + **Mandatory candidates**. |
+| Coordinator | The same page at `/advising-students/:id/academic-history` (from Module 5) or `/students/:id/academic-history` (from Module 4). |
+| Admin, Normal student | No link anywhere; the staff URLs lead to `/forbidden`; the API returns 403. |
 
 ### 6.2 Way back (breadcrumb, no browser back button needed)
-| `from` | Advisor | Coordinator |
-|---|---|---|
-| `advising-students` | Advising students › {name} › Academic history | same |
-| `students` | Advising students › … (can't open `/students/:id`) | Students › {name} › Academic history |
-| missing / unknown | Advising students › … | Students › … |
+The staff page has two URLs. The **path** decides the breadcrumb, and the sidebar highlights the matching section.
+
+| URL | Who | Breadcrumb | Sidebar |
+|---|---|---|---|
+| `/advising-students/:id/academic-history` | advisor, coordinator | Advising students (`/advising-students`) › {name} (`/advising-students/:id`) › Academic history | Advising Students |
+| `/students/:id/academic-history` | coordinator | Students (`/students`) › {name} (`/students/:id`) › Academic history | Students |
+
+`?from=` no longer chooses the breadcrumb. It has one job left: a **coordinator** opening the old link
+`/advising-students/:id/academic-history?from=students` is redirected (replace, `?tab=` kept) to
+`/students/:id/academic-history`. Advisors are never redirected (they can't open `/students/...`); for them, and for a
+missing `from` or `from=advising-students`, the path's own trail applies.
 
 Links for teammates:
-- Module 5 (`/advising-students/:id`): `/advising-students/${id}/academic-history?from=advising-students`
-- Module 4 (`/students/:id`): `/advising-students/${id}/academic-history?from=students`, only for **advising** students and
-  only for the **coordinator** (hide it from admins).
+- Module 5 (`/advising-students/:id`): `/advising-students/${id}/academic-history` (the existing `?from=advising-students` is harmless)
+- Module 4 (`/students/:id`): `/students/${id}/academic-history`, only for **advising** students and only for the
+  **coordinator** (hide it from admins). The old `/advising-students/${id}/academic-history?from=students` still works via the redirect.
 
 ---
 
@@ -246,7 +254,9 @@ Postman works the same way: Authorization tab → Bearer Token.
 - [ ] **61:** advisor opens Seif → EDPT 201 (Unattended, Winter 2024/2025), COMM 401 (Failed, Spring makeup (first) 2025/2026),
       DE 303 (Unattended, Winter 2025/2026); a student never sees the tab and the API gives 403.
 - [ ] **Removed advisor:** after Module 5 removes an advisor, that advisor gets 403 on every Module 10 endpoint.
-- [ ] **Way back:** breadcrumb returns to `/advising-students/:id` or `/students/:id` as in 6.2.
+- [ ] **Way back:** coordinator at `/students/<id>/academic-history` → breadcrumb Students › {name}, sidebar "Students";
+      advisor or coordinator at `/advising-students/<id>/academic-history` → Advising students › {name};
+      coordinator at the old `...?from=students&tab=transcript` link → lands on `/students/<id>/academic-history?tab=transcript`.
 
 ---
 
@@ -254,8 +264,8 @@ Postman works the same way: Authorization tab → Bearer Token.
 | With | What |
 |---|---|
 | **Module 1** | `GET /api/auth/me` + login: no signed-in page renders without them |
-| Module 5 | "Academic history" button on `/advising-students/:id` with `?from=advising-students` |
-| Module 4 | Button on `/students/:id` with `?from=students`, coordinator + advising students only |
+| Module 5 | "Academic history" button on `/advising-students/:id` → `/advising-students/${id}/academic-history` |
+| Module 4 | Button on `/students/:id` → `/students/${id}/academic-history`, coordinator + advising students only |
 | Scrum Master | Evaluation DB sheet says majors are CS/DMET, but the seed has Farida as UNDECLARED |
 
 ---
