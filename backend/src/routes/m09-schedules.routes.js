@@ -22,4 +22,8 @@ router.get('/student/:studentId/courses', protect, authorize(...STAFF_ROLES), ct
 router.get('/me/courses/:courseId', protect, ctrl.getCourseDetail);
 router.get('/student/:studentId/courses/:courseId', protect, authorize(...STAFF_ROLES), ctrl.getCourseDetail);
 
+// Req 49: Download/Print (Processed schedules only)
+router.get('/me/download', protect, ctrl.downloadSchedule);
+router.get('/student/:studentId/download', protect, authorize(...STAFF_ROLES), ctrl.downloadSchedule);
+
 export default router;

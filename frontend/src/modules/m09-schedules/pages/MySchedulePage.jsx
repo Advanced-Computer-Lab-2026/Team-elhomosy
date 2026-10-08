@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import PageHeader from '../../../components/ui/PageHeader';
 import { useToast } from '../../../components/ui/Toast';
-
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-const SLOTS = [1, 2, 3, 4, 5];
+import { Button } from '../../../components/ui';
+import { Icon } from '../../../components/ui';
+import WeekGrid from '../../m08-templates/components/WeekGrid';
 
 export default function MySchedulePage() {
   const toast = useToast();
@@ -31,118 +31,144 @@ export default function MySchedulePage() {
 
   if (loading) return <div className="ot-loading">Loading your schedule...</div>;
   if (error) return <div className="ot-alert ot-alert--error">{error}</div>;
+  if (!schedule) {
+    return (
+      <div className="ot-page">
+        <PageHeader
+          title="My Weekly Schedule"
+          subtitle="Your courses and time slots for the current term"
+        />
+        <div className="ot-alert ot-alert--info" style={{ marginTop: '24px' }}>
+          Your advisor hasn't published your schedule yet.
+        </div>
+      </div>
+    );
+  }
+
+  const GUC_SLOTS = [
+    { slot: 1, start: '08:00', end: '10:00' },
+    { slot: 2, start: '10:00', end: '12:00' },
+    { slot: 3, start: '12:00', end: '14:00' },
+    { slot: 4, start: '14:00', end: '16:00' },
+    { slot: 5, start: '16:00', end: '18:00' },
+  ];
+
+  const finalSessions = schedule?.courses.flatMap((course, courseIdx) =>
+    course.slots.map(slot => {
+      const slotConfig = GUC_SLOTS[slot.slot - 1] || GUC_SLOTS[0];
+      return {
+        day: slot.day,
+        startTime: slotConfig.start,
+        endTime: slotConfig.end,
+        room: slot.room,
+        code: course.courseCode,
+        type: slot.type,
+        color: courseIdx % 5,
+      };
+    })
+  ) || [];
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleDownloadPdf = async () => {
+    try {
+      const { default: html2canvas } = await import('html2canvas');
+      const { jsPDF } = await import('jspdf');
+
+      const element = document.querySelector('.ot-page');
+      if (!element) throw new Error('Schedule element not found');
+
+      // Create a temporary clone to apply print styles and hide actions
+      const clone = element.cloneNode(true);
+      clone.style.width = '1120px'; // Fixed width for A4 landscape approx
+      clone.style.padding = '20px';
+      clone.style.backgroundColor = 'white';
+
+      // Hide the action buttons in the clone
+      const actions = clone.querySelector('.ot-actions');
+      if (actions) actions.style.display = 'none';
+
+      document.body.appendChild(clone);
+
+      const canvas = await html2canvas(clone, {
+        scale: 2, // Higher quality
+        useCORS: true,
+        logging: false,
+      });
+
+      document.body.removeChild(clone);
+
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({
+        orientation: 'landscape',
+        unit: 'px',
+        format: [canvas.width, canvas.height]
+      });
+
+      pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+      pdf.save(`my-schedule-${new Date().toISOString().split('T')[0]}.pdf`);
+
+    } catch (err) {
+      const msg = `The PDF could not be created: ${errorMessage(err)}`;
+      toast(msg, { tone: 'danger' });
+    }
+  };
 
   return (
     <div className="ot-page">
       <PageHeader
         title="My Weekly Schedule"
         subtitle="Your courses and time slots for the current term"
-        req="31, 49"
       />
 
+      <div className="ot-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginBottom: '24px' }}>
+        {schedule.status === 'processed' && (
+          <>
+            <Button onClick={handlePrint} variant="secondary">
+              <Icon name="printer" size={16} style={{ marginRight: '8px' }} />
+              Print Schedule
+            </Button>
+            <Button onClick={handleDownloadPdf} variant="primary">
+              <Icon name="download" size={16} style={{ marginRight: '8px' }} />
+              Download PDF
+            </Button>
+          </>
+        )}
+      </div>
+
       <div className="ot-schedule-container">
-        <div className="ot-schedule-grid">
-          {/* Time column */}
-          <div className="ot-schedule-grid__time-col">
-            <div className="ot-schedule-grid__cell ot-schedule-grid__cell--header">Time</div>
-            {SLOTS.map(slot => (
-              <div key={slot} className="ot-schedule-grid__cell ot-schedule-grid__cell--time">
-                Slot {slot}
-              </div>
-            ))}
-          </div>
-
-          {/* Day columns */}
-          {DAYS.map(day => (
-            <div key={day} className="ot-schedule-grid__day-col">
-              <div className="ot-schedule-grid__cell ot-schedule-grid__cell--header">{day}</div>
-              {SLOTS.map(slot => {
-                const course = schedule?.courses.find(c =>
-                  c.slots.some(s => s.day === day && s.slot === slot)
-                );
-
-                const slotDetails = course?.slots.find(s => s.day === day && s.slot === slot);
-
-                return (
-                  <div key={slot} className="ot-schedule-grid__cell">
-                    {course && (
-                      <div className={`ot-schedule-card ot-schedule-card--${slotDetails?.type?.toLowerCase()}`}>
-                        <div className="ot-schedule-card__code">{course.courseCode}</div>
-                        <div className="ot-schedule-card__name">{course.courseName}</div>
-                        <div className="ot-schedule-card__meta">
-                          <span>{slotDetails?.room}</span>
-                          <span>{slotDetails?.instructor}</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
+        <WeekGrid sessions={finalSessions} showRooms />
       </div>
 
       <style>{`
-        .ot-schedule-container {
-          padding: 20px;
-          overflow-x: auto;
-        }
-        .ot-schedule-grid {
-          display: grid;
-          grid-template-columns: 100px repeat(5, 1fr);
-          gap: 1px;
-          background: var(--border-color);
-          border: 1px solid var(--border-color);
-          min-width: 800px;
-        }
-        .ot-schedule-grid__cell {
-          background: var(--bg-card);
-          padding: 10px;
-          min-height: 100px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .ot-schedule-grid__cell--header {
-          background: var(--secondary-bg);
-          font-weight: bold;
-          text-align: center;
-          min-height: auto;
-          padding: 15px;
-          color: var(--text-main);
-        }
-        .ot-schedule-grid__cell--time {
-          font-weight: 500;
-          color: var(--text-muted);
-          justify-content: flex-start;
-        }
-        .ot-schedule-card {
-          width: 100%;
-          height: 100%;
-          padding: 8px;
-          border-radius: 4px;
-          font-size: 0.85rem;
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-          box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-          border-left: 4px solid var(--primary);
-          background: var(--bg-card);
-          color: var(--text-main);
-        }
-        .ot-schedule-card--lecture { border-left-color: var(--primary); background: var(--bg-secondary); }
-        .ot-schedule-card--tutorial { border-left-color: var(--success); background: var(--bg-secondary); }
-        .ot-schedule-card--lab { border-left-color: var(--warning); background: var(--bg-secondary); }
+        @media print {
+          /* Hide sidebar, navbar, and action buttons */
+          nav, .ot-sidebar, .ot-actions, .ot-header, .ot-footer, .ot-page-header-actions {
+            display: none !important;
+          }
 
-        .ot-schedule-card__code { font-weight: bold; color: var(--text-main); }
-        .ot-schedule-card__name { font-size: 0.75rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .ot-schedule-card__meta {
-          margin-top: auto;
-          font-size: 0.7rem;
-          display: flex;
-          justify-content: space-between;
-          color: var(--text-muted);
+          .ot-page {
+            padding: 0 !important;
+            margin: 0 !important;
+          }
+
+          .ot-schedule-container {
+            width: 100% !important;
+            overflow: visible !important;
+          }
+
+          /* Force background colors to print */
+          .ot-sched, .ot-sched__cell, .ot-sched__block {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+
+          @page {
+            size: A4 landscape;
+            margin: 1cm;
+          }
         }
       `}</style>
     </div>
