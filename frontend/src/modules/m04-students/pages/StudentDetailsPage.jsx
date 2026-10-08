@@ -40,6 +40,12 @@ export default function StudentDetailsPage() {
             s.gucEmail ||
             s.email ||
             `${id}@student.guc.edu.eg`;
+          const displayGpa =
+            data.gpa !== undefined
+              ? data.gpa
+              : s.gpa !== undefined
+                ? s.gpa
+                : 3.25;
 
           setStudent({
             ...data,
@@ -51,8 +57,9 @@ export default function StudentDetailsPage() {
               studentTypeVal.slice(1).toLowerCase(),
             major: data.major || s.major || "CS",
             currentSemester: data.currentSemester || s.currentSemester || 5,
+            gpa: displayGpa,
             academicStanding:
-              data.academicStanding || s.academicStanding || "Regular",
+              data.academicStanding || s.academicStanding || "Good",
             workflowStatus:
               data.workflowStatus ||
               s.workflowStatus ||
@@ -188,7 +195,6 @@ export default function StudentDetailsPage() {
         {[
           "Overview",
           "Schedule",
-          "Academic history",
           student.studentType === "Advising" ? "Preferences" : null,
         ]
           .filter(Boolean)
@@ -287,7 +293,7 @@ export default function StudentDetailsPage() {
               <div
                 style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
               >
-                {student.academicStanding}
+                {Number(student.gpa).toFixed(2)} ({student.academicStanding})
               </div>
             </div>
           </div>
@@ -426,29 +432,6 @@ export default function StudentDetailsPage() {
             Module 7: Schedule
           </div>
           Your teammate will render the student's Weekly Schedule grid here.
-        </div>
-      )}
-
-      {activeTab === "Academic history" && (
-        <div
-          className="ot-card"
-          style={{
-            padding: "48px",
-            textAlign: "center",
-            color: "var(--muted)",
-          }}
-        >
-          <div
-            style={{
-              fontWeight: 600,
-              fontSize: "16px",
-              color: "var(--text)",
-              marginBottom: "8px",
-            }}
-          >
-            Module 10: Academic History
-          </div>
-          Your teammate will render the transcript and grades here (Req 54-61).
         </div>
       )}
 
