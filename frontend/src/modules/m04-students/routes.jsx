@@ -9,8 +9,8 @@ import StudentDetailsPage from './pages/StudentDetailsPage';
  * public: true = no login needed.
  */
 const routes = [
-  { path: '/students', element: <StudentsPage />, roles: ['coordinator', 'admin'] },
-  { path: '/students/:id', element: <StudentDetailsPage />, roles: ['coordinator', 'admin'] },
+  { path: '/students', element: <StudentsPage />, roles: ['coordinator', 'admin', 'advisor'] },
+  { path: '/students/:id', element: <StudentDetailsPage />, roles: ['coordinator', 'admin', 'advisor'] },
 ];
 
 export default routes;
