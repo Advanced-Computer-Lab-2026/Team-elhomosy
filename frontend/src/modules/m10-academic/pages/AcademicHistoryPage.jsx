@@ -10,7 +10,6 @@ export default function AcademicHistoryPage() {
     <>
       <PageHeader
         title="Academic history"
-        req="54 · 55 · 56"
         subtitle="Your completed, current and remaining courses and your yearly transcripts."
       />
       <AcademicHistoryView studentId="me" />
