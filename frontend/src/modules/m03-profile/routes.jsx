@@ -1,5 +1,6 @@
 import ProfilePage from './pages/ProfilePage';
 import WalletPage from './pages/WalletPage';
+import UserAccountsPage from './pages/UserAccountsPage';
 
 /**
  * Module 3 pages. Only the Module 3 owner edits this file.
@@ -11,6 +12,7 @@ import WalletPage from './pages/WalletPage';
 const routes = [
   { path: '/profile', element: <ProfilePage />, roles: [] },
   { path: '/wallet', element: <WalletPage />, roles: ['advising_student'] },
+  { path: '/user-accounts', element: <UserAccountsPage />, roles: ['admin'] },
 ];
 
 export default routes;

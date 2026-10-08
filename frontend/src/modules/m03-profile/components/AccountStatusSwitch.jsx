@@ -5,11 +5,11 @@ import { Switch, ConfirmDialog, Alert, useToast } from '../../../components/ui';
 
 /**
  * Req 10: an administrator activates or deactivates a user account.
- * Placed on Module 4's student details page:
- *   <AccountStatusSwitch userId={student._id} isActive={student.isActive} onChange={(isActive) => ...} />
+ * Used on the User accounts page, and can be placed on any page that shows a user:
+ *   <AccountStatusSwitch userId={user._id} name={user.fullName} isActive={user.isActive} onChange={(isActive) => ...} />
  * Other roles see the current status but cannot change it.
  */
-export default function AccountStatusSwitch({ userId, isActive, onChange }) {
+export default function AccountStatusSwitch({ userId, name, isActive, onChange, label = 'Account active' }) {
   const { user } = useAuth();
   const toast = useToast();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -35,7 +35,7 @@ export default function AccountStatusSwitch({ userId, isActive, onChange }) {
   return (
     <div className="ot-col">
       <Switch
-        label="Account active"
+        label={label}
         checked={isActive}
         disabled={!isAdmin || saving}
         onChange={(next) => (next ? save(true) : setConfirmOpen(true))}
@@ -45,7 +45,7 @@ export default function AccountStatusSwitch({ userId, isActive, onChange }) {
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onConfirm={() => save(false)}
-        title="Deactivate this account?"
+        title={name ? `Deactivate ${name}'s account?` : 'Deactivate this account?'}
         confirmLabel="Deactivate"
         loading={saving}
       >

@@ -2,13 +2,14 @@ import mongoose from 'mongoose';
 import { User, WalletTransaction } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { paging } from '../utils/query.js';
-import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
+import { paging, studentSearch, toArray } from '../utils/query.js';
+import { ROLES, ROLE_VALUES, STUDENT_TYPES } from '../constants/enums.js';
 
 /**
  * MODULE 3: Profile, Accounts & Wallet.
- * Every handler reads the logged-in user from req.user (set by `protect`), never an id from the URL,
- * so users can only ever see their own data.
+ * The profile, advisor and wallet handlers read the logged-in user from req.user (set by `protect`),
+ * never an id from the URL, so users can only ever see their own data. Only the admin-only account
+ * handlers (req 10) work on other users.
  * Only the Module 3 owner edits this file.
  */
 
@@ -70,6 +71,37 @@ export const getMyWallet = asyncHandler(async (req, res) => {
   ]);
 
   res.json({ balance: req.user.student?.walletBalance ?? 0, items, total, page, limit });
+});
+
+// ---------------------------------------------------------------- GET /api/profile/users  (req 10)
+
+/**
+ * Every account (students and staff) for the admin's "User accounts" page.
+ * ?search= full name, GUC email or student ID · ?role=student,advisor · ?status=active|inactive · ?page=&limit=
+ */
+export const listUsers = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = paging(req.query);
+  const filter = { ...studentSearch(req.query.search) };
+
+  const roles = toArray(req.query.role)?.filter((r) => ROLE_VALUES.includes(r));
+  if (roles?.length) filter.role = { $in: roles };
+
+  // Accounts are active unless isActive is explicitly false. Both values selected = no filter.
+  const statuses = toArray(req.query.status) ?? [];
+  if (statuses.includes('active') && !statuses.includes('inactive')) filter.isActive = { $ne: false };
+  if (statuses.includes('inactive') && !statuses.includes('active')) filter.isActive = false;
+
+  const [items, total] = await Promise.all([
+    User.find(filter)
+      .select('fullName email role isActive student.studentId')
+      .sort({ role: 1, fullName: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(filter),
+  ]);
+
+  res.json({ items, total, page, limit });
 });
 
 // ---------------------------------------------------------------- PATCH /api/profile/users/:id/status  (req 10)
