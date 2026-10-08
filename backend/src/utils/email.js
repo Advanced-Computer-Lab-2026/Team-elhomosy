@@ -25,6 +25,14 @@ function getTransporter() {
 }
 
 export async function sendEmail({ to, subject, text, html }) {
+  // Demo mode (EMAIL_REDIRECT_TO in .env): deliver to one real inbox and say who it was really for.
+  if (env.EMAIL_REDIRECT_TO && env.EMAIL_REDIRECT_TO !== to) {
+    subject = `[to: ${to}] ${subject}`;
+    text = text && `(Redirected for the demo. Real recipient: ${to})\n\n${text}`;
+    html = html && `<p style="color:#64748b;font-size:12px">Redirected for the demo. Real recipient: ${to}</p>${html}`;
+    to = env.EMAIL_REDIRECT_TO;
+  }
+
   const t = getTransporter();
   if (!t) {
     console.log('\n📧 [DEV EMAIL - SMTP not configured]');
