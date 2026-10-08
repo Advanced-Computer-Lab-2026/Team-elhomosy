@@ -30,6 +30,7 @@ export const NAV_BY_ROLE = {
     { id: "terms", label: "Academic Terms", icon: "calendar", to: "/terms" },
     { id: "catalogue", label: "Course Catalogue", icon: "book", to: "/courses" },
     { id: "offerings", label: "Course Offerings", icon: "layers", to: "/offerings" },
+    { id: "user-accounts", label: "User Accounts", icon: "shield", to: "/user-accounts" },
     notifications,
     profile,
   ],
