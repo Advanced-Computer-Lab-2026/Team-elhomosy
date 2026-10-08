@@ -1,8 +1,9 @@
 import { StudentSchedule } from '../models/StudentSchedule.js';
-import { CourseOffering } from '../models/CourseOffering.js';
+import { Term } from '../models/Term.js';
+import { AcademicRecord } from '../models/AcademicRecord.js';
 import { GUC_SLOTS } from '../constants/enums.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import {ApiError} from '../utils/ApiError.js';
+import { ApiError } from '../utils/ApiError.js';
 
 /**
  * Helper to map a startTime (e.g., "08:15") to a GUC slot index (1-5).
@@ -46,29 +47,118 @@ const transformSchedule = (schedule) => {
       offeringId: offering._id,
       courseName: offering.course?.name || 'Unknown Course',
       courseCode: offering.course?.code || 'N/A',
-      credits: offering.course?.credits || 0,
+      credits: offering.course?.creditHours || 0,
       slots
     };
   }).filter(Boolean);
 
   return {
-    studentId: schedule.student,
+    student: schedule.student, // Populating the student object for the PDF
+    studentId: schedule.student?._id || schedule.student,
     term: schedule.term,
     status: schedule.status,
     courses: formattedCourses
   };
 };
 
-export const getMySchedule = asyncHandler(async (req, res) => {
-  const schedule = await StudentSchedule.findOne({ student: req.user._id })
+/**
+ * Logic to determine if a student can see their schedule based on their type and status.
+ */
+const getVisibleSchedule = async (studentId, user) => {
+  const currentTerm = await Term.findOne({ isCurrent: true });
+  if (!currentTerm) throw new ApiError(500, 'Current academic term not defined.');
+
+  // Staff (Advisor/Coordinator/Admin) can see any schedule, including drafts.
+  const isStaff = ['advisor', 'coordinator', 'admin'].includes(user.role);
+  if (isStaff) {
+    return await StudentSchedule.findOne({ student: studentId, term: currentTerm._id })
+      .populate('term')
+      .populate('student')
+      .populate({
+        path: 'entries.offering',
+        populate: { path: 'course' }
+      });
+  }
+
+  // Student visibility rules
+  const schedule = await StudentSchedule.findOne({ student: studentId, term: currentTerm._id })
     .populate('term')
+    .populate('student')
     .populate({
       path: 'entries.offering',
       populate: { path: 'course' }
     });
 
+  if (!schedule) return null;
+
+  const studentType = user.student?.studentType;
+  if (studentType === 'normal') {
+    // Normal students see only processed standard schedules
+    if (schedule.kind === 'standard' && schedule.status === 'processed') {
+      return schedule;
+    }
+  } else if (studentType === 'advising') {
+    // Advising students see only ready_for_review or processed advising schedules
+    if (schedule.kind === 'advising' && ['ready_for_review', 'processed'].includes(schedule.status)) {
+      return schedule;
+    }
+  }
+
+  return null;
+};
+
+/**
+ * Helper to find "which courses is this student registered in".
+ * If a visible schedule exists, we use its entries.
+ * Otherwise, we fetch 'in_progress' records from AcademicRecord for the current term.
+ */
+const getRegisteredCoursesData = async (studentId, user) => {
+  const schedule = await getVisibleSchedule(studentId, user);
+
+  if (schedule) {
+    return {
+      courses: schedule.entries.map(entry => ({
+        courseId: entry.course,
+        name: entry.offering?.course?.name || 'Unknown Course',
+        code: entry.offering?.course?.code || 'N/A',
+        credits: entry.offering?.course?.creditHours || 0,
+      })),
+      hasSchedule: true,
+    };
+  }
+
+  // Fallback to Module 10: AcademicRecord 'in_progress' for current term
+  const currentTerm = await Term.findOne({ isCurrent: true });
+  if (!currentTerm) throw new ApiError(500, 'Current academic term not defined.');
+
+  // Note: AcademicRecord stores academicYear (e.g. "2024/2025") and season (e.g. "Winter").
+  // We match against the current term's properties.
+  const records = await AcademicRecord.find({
+    student: studentId,
+    academicYear: currentTerm.academicYear,
+    season: currentTerm.season,
+    status: 'in_progress'
+  }).populate('course');
+
+  return {
+    courses: records.map(r => ({
+      courseId: r.course?._id || r.course,
+      name: r.course?.name || 'Unknown Course',
+      code: r.courseCode,
+      credits: r.creditHours,
+    })),
+    hasSchedule: false,
+  };
+};
+
+export const getMySchedule = asyncHandler(async (req, res) => {
+  const schedule = await getVisibleSchedule(req.user._id, req.user);
+
   if (!schedule) {
-    throw new ApiError(404, 'No schedule found for the current user.');
+    return res.json({
+      success: true,
+      data: null
+    });
   }
 
   res.json({
@@ -79,16 +169,13 @@ export const getMySchedule = asyncHandler(async (req, res) => {
 
 export const getStudentSchedule = asyncHandler(async (req, res) => {
   const { studentId } = req.params;
-
-  const schedule = await StudentSchedule.findOne({ student: studentId })
-    .populate('term')
-    .populate({
-      path: 'entries.offering',
-      populate: { path: 'course' }
-    });
+  const schedule = await getVisibleSchedule(studentId, req.user);
 
   if (!schedule) {
-    throw new ApiError(404, 'No schedule found for the specified student.');
+    return res.json({
+      success: true,
+      data: null
+    });
   }
 
   res.json({
@@ -99,23 +186,7 @@ export const getStudentSchedule = asyncHandler(async (req, res) => {
 
 export const getScheduleCourses = asyncHandler(async (req, res) => {
   const studentId = req.user.role === 'student' ? req.user._id : req.params.studentId;
-
-  const schedule = await StudentSchedule.findOne({ student: studentId })
-    .populate({
-      path: 'entries.offering',
-      populate: { path: 'course' }
-    });
-
-  if (!schedule) {
-    throw new ApiError(404, 'No schedule found.');
-  }
-
-  const courses = schedule.entries.map(entry => ({
-    courseId: entry.course,
-    name: entry.offering?.course?.name,
-    code: entry.offering?.course?.code,
-    credits: entry.offering?.course?.credits,
-  }));
+  const { courses } = await getRegisteredCoursesData(studentId, req.user);
 
   res.json({
     success: true,
@@ -127,15 +198,23 @@ export const getScheduleCourses = asyncHandler(async (req, res) => {
 export const getCourseDetail = asyncHandler(async (req, res) => {
   const { courseId } = req.params;
   const studentId = req.user.role === 'student' ? req.user._id : req.params.studentId;
-
-  const schedule = await StudentSchedule.findOne({ student: studentId })
-    .populate({
-      path: 'entries.offering',
-      populate: { path: 'course' }
-    });
+  const schedule = await getVisibleSchedule(studentId, req.user);
 
   if (!schedule) {
-    throw new ApiError(404, 'No schedule found.');
+    // If no visible schedule, the course might still be registered via AcademicRecord
+    // but it will have no assigned groups yet.
+    const { courses } = await getRegisteredCoursesData(studentId, req.user);
+    const course = courses.find(c => c.courseId.toString() === courseId);
+    if (!course) throw new ApiError(404, 'Course not found in this student\'s records.');
+
+    return res.json({
+      success: true,
+      data: {
+        course: { code: course.code, name: course.name },
+        offering: null,
+        assignedGroups: [] // Frontend handles this as "Groups not assigned yet"
+      }
+    });
   }
 
   const entry = schedule.entries.find(e => e.course.equals(courseId));
@@ -157,5 +236,23 @@ export const getCourseDetail = asyncHandler(async (req, res) => {
       offering: offering,
       assignedGroups: assignedGroups
     }
+  });
+});
+
+export const downloadSchedule = asyncHandler(async (req, res) => {
+  const studentId = req.user.role === 'student' ? req.user._id : req.params.studentId;
+  const schedule = await getVisibleSchedule(studentId, req.user);
+
+  if (!schedule) {
+    throw new ApiError(404, 'No visible schedule found for this student.');
+  }
+
+  if (schedule.status !== 'processed') {
+    throw new ApiError(403, 'Schedules can only be downloaded once they are processed.');
+  }
+
+  res.json({
+    success: true,
+    data: transformSchedule(schedule)
   });
 });
