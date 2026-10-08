@@ -1,10 +1,19 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { PageHeader, StatusBadge, Tag, Avatar } from "../../../components/ui";
+import { useAuth } from "../../../context/AuthContext";
+import {
+  PageHeader,
+  StatusBadge,
+  Tag,
+  Avatar,
+  Button,
+  Icon,
+} from "../../../components/ui";
 
 export default function StudentDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -21,7 +30,6 @@ export default function StudentDetailsPage() {
       })
       .then((data) => {
         if (isMounted) {
-          // Normalize raw DB data to prevent UI crashes on missing fields
           const s = data.student || {};
           const studentTypeVal = data.studentType || s.studentType || "Normal";
           const displayName =
@@ -52,6 +60,8 @@ export default function StudentDetailsPage() {
                 ? "Schedule Assigned"
                 : "Not Started"),
             blockingStep: data.blockingStep || s.blockingStep || "None",
+            assignedAdvisor:
+              data.assignedAdvisor || s.assignedAdvisor || "Unassigned",
             isActive: data.isActive !== false,
           });
           setLoading(false);
@@ -87,6 +97,21 @@ export default function StudentDetailsPage() {
         title="Student Details"
         reqs={["9", "10", "14"]}
         onBack={() => navigate("/students")}
+        actions={
+          user?.role?.toLowerCase() === "coordinator" &&
+          student.studentType === "Advising" ? (
+            <Button
+              variant="secondary"
+              onClick={() =>
+                navigate(
+                  `/advising-students/${student._id || id}/academic-history?from=students`,
+                )
+              }
+            >
+              <Icon name="grad" /> Academic history
+            </Button>
+          ) : null
+        }
       />
 
       {/* Main Student Header Card */}
@@ -131,7 +156,6 @@ export default function StudentDetailsPage() {
           </div>
         </div>
 
-        {/* Account Active Toggle Placeholder (Req 10) */}
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <span style={{ fontSize: "13px", fontWeight: 600 }}>
             Account active
@@ -140,10 +164,12 @@ export default function StudentDetailsPage() {
             type="checkbox"
             checked={student.isActive}
             readOnly
+            title="Module 3 handles this toggle"
             style={{
               width: "18px",
               height: "18px",
               accentColor: "var(--primary)",
+              cursor: "not-allowed",
             }}
           />
         </div>
@@ -156,10 +182,17 @@ export default function StudentDetailsPage() {
           gap: "20px",
           borderBottom: "1px solid var(--border)",
           paddingBottom: "8px",
+          marginBottom: "8px",
         }}
       >
-        {["Overview", "Schedule", "Academic history", "Preferences"].map(
-          (tab) => (
+        {[
+          "Overview",
+          "Schedule",
+          "Academic history",
+          student.studentType === "Advising" ? "Preferences" : null,
+        ]
+          .filter(Boolean)
+          .map((tab) => (
             <button
               key={tab}
               type="button"
@@ -178,79 +211,269 @@ export default function StudentDetailsPage() {
             >
               {tab}
             </button>
-          ),
-        )}
+          ))}
       </div>
 
-      {/* Stats Row */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, 1fr)",
-          gap: "14px",
-        }}
-      >
-        <div className="ot-card" style={{ padding: "16px" }}>
+      {/* Conditional Tab Content */}
+      {activeTab === "Overview" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           <div
             style={{
-              fontSize: "11px",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              color: "var(--muted)",
+              display: "grid",
+              gridTemplateColumns: "repeat(4, 1fr)",
+              gap: "14px",
             }}
           >
-            Workflow status
+            <div className="ot-card" style={{ padding: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--muted)",
+                }}
+              >
+                Workflow status
+              </div>
+              <div style={{ marginTop: "8px" }}>
+                <StatusBadge status={student.workflowStatus} />
+              </div>
+            </div>
+            <div className="ot-card" style={{ padding: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--muted)",
+                }}
+              >
+                Blocking step
+              </div>
+              <div
+                style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
+              >
+                {student.blockingStep}
+              </div>
+            </div>
+            <div className="ot-card" style={{ padding: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--muted)",
+                }}
+              >
+                Last update
+              </div>
+              <div
+                style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
+              >
+                Just now
+              </div>
+            </div>
+            <div className="ot-card" style={{ padding: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "var(--muted)",
+                }}
+              >
+                GPA / Standing
+              </div>
+              <div
+                style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
+              >
+                {student.academicStanding}
+              </div>
+            </div>
           </div>
-          <div style={{ marginTop: "8px" }}>
-            <StatusBadge status={student.workflowStatus} />
-          </div>
-        </div>
-        <div className="ot-card" style={{ padding: "16px" }}>
+
+          {/* Scaffold for Module 5: Advisor Assignment (Req 14) */}
           <div
             style={{
-              fontSize: "11px",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              color: "var(--muted)",
+              display: "grid",
+              gridTemplateColumns: "1.4fr 1fr",
+              gap: "14px",
             }}
           >
-            Blocking step
-          </div>
-          <div style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}>
-            {student.blockingStep}
+            <div className="ot-card">
+              <div
+                style={{
+                  fontSize: "14px",
+                  fontWeight: 700,
+                  marginBottom: "12px",
+                }}
+              >
+                Advisor history
+              </div>
+              <div className="ot-data-table-container">
+                <table className="ot-data-table">
+                  <thead>
+                    <tr>
+                      <th>Advisor</th>
+                      <th>Assigned by</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td
+                        colSpan={3}
+                        style={{
+                          textAlign: "center",
+                          padding: "24px",
+                          color: "var(--muted)",
+                        }}
+                      >
+                        No advisor history recorded
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div
+              className="ot-card"
+              style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+            >
+              <div style={{ fontSize: "14px", fontWeight: 700 }}>
+                Assigned advisor
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  padding: "10px",
+                  backgroundColor: "var(--surface-alt)",
+                  borderRadius: "var(--radius-control)",
+                }}
+              >
+                <Avatar name={student.assignedAdvisor} size="sm" />
+                <div>
+                  <div style={{ fontSize: "13px", fontWeight: 600 }}>
+                    {student.assignedAdvisor}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    marginBottom: "6px",
+                  }}
+                >
+                  Reassign to
+                </label>
+                <select
+                  disabled
+                  title="Module 5 will populate this dropdown"
+                  style={{
+                    width: "100%",
+                    padding: "8px 12px",
+                    borderRadius: "var(--radius-control)",
+                    border: "1px solid var(--border)",
+                    cursor: "not-allowed",
+                  }}
+                >
+                  <option>Waiting for Module 5...</option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                disabled
+                className="ot-button ot-button-primary"
+                style={{
+                  width: "100%",
+                  marginTop: "auto",
+                  cursor: "not-allowed",
+                }}
+              >
+                Save assignment
+              </button>
+            </div>
           </div>
         </div>
-        <div className="ot-card" style={{ padding: "16px" }}>
+      )}
+
+      {/* Placeholders for teammates */}
+      {activeTab === "Schedule" && (
+        <div
+          className="ot-card"
+          style={{
+            padding: "48px",
+            textAlign: "center",
+            color: "var(--muted)",
+          }}
+        >
           <div
             style={{
-              fontSize: "11px",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              color: "var(--muted)",
+              fontWeight: 600,
+              fontSize: "16px",
+              color: "var(--text)",
+              marginBottom: "8px",
             }}
           >
-            Last update
+            Module 7: Schedule
           </div>
-          <div style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}>
-            Just now
-          </div>
+          Your teammate will render the student's Weekly Schedule grid here.
         </div>
-        <div className="ot-card" style={{ padding: "16px" }}>
+      )}
+
+      {activeTab === "Academic history" && (
+        <div
+          className="ot-card"
+          style={{
+            padding: "48px",
+            textAlign: "center",
+            color: "var(--muted)",
+          }}
+        >
           <div
             style={{
-              fontSize: "11px",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              color: "var(--muted)",
+              fontWeight: 600,
+              fontSize: "16px",
+              color: "var(--text)",
+              marginBottom: "8px",
             }}
           >
-            GPA / Standing
+            Module 10: Academic History
           </div>
-          <div style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}>
-            {student.academicStanding}
-          </div>
+          Your teammate will render the transcript and grades here (Req 54-61).
         </div>
-      </div>
+      )}
+
+      {activeTab === "Preferences" && (
+        <div
+          className="ot-card"
+          style={{
+            padding: "48px",
+            textAlign: "center",
+            color: "var(--muted)",
+          }}
+        >
+          <div
+            style={{
+              fontWeight: 600,
+              fontSize: "16px",
+              color: "var(--text)",
+              marginBottom: "8px",
+            }}
+          >
+            Module 8: Preferences
+          </div>
+          Your teammate will render the student's slot preferences here.
+        </div>
+      )}
     </div>
   );
 }

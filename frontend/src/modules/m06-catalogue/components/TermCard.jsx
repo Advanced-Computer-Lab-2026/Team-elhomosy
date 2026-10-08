@@ -1,5 +1,5 @@
 import { Badge, Icon } from '../../../components/ui';
-import { formatDay, formatFull, termStatus } from '../termUtils.js';
+import { formatDay, formatFull, isDeadlinePassed, termStatus } from '../termUtils.js'
 
 /** One selectable card in the "All terms" row. */
 export default function TermCard({ term, selected, onSelect }) {
@@ -45,9 +45,11 @@ export default function TermCard({ term, selected, onSelect }) {
         <span style={{ display: 'block', fontSize: 13, opacity: 0.75 }}>
           {formatFull(term.termStart)} – {formatFull(term.termEnd)}
         </span>
-        <span style={{ display: 'block', fontSize: 13, opacity: 0.75 }}>
-          Advising closes {formatDay(term.advisingDeadline)}
-        </span>
+           <span style={{ display: 'block', fontSize: 13, opacity: 0.75 }}>
+     Advising {isDeadlinePassed(term.advisingDeadline) ? 'closed' : 'closes'} {formatDay(term.advisingDeadline)}
+     {' · '}
+     Swap {isDeadlinePassed(term.swapDeadline) ? 'closed' : 'closes'} {formatDay(term.swapDeadline)}
+   </span>
       </span>
 
       <Badge tone={status.tone} dot>

@@ -6,6 +6,7 @@ import {
   createTerm,
   updateTerm,
   listTerms,
+  getCurrentTermInfo,
   listCourses,
   getCourse,
   createCourse,
@@ -34,6 +35,7 @@ router.put('/terms/:id', protect, authorize(ROLES.ADMIN), updateTerm);
 router.get('/courses', protect, listCourses);
 router.post('/courses/import', protect, authorize(ROLES.ADMIN), importCourses);
 router.get('/courses/:id', protect, getCourse);
+router.get('/terms/current', protect, getCurrentTermInfo);
 router.post('/courses', protect, authorize(ROLES.ADMIN), createCourse);
 router.put('/courses/:id', protect, authorize(ROLES.ADMIN), updateCourse);
 router.delete('/courses/:id', protect, authorize(ROLES.ADMIN), deleteCourse);

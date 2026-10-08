@@ -15,3 +15,7 @@ export async function updateTerm(id, payload) {
   const { data } = await api.put(`/catalogue/terms/${id}`, payload);
   return data.term;
 }
+  export async function fetchCurrentTerm() {
+     const { data } = await api.get('/catalogue/terms/current');
+     return data;
+   }

@@ -119,6 +119,18 @@ export const listOfferings = asyncHandler(async (req, res) => {
   });
 });
 
+// ---------------------------------------------------------------- GET /api/offerings/terms   (req 23)
+
+/**
+ * The term picker at the top of the page: every term, newest first, marking the current one.
+ *   GET /api/offerings/terms   ->   { items: [{ _id, name, season, academicYear, isCurrent }] }
+ * Read straight from the Term model (Module 6 owns terms; we only read them).
+ */
+export const listTerms = asyncHandler(async (_req, res) => {
+  const terms = await Term.find().sort({ termStart: -1 });
+  res.json({ items: terms.map((t) => ({ ...termSummary(t), isCurrent: Boolean(t.isCurrent) })) });
+});
+
 // ---------------------------------------------------------------- GET /api/offerings/available-courses   (req 22)
 
 /**

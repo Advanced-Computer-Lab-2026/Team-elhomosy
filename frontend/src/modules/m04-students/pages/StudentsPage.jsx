@@ -5,9 +5,11 @@ import {
   SearchBar,
   FilterBar,
   DataTable,
+  NameCell,
   Tag,
   StatusBadge,
   Pagination,
+  EmptyState,
 } from "../../../components/ui";
 import { useUrlFilters } from "../../../hooks";
 
@@ -25,7 +27,6 @@ const FILTER_KEYS = [
 export default function StudentsPage() {
   const navigate = useNavigate();
 
-  // We destructure setFilters just in case the hook exposes the plural version
   const {
     filters,
     search,
@@ -40,7 +41,7 @@ export default function StudentsPage() {
   } = useUrlFilters(FILTER_KEYS, { defaultLimit: 20 });
 
   const [data, setData] = useState({ items: [], total: 0, page: 1, limit: 20 });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
@@ -48,7 +49,7 @@ export default function StudentsPage() {
 
     fetch(`/api/students?${queryString}`)
       .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch students directory");
+        if (!res.ok) throw new Error("Failed to fetch students");
         return res.json();
       })
       .then((result) => {
@@ -59,7 +60,7 @@ export default function StudentsPage() {
       })
       .catch((err) => {
         if (isMounted) {
-          console.error("Error fetching students:", err);
+          console.error(err);
           setLoading(false);
         }
       });
@@ -69,7 +70,6 @@ export default function StudentsPage() {
     };
   }, [queryString]);
 
-  // Req 8: Array of definitions providing id, key, and field to guarantee it catches.
   const filterDefinitions = [
     {
       id: "studentType",
@@ -164,27 +164,12 @@ export default function StudentsPage() {
     },
   ];
 
-  // Req 6: 10 columns including separate Full Name and GUC Email
   const columns = [
     {
       id: "fullName",
       key: "fullName",
       header: "STUDENT",
-      cell: (row) => (
-        <span style={{ fontWeight: 600, color: "var(--text)" }}>
-          {row.fullName || "—"}
-        </span>
-      ),
-    },
-    {
-      id: "gucEmail",
-      key: "gucEmail",
-      header: "GUC EMAIL",
-      cell: (row) => (
-        <span style={{ fontSize: "13px", color: "var(--muted)" }}>
-          {row.gucEmail || "—"}
-        </span>
-      ),
+      cell: (row) => <NameCell name={row.fullName} email={row.gucEmail} />,
     },
     {
       id: "studentId",
@@ -243,6 +228,7 @@ export default function StudentsPage() {
   ];
 
   const items = Array.isArray(data.items) ? data.items : [];
+  const hasActiveFilters = Object.keys(filters || {}).length > 0;
 
   return (
     <div
@@ -259,6 +245,7 @@ export default function StudentsPage() {
         reqs={["6", "7", "8", "9"]}
       />
 
+      {/* CRITICAL FIX: The component debounces internally, so we pass the exact search state back safely */}
       <SearchBar
         value={search}
         onChange={(val) => setSearch(val)}
@@ -266,7 +253,6 @@ export default function StudentsPage() {
         placeholder="Search by student ID, full name or GUC email"
       />
 
-      {/* CRITICAL FIX: The onChange handler now safely handles both (key, value) and full object updates */}
       <FilterBar
         filters={filterDefinitions}
         definitions={filterDefinitions}
@@ -274,7 +260,7 @@ export default function StudentsPage() {
         values={filters}
         onChange={(a, b) => {
           if (typeof a === "string") {
-            setFilter(a, b);
+            if (typeof setFilter === "function") setFilter(a, b);
           } else {
             if (typeof setFilters === "function") setFilters(a);
             else if (typeof setFilter === "function") setFilter(a);
@@ -292,7 +278,12 @@ export default function StudentsPage() {
         rows={items}
         data={items}
         loading={loading}
-        emptyMessage="No students match"
+        emptyMessage={
+          <EmptyState
+            message="No students match"
+            onClearFilters={hasActiveFilters || search ? clearAll : undefined}
+          />
+        }
         onRowClick={(row) => navigate(`/students/${row.studentId || row._id}`)}
       />
 
