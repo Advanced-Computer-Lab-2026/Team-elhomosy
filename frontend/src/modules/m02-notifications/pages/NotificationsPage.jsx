@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -16,11 +15,12 @@ import {
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../api';
+import NotificationModal from '../components/NotificationModal';
 
 /**
  * MODULE 2: My in-app notifications (req 5). Every role has this page.
- * All / Unread view, newest first. Opening a notification marks it as read and follows its link;
- * the tick button marks it read without leaving; "Mark all as read" clears everything.
+ * All / Unread view, newest first. Opening a notification shows its full content in a large pop-up and marks it
+ * as read (it never navigates away); the tick button marks it read; "Mark all as read" clears everything.
  */
 const VIEWS = [
   { value: 'all', label: 'All' },
@@ -59,12 +59,12 @@ export default function NotificationsPage() {
   const { filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(['status']);
   const view = filters.status?.[0] === 'unread' ? 'unread' : 'all';
   const toast = useToast();
-  const navigate = useNavigate();
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [markingAll, setMarkingAll] = useState(false);
+  const [openId, setOpenId] = useState(null); // notification shown in the pop-up
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,10 +102,11 @@ export default function NotificationsPage() {
     }
   };
 
-  const open = async (n) => {
-    await markRead(n);
-    if (n.link) navigate(n.link);
+  const open = (n) => {
+    setOpenId(n._id);
+    markRead(n);
   };
+  const opened = data?.items.find((n) => n._id === openId);
 
   const markAll = async () => {
     setMarkingAll(true);
@@ -213,6 +214,12 @@ export default function NotificationsPage() {
           <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
         )}
       </Card>
+
+      <NotificationModal
+        notification={opened}
+        icon={TYPE_ICONS[opened?.type] ?? 'bell'}
+        onClose={() => setOpenId(null)}
+      />
     </>
   );
 }
