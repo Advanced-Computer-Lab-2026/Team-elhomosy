@@ -21,11 +21,14 @@ export function navRoleOf(user) {
   return { admin: ROLES.ADMIN, coordinator: ROLES.COORDINATOR, advisor: ROLES.ADVISOR }[user.role];
 }
 
+// First item for every role. end: true so it is highlighted only on the dashboard itself, not on every page.
+const dashboard = { id: "dashboard", label: "Dashboard", icon: "home", to: "/", end: true };
 const notifications = { id: "notifications", label: "Notifications", icon: "bell", to: "/notifications" };
 const profile = { id: "profile", label: "My Profile", icon: "user", to: "/profile" };
 
 export const NAV_BY_ROLE = {
   [ROLES.ADMIN]: [
+    dashboard,
     { id: "students", label: "Students", icon: "users", to: "/students" },
     { id: "terms", label: "Academic Terms", icon: "calendar", to: "/terms" },
     { id: "catalogue", label: "Course Catalogue", icon: "book", to: "/courses" },
@@ -35,6 +38,7 @@ export const NAV_BY_ROLE = {
     profile,
   ],
   [ROLES.COORDINATOR]: [
+    dashboard,
     { id: "students", label: "Students", icon: "users", to: "/students" },
     { id: "advisors", label: "Advisors", icon: "userPlus", to: "/advisors" },
     { id: "advising-students", label: "Advising Students", icon: "users", to: "/advising-students" },
@@ -44,11 +48,13 @@ export const NAV_BY_ROLE = {
     profile,
   ],
   [ROLES.ADVISOR]: [
+    dashboard,
     { id: "advising-students", label: "Advising Students", icon: "users", to: "/advising-students" },
     notifications,
     profile,
   ],
   [ROLES.NORMAL_STUDENT]: [
+    dashboard,
     { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
     { id: "courses", label: "Registered Courses", icon: "book", to: "/my-courses" },
     { id: "swap", label: "Swap Groups", icon: "swap", to: "/swap-groups" },
@@ -56,6 +62,7 @@ export const NAV_BY_ROLE = {
     profile,
   ],
   [ROLES.ADVISING_STUDENT]: [
+    dashboard,
     { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
     { id: "courses", label: "Registered Courses", icon: "book", to: "/my-courses" },
     { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" },
