@@ -2,7 +2,7 @@ import { StudentSchedule } from '../models/StudentSchedule.js';
 import { CourseOffering } from '../models/CourseOffering.js';
 import { GUC_SLOTS } from '../constants/enums.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import ApiError from '../utils/ApiError.js';
+import { ApiError } from '../utils/ApiError.js';
 
 /**
  * Helper to map a startTime (e.g., "08:15") to a GUC slot index (1-5).

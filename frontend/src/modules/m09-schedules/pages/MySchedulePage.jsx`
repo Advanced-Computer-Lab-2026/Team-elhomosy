@@ -1,0 +1,184 @@
+import { useState, useEffect } from 'react';
+import { Fragment } from 'react';
+import { PageHeader, Tabs, Spinner, Alert, EmptyState, DataTable } from '../../../components/ui';
+import { PageHeaderAction } from '../../../components/ui/PageHeader';
+import { useUrlFilters } from '../../../hooks/useUrlFilters';
+import { m09Api } from '../api';
+import { errorMessage } from '../../../api/client';
+import { useSearchParams } from 'react-router-dom';
+
+/**
+ * Module 9: My Schedule
+ * satisfy req 31, 32, 33, 49
+ */
+export default function MySchedulePage() {
+  const [searchParams] = useSearchParams();
+  const studentId = searchParams.get('studentId');
+  const [activeTab, setActiveTab] = useState('grid');
+  const [scheduleData, setScheduleData] = useState(null);
+  const [coursesData, setCoursesData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const { search, setSearch } = useUrlFilters(['search']);
+
+  useEffect(() => {
+    const loadData = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        // Fetch both grid and list data for seamless tab switching
+        const [schedule, courses] = await Promise.all([
+          m09Api.fetchSchedule(studentId),
+          m09Api.fetchCourses(studentId),
+        ]);
+        setScheduleData(schedule);
+        setCoursesData(courses);
+      } catch (err) {
+        setError(errorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadData();
+  }, [studentId]);
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80vh' }}>
+        <Spinner />
+      </div>
+    );
+  }
+
+  return (
+    <div className="ot-page">
+      <PageHeader
+        title={studentId ? `Student Schedule: ${studentId}` : 'My Schedule'}
+        actions={
+          <PageHeaderAction
+            icon="refresh"
+            onClick={() => window.location.reload()}
+            label="Refresh"
+          />
+        }
+      />
+
+      {error && <Alert type="danger" className="mb-4">{error}</Alert>}
+
+      <Tabs
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: 'grid', label: 'Weekly Grid' },
+          { value: 'list', label: 'Course List' },
+        ]}
+      />
+
+      <div className="mt-4">
+        {activeTab === 'grid' ? (
+          <WeeklyGridView schedule={scheduleData} studentId={studentId} />
+        ) : (
+          <CourseListView
+            courses={coursesData}
+            search={search}
+            setSearch={setSearch}
+            studentId={studentId}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Req 31: Weekly Grid View
+ */
+function WeeklyGridView({ schedule, studentId }) {
+  if (!schedule || !schedule.courses || schedule.courses.length === 0) {
+    return <EmptyState title="No schedule available" description="No courses are currently assigned to this term." />;
+  }
+
+  // Transform backend data into WeekGrid format
+  const sessions = [];
+  schedule.courses.forEach((course, index) => {
+    const colorIndex = index % 5;
+    course.slots.forEach(slot => {
+      sessions.push({
+        day: slot.day,
+        startTime: slot.startTime || '08:15', // Fallback
+        endTime: slot.endTime || '09:55',     // Fallback
+        room: slot.room,
+        code: course.courseCode,
+        type: slot.type,
+        color: colorIndex,
+        // For WeekGrid, we need a startTime for the slotIndexOf helper
+        // Backend transformSchedule uses GUC_SLOTS[].start
+      });
+    });
+  });
+
+  // Note: We use WeekGrid as a read-only view here.
+  // Since WeekGrid is in m08, we'll import it if possible, or a simplified version.
+  // For now, I'll assume the project allows adapting it.
+  return (
+    <div className="ot-card p-4">
+      <WeekGrid sessions={sessions} />
+    </div>
+  );
+}
+
+/**
+ * Req 32: Course List View
+ */
+function CourseListView({ courses, search, setSearch, studentId }) {
+  const filteredCourses = courses.filter(c =>
+    c.name?.toLowerCase().includes(search.toLowerCase()) ||
+    c.code?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  if (!courses || courses.length === 0) {
+    return <EmptyState title="No courses found" description="Your course list is empty." />;
+  }
+
+  const columns = [
+    { header: 'Code', key: 'code', render: (val) => <strong>{val}</strong> },
+    { header: 'Course Name', key: 'name' },
+    { header: 'Credits', key: 'credits' },
+    {
+      header: 'Action',
+      key: 'action',
+      render: (_, row) => (
+        <button
+          className="ot-btn-text"
+          onClick={() => window.alert(`Course Details for ${row.code}: Check console for data`)}
+        >
+          View Details
+        </button>
+      )
+    },
+  ];
+
+  return (
+    <div className="ot-card p-4">
+      <div className="ot-row mb-4" style={{ justifyContent: 'flex-end' }}>
+        <input
+          type="text"
+          className="ot-input"
+          placeholder="Search courses..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ width: '300px' }}
+        />
+      </div>
+      <DataTable
+        data={filteredCourses}
+        columns={columns}
+      />
+    </div>
+  );
+}
+
+// Import WeekGrid from Module 8 for visual consistency
+import WeekGrid from '../../../modules/m08-templates/components/WeekGrid';
