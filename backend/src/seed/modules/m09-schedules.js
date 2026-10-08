@@ -1,9 +1,9 @@
 import mongoose from 'mongoose';
-import { User } from '../models/User.js';
-import { Term } from '../models/Term.js';
-import { AcademicRecord } from '../models/AcademicRecord.js';
-import { CourseOffering } from '../models/CourseOffering.js';
-import { StudentSchedule } from '../models/StudentSchedule.js';
+import { User } from '../../models/User.js';
+import { Term } from '../../models/Term.js';
+import { AcademicRecord } from '../../models/AcademicRecord.js';
+import { CourseOffering } from '../../models/CourseOffering.js';
+import { StudentSchedule } from '../../models/StudentSchedule.js';
 
 /**
  * MODULE 9 SEED: Advising Student Schedule

@@ -9,6 +9,7 @@ import {
   Button,
   Icon,
 } from "../../../components/ui";
+import StudentWeekSchedule from "../../m09-schedules/components/StudentWeekSchedule";
 
 export default function StudentDetailsPage() {
   const { id } = useParams();
@@ -411,29 +412,11 @@ export default function StudentDetailsPage() {
         </div>
       )}
 
+      {/* Module 9 (req 31): the student's weekly schedule */}
+      {/* The URL holds the GUC student ID; the schedules API needs the database id */}
+      {activeTab === "Schedule" && <StudentWeekSchedule studentId={student._id} />}
+
       {/* Placeholders for teammates */}
-      {activeTab === "Schedule" && (
-        <div
-          className="ot-card"
-          style={{
-            padding: "48px",
-            textAlign: "center",
-            color: "var(--muted)",
-          }}
-        >
-          <div
-            style={{
-              fontWeight: 600,
-              fontSize: "16px",
-              color: "var(--text)",
-              marginBottom: "8px",
-            }}
-          >
-            Module 7: Schedule
-          </div>
-          Your teammate will render the student's Weekly Schedule grid here.
-        </div>
-      )}
 
       {activeTab === "Preferences" && (
         <div
