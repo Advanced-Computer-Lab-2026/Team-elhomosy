@@ -2,7 +2,7 @@
 // `to` must match a `path` in some module's routes.jsx (that file decides the page and who may open it).
 //
 // ROLES here are DISPLAY LABELS for the sidebar, not the database values.
-// Database roles live in constants/enums.js ('student' | 'advisor', 'coordinator', 'admin').
+// Database roles live in constants/enums.js ('student' | 'advisor' | 'coordinator' | 'admin').
 // Use navRoleOf(user) to turn a logged-in user into one of these labels.
 export const ROLES = {
   ADMIN: "Administrator",
@@ -50,14 +50,12 @@ export const NAV_BY_ROLE = {
   ],
   [ROLES.NORMAL_STUDENT]: [
     { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
-    { id: "courses", label: "Registered Courses", icon: "book", to: "/my-courses" },
     { id: "swap", label: "Swap Groups", icon: "swap", to: "/swap-groups" },
     notifications,
     profile,
   ],
   [ROLES.ADVISING_STUDENT]: [
     { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
-    { id: "courses", label: "Registered Courses", icon: "book", to: "/my-courses" },
     { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" },
     { id: "history", label: "Academic History", icon: "grad", to: "/academic-history" },
     { id: "wallet", label: "Wallet", icon: "wallet", to: "/wallet" },
