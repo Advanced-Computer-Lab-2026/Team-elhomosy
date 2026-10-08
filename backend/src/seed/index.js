@@ -20,6 +20,7 @@ import seedM05 from './modules/m05-advisors.js';
 import seedM07 from './modules/m07-offerings.js';
 import seedM08 from './modules/m08-templates.js';
 import seedM10 from './modules/m10-academic.js';
+import seedM09 from './modules/m09-schedules.js';
 
 if (isProd) {
   console.error('Refusing to seed with NODE_ENV=production');
@@ -161,6 +162,7 @@ async function run() {
     ['Module 7', seedM07],
     ['Module 8', seedM08],
     ['Module 10', seedM10],
+    ['Module 9', seedM09],
   ]) {
     await fn(ctx);
     console.log(`  ✓ ${name} seed`);
