@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { protect, authorize, requireStudentType } from '../middleware/auth.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
-import { getMyProfile, getMyAdvisor, getMyWallet, setAccountStatus } from '../controllers/m03-profile.controller.js';
+import { getMyProfile, getMyAdvisor, getMyWallet, listUsers, setAccountStatus } from '../controllers/m03-profile.controller.js';
 
 /**
  * MODULE 3: Profile, Accounts & Wallet  -  mounted at /api/profile
@@ -11,6 +11,7 @@ import { getMyProfile, getMyAdvisor, getMyWallet, setAccountStatus } from '../co
  *   4  GET   /api/profile                  -> my profile (role-dependent fields)                <- done
  *   15 GET   /api/profile/advisor          -> my assigned advisor (advising students)   <- done
  *   89 GET   /api/profile/wallet?page=&limit= -> balance + transactions                         <- done
+ *   10 GET   /api/profile/users?search=&role=&status=&page= -> every account (admin)            <- done
  *   10 PATCH /api/profile/users/:id/status { isActive } (admin)                                <- done
  */
 const router = Router();
@@ -20,6 +21,7 @@ router.get('/_ping', (_req, res) => res.json({ module: 3, ok: true }));
 router.get('/', protect, getMyProfile);
 router.get('/advisor', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyAdvisor);
 router.get('/wallet', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyWallet);
+router.get('/users', protect, authorize(ROLES.ADMIN), listUsers);
 router.patch('/users/:id/status', protect, authorize(ROLES.ADMIN), setAccountStatus);
 
 export default router;

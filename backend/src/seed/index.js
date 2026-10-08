@@ -15,6 +15,7 @@ import * as U from './data/users.js';
 import { courses as courseData } from './data/courses.js';
 import { terms as termData } from './data/terms.js';
 
+import seedM02 from './modules/m02-notifications.js';
 import seedM03 from './modules/m03-profile.js';
 import seedM05 from './modules/m05-advisors.js';
 import seedM07 from './modules/m07-offerings.js';
@@ -163,6 +164,7 @@ async function run() {
     ['Module 8', seedM08],
     ['Module 10', seedM10],
     ['Module 9', seedM09],
+    ['Module 2', seedM02], // last: notifications for every account, incl. real-email test accounts
   ]) {
     await fn(ctx);
     console.log(`  ✓ ${name} seed`);

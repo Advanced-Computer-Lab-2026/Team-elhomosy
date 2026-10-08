@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Alert, Spinner } from '../../../components/ui';
 import AssignedAdvisorCard from '../components/AssignedAdvisorCard';
+import { ROLE_LABELS } from '../labels';
 
-const ROLE_LABELS = { student: 'Student', advisor: 'Advisor', coordinator: 'Coordinator', admin: 'Administrator' };
 const STUDENT_TYPE_LABELS = { normal: 'Normal student', advising: 'Advising student' };
 const STANDING_LABELS = { good: 'Good standing', probation: 'Probation' };
 
