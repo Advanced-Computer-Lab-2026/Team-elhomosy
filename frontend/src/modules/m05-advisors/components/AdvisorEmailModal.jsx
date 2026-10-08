@@ -9,10 +9,9 @@ import { STAFF_DOMAIN } from '../utils';
  * Add (req 11) or remove (req 12) an advisor by typing their GUC email.
  * While typing, the email is checked after a short pause and the advisor's FULL NAME is shown (req 11 rule);
  * the confirm button only enables once a valid advisor is found.
- * mode: 'add' | 'remove'. initialEmail: optional pre-filled email (still looked up the same way).
- * onDone() is called after a successful add/remove so the page can reload.
+ * mode: 'add' | 'remove'. onDone() is called after a successful add/remove so the page can reload.
  */
-export default function AdvisorEmailModal({ mode, open, onClose, onDone, initialEmail = '' }) {
+export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
   const isAdd = mode === 'add';
   const toast = useToast();
   const [email, setEmail] = useState('');
@@ -24,11 +23,11 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone, initial
   // Reset every time the modal opens.
   useEffect(() => {
     if (open) {
-      setEmail(initialEmail);
+      setEmail('');
       setCheck({ state: 'idle' });
       setSaving(false);
     }
-  }, [open, initialEmail]);
+  }, [open]);
 
   useEffect(() => {
     latest.current = debounced;
@@ -84,7 +83,6 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone, initial
           ? "Type the advisor's GUC email. Their name appears once the email is found."
           : 'Type the GUC email of an advisor who is in the advising system.'
       }
-      req={isAdd ? '11' : '12'}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

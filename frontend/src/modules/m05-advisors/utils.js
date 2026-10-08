@@ -18,5 +18,8 @@ export function formatDateTime(value) {
 export const reasonLabel = (r) => ADVISING_REASON_LABELS[r] ?? r;
 export const pendingTypeLabel = (t) => PENDING_REQUEST_TYPE_LABELS[t] ?? t;
 
+/** Major as shown in the UI: "CS", "DMET", and "Undeclared" (stored as UNDECLARED). */
+export const majorLabel = (m) => (m === 'UNDECLARED' ? 'Undeclared' : m);
+
 /** History action -> what the details page shows. */
 export const ASSIGNMENT_ACTION_LABELS = { assigned: 'Assigned', reassigned: 'Reassigned', unassigned: 'Unassigned' };
