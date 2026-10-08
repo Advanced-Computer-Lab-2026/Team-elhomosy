@@ -10,7 +10,8 @@ import { env } from '../../config/env.js';
  *    (10 advising students, 5 advisors, ...) stay the same. Emails only really send when SMTP_* is set in .env;
  *    otherwise they are printed in the API terminal.
  * 2. Sample notifications for EVERY seeded user (req 5), matched to their role: a mix of read and unread,
- *    with dates spread over the last month, each linking to a real page.
+ *    with dates spread over the last month. Each has a short `message` (list) plus a `sender` and longer
+ *    `details` that the notifications page shows in a pop-up when the user opens it.
  *
  * Runs LAST in seed/index.js so the notifications cover every account, including the real-email ones.
  */
@@ -20,17 +21,22 @@ const REAL_EMAIL_ACCOUNTS = [
   { fullName: 'Habiba Ali Galal', email: 'habiba.aligalal@student.guc.edu.eg', studentId: '64-19001', major: 'CS', currentSemester: 7, studyGroup: '7CS2', gpa: 1.9 },
 ];
 
+const SYSTEM = 'GUC Scheduling (automatic)';
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const ago = (ms) => new Date(Date.now() - ms);
+const firstName = (u) => u.fullName.replace(/^Dr\.\s+/, '').split(' ')[0];
+const lines = (...paragraphs) => paragraphs.filter(Boolean).join('\n\n');
 
 /** One notification row. `daysAgo` sets when it arrived; `read` marks it read an hour later. */
-function note(user, { title, message, type = 'general', link, daysAgo = 0, hoursAgo = 0, read = false }) {
+function note(user, { title, message, details, sender = SYSTEM, type = 'general', link, daysAgo = 0, hoursAgo = 0, read = false }) {
   const createdAt = ago(daysAgo * DAY + hoursAgo * HOUR);
   return {
     user: user._id,
     title,
     message,
+    details,
+    sender,
     type,
     link,
     isRead: read,
@@ -44,7 +50,12 @@ const welcome = (user) =>
   note(user, {
     title: 'Welcome to GUC Scheduling',
     message: 'Your account is ready. You can view your profile and notifications from the sidebar.',
-    link: '/profile',
+    details: lines(
+      `Hi ${firstName(user)},`,
+      'Welcome to GUC Scheduling, the system that replaces paper-based advising and scheduling at the GUC.',
+      'Use the sidebar to move between your pages. Your profile shows your account details, and this Notifications page keeps every update about your account, schedule and requests in one place.',
+      'Unread notifications have a dot next to them. Open one to read it in full, or use "Mark all as read" to clear them all at once.'
+    ),
     daysAgo: 30,
     read: true,
   });
@@ -52,6 +63,9 @@ const welcome = (user) =>
 export default async function seed(ctx) {
   const { currentTerm } = ctx;
   const termName = currentTerm ? `${currentTerm.season} ${currentTerm.academicYear}` : 'this term';
+  const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : null);
+  const advisingDeadline = fmt(currentTerm?.advisingDeadline);
+  const swapDeadline = fmt(currentTerm?.swapDeadline);
 
   // ---- 1. Real-email accounts (req 2 demo) ----
   const realStudents = await User.create(
@@ -85,6 +99,8 @@ export default async function seed(ctx) {
   const advisingStudents = students.filter((s) => s.student?.studentType === 'advising');
   const normalStudents = students.filter((s) => s.student?.studentType !== 'advising');
 
+  const coordinatorLabel = coordinators[0] ? `${coordinators[0].fullName} (Coordinator)` : 'The coordinator';
+  const adminLabel = admins[0] ? `${admins[0].fullName} (Administrator)` : 'The administrator';
   const advisorById = Object.fromEntries(advisors.map((a) => [String(a._id), a]));
   const rows = [];
 
@@ -95,12 +111,25 @@ export default async function seed(ctx) {
       note(admin, {
         title: 'Advising deadline approaching',
         message: `The advising deadline for ${termName} is coming up. Check the term dates are correct.`,
+        details: lines(
+          `Hi ${firstName(admin)},`,
+          `The advising deadline for ${termName} is ${advisingDeadline ? `on ${advisingDeadline}` : 'coming up soon'}. After it passes, advising students can no longer submit or update their scheduling preferences, and advisors can no longer change draft schedules.`,
+          'Please check the term dates on the Academic Terms page:\n• Term start and end\n• Teaching start and end\n• Advising deadline\n• Normal-student whole-schedule swap deadline',
+          'If a date needs to change, update the term before the deadline so nobody gets blocked by mistake.'
+        ),
         link: '/terms',
         daysAgo: 2,
       }),
       note(admin, {
         title: 'Course offerings to publish',
         message: `Some course offerings for ${termName} are still drafts. Students only see published offerings.`,
+        details: lines(
+          `Hi ${firstName(admin)},`,
+          `Some course offerings for ${termName} are still saved as drafts.`,
+          'Only published offerings appear in schedule creation, graduation planning and slot-change requests, so a course without a published offering cannot be scheduled for any student.',
+          'Open Course Offerings, review the lecture, tutorial and lab groups of each draft (days, times, rooms and capacity), then publish them for the term.'
+        ),
+        sender: coordinatorLabel,
         link: '/offerings',
         hoursAgo: 5,
       })
@@ -116,6 +145,12 @@ export default async function seed(ctx) {
         ? note(coordinator, {
             title: 'Advising students without an advisor',
             message: `${unassigned.length} advising ${unassigned.length === 1 ? 'student needs' : 'students need'} an advisor: ${unassigned.map((s) => s.fullName).join(', ')}.`,
+            details: lines(
+              `Hi ${firstName(coordinator)},`,
+              `${unassigned.length} advising ${unassigned.length === 1 ? 'student does' : 'students do'} not have an advisor yet:`,
+              unassigned.map((s) => `• ${s.fullName} (${s.student.studentId}), ${s.student.major}, semester ${s.student.currentSemester}`).join('\n'),
+              'Until an advisor is assigned, nobody can start their draft schedule. Assign them from the Assignments tab on the Advisors page. The advisor is notified automatically.'
+            ),
             type: 'advisor_assigned',
             link: '/advisors',
             daysAgo: 1,
@@ -123,6 +158,11 @@ export default async function seed(ctx) {
         : note(coordinator, {
             title: 'Every advising student has an advisor',
             message: 'All advising students are assigned. You can still reassign them from the Advisors page.',
+            details: lines(
+              `Hi ${firstName(coordinator)},`,
+              'Every advising student currently has an advisor.',
+              "You can still reassign a student from the Advisors page. Reassigning keeps the student's schedule, requests, plans and advisor history."
+            ),
             link: '/advisors',
             daysAgo: 1,
             read: true,
@@ -130,6 +170,12 @@ export default async function seed(ctx) {
       note(coordinator, {
         title: 'Schedule templates',
         message: 'Create or update the standard schedule templates before normal students are assigned to groups.',
+        details: lines(
+          `Hi ${firstName(coordinator)},`,
+          `Normal students get their schedule from the published template of their major, semester and study group. Please make sure every group has an up-to-date template for ${termName}.`,
+          'After the templates are ready, assign or reassign normal students to their standard schedule groups so their processed schedules can be created.'
+        ),
+        sender: adminLabel,
         link: '/templates',
         daysAgo: 4,
         read: true,
@@ -145,6 +191,13 @@ export default async function seed(ctx) {
       note(advisor, {
         title: 'Advising season has started',
         message: `Advising for ${termName} is open. Review your advising students and start their draft schedules.`,
+        details: lines(
+          `Dear ${advisor.fullName},`,
+          `Advising for ${termName} is now open${advisingDeadline ? ` and closes on ${advisingDeadline}` : ''}.`,
+          'Please review your advising students, check their academic history, failed and unattended courses and submitted preferences, then start their draft schedules.',
+          'Use the Advisor filter "Me (my assigned students)" on the Advising Students page to see only the students assigned to you.'
+        ),
+        sender: coordinatorLabel,
         link: '/advising-students',
         daysAgo: 6,
         read: true,
@@ -158,6 +211,21 @@ export default async function seed(ctx) {
       note(advisor, {
         title: 'New advising student',
         message: `${s.fullName} (${s.student.studentId}) was assigned to you.`,
+        details: lines(
+          `Dear ${advisor.fullName},`,
+          `${s.fullName} was assigned to you as an advising student.`,
+          [
+            `• Student ID: ${s.student.studentId}`,
+            `• Email: ${s.email}`,
+            `• Major: ${s.student.major}, semester ${s.student.currentSemester}`,
+            s.student.gpa != null && `• GPA: ${s.student.gpa}`,
+            `• Academic standing: ${s.student.academicStanding === 'probation' ? 'Probation' : 'Good standing'}`,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          'Open the student from the Advising Students page to see their academic history and preferences before you start the draft schedule.'
+        ),
+        sender: coordinatorLabel,
         type: 'advisor_assigned',
         link: `/advising-students/${s._id}`,
         daysAgo: 3,
@@ -176,6 +244,13 @@ export default async function seed(ctx) {
         ? note(s, {
             title: 'Advisor assigned',
             message: `${advisor.fullName} (${advisor.email}) is now your advisor.`,
+            details: lines(
+              `Hi ${firstName(s)},`,
+              `${advisor.fullName} is now your academic advisor for ${termName}.`,
+              `You can contact your advisor at ${advisor.email}. Your advisor will build your draft schedule, and you will be notified when it is ready for your review.`,
+              'Before then, submit your scheduling preferences so your advisor knows your preferred days, times and groups.'
+            ),
+            sender: coordinatorLabel,
             type: 'advisor_assigned',
             link: '/profile',
             daysAgo: 3,
@@ -183,6 +258,12 @@ export default async function seed(ctx) {
         : note(s, {
             title: 'Waiting for an advisor',
             message: 'The coordinator will assign you an advisor soon. You will be notified when it happens.',
+            details: lines(
+              `Hi ${firstName(s)},`,
+              'You do not have an advisor yet. The coordinator will assign one to you soon, and you will get a notification as soon as it happens.',
+              'You can already submit your scheduling preferences in the meantime.'
+            ),
+            sender: coordinatorLabel,
             link: '/profile',
             daysAgo: 3,
             read: true,
@@ -190,6 +271,12 @@ export default async function seed(ctx) {
       note(s, {
         title: 'Submit your scheduling preferences',
         message: 'Tell your advisor your preferred days, times and groups before the advising deadline.',
+        details: lines(
+          `Hi ${firstName(s)},`,
+          `Please submit your scheduling preferences for ${termName}${advisingDeadline ? ` before ${advisingDeadline}` : ' before the advising deadline'}.`,
+          'You can choose:\n• Preferred and avoided days\n• Preferred and avoided time ranges\n• Preferred groups\n• Desired days off\n• An optional note to your advisor',
+          'Preferences are ranked by priority and are not guaranteed: they cannot override mandatory courses, prerequisites, capacity, clash rules or credit-hour limits. A student with no preferences can still get a schedule.'
+        ),
         link: '/preferences',
         hoursAgo: 20,
       })
@@ -203,6 +290,13 @@ export default async function seed(ctx) {
       note(s, {
         title: 'Your schedule is available',
         message: `Your weekly schedule for ${termName} is ready to view.`,
+        details: lines(
+          `Hi ${firstName(s)},`,
+          `Your weekly schedule for ${termName} is ready. It was created from the standard schedule of your study group${s.student?.studyGroup ? ` (${s.student.studyGroup})` : ''}.`,
+          'Open My Schedule to see every lecture, tutorial and lab with its day, time and room. You can also download or print it.',
+          'If something looks wrong, contact the coordinator.'
+        ),
+        sender: coordinatorLabel,
         type: 'schedule_ready',
         link: '/my-schedule',
         daysAgo: 2,
@@ -210,6 +304,12 @@ export default async function seed(ctx) {
       note(s, {
         title: 'Group swap window is open',
         message: 'You can request a whole-schedule swap to another group with the same courses before the swap deadline.',
+        details: lines(
+          `Hi ${firstName(s)},`,
+          `You can now request a whole-schedule swap${swapDeadline ? ` until ${swapDeadline}` : ' before the swap deadline'}.`,
+          'Only groups in the same term with exactly the same set of courses as yours are shown, so you never gain or lose a course. Open Swap Groups to compare their full weekly schedules.',
+          'After the deadline, swap requests are closed for this term.'
+        ),
         link: '/swap-groups',
         hoursAgo: 8,
       })

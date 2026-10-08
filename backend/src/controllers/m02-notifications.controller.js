@@ -159,6 +159,12 @@ export const resetPassword = asyncHandler(async (req, res) => {
     userId: user._id,
     title: 'Password changed',
     message: 'Your password was reset using a one-time password sent to your GUC email.',
+    details:
+      `Your GUC Scheduling password was changed on ${new Date().toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })} ` +
+      `using a one-time password sent to ${user.email}.\n\n` +
+      'You can now log in with your new password. A confirmation email was also sent to you.\n\n' +
+      'If you did not make this change, contact the system administrator immediately so your account can be secured.',
+    sender: 'GUC Scheduling (automatic)',
     type: 'password_changed',
     link: '/profile',
   });
