@@ -34,7 +34,6 @@ export default function StudentAcademicHistoryPage() {
     <>
       <PageHeader
         title="Academic history"
-        req="54 · 55 · 56 · 61"
         subtitle={student ? `${student.fullName} · ${student.studentId}` : undefined}
         breadcrumbs={[trail.list, { label: student?.fullName ?? 'Student', to: trail.details }, { label: 'Academic history' }]}
       />

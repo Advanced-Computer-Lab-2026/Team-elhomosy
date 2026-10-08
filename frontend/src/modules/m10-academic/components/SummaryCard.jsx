@@ -4,7 +4,7 @@ import { Card, CardHeader, KeyValue } from '../../../components/ui';
 export default function SummaryCard({ student }) {
   return (
     <Card>
-      <CardHeader title="Student summary" icon="grad" req="54" />
+      <CardHeader title="Student summary" icon="grad" />
       <div className="ot-grid ot-grid--4">
         <KeyValue label="Advisor" icon="user" value={student.advisor?.fullName ?? 'Not assigned'} />
         <KeyValue label="Major" value={student.major} />
