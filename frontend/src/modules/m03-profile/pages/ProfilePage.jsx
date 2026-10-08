@@ -47,9 +47,6 @@ export default function ProfilePage() {
                 <KeyValue label="Major" value={student.major} />
                 <KeyValue label="Current semester" value={student.currentSemester} />
                 <KeyValue label="Academic standing" value={STANDING_LABELS[student.academicStanding]} />
-                {isAdvising && (
-                  <KeyValue label="Assigned advisor" value={student.assignedAdvisor?.fullName ?? 'Not assigned yet'} />
-                )}
                 <KeyValue
                   label="Schedule status"
                   value={student.scheduleStatus ? <StatusBadge status={student.scheduleStatus} /> : 'Not assigned yet'}
