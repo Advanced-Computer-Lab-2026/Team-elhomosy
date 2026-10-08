@@ -26,6 +26,7 @@ export const env = {
   SMTP_PASS: process.env.SMTP_PASS || '',
   EMAIL_FROM: process.env.EMAIL_FROM || 'GUC Scheduling <no-reply@guc-scheduling.local>',
   OTP_EXPIRES_MINUTES: Number(process.env.OTP_EXPIRES_MINUTES) || 10,
+  EMAIL_REDIRECT_TO: process.env.EMAIL_REDIRECT_TO || '', // Module 2: demo only, see .env.example
   SEED_PASSWORD: process.env.SEED_PASSWORD || 'Password123!',
 };
 
