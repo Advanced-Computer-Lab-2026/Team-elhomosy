@@ -38,7 +38,7 @@ export default function CoordinatorDashboard({ user }) {
               icon="alert"
               action={
                 unassigned.length > 0 && (
-                  <Button as={Link} to="/advising-students?advisor=none" size="sm" variant="primary" icon="userPlus">
+                  <Button as={Link} to="/students?type=advising&advisor=none" size="sm" variant="primary" icon="userPlus">
                     Assign advisors
                   </Button>
                 )
@@ -50,7 +50,7 @@ export default function CoordinatorDashboard({ user }) {
               ) : (
                 <div className="dash-list">
                   {unassigned.slice(0, 6).map((s) => (
-                    <Link key={s._id} to={`/advising-students/${s._id}`} className="ot-listitem">
+                    <Link key={s._id} to={`/students/${s._id}`} className="ot-listitem">
                       <Avatar name={s.fullName} size={34} />
                       <span className="ot-listitem__body">
                         <span className="ot-listitem__title">{s.fullName}</span>

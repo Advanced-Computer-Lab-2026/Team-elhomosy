@@ -1,413 +1,109 @@
-import mongoose from "mongoose";
-import { User } from "../models/User.js";
+import mongoose from 'mongoose';
+import { User } from '../models/index.js';
+import { ApiError } from '../utils/ApiError.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { paging, studentSearch, toArray } from '../utils/query.js';
+import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
+import { STUDENT_ADVISOR_FIELDS, studentView, advisorHistoryOf } from '../services/students.js';
 
 /**
- * Calculates workflow status and blocking step based on completed workflow actions (Req 6)
+ * MODULE 4: Student Directory (Coordinator / Administrator).
+ * ONE list for every GUC student, Normal and Advising (the Coordinator's former "Advising Students" page is merged
+ * into it). Students are shaped by services/students.js, the same shape Module 5 returns.
+ * Workflow status and blocking step are stored on the student by the actions that change them (derived, never
+ * typed into a form); this module only reads them.
+ * Only the Module 4 owner edits this file.
  */
-function calculateWorkflowStatusAndBlockingStep(doc) {
-  const s = doc.student || {};
-  const studentType = (
-    doc.studentType ||
-    s.studentType ||
-    "Normal"
-  ).toLowerCase();
 
-  const storedStatus = doc.workflowStatus || s.workflowStatus;
-  const storedBlocking = doc.blockingStep || s.blockingStep;
+const STUDENT = { role: ROLES.STUDENT };
 
-  if (studentType === "normal") {
-    const swap = doc.swapRequest || s.swapRequest;
-    if (swap) {
-      const st = (swap.status || "").toLowerCase();
-      if (st === "open")
-        return { status: "Swap Request Open", blockingStep: "None" };
-      if (st === "completed")
-        return { status: "Swap Completed", blockingStep: "None" };
-      if (st === "withdrawn")
-        return { status: "Swap Withdrawn", blockingStep: "None" };
-      if (st === "expired")
-        return { status: "Swap Expired", blockingStep: "None" };
-    }
-    if (storedStatus) {
-      return { status: storedStatus, blockingStep: storedBlocking || "None" };
-    }
-    return { status: "Schedule Assigned", blockingStep: "None" };
-  }
-
-  // Advising Students
-  const advisorId = doc.assignedAdvisor || s.assignedAdvisor;
-  if (!advisorId) {
-    return { status: "Not Started", blockingStep: "Advisor" };
-  }
-
-  if (storedStatus) {
-    let blocking = storedBlocking;
-    if (!blocking) {
-      if (storedStatus === "Draft" || storedStatus === "Change Request Pending")
-        blocking = "Advisor";
-      else if (storedStatus === "Ready for Student Review")
-        blocking = "Student Review";
-      else if (storedStatus === "Pending Approval")
-        blocking = "Coordinator Approval";
-      else if (storedStatus === "Awaiting Payment Choice")
-        blocking = "Payment Choice";
-      else blocking = "None";
-    }
-    return { status: storedStatus, blockingStep: blocking };
-  }
-
-  const schedule = doc.schedule || s.schedule;
-  const extraHours = doc.extraHoursRequest || s.extraHoursRequest;
-  const changeReq = doc.slotChangeRequest || s.slotChangeRequest;
-
-  if (
-    changeReq &&
-    (changeReq.status === "Pending" || changeReq.status === "Open")
-  ) {
-    return { status: "Change Request Pending", blockingStep: "Advisor" };
-  }
-
-  if (extraHours) {
-    if (extraHours.approvalStatus === "Pending") {
-      return {
-        status: "Pending Approval",
-        blockingStep: "Coordinator Approval",
-      };
-    }
-    if (extraHours.approvalStatus === "Approved") {
-      if (extraHours.settlementOption === "Deferred") {
-        return { status: "Deferred to Next Installment", blockingStep: "None" };
-      }
-      if (extraHours.settlementStatus === "Pending") {
-        return {
-          status: "Awaiting Payment Choice",
-          blockingStep: "Payment Choice",
-        };
-      }
-    }
-  }
-
-  if (schedule) {
-    const scStatus = (schedule.status || "").toLowerCase();
-    if (scStatus === "ready for review")
-      return {
-        status: "Ready for Student Review",
-        blockingStep: "Student Review",
-      };
-    if (scStatus === "ready to process")
-      return { status: "Ready to Process", blockingStep: "None" };
-    if (scStatus === "processed")
-      return { status: "Processed", blockingStep: "None" };
-    if (scStatus === "reopened")
-      return { status: "Reopened", blockingStep: "Advisor" };
-    return { status: "Draft", blockingStep: "Advisor" };
-  }
-
-  return { status: "Draft", blockingStep: "Advisor" };
-}
+// ---------------------------------------------------------------- GET /api/students   (reqs 6, 7, 8)
 
 /**
- * Req 6, 7, 8: GET /api/students
+ *   GET /api/students?search=&type=normal,advising&advisor=none,<advisorId>&major=&semester=&standing=
+ *                    &status=&blockingStep=&active=true,false&reason=&pendingType=&page=1&limit=20
+ *   - search        student ID, full name or GUC email (req 7), case-insensitive
+ *   - type          student type; advisor "none" = advising students without an advisor        (req 8)
+ *   - major, semester, standing (academic standing), status (workflow status), blockingStep,
+ *     active (account status), reason (advising reason), pendingType (pending-request type)    (req 8)
+ *   - status "none" = no workflow status yet (e.g. a normal student who has no schedule group yet)
+ * Values inside one filter = OR, different filters = AND, no filters = every student (req 6).
+ * Returns { items, total, page, limit }.
  */
-export const getStudentsDirectory = async (req, res) => {
-  try {
-    const {
-      search,
-      studentType,
-      advisor,
-      major,
-      semester,
-      standing,
-      status,
-      blockingStep,
-      isActive,
-      page = 1,
-      limit = 20,
-    } = req.query;
+export const listStudents = asyncHandler(async (req, res) => {
+  const q = req.query;
+  const { page, limit, skip } = paging(q);
+  const filter = { ...STUDENT, ...studentSearch(q.search) };
 
-    const query = { role: "student" };
-    const andConditions = [];
+  const inFilter = (param, field, map = (v) => v) => {
+    const values = toArray(q[param]);
+    if (values) filter[field] = { $in: values.map(map) };
+  };
+  inFilter('type', 'student.studentType');
+  inFilter('major', 'student.major');
+  inFilter('semester', 'student.currentSemester', Number);
+  inFilter('standing', 'student.academicStanding');
+  inFilter('status', 'student.workflow.status', (v) => (v === 'none' ? null : v));
+  inFilter('blockingStep', 'student.workflow.blockingStep', (v) => (v === 'none' ? null : v));
+  inFilter('active', 'isActive', (v) => v === 'true');
+  inFilter('reason', 'student.advisingReasons');
+  inFilter('pendingType', 'student.workflow.pendingRequestTypes');
 
-    // 1. Search (Req 7)
-    if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), "i");
-      andConditions.push({
-        $or: [
-          { studentId: searchRegex },
-          { "student.studentId": searchRegex },
-          { fullName: searchRegex },
-          { name: searchRegex },
-          { gucEmail: searchRegex },
-          { email: searchRegex },
-        ],
-      });
-    }
-
-    // 2. Student Type
-    if (studentType) {
-      const types = studentType
-        .split(",")
-        .map((t) => new RegExp(`^${t.trim()}$`, "i"));
-      const typeOr = [
-        { studentType: { $in: types } },
-        { "student.studentType": { $in: types } },
-      ];
-      if (studentType.toLowerCase().includes("normal")) {
-        typeOr.push(
-          { studentType: { $exists: false } },
-          { "student.studentType": { $exists: false } },
-        );
-      }
-      andConditions.push({ $or: typeOr });
-    }
-
-    // 3. Major
-    if (major) {
-      const majors = major
-        .split(",")
-        .map((m) => new RegExp(`^${m.trim()}$`, "i"));
-      andConditions.push({
-        $or: [{ major: { $in: majors } }, { "student.major": { $in: majors } }],
-      });
-    }
-
-    // 4. Semester
-    if (semester) {
-      const sems = semester.split(",").map(Number);
-      andConditions.push({
-        $or: [
-          { currentSemester: { $in: sems } },
-          { "student.currentSemester": { $in: sems } },
-        ],
-      });
-    }
-
-    // 5. Academic Standing
-    if (standing) {
-      const standings = standing
-        .split(",")
-        .map((s) => new RegExp(`^${s.trim()}$`, "i"));
-      const standOr = [
-        { academicStanding: { $in: standings } },
-        { "student.academicStanding": { $in: standings } },
-      ];
-      if (standing.toLowerCase().includes("regular")) {
-        standOr.push(
-          { academicStanding: { $exists: false } },
-          { "student.academicStanding": { $exists: false } },
-        );
-      }
-      andConditions.push({ $or: standOr });
-    }
-
-    // 6. Workflow Status
-    if (status) {
-      const statuses = status
-        .split(",")
-        .map((s) => new RegExp(`^${s.trim()}$`, "i"));
-      const statusOr = [
-        { workflowStatus: { $in: statuses } },
-        { "student.workflowStatus": { $in: statuses } },
-      ];
-      if (
-        status.toLowerCase().includes("not started") ||
-        status.toLowerCase().includes("schedule assigned")
-      ) {
-        statusOr.push(
-          { workflowStatus: { $exists: false } },
-          { "student.workflowStatus": { $exists: false } },
-        );
-      }
-      andConditions.push({ $or: statusOr });
-    }
-
-    // 7. Blocking Step
-    if (blockingStep) {
-      const steps = blockingStep
-        .split(",")
-        .map((s) => new RegExp(`^${s.trim()}$`, "i"));
-      const stepOr = [
-        { blockingStep: { $in: steps } },
-        { "student.blockingStep": { $in: steps } },
-      ];
-      if (
-        blockingStep.toLowerCase().includes("none") ||
-        blockingStep.includes("—")
-      ) {
-        stepOr.push(
-          { blockingStep: { $exists: false } },
-          { "student.blockingStep": { $exists: false } },
-        );
-      }
-      andConditions.push({ $or: stepOr });
-    }
-
-    // 8. Assigned Advisor
-    if (advisor) {
-      const advisors = advisor.split(",");
-      const advisorOr = [];
-
-      if (advisors.includes("—") || advisors.includes("Unassigned")) {
-        advisorOr.push(
-          { assignedAdvisor: { $exists: false } },
-          { assignedAdvisor: null },
-          { "student.assignedAdvisor": { $exists: false } },
-        );
-      }
-
-      const advisorNames = advisors
-        .filter((a) => a !== "—" && a !== "Unassigned")
-        .map((a) => new RegExp(a.trim(), "i"));
-
-      if (advisorNames.length > 0) {
-        const advisorUsers = await User.find({
-          $or: [
-            { fullName: { $in: advisorNames } },
-            { name: { $in: advisorNames } },
-          ],
-        })
-          .select("_id")
-          .lean();
-        const advisorIds = advisorUsers.map((u) => u._id);
-        if (advisorIds.length > 0) {
-          advisorOr.push(
-            { assignedAdvisor: { $in: advisorIds } },
-            { "student.assignedAdvisor": { $in: advisorIds } },
-          );
-        } else {
-          advisorOr.push({ _id: null });
-        }
-      }
-
-      if (advisorOr.length > 0) {
-        andConditions.push({ $or: advisorOr });
-      }
-    }
-
-    // 9. Account Status
-    if (isActive !== undefined && isActive !== "") {
-      andConditions.push({
-        isActive: isActive === "true" || isActive === true,
-      });
-    }
-
-    if (andConditions.length > 0) {
-      query.$and = andConditions;
-    }
-
-    const pageNum = Math.max(1, parseInt(page, 10));
-    const limitNum = Math.max(1, parseInt(limit, 10));
-    const skip = (pageNum - 1) * limitNum;
-
-    const [items, total] = await Promise.all([
-      User.find(query)
-        .sort({ updatedAt: -1, name: 1, fullName: 1 })
-        .skip(skip)
-        .limit(limitNum)
-        .lean(),
-      User.countDocuments(query),
-    ]);
-
-    // Advisor ID resolution
-    const advisorIds = items
-      .map((doc) => doc.assignedAdvisor || doc.student?.assignedAdvisor)
-      .filter((id) => id && mongoose.isValidObjectId(id));
-
-    let advisorMap = {};
-    if (advisorIds.length > 0) {
-      const advisors = await User.find({ _id: { $in: advisorIds } })
-        .select("_id fullName name")
-        .lean();
-      advisors.forEach((a) => {
-        advisorMap[a._id.toString()] = a.fullName || a.name || "Dr. Sherif";
-      });
-    }
-
-    const formattedItems = items.map((doc) => {
-      const s = doc.student || {};
-      const studentTypeVal = doc.studentType || s.studentType || "Normal";
-
-      const rawAdv = doc.assignedAdvisor || s.assignedAdvisor;
-      let advisorName = "—";
-      if (rawAdv) {
-        const idStr = rawAdv._id ? rawAdv._id.toString() : rawAdv.toString();
-        advisorName = advisorMap[idStr] || "Dr. Sherif";
-      }
-
-      const displayName =
-        doc.fullName || doc.name || s.fullName || s.name || "Student";
-      const displayEmail =
-        doc.gucEmail ||
-        doc.email ||
-        s.gucEmail ||
-        s.email ||
-        `${doc.studentId || "student"}@student.guc.edu.eg`;
-
-      // Calculate workflow status and blocking step dynamically
-      const computed = calculateWorkflowStatusAndBlockingStep(doc);
-
-      return {
-        _id: doc._id,
-        id: doc._id,
-        studentId: doc.studentId || s.studentId || "—",
-        fullName: displayName,
-        gucEmail: displayEmail,
-        studentType:
-          studentTypeVal.charAt(0).toUpperCase() +
-          studentTypeVal.slice(1).toLowerCase(),
-        major: doc.major || s.major || "CS",
-        currentSemester: doc.currentSemester || s.currentSemester || 5,
-        academicStanding:
-          doc.academicStanding || s.academicStanding || "Regular",
-        assignedAdvisor: advisorName,
-        workflowStatus: computed.status,
-        blockingStep: computed.blockingStep,
-        lastUpdate: doc.updatedAt
-          ? new Date(doc.updatedAt).toLocaleDateString()
-          : "9/30/2026",
-        isActive: doc.isActive !== false,
-      };
+  const advisorValues = toArray(q.advisor);
+  if (advisorValues) {
+    const ids = advisorValues.map((v) => {
+      if (v === 'none') return null;
+      if (!mongoose.isValidObjectId(v)) throw new ApiError(400, `Invalid advisor filter: ${v}`);
+      return new mongoose.Types.ObjectId(v);
     });
-
-    return res.status(200).json({
-      items: formattedItems,
-      total,
-      page: pageNum,
-      limit: limitNum,
-    });
-  } catch (error) {
-    console.error("Error in getStudentsDirectory:", error);
-    return res.status(500).json({
-      message: "Internal server error while fetching student directory",
-    });
+    filter['student.assignedAdvisor'] = { $in: ids };
+    // "Unassigned" only makes sense for advising students (normal students never have an advisor).
+    if (advisorValues.includes('none') && !filter['student.studentType']) filter['student.studentType'] = STUDENT_TYPES.ADVISING;
   }
-};
+
+  const [students, total] = await Promise.all([
+    User.find(filter).populate('student.assignedAdvisor', STUDENT_ADVISOR_FIELDS).sort({ fullName: 1 }).skip(skip).limit(limit),
+    User.countDocuments(filter),
+  ]);
+  res.json({ items: students.map(studentView), total, page, limit });
+});
+
+// ---------------------------------------------------------------- GET /api/students/filter-options   (req 8)
 
 /**
- * Req 9: GET /api/students/:id
+ * Values for the filter chips that come from the data instead of a fixed list:
+ *   { advisors: [{ _id, fullName }], blockingSteps: ['Advisor must create the draft schedule', ...], semesters: [5, 7, ...] }
+ * Advisors = everyone in the advising system plus anyone still assigned to a student.
  */
-export const getStudentById = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const query = {
-      role: "student",
-      $or: [{ studentId: id }, { "student.studentId": id }],
-    };
+export const filterOptions = asyncHandler(async (_req, res) => {
+  const [blockingSteps, semesters, assignedIds] = await Promise.all([
+    User.distinct('student.workflow.blockingStep', STUDENT),
+    User.distinct('student.currentSemester', STUDENT),
+    User.distinct('student.assignedAdvisor', STUDENT),
+  ]);
+  const advisors = await User.find(
+    { role: ROLES.ADVISOR, $or: [{ 'advisor.inAdvisingSystem': true }, { _id: { $in: assignedIds.filter(Boolean) } }] },
+    'fullName'
+  ).sort({ fullName: 1 });
 
-    if (mongoose.isValidObjectId(id)) {
-      query.$or.unshift({ _id: new mongoose.Types.ObjectId(id) });
-    }
+  res.json({
+    advisors: advisors.map((a) => ({ _id: a._id, fullName: a.fullName })),
+    blockingSteps: blockingSteps.filter(Boolean).sort(),
+    semesters: semesters.filter((n) => n != null).sort((a, b) => a - b),
+  });
+});
 
-    const student = await User.findOne(query).lean();
-    if (!student) {
-      return res.status(404).json({ message: "Student not found" });
-    }
+// ---------------------------------------------------------------- GET /api/students/:id   (req 9)
 
-    return res.status(200).json(student);
-  } catch (error) {
-    console.error("Error in getStudentById:", error);
-    return res.status(500).json({
-      message: "Internal server error while fetching student details",
-    });
-  }
-};
+/**
+ *   GET /api/students/<studentUserId>
+ * Returns { student, advisorHistory } (advisorHistory is empty for normal students; newest first otherwise).
+ */
+export const getStudent = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid student id');
+  const student = await User.findOne({ _id: req.params.id, ...STUDENT }).populate('student.assignedAdvisor', STUDENT_ADVISOR_FIELDS);
+  if (!student) throw new ApiError(404, 'Student not found');
+
+  const advisorHistory = student.student.studentType === STUDENT_TYPES.ADVISING ? await advisorHistoryOf(student._id) : [];
+  res.json({ student: studentView(student), advisorHistory });
+});

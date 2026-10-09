@@ -1,0 +1,7 @@
+/* Module 4: the Students table has many columns (ID, type, major, advisor, status, blocking step, assign button),
+   so its cells use less side padding than the default 16px, so it fits a 1366px laptop without scrolling. */
+.m04-students-table .ot-table th,
+.m04-students-table .ot-table td {
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}

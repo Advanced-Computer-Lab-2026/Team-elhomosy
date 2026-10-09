@@ -5,6 +5,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, studentSearch, toArray } from '../utils/query.js';
 import { sendEmail } from '../utils/email.js';
 import { createNotification } from '../utils/notify.js';
+import { STUDENT_ADVISOR_FIELDS, studentView, advisorHistoryOf } from '../services/students.js';
 import { ROLES, STUDENT_TYPES, EMAIL_DOMAINS } from '../constants/enums.js';
 
 /**
@@ -252,38 +253,8 @@ export const assignAdvisor = asyncHandler(async (req, res) => {
 // ---------------------------------------------------------------- advising students (reqs 50-53)
 
 const ADVISING_STUDENT = { role: ROLES.STUDENT, 'student.studentType': STUDENT_TYPES.ADVISING };
-const ADVISOR_FIELDS = 'fullName email advisor.inAdvisingSystem';
-
-/** One advising student as the list and details pages need it (assignedAdvisor must be populated). */
-const advisingStudentView = (u) => {
-  const s = u.student;
-  const advisor = s.assignedAdvisor;
-  return {
-    _id: u._id,
-    fullName: u.fullName,
-    email: u.email,
-    isActive: u.isActive,
-    studentId: s.studentId,
-    faculty: s.faculty,
-    major: s.major,
-    currentSemester: s.currentSemester,
-    studyGroup: s.studyGroup,
-    gpa: s.gpa ?? null,
-    academicStanding: s.academicStanding,
-    completedHours: s.completedHours,
-    enrollmentStatus: s.enrollmentStatus,
-    advisingReasons: s.advisingReasons ?? [],
-    advisor: advisor
-      ? { _id: advisor._id, fullName: advisor.fullName, email: advisor.email, inAdvisingSystem: Boolean(advisor.advisor?.inAdvisingSystem) }
-      : null,
-    workflow: {
-      status: s.workflow?.status ?? null,
-      blockingStep: s.workflow?.blockingStep ?? null,
-      pendingRequestTypes: s.workflow?.pendingRequestTypes ?? [],
-      updatedAt: s.workflow?.updatedAt ?? null,
-    },
-  };
-};
+const ADVISOR_FIELDS = STUDENT_ADVISOR_FIELDS;
+const advisingStudentView = studentView; // shared with Module 4 (services/students.js)
 
 // ---------------------------------------------------------------- GET /api/advisors/students   (reqs 50, 51, 52)
 
@@ -338,21 +309,6 @@ export const getAdvisingStudent = asyncHandler(async (req, res) => {
   const student = await User.findOne({ _id: req.params.id, ...ADVISING_STUDENT }).populate('student.assignedAdvisor', ADVISOR_FIELDS);
   if (!student) throw new ApiError(404, 'Advising student not found');
 
-  const rows = await AdvisorAssignment.find({ student: student._id })
-    .sort({ createdAt: -1 })
-    .populate('advisor previousAdvisor', 'fullName email')
-    .populate('performedBy', 'fullName email role');
-
-  const person = (p) => (p ? { _id: p._id, fullName: p.fullName, email: p.email, ...(p.role && { role: p.role }) } : null);
-  const advisorHistory = rows.map((r) => ({
-    _id: r._id,
-    action: r.action,
-    advisor: person(r.advisor),
-    previousAdvisor: person(r.previousAdvisor),
-    performedBy: person(r.performedBy),
-    reason: r.reason ?? null,
-    createdAt: r.createdAt,
-  }));
-
+  const advisorHistory = await advisorHistoryOf(student._id);
   res.json({ student: advisingStudentView(student), advisorHistory });
 });

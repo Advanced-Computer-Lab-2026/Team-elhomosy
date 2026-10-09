@@ -1,301 +1,219 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { PageHeader, SearchBar, FilterBar, DataTable, NameCell, StatusBadge, Pagination, EmptyState, Button, Badge, Tag, Alert, Icon } from '../../../components/ui';
+import { useUrlFilters } from '../../../hooks';
+import { useAuth } from '../../../context/AuthContext';
 import {
-  PageHeader,
-  SearchBar,
-  FilterBar,
-  DataTable,
-  NameCell,
-  Tag,
-  StatusBadge,
-  Pagination,
-  EmptyState,
-} from "../../../components/ui";
-import { useUrlFilters } from "../../../hooks";
+  MAJORS,
+  ADVISING_REASON_LABELS,
+  NORMAL_WORKFLOW_STATUSES,
+  ADVISING_WORKFLOW_STATUSES,
+  PENDING_REQUEST_TYPE_LABELS,
+} from '../../../constants/enums';
+import { errorMessage } from '../../../api/client';
+import { fetchStudents, fetchStudentFilterOptions } from '../api';
+import { ACADEMIC_STANDING_LABELS, STUDENT_TYPE_LABELS, studentTypeLabel } from '../utils';
+import { formatDate, formatDateTime, majorLabel } from '../../m05-advisors/utils';
+import AssignAdvisorModal from '../../m05-advisors/components/AssignAdvisorModal';
+import '../students.css';
 
-const FILTER_KEYS = [
-  "studentType",
-  "advisor",
-  "major",
-  "semester",
-  "standing",
-  "status",
-  "blockingStep",
-  "isActive",
-];
+const FILTER_KEYS = ['type', 'advisor', 'major', 'semester', 'standing', 'status', 'blockingStep', 'active', 'reason', 'pendingType'];
 
+/** Table cells don't wrap by default; long values here (blocking step, date) may use two lines instead of widening the table. */
+const Wrap = ({ width, children }) => <span style={{ display: 'block', whiteSpace: 'normal', minWidth: width, maxWidth: width + 40 }}>{children}</span>;
+const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
+
+/**
+ * MODULE 4, Coordinator / Administrator (reqs 6, 7, 8, 9): EVERY GUC student, Normal and Advising, in one list.
+ * (The Coordinator's former "Advising Students" page is merged into this one; advisors keep their own page.)
+ *  - 6: full name, GUC email, student ID, student type, major, current semester, assigned advisor (advising only),
+ *       workflow status, blocking step and last update time. Statuses are derived from workflow actions.
+ *  - 7: search by student ID, full name or GUC email
+ *  - 8: filters: student type, assigned advisor, major, semester, academic standing, workflow status, blocking step,
+ *       account status (+ advising reason and pending-request type for advising students). They combine and clear.
+ *  - 9: a row opens the student's details.
+ * Search, filters and page live in the URL (useUrlFilters), so refresh / back / shared links keep them.
+ * Coordinators also get Assign / Reassign on advising rows (req 14). Administrators only read.
+ */
 export default function StudentsPage() {
   const navigate = useNavigate();
-
-  const {
-    filters,
-    search,
-    page,
-    setSearch,
-    setFilter,
-    setFilters,
-    clearFilter,
-    clearAll,
-    setPage,
-    queryString,
-  } = useUrlFilters(FILTER_KEYS, { defaultLimit: 20 });
-
-  const [data, setData] = useState({ items: [], total: 0, page: 1, limit: 20 });
+  const { user } = useAuth();
+  const isCoordinator = user?.role === 'coordinator';
+  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
+  const [data, setData] = useState({ items: [], total: 0 });
+  const [options, setOptions] = useState({ advisors: [], blockingSteps: [], semesters: [] });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [assigning, setAssigning] = useState(null);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
-    let isMounted = true;
-    setLoading(true);
-
-    fetch(`/api/students?${queryString}`)
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch students");
-        return res.json();
-      })
-      .then((result) => {
-        if (isMounted) {
-          setData(result || { items: [], total: 0, page: 1, limit: 20 });
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          console.error(err);
-          setLoading(false);
-        }
-      });
-
+    let cancelled = false;
+    fetchStudentFilterOptions()
+      .then((res) => !cancelled && setOptions(res))
+      .catch(() => {}); // the fixed filters still work
     return () => {
-      isMounted = false;
+      cancelled = true;
     };
-  }, [queryString]);
+  }, [refresh]);
 
-  const filterDefinitions = [
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    fetchStudents(queryString)
+      .then((res) => !cancelled && setData(res))
+      .catch((err) => !cancelled && setError(errorMessage(err)))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [queryString, refresh]);
+
+  const filterDefs = [
+    { id: 'type', label: 'Student type', options: toOptions(STUDENT_TYPE_LABELS), multiple: true },
     {
-      id: "studentType",
-      key: "studentType",
-      field: "studentType",
-      label: "Student type",
-      options: [
-        { label: "Normal", value: "Normal" },
-        { label: "Advising", value: "Advising" },
-      ],
+      id: 'advisor',
+      label: 'Advisor',
+      options: [{ value: 'none', label: 'Unassigned' }, ...options.advisors.map((a) => ({ value: a._id, label: a.fullName }))],
+      multiple: true,
     },
+    { id: 'major', label: 'Major', options: MAJORS.map((m) => ({ value: m, label: majorLabel(m) })), multiple: true },
+    { id: 'semester', label: 'Semester', options: options.semesters.map((n) => ({ value: String(n), label: `Semester ${n}` })), multiple: true },
+    { id: 'standing', label: 'Academic standing', options: toOptions(ACADEMIC_STANDING_LABELS), multiple: true },
     {
-      id: "advisor",
-      key: "advisor",
-      field: "advisor",
-      label: "Advisor",
-      options: [
-        { label: "Dr. Karim Adel", value: "Dr. Karim Adel" },
-        { label: "Dr. Omar Sherif", value: "Dr. Omar Sherif" },
-        { label: "Unassigned", value: "—" },
-      ],
+      id: 'status',
+      label: 'Workflow status',
+      options: [{ value: 'none', label: 'No status yet' }, ...NORMAL_WORKFLOW_STATUSES, ...ADVISING_WORKFLOW_STATUSES],
+      multiple: true,
     },
-    {
-      id: "major",
-      key: "major",
-      field: "major",
-      label: "Major",
-      options: [
-        { label: "CS", value: "CS" },
-        { label: "DMET", value: "DMET" },
-        { label: "BI", value: "BI" },
-      ],
-    },
-    {
-      id: "semester",
-      key: "semester",
-      field: "semester",
-      label: "Semester",
-      options: ["3", "4", "5", "6", "7", "8", "9"].map((sem) => ({
-        label: `Semester ${sem}`,
-        value: sem,
-      })),
-    },
-    {
-      id: "standing",
-      key: "standing",
-      field: "standing",
-      label: "Academic standing",
-      options: [
-        { label: "Good", value: "good" },
-        { label: "Probation", value: "probation" },
-        { label: "Regular", value: "Regular" },
-      ],
-    },
-    {
-      id: "status",
-      key: "status",
-      field: "status",
-      label: "Workflow status",
-      options: [
-        { label: "Schedule Assigned", value: "Schedule Assigned" },
-        { label: "Swap Request Open", value: "Swap Request Open" },
-        { label: "Draft", value: "Draft" },
-        { label: "Ready for Review", value: "Ready for Student Review" },
-        { label: "Pending Approval", value: "Pending Approval" },
-        { label: "Processed", value: "Processed" },
-        { label: "Not Started", value: "Not Started" },
-      ],
-    },
-    {
-      id: "blockingStep",
-      key: "blockingStep",
-      field: "blockingStep",
-      label: "Blocking step",
-      options: [
-        { label: "Advisor", value: "Advisor" },
-        { label: "Coordinator Approval", value: "Coordinator Approval" },
-        { label: "Student Review", value: "Student Review" },
-        { label: "Payment Choice", value: "Payment Choice" },
-        { label: "None", value: "None" },
-      ],
-    },
-    {
-      id: "isActive",
-      key: "isActive",
-      field: "isActive",
-      label: "Account status",
-      options: [
-        { label: "Active", value: "true" },
-        { label: "Deactivated", value: "false" },
-      ],
-    },
+    { id: 'blockingStep', label: 'Blocking step', options: [{ value: 'none', label: 'None' }, ...options.blockingSteps], multiple: true },
+    { id: 'active', label: 'Account status', options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Deactivated' }], multiple: true },
+    { id: 'reason', label: 'Advising reason', options: toOptions(ADVISING_REASON_LABELS), multiple: true },
+    { id: 'pendingType', label: 'Pending request', options: toOptions(PENDING_REQUEST_TYPE_LABELS), multiple: true },
   ];
-
-  const columns = [
-    {
-      id: "fullName",
-      key: "fullName",
-      header: "STUDENT",
-      cell: (row) => <NameCell name={row.fullName} email={row.gucEmail} />,
-    },
-    {
-      id: "studentId",
-      key: "studentId",
-      header: "ID",
-      cell: (row) => <span className="ot-mono">{row.studentId || "—"}</span>,
-    },
-    {
-      id: "studentType",
-      key: "studentType",
-      header: "TYPE",
-      cell: (row) => <Tag label={row.studentType || "Normal"} />,
-    },
-    {
-      id: "major",
-      key: "major",
-      header: "MAJOR",
-      cell: (row) => row.major || "—",
-    },
-    {
-      id: "currentSemester",
-      key: "currentSemester",
-      header: "SEM",
-      cell: (row) => row.currentSemester ?? "—",
-    },
-    {
-      id: "assignedAdvisor",
-      key: "assignedAdvisor",
-      header: "ADVISOR",
-      cell: (row) => row.assignedAdvisor || "—",
-    },
-    {
-      id: "workflowStatus",
-      key: "workflowStatus",
-      header: "WORKFLOW STATUS",
-      cell: (row) => (
-        <StatusBadge status={row.workflowStatus || "Not Started"} />
-      ),
-    },
-    {
-      id: "blockingStep",
-      key: "blockingStep",
-      header: "BLOCKING STEP",
-      cell: (row) => row.blockingStep || "—",
-    },
-    {
-      id: "lastUpdate",
-      key: "lastUpdate",
-      header: "LAST UPDATE",
-      cell: (row) => (
-        <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-          {row.lastUpdate || "—"}
-        </span>
-      ),
-    },
-  ];
-
-  const items = Array.isArray(data.items) ? data.items : [];
-  const hasActiveFilters = Object.keys(filters || {}).length > 0;
+  const hasFilters = Boolean(search) || Object.keys(filters).length > 0;
 
   return (
-    <div
-      style={{
-        padding: "20px 24px",
-        display: "flex",
-        flexDirection: "column",
-        gap: "14px",
-      }}
-    >
+    <>
       <PageHeader
         title="Students"
-        description="All GUC students and where each one is in the scheduling workflow"
-        reqs={["6", "7", "8", "9"]}
-      />
-
-      {/* CRITICAL FIX: The component debounces internally, so we pass the exact search state back safely */}
-      <SearchBar
-        value={search}
-        onChange={(val) => setSearch(val)}
-        onSearch={(val) => setSearch(val)}
-        placeholder="Search by student ID, full name or GUC email"
-      />
-
-      <FilterBar
-        filters={filterDefinitions}
-        definitions={filterDefinitions}
-        value={filters}
-        values={filters}
-        onChange={(a, b) => {
-          if (typeof a === "string") {
-            if (typeof setFilter === "function") setFilter(a, b);
-          } else {
-            if (typeof setFilters === "function") setFilters(a);
-            else if (typeof setFilter === "function") setFilter(a);
-          }
-        }}
-        onSelect={(k, v) => setFilter(k, v)}
-        onClear={(k) => clearFilter(k)}
-        onClearAll={clearAll}
-        total={data.total || 0}
-        totalCount={data.total || 0}
-      />
-
-      <DataTable
-        columns={columns}
-        rows={items}
-        data={items}
-        loading={loading}
-        emptyMessage={
-          <EmptyState
-            message="No students match"
-            onClearFilters={hasActiveFilters || search ? clearAll : undefined}
-          />
+        subtitle={
+          isCoordinator
+            ? 'Every GUC student and where they are in the scheduling workflow. Assign or reassign advising students’ advisors from each row.'
+            : 'Every GUC student and where they are in the scheduling workflow.'
         }
-        onRowClick={(row) => navigate(`/students/${row.studentId || row._id}`)}
       />
 
-      {data.total > 0 && (
-        <Pagination
-          page={page}
-          current={page}
-          total={data.total}
-          limit={data.limit || 20}
-          onPageChange={setPage}
+      <div style={{ display: 'flex' }}>
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), full name or GUC email" />
+      </div>
+      <FilterBar
+        filters={filterDefs}
+        values={filters}
+        onChange={setFilters}
+        resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
+      />
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      <div className="m04-students-table">
+        <DataTable
+          caption="Students"
+          loading={loading}
+          rows={data.items}
+          onRowClick={(s) => navigate(`/students/${s._id}`)}
+          columns={[
+            { key: 'name', header: 'Student', render: (s) => <NameCell name={s.fullName} sub={s.email} /> },
+            { key: 'studentId', header: 'ID', render: (s) => <span className="ot-mono">{s.studentId}</span> },
+            {
+              key: 'type',
+              header: 'Type',
+              render: (s) => (
+                <div className="ot-col" style={{ gap: 3, alignItems: 'flex-start' }}>
+                  <Tag>{studentTypeLabel(s.studentType)}</Tag>
+                  {!s.isActive && <Badge tone="neutral">Deactivated</Badge>}
+                </div>
+              ),
+            },
+            { key: 'major', header: 'Major · Sem', render: (s) => <Wrap width={60}>{`${majorLabel(s.major)} · ${s.currentSemester}`}</Wrap> },
+            {
+              key: 'advisor',
+              header: 'Advisor',
+              render: (s) => {
+                if (s.studentType !== 'advising') return <span className="ot-muted">—</span>;
+                return s.advisor ? <Wrap width={70}>{s.advisor.fullName}</Wrap> : <Badge tone="warning">Unassigned</Badge>;
+              },
+            },
+            {
+              key: 'status',
+              header: 'Workflow status',
+              render: (s) => (
+                <div className="ot-col" style={{ gap: 3, alignItems: 'flex-start' }}>
+                  {s.workflow.status ? <StatusBadge status={s.workflow.status} /> : <span className="ot-muted">No status yet</span>}
+                  <span
+                    className="ot-muted"
+                    style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    title={`Last update: ${formatDateTime(s.workflow.updatedAt)}`}
+                  >
+                    <Icon name="clock" size={12} aria-label="Last update" />
+                    {formatDate(s.workflow.updatedAt)}
+                  </span>
+                </div>
+              ),
+            },
+            { key: 'blockingStep', header: 'Blocking step', render: (s) => <Wrap width={isCoordinator ? 100 : 145}>{s.workflow.blockingStep ?? '—'}</Wrap> },
+            // Req 14 is the Coordinator's action, and only advising students have an advisor.
+            ...(isCoordinator
+              ? [
+                  {
+                    key: 'assign',
+                    header: '',
+                    align: 'right',
+                    render: (s) =>
+                      s.studentType === 'advising' ? (
+                        // stopPropagation: the button must not also open the student's page (row click)
+                        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                          <Button
+                            size="sm"
+                            variant={s.advisor ? 'secondary' : 'primary'}
+                            icon={s.advisor ? 'swap' : 'userPlus'}
+                            style={{ width: 102 }} // same width for "Assign" and "Reassign" so the column lines up
+                            onClick={() => setAssigning(s)}
+                          >
+                            {s.advisor ? 'Reassign' : 'Assign'}
+                          </Button>
+                        </span>
+                      ) : null,
+                  },
+                ]
+              : []),
+          ]}
+          empty={
+            <EmptyState
+              title="No students match"
+              description={hasFilters ? 'Try another search or clear a filter.' : 'Students will appear here.'}
+              action={
+                hasFilters ? (
+                  <Button size="sm" onClick={() => { setSearch(''); setFilters({}); }}>
+                    Clear filters
+                  </Button>
+                ) : null
+              }
+            />
+          }
+        />
+      </div>
+
+      <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
+
+      {isCoordinator && (
+        <AssignAdvisorModal
+          student={assigning}
+          open={Boolean(assigning)}
+          onClose={() => setAssigning(null)}
+          onDone={() => setRefresh((n) => n + 1)}
         />
       )}
-    </div>
+    </>
   );
 }
