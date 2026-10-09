@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { PageHeader, SearchBar, FilterBar, DataTable, NameCell, StatusBadge, Pagination, EmptyState, Button, Badge, Alert, Icon } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
@@ -8,7 +8,6 @@ import { errorMessage } from '../../../api/client';
 import { fetchAdvisingStudents } from '../api';
 import { formatDate, formatDateTime, majorLabel } from '../utils';
 import useAdvisorFilterOptions from '../useAdvisorFilterOptions';
-import AssignAdvisorModal from '../components/AssignAdvisorModal';
 import '../advising-students.css';
 
 const FILTER_KEYS = ['advisor', 'major', 'reason', 'status', 'pendingType'];
@@ -24,21 +23,28 @@ const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ 
  *  - 52: filters (Advisor incl. "Me", major, advising reason, schedule status, pending-request type) that combine and clear
  * Search, filters and page live in the URL (useUrlFilters), so refresh / back / shared links keep them.
  * A row opens the student's advising details (req 53).
- * Coordinators (only) also get an Assign / Reassign button on each row (req 14). Advisors never see it,
- * and the API refuses them too.
+ * Coordinators use the Students page (Module 4), which lists every student with a Normal / Advising tag and
+ * has the Assign / Reassign button (req 14); old links here are redirected there with the Advising filter on.
  */
 export default function AdvisingStudentsPage() {
+  const { user } = useAuth();
+  const { search } = useLocation();
+  if (user?.role === 'coordinator') {
+    const params = new URLSearchParams(search);
+    params.set('type', 'advising');
+    return <Navigate replace to={`/students?${params}`} />;
+  }
+  return <AdvisingStudentsList />;
+}
+
+function AdvisingStudentsList() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isAdvisor = user?.role === 'advisor';
-  const isCoordinator = user?.role === 'coordinator';
-  const advisorOptions = useAdvisorFilterOptions({ includeMe: isAdvisor, selfId: user?._id });
+  const advisorOptions = useAdvisorFilterOptions({ includeMe: true, selfId: user?._id });
   const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [assigning, setAssigning] = useState(null);
-  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,7 +57,7 @@ export default function AdvisingStudentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [queryString, refresh]);
+  }, [queryString]);
 
   const filterDefs = [
     { id: 'advisor', label: 'Advisor', options: advisorOptions, multiple: true },
@@ -66,11 +72,7 @@ export default function AdvisingStudentsPage() {
     <>
       <PageHeader
         title="Advising students"
-        subtitle={
-          isAdvisor
-            ? 'Every advising student and where they are in the advising workflow. Choose Advisor → Me to see your own students.'
-            : 'Every advising student and where they are in the advising workflow. Assign or reassign their advisor from each row.'
-        }
+        subtitle="Every advising student and where they are in the advising workflow. Choose Advisor → Me to see your own students."
       />
 
       <div style={{ display: 'flex' }}>
@@ -121,31 +123,7 @@ export default function AdvisingStudentsPage() {
               </div>
             ),
           },
-          { key: 'blockingStep', header: 'Blocking step', render: (s) => <Wrap width={isCoordinator ? 100 : 145}>{s.workflow.blockingStep ?? '—'}</Wrap> },
-          // Req 14 is the Coordinator's action: advisors never get this column.
-          ...(isCoordinator
-            ? [
-                {
-                  key: 'assign',
-                  header: '',
-                  align: 'right',
-                  render: (s) => (
-                    // stopPropagation: the button must not also open the student's page (row click)
-                    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                      <Button
-                        size="sm"
-                        variant={s.advisor ? 'secondary' : 'primary'}
-                        icon={s.advisor ? 'swap' : 'userPlus'}
-                        style={{ width: 102 }} // same width for "Assign" and "Reassign" so the column lines up
-                        onClick={() => setAssigning(s)}
-                      >
-                        {s.advisor ? 'Reassign' : 'Assign'}
-                      </Button>
-                    </span>
-                  ),
-                },
-              ]
-            : []),
+          { key: 'blockingStep', header: 'Blocking step', render: (s) => <Wrap width={145}>{s.workflow.blockingStep ?? '—'}</Wrap> },
         ]}
         empty={
           <EmptyState
@@ -164,15 +142,6 @@ export default function AdvisingStudentsPage() {
       </div>
 
       <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
-
-      {isCoordinator && (
-        <AssignAdvisorModal
-          student={assigning}
-          open={Boolean(assigning)}
-          onClose={() => setAssigning(null)}
-          onDone={() => setRefresh((n) => n + 1)}
-        />
-      )}
     </>
   );
 }

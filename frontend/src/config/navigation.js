@@ -41,7 +41,6 @@ export const NAV_BY_ROLE = {
     dashboard,
     { id: "students", label: "Students", icon: "users", to: "/students" },
     { id: "advisors", label: "Advisors", icon: "userPlus", to: "/advisors" },
-    { id: "advising-students", label: "Advising Students", icon: "users", to: "/advising-students" },
     { id: "templates", label: "Schedule Templates", icon: "grid", to: "/templates" },
     { id: "student-groups", label: "Student Groups", icon: "layers", to: "/student-groups" },
     notifications,

@@ -1,21 +1,26 @@
-import { Router } from "express";
-// import { protect, authorize } from '../middleware/auth.js';
-// import { ROLES } from '../constants/enums.js';
-import {
-  getStudentsDirectory,
-  getStudentById,
-} from "../controllers/m04-students.controller.js";
+import { Router } from 'express';
+import { protect, authorize } from '../middleware/auth.js';
+import { ROLES } from '../constants/enums.js';
+import { listStudents, filterOptions, getStudent } from '../controllers/m04-students.controller.js';
+
 /**
  * MODULE 4: Student Directory  -  mounted at /api/students
  * Only the Module 4 owner edits this file (avoids merge conflicts).
- * Put the logic in controllers/m04-students.controller.js
+ * Logic lives in controllers/m04-students.controller.js
  *
- * Suggested endpoints (change them if you like, but tell the frontend person):
- *   6-8 GET /api/students?search=&studentType=&advisor=&major=&semester=&standing=&status=&blockingStep=&isActive=
- *   9   GET /api/students/:id
+ *   6-8 GET /api/students?search=&type=&advisor=&major=&semester=&standing=&status=&blockingStep=&active=&reason=&pendingType=&page=&limit=
+ *   8   GET /api/students/filter-options   -> advisors, blocking steps and semesters for the filter chips
+ *   9   GET /api/students/:id              -> { student, advisorHistory }
  */
 const router = Router();
-router.get("/", getStudentsDirectory);
-router.get("/_ping", (_req, res) => res.json({ module: 4, ok: true }));
-router.get("/:id", getStudentById);
+
+// Reqs 6-9 belong to the Coordinator and the Administrator.
+const directory = [protect, authorize(ROLES.COORDINATOR, ROLES.ADMIN)];
+
+// Keep '/_ping' and '/filter-options' above '/:id'.
+router.get('/_ping', (_req, res) => res.json({ module: 4, ok: true }));
+router.get('/', ...directory, listStudents);
+router.get('/filter-options', ...directory, filterOptions);
+router.get('/:id', ...directory, getStudent);
+
 export default router;
