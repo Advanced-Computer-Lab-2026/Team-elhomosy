@@ -168,13 +168,13 @@
 .ot-pager__page[aria-current="page"] { background: var(--primary); color: var(--on-primary); font-weight: 700; }
 
 /* Page header */
-.ot-pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.ot-pagehead { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .ot-crumbs { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font: 400 12px var(--font-sans); color: var(--muted); }
 .ot-crumbs a { color: var(--muted); text-decoration: none; }
 .ot-crumbs a:hover { color: var(--text); text-decoration: underline; }
 .ot-pagehead__title { margin: 0; font: 700 24px var(--font-sans); letter-spacing: -.01em; color: var(--text); }
 .ot-pagehead__sub { font: 400 13px var(--font-sans); color: var(--muted); }
-.ot-pagehead__actions { display: flex; align-items: center; gap: 8px; }
+.ot-pagehead__actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .ot-bell { position: relative; width: 36px; height: 36px; border-radius: var(--radius-control); border: 1px solid var(--border); background: var(--surface); display: inline-flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer; }
 .ot-bell__dot { position: absolute; top: 7px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
