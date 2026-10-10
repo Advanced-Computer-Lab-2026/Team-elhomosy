@@ -24,6 +24,17 @@ import { studentTypeLabel } from '../utils';
 
 const ACTION_TONES = { assigned: 'success', reassigned: 'info', unassigned: 'warning' };
 
+/** A long email may wrap, but only right after the "@" (never in the middle of a word). */
+const Email = ({ value }) => {
+  const at = value.indexOf('@');
+  return at === -1 ? value : (
+    <span>
+      {value.slice(0, at)}
+      <wbr />@{value.slice(at + 1)}
+    </span>
+  );
+};
+
 /**
  * One student's details page, shared by:
  *   /students/:id              Module 4, req 9   (Coordinator, Administrator; every student)
@@ -116,7 +127,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
                   student.advisor ? `${student.advisor.fullName}${student.advisor._id === user?._id ? ' (you)' : ''}` : <Badge tone="warning">Unassigned</Badge>
                 }
               />
-              <KeyValue label="Advisor email" value={student.advisor ? <span style={{ overflowWrap: 'anywhere' }}>{student.advisor.email}</span> : null} />
+              <KeyValue label="Advisor email" value={student.advisor ? <Email value={student.advisor.email} /> : null} />
               <KeyValue
                 label="Advising reason"
                 value={
@@ -140,7 +151,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
         <CardHeader title="Student" icon="user" />
         <div className="ot-grid ot-grid--4">
           <KeyValue label="Student ID" value={<span className="ot-mono">{student.studentId}</span>} />
-          <KeyValue label="GUC email" value={<span style={{ overflowWrap: 'anywhere' }}>{student.email}</span>} />
+          <KeyValue label="GUC email" value={<Email value={student.email} />} />
           <KeyValue label="Faculty" value={student.faculty} />
           <KeyValue label="Major" value={majorLabel(student.major)} />
           <KeyValue label="Current semester" value={student.currentSemester} />

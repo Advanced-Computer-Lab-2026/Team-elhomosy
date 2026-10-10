@@ -161,7 +161,7 @@ export default function StudentsPage() {
                 </div>
               ),
             },
-            { key: 'blockingStep', header: 'Blocking step', render: (s) => <Wrap width={isCoordinator ? 100 : 145}>{s.workflow.blockingStep ?? '—'}</Wrap> },
+            { key: 'blockingStep', header: 'Blocking step', render: (s) => <Wrap width={isCoordinator ? 78 : 145}>{s.workflow.blockingStep ?? '—'}</Wrap> },
             // Req 14 is the Coordinator's action, and only advising students have an advisor.
             ...(isCoordinator
               ? [

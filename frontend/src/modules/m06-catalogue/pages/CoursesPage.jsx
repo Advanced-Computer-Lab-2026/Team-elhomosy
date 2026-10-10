@@ -48,6 +48,10 @@ const FILTER_IDS = FILTERS.map((f) => f.id);
  * update (req 20) and delete (req 21).
  * Search, filters and page live in the URL (?search=&major=CS,DMET&page=2), as the team guide asks.
  */
+// Table cells don't wrap by default; long values here wrap onto more lines instead of widening the table,
+// so the whole catalogue fits a 1366px laptop without scrolling sideways.
+const Wrap = ({ width, children }) => <span style={{ display: 'block', whiteSpace: 'normal', minWidth: width, maxWidth: width + 50 }}>{children}</span>;
+
 export default function CoursesPage() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -164,7 +168,7 @@ export default function CoursesPage() {
   // ---- table
   const columns = [
     { key: 'code', header: 'Code', render: (c) => <span className="ot-mono">{c.code}</span> },
-    { key: 'name', header: 'Name', render: (c) => c.name },
+    { key: 'name', header: 'Name', render: (c) => <Wrap width={170}>{c.name}</Wrap> },
     { key: 'creditHours', header: 'CH', render: (c) => c.creditHours },
     {
       key: 'courseType',
@@ -176,14 +180,14 @@ export default function CoursesPage() {
       ),
     },
     { key: 'major', header: 'Major', render: (c) => majorLabel(c) },
-    { key: 'sem', header: 'Sem', render: (c) => semesterLabel(c) },
-    { key: 'season', header: 'Season', render: (c) => c.offeringSeasons?.join(', ') || '–' },
+    { key: 'sem', header: 'Sem', render: (c) => <Wrap width={60}>{semesterLabel(c)}</Wrap> },
+    { key: 'season', header: 'Season', render: (c) => <Wrap width={90}>{c.offeringSeasons?.join(', ') || '–'}</Wrap> },
     {
       key: 'prerequisites',
       header: 'Prerequisites',
       render: (c) =>
         c.prerequisites?.length ? (
-          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', minWidth: 90, maxWidth: 190 }}>
             {c.prerequisites.map((code) => (
               <Tag key={code}>{code}</Tag>
             ))}

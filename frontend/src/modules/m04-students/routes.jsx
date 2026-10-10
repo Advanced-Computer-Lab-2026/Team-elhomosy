@@ -8,9 +8,10 @@ import StudentDetailsPage from './pages/StudentDetailsPage';
  * Sidebar links are NOT defined here: add/change them in src/config/navigation.js.
  * public: true = no login needed.
  */
+// Reqs 6-9 are the Coordinator's and Administrator's. Advisors use /advising-students (Module 5).
 const routes = [
-  { path: '/students', element: <StudentsPage />, roles: ['coordinator', 'admin', 'advisor'] },
-  { path: '/students/:id', element: <StudentDetailsPage />, roles: ['coordinator', 'admin', 'advisor'] },
+  { path: '/students', element: <StudentsPage />, roles: ['coordinator', 'admin'] },
+  { path: '/students/:id', element: <StudentDetailsPage />, roles: ['coordinator', 'admin'] },
 ];
 
 export default routes;

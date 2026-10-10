@@ -2,13 +2,32 @@ import { useState, useEffect } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import PageHeader from '../../../components/ui/PageHeader';
 import { useToast } from '../../../components/ui/Toast';
-import { Button } from '../../../components/ui';
-import { Icon } from '../../../components/ui';
+import { Link } from 'react-router-dom';
+import { Alert, Button, Card, EmptyState, Icon, Spinner } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { toWeekSessions } from '../schedule';
 
+/** What to show when there is no schedule yet: who it is waiting for depends on the student type. */
+const NO_SCHEDULE = {
+  advising: {
+    title: 'Schedule not uploaded yet',
+    description: 'Your advisor has not uploaded your schedule yet. Your lectures, tutorials and labs will appear here once it is ready for your review.',
+    links: [
+      { to: '/my-courses', icon: 'book', label: 'Registered courses' },
+      { to: '/preferences', icon: 'sliders', label: 'Scheduling preferences' },
+    ],
+  },
+  normal: {
+    title: 'No schedule assigned yet',
+    description: "You are not in a study group yet. Your schedule is created from your group's standard schedule once the coordinator assigns you.",
+    links: [{ to: '/my-courses', icon: 'book', label: 'Registered courses' }],
+  },
+};
+
 export default function MySchedulePage() {
   const toast = useToast();
+  const { user } = useAuth();
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -30,19 +49,37 @@ export default function MySchedulePage() {
     fetchSchedule();
   }, [toast]);
 
-  if (loading) return <div className="ot-loading">Loading your schedule...</div>;
-  if (error) return <div className="ot-alert ot-alert--error">{error}</div>;
-  if (!schedule) {
+  if (loading) return <Spinner />;
+  if (error) {
     return (
-      <div className="ot-page">
-        <PageHeader
-          title="My Weekly Schedule"
-          subtitle="Your courses and time slots for the current term"
-        />
-        <div className="ot-alert ot-alert--info" style={{ marginTop: '24px' }}>
-          Your advisor hasn't published your schedule yet.
-        </div>
-      </div>
+      <>
+        <PageHeader title="My Weekly Schedule" subtitle="Your courses and time slots for the current term" />
+        <Alert tone="danger" title="Could not load your schedule">{error}</Alert>
+      </>
+    );
+  }
+  if (!schedule) {
+    const empty = NO_SCHEDULE[user?.student?.studentType] ?? NO_SCHEDULE.normal;
+    return (
+      <>
+        <PageHeader title="My Weekly Schedule" subtitle="Your courses and time slots for the current term" />
+        <Card>
+          <EmptyState
+            icon="calendar"
+            title={empty.title}
+            description={empty.description}
+            action={
+              <div className="ot-row" style={{ gap: 'var(--space-2)', justifyContent: 'center' }}>
+                {empty.links.map((l) => (
+                  <Button key={l.to} as={Link} to={l.to} icon={l.icon} size="sm">
+                    {l.label}
+                  </Button>
+                ))}
+              </div>
+            }
+          />
+        </Card>
+      </>
     );
   }
 
