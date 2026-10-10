@@ -6,6 +6,11 @@ import { User, WalletTransaction } from '../../models/index.js';
  *
  * Req 89: wallet history for two advising students. Every other advising student keeps an empty
  * wallet (balance 0, "No transactions yet") so the empty state can be shown too.
+ *
+ * Req 10: two DEACTIVATED accounts, so the demo can show that they cannot log in, the Account status filter and
+ * re-activating them from User accounts:
+ *  - Karim Fathy (normal student, 7DMET2)
+ *  - Dr. Tarek Nabil (advisor NOT in the advising system: adding him fails with "account is deactivated", req 11)
  */
 
 // Student full name -> wallet history, oldest first. credit = refund, debit = payment (EGP).
@@ -21,10 +26,15 @@ const WALLET_HISTORY = {
   ],
 };
 
+// Emails of the accounts that start deactivated (req 10).
+const DEACTIVATED = ['karim.fathy@student.guc.edu.eg', 'tarek.nabil@guc.edu.eg'];
+
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (n) => new Date(Date.now() - n * DAY);
 
 export default async function seed(ctx) {
+  await User.updateMany({ email: { $in: DEACTIVATED } }, { $set: { isActive: false } });
+
   const studentByName = Object.fromEntries(ctx.advisingStudents.map((s) => [s.fullName, s]));
 
   for (const [name, history] of Object.entries(WALLET_HISTORY)) {
