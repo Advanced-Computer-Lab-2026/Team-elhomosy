@@ -1,14 +1,40 @@
-import { Fragment } from "react";
-import { Link } from "react-router-dom";
+import { Fragment, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import api from "../../api/client";
 import Icon from "./Icon";
 import ReqChip from "./ReqChip";
 
 /**
+ * The logged-in user's unread notification count for the bell, refreshed on every page change.
+ * Skipped (returns `given`) when the page already passes `unread` itself.
+ */
+function useUnreadCount(given, enabled) {
+  const { pathname } = useLocation();
+  const [count, setCount] = useState(0);
+  const fetchIt = enabled && given === undefined;
+  useEffect(() => {
+    if (!fetchIt) return undefined;
+    let alive = true;
+    api
+      .get("/notifications/unread-count")
+      .then(({ data }) => alive && setCount(data.unreadCount ?? 0))
+      .catch(() => {}); // the bell still works without the dot
+    return () => {
+      alive = false;
+    };
+  }, [fetchIt, pathname]);
+  return given ?? count;
+}
+
+/**
  * Top of every signed-in page: breadcrumbs (detail pages only), 24px title (`req` is accepted but not shown),
  * optional subtitle, page actions (primary action rightmost) and the notification bell.
+ * The bell shows a dot when the user has unread notifications: pass `unread` to control it, otherwise it is
+ * fetched automatically.
  * breadcrumbs: [{ label: "Students", to: "/students" }, { label: "Nour Adel" }]
  */
-export default function PageHeader({ title, subtitle, req, breadcrumbs, actions, unread = 0, notificationsTo = "/notifications", showBell = true }) {
+export default function PageHeader({ title, subtitle, req, breadcrumbs, actions, unread: unreadProp, notificationsTo = "/notifications", showBell = true }) {
+  const unread = useUnreadCount(unreadProp, showBell);
   return (
     <header className="ot-pagehead">
       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
