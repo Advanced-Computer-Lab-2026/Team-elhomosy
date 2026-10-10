@@ -8,7 +8,8 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  * one colour per course, and a striped "Day off" row for a day without classes.
  * Uses the shared .ot-sched styles. Module 9 owns the app-wide calendar; switch to it once it exists.
  *
- * sessions: [{ day, startTime, endTime, room, code, type, color, ...pick }]   (color = course index 0-4)
+ * sessions: [{ day, startTime, endTime, room, code, name, type, color, ...pick }]   (color = course index 0-4;
+ *   name = course name, shown under the code when given)
  *   Plain sessions are the chosen classes. For picking groups on the grid, a session can also have:
  *   - variant: 'option' (dashed, click to choose) | 'swap' (purple, another study group's: click to take it)
  *              | 'blocked' (red, would clash, not clickable)
@@ -80,7 +81,8 @@ function Block({ s, clash, stacked, rooms, hoverKey, onHover }) {
   const when = `${s.day} ${s.startTime}–${s.endTime} · ${s.room}`;
 
   let style = { background: bg, color: fg };
-  let title = `${s.code} ${TYPE_SHORT[s.type]} · ${when}`;
+  const course = s.name ? `${s.code} ${s.name}` : s.code;
+  let title = `${course} ${TYPE_SHORT[s.type]} · ${when}`;
   if (s.variant === 'option') {
     style = { background: hovered ? bg : 'var(--surface)', color: fg, border: `1.5px dashed ${fg}` };
     title = `Choose ${s.code} ${TYPE_SHORT[s.type]} ${s.groupNumber} · ${when}`;
@@ -105,6 +107,11 @@ function Block({ s, clash, stacked, rooms, hoverKey, onHover }) {
         {s.variant === 'blocked' && <Icon name="alert" size={12} />}
         {s.variant === 'swap' && <Icon name="swap" size={12} />}
       </div>
+      {s.name && !stacked && (
+        <span className="ot-sched__name" style={{ font: '500 11px/1.25 var(--font-sans)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', opacity: 0.9 }}>
+          {s.name}
+        </span>
+      )}
       {s.variant === 'swap' && <span style={{ fontSize: 11, fontWeight: 600 }}>{s.owner}</span>}
       {rooms && !stacked && (
         <span className="ot-sched__room">

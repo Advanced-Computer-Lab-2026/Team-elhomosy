@@ -4,7 +4,7 @@ import Icon from "./Icon";
 import ReqChip from "./ReqChip";
 
 /**
- * Top of every signed-in page: breadcrumbs (detail pages only), 24px title + ReqChip,
+ * Top of every signed-in page: breadcrumbs (detail pages only), 24px title (`req` is accepted but not shown),
  * optional subtitle, page actions (primary action rightmost) and the notification bell.
  * breadcrumbs: [{ label: "Students", to: "/students" }, { label: "Nour Adel" }]
  */

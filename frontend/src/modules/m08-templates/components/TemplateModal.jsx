@@ -16,7 +16,7 @@ const groupLabel = (g) => `${TYPE_LABEL[g.type]} ${g.groupNumber}`;
 
 /** Calendar sessions of one chosen group, tagged so the grid can highlight all sessions of the group together. */
 const sessionsOf = (row, group, color) =>
-  group.sessions.map((s) => ({ ...s, code: row.course.code, type: group.type, color, groupNumber: group.groupNumber, groupKey: `${row.offering}|${group._id}` }));
+  group.sessions.map((s) => ({ ...s, code: row.course.code, name: row.course.name, type: group.type, color, groupNumber: group.groupNumber, groupKey: `${row.offering}|${group._id}` }));
 
 /**
  * A new course row starts with, for each part (lecture / tutorial / lab), the first FREE group that does not clash

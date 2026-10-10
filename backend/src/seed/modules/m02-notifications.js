@@ -61,12 +61,6 @@ const welcome = (user) =>
   });
 
 export default async function seed(ctx) {
-  const { currentTerm } = ctx;
-  const termName = currentTerm ? `${currentTerm.season} ${currentTerm.academicYear}` : 'this term';
-  const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : null);
-  const advisingDeadline = fmt(currentTerm?.advisingDeadline);
-  const swapDeadline = fmt(currentTerm?.swapDeadline);
-
   // ---- 1. Real-email accounts (req 2 demo) ----
   const realStudents = await User.create(
     REAL_EMAIL_ACCOUNTS.map((a) => ({
@@ -90,7 +84,29 @@ export default async function seed(ctx) {
 
   // ---- 2. Notifications for everyone (req 5) ----
   // Read every account from the database (not ctx), so users added by other modules' seeds get notifications too.
-  const everyone = await User.find({});
+  const rows = await buildNotifications(ctx.currentTerm, await User.find({}));
+  await Notification.insertMany(rows);
+
+  console.log(
+    `    ${rows.length} notifications (${rows.filter((r) => !r.isRead).length} unread) for every seeded account\n` +
+      `    Real-email accounts for the password-reset demo (password: ${env.SEED_PASSWORD}): ${realStudents.map((s) => s.email).join(', ')}`
+  );
+}
+
+/**
+ * The sample notifications (req 5) for the given accounts, matched to each one's role. Returns rows for insertMany.
+ * Also used by scripts/seedNotifications.js, which adds them to accounts that have none WITHOUT wiping the database.
+ */
+export async function buildNotifications(currentTerm, everyone) {
+  const termName = currentTerm ? `${currentTerm.season} ${currentTerm.academicYear}` : 'this term';
+  const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : null);
+  const advisingDeadline = fmt(currentTerm?.advisingDeadline);
+  const swapDeadline = fmt(currentTerm?.swapDeadline);
+  // A deadline ends at the end of its day.
+  const passed = (d) => (d ? Date.now() > new Date(d).setHours(23, 59, 59, 999) : false);
+  const advisingClosed = passed(currentTerm?.advisingDeadline);
+  const swapClosed = passed(currentTerm?.swapDeadline);
+
   const ofRole = (role) => everyone.filter((u) => u.role === role);
   const admins = ofRole('admin');
   const coordinators = ofRole('coordinator');
@@ -109,11 +125,15 @@ export default async function seed(ctx) {
     rows.push(
       welcome(admin),
       note(admin, {
-        title: 'Advising deadline approaching',
-        message: `The advising deadline for ${termName} is coming up. Check the term dates are correct.`,
+        title: advisingClosed ? 'Advising deadline has passed' : 'Advising deadline approaching',
+        message: advisingClosed
+          ? `The advising deadline for ${termName} was ${advisingDeadline}. Check the term dates are correct.`
+          : `The advising deadline for ${termName} is coming up. Check the term dates are correct.`,
         details: lines(
           `Hi ${firstName(admin)},`,
-          `The advising deadline for ${termName} is ${advisingDeadline ? `on ${advisingDeadline}` : 'coming up soon'}. After it passes, advising students can no longer submit or update their scheduling preferences, and advisors can no longer change draft schedules.`,
+          advisingClosed
+            ? `The advising deadline for ${termName} was ${advisingDeadline}. Advising students can no longer submit or update their scheduling preferences, and advisors can no longer change draft schedules.`
+            : `The advising deadline for ${termName} is ${advisingDeadline ? `on ${advisingDeadline}` : 'coming up soon'}. After it passes, advising students can no longer submit or update their scheduling preferences, and advisors can no longer change draft schedules.`,
           'Please check the term dates on the Academic Terms page:\n• Term start and end\n• Teaching start and end\n• Advising deadline\n• Normal-student whole-schedule swap deadline',
           'If a date needs to change, update the term before the deadline so nobody gets blocked by mistake.'
         ),
@@ -149,21 +169,21 @@ export default async function seed(ctx) {
               `Hi ${firstName(coordinator)},`,
               `${unassigned.length} advising ${unassigned.length === 1 ? 'student does' : 'students do'} not have an advisor yet:`,
               unassigned.map((s) => `• ${s.fullName} (${s.student.studentId}), ${s.student.major}, semester ${s.student.currentSemester}`).join('\n'),
-              'Until an advisor is assigned, nobody can start their draft schedule. Assign them from the Assignments tab on the Advisors page. The advisor is notified automatically.'
+              'Until an advisor is assigned, nobody can start their draft schedule. Open Students, filter Student type: Advising and Advisor: Unassigned, then use Assign on each row. The advisor is notified automatically.'
             ),
             type: 'advisor_assigned',
-            link: '/advisors',
+            link: '/students?type=advising&advisor=none',
             daysAgo: 1,
           })
         : note(coordinator, {
             title: 'Every advising student has an advisor',
-            message: 'All advising students are assigned. You can still reassign them from the Advisors page.',
+            message: 'All advising students are assigned. You can still reassign them from the Students page.',
             details: lines(
               `Hi ${firstName(coordinator)},`,
               'Every advising student currently has an advisor.',
-              "You can still reassign a student from the Advisors page. Reassigning keeps the student's schedule, requests, plans and advisor history."
+              "You can still reassign an advising student from the Students page. Reassigning keeps the student's schedule, requests, plans and advisor history."
             ),
-            link: '/advisors',
+            link: '/students?type=advising',
             daysAgo: 1,
             read: true,
           }),
@@ -200,7 +220,6 @@ export default async function seed(ctx) {
         sender: coordinatorLabel,
         link: '/advising-students',
         daysAgo: 6,
-        read: true,
       })
     );
   }
@@ -285,9 +304,12 @@ export default async function seed(ctx) {
 
   // Normal students (including the real-email accounts)
   for (const s of normalStudents) {
+    // A normal student has a schedule once they are in a study group (workflow status set, e.g. "Schedule Assigned").
+    const hasSchedule = Boolean(s.student?.workflow?.status);
     rows.push(
       welcome(s),
-      note(s, {
+      hasSchedule
+        ? note(s, {
         title: 'Your schedule is available',
         message: `Your weekly schedule for ${termName} is ready to view.`,
         details: lines(
@@ -300,26 +322,45 @@ export default async function seed(ctx) {
         type: 'schedule_ready',
         link: '/my-schedule',
         daysAgo: 2,
-      }),
-      note(s, {
-        title: 'Group swap window is open',
-        message: 'You can request a whole-schedule swap to another group with the same courses before the swap deadline.',
-        details: lines(
-          `Hi ${firstName(s)},`,
-          `You can now request a whole-schedule swap${swapDeadline ? ` until ${swapDeadline}` : ' before the swap deadline'}.`,
-          'Only groups in the same term with exactly the same set of courses as yours are shown, so you never gain or lose a course. Open Swap Groups to compare their full weekly schedules.',
-          'After the deadline, swap requests are closed for this term.'
-        ),
-        link: '/swap-groups',
-        hoursAgo: 8,
       })
+        : note(s, {
+            title: 'Waiting for your study group',
+            message: `The coordinator will assign you to a study group for ${termName}. Your schedule appears once you are assigned.`,
+            details: lines(
+              `Hi ${firstName(s)},`,
+              `You are not in a study group for ${termName} yet. The coordinator assigns normal students to a group, and your weekly schedule is created from that group's standard schedule.`,
+              'You will be able to see it on My Schedule as soon as you are assigned.'
+            ),
+            sender: coordinatorLabel,
+            link: '/my-schedule',
+            daysAgo: 2,
+          }),
+      swapClosed
+        ? note(s, {
+            title: 'Group swap window has closed',
+            message: `Whole-schedule swaps for ${termName} closed${swapDeadline ? ` on ${swapDeadline}` : ''}.`,
+            details: lines(
+              `Hi ${firstName(s)},`,
+              `The swap deadline for ${termName}${swapDeadline ? ` was ${swapDeadline}` : ' has passed'}, so whole-schedule swap requests are closed for this term.`,
+              'You can still open Swap Groups to compare the groups with exactly your courses, but you can no longer mark a group as desired.'
+            ),
+            link: '/swap-groups',
+            hoursAgo: 8,
+          })
+        : note(s, {
+            title: 'Group swap window is open',
+            message: 'You can request a whole-schedule swap to another group with the same courses before the swap deadline.',
+            details: lines(
+              `Hi ${firstName(s)},`,
+              `You can now request a whole-schedule swap${swapDeadline ? ` until ${swapDeadline}` : ' before the swap deadline'}.`,
+              'Only groups in the same term with exactly the same set of courses as yours are shown, so you never gain or lose a course. Open Swap Groups to compare their full weekly schedules.',
+              'After the deadline, swap requests are closed for this term.'
+            ),
+            link: '/swap-groups',
+            hoursAgo: 8,
+          })
     );
   }
 
-  await Notification.insertMany(rows);
-
-  console.log(
-    `    ${rows.length} notifications (${rows.filter((r) => !r.isRead).length} unread) for every seeded account\n` +
-      `    Real-email accounts for the password-reset demo (password: ${env.SEED_PASSWORD}): ${realStudents.map((s) => s.email).join(', ')}`
-  );
+  return rows;
 }

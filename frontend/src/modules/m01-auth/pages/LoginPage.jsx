@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Alert, Button, Icon, PasswordField, TextField, useToast } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import IdCard from '../components/IdCard';
@@ -46,12 +46,12 @@ function fromServer(err) {
 
 /**
  * MODULE 1 (req 1): log in with a GUC email and password. There is no sign-up; only active accounts
- * may log in (the backend checks that). After logging in, the user goes back to the page they asked for.
+ * may log in (the backend checks that). After logging in, the user always lands on their own dashboard ("/"),
+ * never on the page open before logging out (another account may not even be allowed to see it).
  */
 export default function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const toast = useToast();
 
   const [email, setEmail] = useState('');
@@ -62,12 +62,12 @@ export default function LoginPage() {
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
 
-  const from = location.state?.from?.pathname || '/';
+  const HOME = '/'; // each role's dashboard
 
   // Already logged in (e.g. opened /login again): go straight to the app.
   useEffect(() => {
-    if (user) navigate(from, { replace: true });
-  }, [user, navigate, from]);
+    if (user) navigate(HOME, { replace: true });
+  }, [user, navigate]);
 
   // Show the problem, outline the field it is about, and put the cursor there.
   const showError = (e) => {
@@ -95,7 +95,7 @@ export default function LoginPage() {
     try {
       await login(cleanEmail, password);
       toast('Welcome back.');
-      navigate(from, { replace: true });
+      navigate(HOME, { replace: true });
     } catch (err) {
       showError(fromServer(err));
     } finally {

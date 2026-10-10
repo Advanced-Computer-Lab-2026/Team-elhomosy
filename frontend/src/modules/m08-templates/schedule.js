@@ -25,15 +25,15 @@ export const slotIndexOf = (session) =>
   GUC_SLOTS.findIndex((s) => session.startTime < s.end && s.start < session.endTime);
 
 /**
- * Flatten course rows into calendar sessions: [{ day, startTime, endTime, room, code, type, color }].
- * rows: [{ course: { code }, lectureGroup, tutorialGroup, labGroup }] where each group is a full group object (or null).
+ * Flatten course rows into calendar sessions: [{ day, startTime, endTime, room, code, name, type, color }].
+ * rows: [{ course: { code, name }, lectureGroup, tutorialGroup, labGroup }] where each group is a full group object (or null).
  */
 export function toCalendarSessions(rows) {
   return rows.flatMap((row, i) =>
     GROUP_FIELDS.flatMap(([, field]) => {
       const group = row[field];
       if (!group) return [];
-      return group.sessions.map((s) => ({ ...s, code: row.course.code, type: group.type, color: i % 5 }));
+      return group.sessions.map((s) => ({ ...s, code: row.course.code, name: row.course.name, type: group.type, color: i % 5 }));
     })
   );
 }

@@ -2,7 +2,7 @@ import { GUC_SLOTS } from '../../constants/enums';
 
 /**
  * The API's schedule ({ courses: [{ courseCode, slots: [{ day, slot, type, room }] }] }) -> the sessions WeekGrid
- * draws ({ day, startTime, endTime, room, code, type, color }), with the real GUC slot times (slot 1 = 08:15-09:45).
+ * draws ({ day, startTime, endTime, room, code, name, type, color }), with the real GUC slot times (slot 1 = 08:15-09:45).
  */
 export const toWeekSessions = (schedule) =>
   (schedule?.courses ?? []).flatMap((course, courseIdx) =>
@@ -14,6 +14,7 @@ export const toWeekSessions = (schedule) =>
         endTime: GUC_SLOTS[s.slot - 1].end,
         room: s.room,
         code: course.courseCode,
+        name: course.courseName,
         type: s.type,
         color: courseIdx % 5,
       }))

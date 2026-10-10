@@ -38,7 +38,7 @@ import { useUrlFilters } from "../../../hooks";
 | Group | Components |
 | --- | --- |
 | Actions | `Button`, `IconButton`, `RowActions` |
-| Status & labels | `Badge`, `StatusBadge`, `Tag`, `ReqChip`, `Avatar` |
+| Status & labels | `Badge`, `StatusBadge`, `Tag`, `Avatar` (no requirement tags in the app: `ReqChip` and every `req` prop render nothing) |
 | Forms | `TextField`, `PasswordField`, `Select` (dropdown), `Checkbox`, `Switch`, `SegmentedControl`, `Tabs` |
 | Search & filters | `SearchBar`, `FilterBar`, `FilterChip` + the `useUrlFilters` hook |
 | Content | `Card`, `CardHeader`, `Stat`, `KeyValue`, `Alert`, `Note`, `EmptyState`, `Spinner` |

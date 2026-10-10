@@ -11,6 +11,8 @@ export default function Card({ as: Component = "section", padding, className, st
 }
 
 /** Card title row: teal icon tile, 15px bold title, optional small req label, actions on the right. */
+// `req` is accepted but not shown: the app shows no requirement tags (see ReqChip.jsx).
+// eslint-disable-next-line no-unused-vars
 export function CardHeader({ title, icon, req, action, as: Heading = "h3" }) {
   return (
     <div className="ot-cardhead">
@@ -20,7 +22,6 @@ export function CardHeader({ title, icon, req, action, as: Heading = "h3" }) {
         </span>
       )}
       <Heading className="ot-cardhead__title">{title}</Heading>
-      {req && <span className="ot-minireq">Req {req}</span>}
       {action && <div className="ot-cardhead__action">{action}</div>}
     </div>
   );

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../../api/client';
+import gucLogo from '../assets/guc-logo.png';
+import gucEmblem from '../assets/guc-emblem.png';
 
 /**
  * MODULE 1: the animated GUC ID card on the login page (decorative; logging in does not depend on it).
@@ -83,20 +85,23 @@ function Barcode({ value }) {
   );
 }
 
-/** Simplified GUC mark (three swooshes) + wordmark. */
+/** The official GUC logo (emblem + wordmark + "German University in Cairo"). */
 function GucLogo() {
+  return <img className="idcard__logo" src={gucLogo} alt="GUC German University in Cairo" draggable="false" />;
+}
+
+/** Sponsor mark on the back: the name plus a simple circle-and-bars symbol (drawn, not the real artwork). */
+function SponsorMark() {
   return (
-    <div className="idcard__logo">
-      <svg viewBox="0 0 40 34" className="idcard__mark" aria-hidden="true">
-        <path d="M6 30 C2 18 10 6 24 4" className="idcard__mark-red" />
-        <path d="M11 30 C9 22 14 13 24 10" className="idcard__mark-yellow" />
-        <path d="M16 30 C16 24 20 18 26 16" className="idcard__mark-dark" />
+    <span className="idcard__sponsor">
+      Allianz
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <circle cx="10" cy="10" r="8.6" />
+        <rect x="5.6" y="8" width="2" height="6" />
+        <rect x="9" y="5" width="2" height="9" />
+        <rect x="12.4" y="7" width="2" height="7" />
       </svg>
-      <div>
-        <div className="idcard__wordmark">GUC</div>
-        <div className="idcard__uni">German University in Cairo</div>
-      </div>
-    </div>
+    </span>
   );
 }
 
@@ -237,25 +242,21 @@ export default function IdCard({ email = '' }) {
           {/* ---------- Back ---------- */}
           <div className="idcard__face idcard__back">
             <div className="idcard__back-text">
-              <strong>German University in Cairo</strong>
+              <strong className="idcard__back-title">German University in Cairo</strong>
               <span>New Cairo City - postal code 11835</span>
               <span>Tel.: +202 2758 9990-8</span>
               <span>Fax: +202 2758 1041</span>
               <span>Hotline: 16482</span>
               <span>admission@guc.edu.eg</span>
-              <span className="idcard__sponsor">Allianz</span>
+              <SponsorMark />
               <strong className="idcard__web">www.guc.edu.eg</strong>
             </div>
-            <svg className="idcard__outline" viewBox="0 0 120 120" aria-hidden="true">
-              <path d="M118 6 V118" />
-              <path d="M118 30 C80 30 50 46 34 74" />
-              <path d="M118 44 C88 46 64 60 52 84" />
-              <path d="M20 98 C8 98 4 88 12 80 C22 70 50 70 70 80 C84 88 86 100 72 104 C58 108 40 104 34 96" />
-              <path d="M70 80 C80 74 96 72 118 74" />
-            </svg>
+            <span className="idcard__back-rule" aria-hidden="true" />
+            {/* The GUC emblem in black and white, cut off by the card's bottom-right corner */}
+            <img className="idcard__emblem" src={gucEmblem} alt="" aria-hidden="true" draggable="false" />
             <div className="idcard__back-foot">
-              <span>HID · NFC</span>
-              <span>{scrambledId}</span>
+              <span>© HID Swiss</span>
+              <span className="idcard__serial">1 6B{scrambledId.replace('-', '')} 4210133096</span>
             </div>
           </div>
         </div>

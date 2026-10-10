@@ -1,94 +1,129 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import PageHeader from '../../../components/ui/PageHeader';
-import { useToast } from '../../../components/ui/Toast';
+import { PageHeader, Card, CardHeader, Stat, Badge, EmptyState, Alert, Spinner, Icon } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
+import WeekGrid from '../../m08-templates/components/WeekGrid';
+import '../courses.css';
 
+const TYPE_ORDER = ['lecture', 'tutorial', 'lab'];
+const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
+const TYPE_ICONS = { lecture: 'users', tutorial: 'book', lab: 'grid' };
+const LIST = { label: 'Registered courses', to: '/my-courses' };
+
+/**
+ * MODULE 9, req 33: one of my registered courses with its assigned lecture, tutorial and lab groups
+ * (days, times, rooms, instructors) from GET /api/schedules/me/courses/:courseId.
+ * Without a visible schedule (an advising student before their advisor uploads it) there are no groups yet,
+ * so the page says the schedule is not uploaded yet. The breadcrumb (no back button) leads back to Registered courses.
+ */
 export default function CourseDetailPage() {
   const { courseId } = useParams();
-  const toast = useToast();
+  const { user } = useAuth();
+  const isAdvising = user?.student?.studentType === 'advising';
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    async function fetchDetails() {
-      try {
-        setLoading(true);
-        const { data: response } = await api.get(`/schedules/me/courses/${courseId}`);
-        setData(response.data);
-      } catch (err) {
-        const msg = errorMessage(err);
-        setError(msg);
-        toast(msg, { tone: 'danger' });
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchDetails();
-  }, [courseId, toast]);
+    let alive = true;
+    setData(null);
+    setError('');
+    api
+      .get(`/schedules/me/courses/${courseId}`)
+      .then(({ data: res }) => alive && setData(res.data))
+      .catch((err) => alive && setError(errorMessage(err)));
+    return () => {
+      alive = false;
+    };
+  }, [courseId]);
 
-  if (loading) return <div className="ot-loading">Loading course details...</div>;
-  if (error) return <div className="ot-alert ot-alert--error">{error}</div>;
-  if (!data) return <div className="ot-empty">No details found for this course.</div>;
+  if (error) {
+    return (
+      <>
+        <PageHeader title="Course" breadcrumbs={[LIST, { label: 'Course' }]} />
+        <Alert tone="danger" title="Could not load this course">
+          {error}
+        </Alert>
+      </>
+    );
+  }
+  if (!data) return <Spinner />;
 
-  const { course, offering, assignedGroups } = data;
+  const { course, offering } = data;
+  const groups = [...(data.assignedGroups ?? [])].sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
+  const sessions = groups.flatMap((g) =>
+    g.sessions.map((s) => ({ ...s, code: course.code, name: course.name, type: g.type, color: TYPE_ORDER.indexOf(g.type) })),
+  );
+  const instructors = offering?.instructors?.length ? offering.instructors.join(', ') : 'To be announced';
 
   return (
-    <div className="ot-page">
+    <>
       <PageHeader
-        title={`${course.code} - ${course.name}`}
-        subtitle="Your assigned groups and session details"
+        title={course.name}
+        subtitle={`${course.code}${course.creditHours != null ? ` · ${course.creditHours} credit hours` : ''}`}
+        breadcrumbs={[LIST, { label: course.code }]}
       />
 
-      <div className="ot-grid" style={{ display: 'grid', gap: '24px', marginTop: '24px' }}>
-        {assignedGroups.map((group, idx) => (
-          <div key={idx} className="ot-card">
-            <div style={{
-              padding: '12px 16px',
-              borderBottom: '1px solid var(--border-color)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              background: 'var(--bg-secondary)'
-            }}>
-              <span style={{ fontWeight: 'bold', textTransform: 'uppercase' }}>{group.type} Group</span>
-              <span className="ot-badge" style={{ background: 'var(--primary-bg)', color: 'var(--primary-fg)', padding: '2px 8px', borderRadius: '4px', fontSize: '0.8rem' }}>
-                Group {group.groupNumber}
-              </span>
-            </div>
+      {groups.length > 0 && (
+        <div className="m09-stats">
+          <Stat label="Credit hours" value={course.creditHours ?? '—'} icon="layers" />
+          <Stat
+            label="Weekly sessions"
+            value={sessions.length}
+            icon="clock"
+            hint={groups.length ? groups.map((g) => TYPE_LABELS[g.type]).join(' · ') : undefined}
+          />
+          <Stat label="Instructors" value={offering?.instructors?.length ?? 0} icon="user" hint={offering ? instructors : undefined} />
+        </div>
+      )}
 
-            <div style={{ padding: '16px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-                <div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Sessions</div>
-                  <div style={{ fontSize: '0.9rem' }}>
-                    {group.sessions.map((s, sIdx) => (
-                      <div key={sIdx} style={{ marginBottom: '4px' }}>
-                        {s.day}, {s.startTime}–{s.endTime} · {s.room}
-                      </div>
-                    ))}
+      {groups.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon="calendar"
+            title="Schedule not uploaded yet"
+            description={
+              isAdvising
+                ? 'Your advisor has not uploaded your schedule yet. The lecture, tutorial and lab times and rooms for this course will appear here once it is ready.'
+                : 'You have no groups for this course yet. Its lecture, tutorial and lab times will appear here once you are assigned to a study group.'
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <div className="m09-detail-grid">
+            {groups.map((g) => (
+              <Card key={g._id ?? `${g.type}-${g.groupNumber}`} className="m09-group">
+                <CardHeader
+                  title={TYPE_LABELS[g.type] ?? g.type}
+                  icon={TYPE_ICONS[g.type] ?? 'calendar'}
+                  action={
+                    <Badge tone="info" dot={false}>
+                      Group {g.groupNumber}
+                    </Badge>
+                  }
+                />
+                {g.sessions.map((s) => (
+                  <div key={`${s.day}-${s.startTime}`} className="m09-session">
+                    <span className="m09-session__day">{s.day.slice(0, 3)}</span>
+                    <span className="m09-session__time">
+                      {s.startTime} – {s.endTime}
+                    </span>
+                    <span className="m09-session__room">
+                      <Icon name="pin" size={12} /> {s.room}
+                    </span>
                   </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Instructor(s)</div>
-                  <div style={{ fontSize: '0.9rem' }}>
-                    {offering.instructors?.length > 0
-                      ? offering.instructors.join(', ')
-                      : 'TBA'}
-                  </div>
-                </div>
-              </div>
-            </div>
+                ))}
+              </Card>
+            ))}
           </div>
-        ))}
 
-        {assignedGroups.length === 0 && (
-          <div className="ot-empty" style={{ textAlign: 'center', padding: '40px' }}>
-            No groups have been assigned for this course yet.
-          </div>
-        )}
-      </div>
-    </div>
+          <Card>
+            <CardHeader title="This course in my week" icon="calendar" />
+            <WeekGrid sessions={sessions} showRooms />
+          </Card>
+        </>
+      )}
+    </>
   );
 }

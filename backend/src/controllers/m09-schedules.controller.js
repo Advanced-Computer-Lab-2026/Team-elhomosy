@@ -186,12 +186,15 @@ export const getStudentSchedule = asyncHandler(async (req, res) => {
 
 export const getScheduleCourses = asyncHandler(async (req, res) => {
   const studentId = req.user.role === 'student' ? req.user._id : req.params.studentId;
-  const { courses } = await getRegisteredCoursesData(studentId, req.user);
+  const { courses, hasSchedule } = await getRegisteredCoursesData(studentId, req.user);
+  const currentTerm = await Term.findOne({ isCurrent: true });
 
   res.json({
     success: true,
     items: courses,
-    total: courses.length
+    total: courses.length,
+    hasSchedule, // false = no visible schedule yet (e.g. an advising student before their advisor uploads it)
+    term: currentTerm ? `${currentTerm.season} ${currentTerm.academicYear}` : null
   });
 });
 
@@ -210,7 +213,7 @@ export const getCourseDetail = asyncHandler(async (req, res) => {
     return res.json({
       success: true,
       data: {
-        course: { code: course.code, name: course.name },
+        course: { code: course.code, name: course.name, creditHours: course.credits },
         offering: null,
         assignedGroups: [] // Frontend handles this as "Groups not assigned yet"
       }

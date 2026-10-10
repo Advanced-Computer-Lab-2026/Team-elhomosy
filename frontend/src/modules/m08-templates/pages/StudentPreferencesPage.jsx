@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Alert, Button, Card, CardHeader, PageHeader, Spinner, Tag } from '../../../components/ui';
+import { useParams } from 'react-router-dom';
+import { Alert, Card, CardHeader, PageHeader, Spinner, Tag } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
+import { useAuth } from '../../../context/AuthContext';
 import { fetchStudentPreferences } from '../api';
 import PreferencesView from '../components/PreferencesView';
 
@@ -15,6 +16,8 @@ const formatDateTime = (d) =>
  */
 export default function StudentPreferencesPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const isCoordinator = user?.role === 'coordinator';
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
@@ -27,9 +30,11 @@ export default function StudentPreferencesPage() {
   }, [id]);
 
   const student = data?.student;
+  // Coordinators reach students through the Students page, advisors through Advising students.
+  const base = isCoordinator ? { label: 'Students', to: '/students' } : { label: 'Advising students', to: '/advising-students' };
   const crumbs = [
-    { label: 'Advising students', to: '/advising-students' },
-    { label: student?.fullName ?? 'Student', to: `/advising-students/${id}` },
+    base,
+    { label: student?.fullName ?? 'Student', to: `${base.to}/${id}` },
     { label: 'Preferences' },
   ];
 
@@ -44,11 +49,6 @@ export default function StudentPreferencesPage() {
       {error && (
         <>
           <Alert tone="danger" title="Could not load the preferences">{error}</Alert>
-          <div>
-            <Button as={Link} to="/advising-students" icon="arrowLeft">
-              Back to advising students
-            </Button>
-          </div>
         </>
       )}
       {!data && !error && <Spinner />}
