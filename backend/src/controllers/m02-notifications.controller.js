@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { User, Notification, Term } from '../models/index.js';
+import { User, Notification } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { paging } from '../utils/query.js';
@@ -9,7 +9,6 @@ import { sendEmail, otpEmail, passwordChangedEmail } from '../utils/email.js';
 import { createNotification } from '../utils/notify.js';
 import { env } from '../config/env.js';
 import { EMAIL_DOMAINS } from '../constants/enums.js';
-import { buildNotifications } from '../seed/modules/m02-notifications.js';
 
 /**
  * MODULE 2: Email, OTP & Notifications.
@@ -173,32 +172,6 @@ export const resetPassword = asyncHandler(async (req, res) => {
   res.json({ message: 'Password updated. You can now log in with your new password.' });
 });
 
-// ---------------------------------------------------------------- starter notifications   (req 5)
-
-/**
- * An account with NO notifications at all gets its starter set the first time it loads them: the same role-based
- * content `npm run seed` and `npm run seed:notifications` create. So the page is never empty on a database that
- * was filled before the notification seed existed, and nobody has to run a script by hand before a demo.
- * Accounts that already have any notification (seeded or real) are never touched.
- */
-const starterInProgress = new Map(); // userId -> promise, so the bell and the page loading together add them once
-
-function ensureStarterNotifications(user) {
-  const key = String(user._id);
-  if (!starterInProgress.has(key)) {
-    const work = (async () => {
-      if (await Notification.exists({ user: user._id })) return;
-      const [everyone, currentTerm] = await Promise.all([User.find({}), Term.findOne({ isCurrent: true })]);
-      const rows = (await buildNotifications(currentTerm, everyone)).filter((r) => String(r.user) === key);
-      if (rows.length) await Notification.insertMany(rows);
-    })()
-      .catch((err) => console.error(`Starter notifications for ${user.email} failed:`, err.message))
-      .finally(() => starterInProgress.delete(key));
-    starterInProgress.set(key, work);
-  }
-  return starterInProgress.get(key);
-}
-
 // ---------------------------------------------------------------- GET /api/notifications   (req 5)
 
 /**
@@ -207,7 +180,6 @@ function ensureStarterNotifications(user) {
  * 200 { items, total, page, limit, unreadCount }
  */
 export const listMyNotifications = asyncHandler(async (req, res) => {
-  await ensureStarterNotifications(req.user);
   const { page, limit, skip } = paging(req.query);
   const mine = { user: req.user._id };
   const filter = { ...mine };
@@ -226,7 +198,6 @@ export const listMyNotifications = asyncHandler(async (req, res) => {
 
 /** For bells and sidebar badges.   200 { unreadCount } */
 export const unreadCount = asyncHandler(async (req, res) => {
-  await ensureStarterNotifications(req.user);
   const count = await Notification.countDocuments({ user: req.user._id, isRead: false });
   res.json({ unreadCount: count });
 });

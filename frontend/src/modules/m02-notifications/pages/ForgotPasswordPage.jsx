@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Card, Icon, Note, PasswordField, TextField } from '../../../components/ui';
+import { Alert, Button, Card, Icon, Note, PasswordField, ReqChip, TextField } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { requestOtp, verifyOtp, resetPassword } from '../api';
 import Stepper from '../components/Stepper';
@@ -110,7 +110,10 @@ export default function ForgotPasswordPage() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-          <h1 className="ot-pagehead__title">Reset password</h1>
+          <div className="ot-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
+            <h1 className="ot-pagehead__title">Reset password</h1>
+            <ReqChip req="2" />
+          </div>
           <span className="ot-pagehead__sub">
             {step === 0 && 'We will email a one-time password to your GUC email.'}
             {step === 1 && 'Enter the 6-digit code we emailed you.'}
