@@ -3,7 +3,7 @@ import api, { errorMessage } from '../../../api/client';
 import PageHeader from '../../../components/ui/PageHeader';
 import { useToast } from '../../../components/ui/Toast';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Card, EmptyState, Icon, Spinner } from '../../../components/ui';
+import { Alert, Button, Card, EmptyState, Spinner } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { toWeekSessions } from '../schedule';
@@ -104,8 +104,8 @@ export default function MySchedulePage() {
       clone.style.padding = '20px';
       clone.style.backgroundColor = 'white';
 
-      // Hide the action buttons in the clone
-      const actions = clone.querySelector('.ot-actions');
+      // Hide the header buttons and the notification bell in the clone
+      const actions = clone.querySelector('.ot-pagehead__actions');
       if (actions) actions.style.display = 'none';
 
       document.body.appendChild(clone);
@@ -135,26 +135,24 @@ export default function MySchedulePage() {
   };
 
   return (
-    <div className="ot-page">
+    <div className="ot-page" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Print / Download sit in the header, on the same line as the notification bell */}
       <PageHeader
         title="My Weekly Schedule"
         subtitle="Your courses and time slots for the current term"
+        actions={
+          schedule.status === 'processed' && (
+            <>
+              <Button onClick={handlePrint} variant="secondary" icon="printer">
+                Print schedule
+              </Button>
+              <Button onClick={handleDownloadPdf} variant="primary" icon="download">
+                Download PDF
+              </Button>
+            </>
+          )
+        }
       />
-
-      <div className="ot-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginBottom: '24px' }}>
-        {schedule.status === 'processed' && (
-          <>
-            <Button onClick={handlePrint} variant="secondary">
-              <Icon name="printer" size={16} style={{ marginRight: '8px' }} />
-              Print Schedule
-            </Button>
-            <Button onClick={handleDownloadPdf} variant="primary">
-              <Icon name="download" size={16} style={{ marginRight: '8px' }} />
-              Download PDF
-            </Button>
-          </>
-        )}
-      </div>
 
       <div className="ot-schedule-container">
         <WeekGrid sessions={finalSessions} showRooms />
@@ -163,7 +161,7 @@ export default function MySchedulePage() {
       <style>{`
         @media print {
           /* Hide sidebar, navbar, and action buttons */
-          nav, .ot-sidebar, .ot-actions, .ot-header, .ot-footer, .ot-page-header-actions {
+          nav, .ot-sidebar, .ot-header, .ot-footer, .ot-pagehead__actions {
             display: none !important;
           }
 
