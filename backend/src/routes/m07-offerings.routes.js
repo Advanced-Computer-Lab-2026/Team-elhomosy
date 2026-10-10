@@ -8,6 +8,7 @@ import {
   getOffering,
   createOffering,
   addGroup,
+  addGroups,
   updateGroup,
   updateOffering,
   deleteGroup,
@@ -26,6 +27,7 @@ import {
  *   22 GET /api/offerings/available-courses (course picker)  <- done
  *   22 POST /api/offerings (creates a draft offering, no groups yet)  <- done
  *   22 POST /api/offerings/:id/groups  (add a group)                  <- done
+ *   22 POST /api/offerings/:id/groups/bulk  (add several at once)     <- done
  *   25 PUT  /api/offerings/:id  and PUT /api/offerings/:id/groups/:groupId  <- done
  *   26 DELETE /api/offerings/:id  and DELETE /api/offerings/:id/groups/:groupId  <- done
  *   27 PATCH /api/offerings/publish { offeringIds, isPublished }      <- done
@@ -43,6 +45,7 @@ router.post('/', protect, authorize(ROLES.ADMIN), createOffering);
 
 // req 22 / 25 / 26: groups inside an offering
 router.post('/:id/groups', protect, authorize(ROLES.ADMIN), addGroup);
+router.post('/:id/groups/bulk', protect, authorize(ROLES.ADMIN), addGroups);
 router.put('/:id/groups/:groupId', protect, authorize(ROLES.ADMIN), updateGroup);
 router.delete('/:id/groups/:groupId', protect, authorize(ROLES.ADMIN), deleteGroup);
 
