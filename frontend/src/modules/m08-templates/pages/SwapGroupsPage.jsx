@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, CardHeader, DataTable, EmptyState, KeyValue, Modal, NameCell, PageHeader, Spinner, Tag } from '../../../components/ui';
+import { Alert, Badge, Button, Card, CardHeader, DataTable, EmptyState, KeyValue, Modal, NameCell, PageHeader, Spinner, Tag } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { DAYS } from '../../../constants/enums';
 import { fetchSwapDestinations } from '../api';
@@ -24,11 +24,20 @@ function weekSummary(entries) {
 const formatDate = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const daysOffText = (s) => (s.daysOff.length ? s.daysOff.join(', ') : 'None');
 
+/** The swap period ends at the END of the deadline day (no deadline = still open). */
+const swapClosed = (deadline) => {
+  if (!deadline) return false;
+  const end = new Date(deadline);
+  end.setHours(23, 59, 59, 999);
+  return Date.now() > end.getTime();
+};
+
 /**
  * Swap groups (Module 8, req 34, normal students): every study group the student could move to in a whole-schedule
  * swap (same term, same major and semester, exactly the same courses). Each card gives the week at a glance
  * (days off, earliest start, latest end, a mini week); "View full schedule" shows every class with its time and room.
  * "Desired" marks the groups the student would like; sending the swap request is not available yet (req 35).
+ * After the swap deadline the groups can still be compared, but none can be marked as desired.
  */
 export default function SwapGroupsPage() {
   const [data, setData] = useState(null);
@@ -45,6 +54,7 @@ export default function SwapGroupsPage() {
   const current = data?.current;
   const groups = useMemo(() => (data?.groups ?? []).map((g) => ({ ...g, summary: weekSummary(g.entries) })), [data]);
   const courses = current?.entries.map((e) => e.course) ?? [];
+  const closed = swapClosed(data?.term?.swapDeadline);
 
   const toggleDesired = (id) =>
     setDesired((cur) => {
@@ -75,7 +85,16 @@ export default function SwapGroupsPage() {
         <>
           {/* Just which group they are in: their own timetable is on My Schedule */}
           <Card>
-            <CardHeader title={`Your group: ${current.studyGroup}`} icon="users" action={<Tag>Swap deadline {formatDate(data.term.swapDeadline)}</Tag>} />
+            <CardHeader title={`Your group: ${current.studyGroup}`} icon="users" action={
+                data.term.swapDeadline ? (
+                  closed ? (
+                    <Badge tone="neutral">Swap closed {formatDate(data.term.swapDeadline)}</Badge>
+                  ) : (
+                    <Tag>Swap deadline {formatDate(data.term.swapDeadline)}</Tag>
+                  )
+                ) : null
+              }
+            />
             <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
               <span className="ot-muted" style={{ fontSize: 14 }}>Your courses:</span>
               {courses.map((c) => (
@@ -83,6 +102,12 @@ export default function SwapGroupsPage() {
               ))}
             </div>
           </Card>
+
+          {closed && (
+            <Alert tone="warning" title="The swap deadline has passed">
+              Swaps closed on {formatDate(data.term.swapDeadline)}. You can still compare the groups, but you can no longer mark one as desired.
+            </Alert>
+          )}
 
           <h2 style={{ margin: 0, fontSize: 18 }}>Eligible groups</h2>
 
@@ -93,16 +118,18 @@ export default function SwapGroupsPage() {
           ) : (
             <div className="ot-grid ot-grid--2" style={{ gap: 'var(--space-4)', alignItems: 'start' }}>
               {groups.map((g) => {
-                const isDesired = desired.has(g._id);
+                const isDesired = !closed && desired.has(g._id);
                 return (
                   <Card key={g._id} style={isDesired ? { boxShadow: '0 0 0 2px var(--primary)' } : undefined}>
                     <CardHeader
                       title={`Group ${g.groupNumber} · ${g.studyGroup}`}
                       icon="users"
                       action={
+                        closed ? null : (
                         <Button size="sm" variant={isDesired ? 'primary' : 'secondary'} icon={isDesired ? 'check' : 'plus'} onClick={() => toggleDesired(g._id)} aria-pressed={isDesired}>
                           {isDesired ? 'Desired' : 'Mark as desired'}
                         </Button>
+                        )
                       }
                     />
                     <div className="ot-col" style={{ gap: 'var(--space-4)' }}>

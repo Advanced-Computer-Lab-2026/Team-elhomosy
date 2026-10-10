@@ -59,11 +59,6 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
       <>
         <PageHeader title="Student" breadcrumbs={crumbs} />
         <Alert tone="danger">{error}</Alert>
-        <div>
-          <Button as={Link} to={list.to} icon="arrowLeft">
-            Back to {list.label.toLowerCase()}
-          </Button>
-        </div>
       </>
     );
   }

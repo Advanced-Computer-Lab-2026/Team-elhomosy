@@ -8,7 +8,8 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed": "node src/seed/index.js",
-    "token": "node scripts/devToken.js"
+    "token": "node scripts/devToken.js",
+    "seed:notifications": "node scripts/seedNotifications.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

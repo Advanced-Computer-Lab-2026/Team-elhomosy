@@ -1,86 +1,152 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import PageHeader from '../../../components/ui/PageHeader';
-import { useToast } from '../../../components/ui/Toast';
-import { DataTable } from '../../../components/ui';
+import { PageHeader, Stat, Card, EmptyState, Alert, Spinner, Button, Icon } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
+import '../courses.css';
 
+const TYPE_ORDER = ['lecture', 'tutorial', 'lab'];
+const TYPE_SHORT = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
+
+/**
+ * MODULE 9, req 32: my registered courses this term, the credit hours of each and my total.
+ * Courses come from GET /api/schedules/me/courses: the courses of my visible schedule, or, while there is none yet
+ * (an advising student before their advisor uploads the schedule), my in-progress courses (Module 10's records),
+ * the same list as Academic history -> Current. Each course opens its details (req 33).
+ */
 export default function RegisteredCoursesPage() {
-  const navigate = useNavigate();
-  const toast = useToast();
-  const [schedule, setSchedule] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { user } = useAuth();
+  const isAdvising = user?.student?.studentType === 'advising';
+  const [data, setData] = useState(null); // { items, total, hasSchedule, term }
+  const [typesByCourse, setTypesByCourse] = useState({}); // courseId -> ['lecture', 'tutorial', ...]
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    async function fetchSchedule() {
-      try {
-        setLoading(true);
-        const { data } = await api.get('/schedules/me');
-        setSchedule(data.data);
-      } catch (err) {
-        const msg = errorMessage(err);
-        setError(msg);
-        toast(msg, { tone: 'danger' });
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchSchedule();
-  }, [toast]);
+    let alive = true;
+    api
+      .get('/schedules/me/courses')
+      .then(({ data: res }) => {
+        if (!alive) return;
+        setData(res);
+        if (!res.hasSchedule) return;
+        // Which session types each course has (shown on its card).
+        api
+          .get('/schedules/me')
+          .then(({ data: s }) => {
+            if (!alive || !s.data) return;
+            const map = {};
+            for (const c of s.data.courses) map[String(c.courseId)] = TYPE_ORDER.filter((t) => c.slots.some((sl) => sl.type === t));
+            setTypesByCourse(map);
+          })
+          .catch(() => {}); // the cards still show without the session types
+      })
+      .catch((err) => alive && setError(errorMessage(err)));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
-  if (loading) return <div className="ot-loading">Loading your registered courses...</div>;
-  if (error) return <div className="ot-alert ot-alert--error">{error}</div>;
-
-  const courses = schedule?.courses || [];
-  const totalCredits = courses.reduce((sum, course) => sum + (course.credits || 0), 0) || 0;
-  const totalCourses = courses.length;
-
-  const coursesData = courses.map(course => ({
-    id: course.courseId,
-    code: course.courseCode,
-    name: course.courseName,
-    credits: course.credits || 0,
-  })) || [];
-
-  const columns = [
-    { key: 'code', header: 'Course Code' },
-    { key: 'name', header: 'Course Name' },
-    { key: 'credits', header: 'Credit Hours' },
-  ];
+  const courses = data?.items ?? [];
+  const totalCredits = courses.reduce((sum, c) => sum + (c.credits || 0), 0);
+  const scheduleReady = Boolean(data?.hasSchedule);
 
   return (
-    <div className="ot-page">
+    <>
       <PageHeader
-        title="My Registered Courses"
-        subtitle="List of all courses you are registered for this term"
+        title="Registered courses"
+        subtitle={data?.term ? `Your courses for ${data.term}. Open a course to see its lecture, tutorial and lab details.` : 'Your courses this term.'}
+        actions={
+          <Button icon="calendar" as={Link} to="/my-schedule">
+            My schedule
+          </Button>
+        }
       />
 
-      <div className="ot-schedule-summary" style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '24px', marginBottom: '32px' }}>
-        <div className="ot-card">
-          <div style={{ padding: '16px', borderBottom: '1px solid var(--border-color)', fontWeight: 'bold' }}>
-            Course List
-          </div>
-          <DataTable
-            rows={coursesData}
-            columns={columns}
-            onRowClick={(row) => navigate(`/my-courses/${row.id}`)}
-          />
-        </div>
+      {error && <Alert tone="danger" title="Could not load your courses">{error}</Alert>}
+      {!error && !data && <Spinner />}
 
-        <div className="ot-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', padding: '24px', background: 'var(--primary-bg', color: 'var(--primary-fg)', borderRadius: '8px' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div>
-              <div style={{ fontSize: '0.9rem', opacity: 0.8, marginBottom: '4px' }}>Total Registered Credits</div>
-              <div style={{ fontSize: '2.5rem', fontWeight: 'bold' }}>{totalCredits}</div>
-            </div>
-            <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: '16px' }}>
-              <div style={{ fontSize: '0.9rem', opacity: 0.8, marginBottom: '4px' }}>Number of Courses</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{totalCourses}</div>
-            </div>
+      {data && (
+        <>
+          <div className="m09-stats">
+            <Stat label="Registered courses" value={courses.length} icon="book" hint={data.term ?? undefined} />
+            <Stat label="Total credit hours" value={totalCredits} icon="layers" hint="Sum of all registered courses" />
+            <Stat
+              label="Schedule"
+              value={scheduleReady ? 'Uploaded' : 'Not uploaded yet'}
+              icon={scheduleReady ? 'checkCircle' : 'clock'}
+              hint={scheduleReady ? 'Lecture, tutorial and lab times are set' : isAdvising ? 'Your advisor will upload it' : 'Waiting for your study group'}
+            />
           </div>
-        </div>
-      </div>
-    </div>
+
+          {!scheduleReady && courses.length > 0 && (
+            <Alert tone="info" title="Your schedule is not uploaded yet">
+              {isAdvising
+                ? 'These are the courses you are registered for. Your advisor has not uploaded your schedule yet, so lecture, tutorial and lab times will appear once it is ready.'
+                : 'These are the courses you are registered for. Lecture, tutorial and lab times will appear once you are assigned to a study group.'}
+            </Alert>
+          )}
+
+          {courses.length === 0 ? (
+            <Card>
+              <EmptyState icon="book" title="No registered courses" description="You are not registered for any course this term yet." />
+            </Card>
+          ) : (
+            <>
+              <div className="m09-course-grid">
+                {courses.map((c, i) => {
+                  const tone = (i % 5) + 1;
+                  const types = typesByCourse[String(c.courseId)] ?? [];
+                  return (
+                    <Link
+                      key={c.courseId}
+                      to={`/my-courses/${c.courseId}`}
+                      className="m09-course"
+                      style={{
+                        '--m09-accent': `var(--course-${tone}-fg)`,
+                        '--m09-accent-bg': `var(--course-${tone}-bg)`,
+                        '--m09-accent-fg': `var(--course-${tone}-fg)`,
+                      }}
+                    >
+                      <div className="m09-course__top">
+                        <span className="m09-course__code">{c.code}</span>
+                        <span className="m09-course__credits">
+                          <strong>{c.credits}</strong>
+                          <span>credit hrs</span>
+                        </span>
+                      </div>
+                      <h3 className="m09-course__name">{c.name}</h3>
+                      <div className="m09-course__foot">
+                        {types.length > 0 ? (
+                          <span className="m09-course__types">
+                            {types.map((t) => (
+                              <span key={t} className="m09-type">
+                                {TYPE_SHORT[t]}
+                              </span>
+                            ))}
+                          </span>
+                        ) : (
+                          <span>{scheduleReady ? 'No sessions yet' : 'Schedule not uploaded yet'}</span>
+                        )}
+                        <span className="m09-course__open">
+                          Details <Icon name="chevRight" size={14} />
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+              <div className="m09-total">
+                <span>
+                  <strong>{courses.length}</strong> course{courses.length === 1 ? '' : 's'}
+                </span>
+                <span>
+                  <strong>{totalCredits}</strong> credit hours in total
+                </span>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </>
   );
 }
