@@ -23,6 +23,7 @@ import { GUC_SLOTS } from '../../../constants/enums';
 import { fetchOffering, deleteGroup, deleteOffering, setPublished } from '../api';
 import GroupFormDrawer from './GroupFormDrawer';
 import EditOfferingDrawer from './EditOfferingDrawer';
+import AddGroupsDrawer from './AddGroupsDrawer';
 
 /**
  * MODULE 7: the RIGHT panel of the Course offerings page. One offering, its info and all its groups.
@@ -92,6 +93,7 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
 
   const [groupForm, setGroupForm] = useState({ open: false, group: null }); // group: null = add a new one
   const [editOpen, setEditOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false); // the "add several groups" drawer
   const [confirm, setConfirm] = useState(null); // { kind: 'group', group } | { kind: 'offering' }
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(''); // e.g. "cannot be unpublished: students already have it"
@@ -202,15 +204,16 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
   let dialog = null;
   if (confirm?.kind === 'group') {
     const g = confirm.group;
-    dialog =
-      g.assignedCount > 0
-        ? { title: `${groupName(g)} can't be deleted`, text: `${students(g.assignedCount)} assigned to it. Move or remove them first.`, blocked: true }
-        : { title: `Delete ${groupName(g).toLowerCase()}?`, text: `${course.code} ${groupName(g).toLowerCase()} and its sessions will be removed. This can't be undone.` };
+    if (g.assignedCount > 0) dialog = { title: `${groupName(g)} can't be deleted`, text: `${students(g.assignedCount)} assigned to it. Move or remove them first.`, blocked: true };
+    else if (g.usedBy?.length > 0)
+      dialog = { title: `${groupName(g)} can't be deleted`, text: `It is used by the schedule template${g.usedBy.length === 1 ? '' : 's'} ${g.usedBy.join(', ')}. Remove it from ${g.usedBy.length === 1 ? 'that template' : 'those templates'} first.`, blocked: true };
+    else dialog = { title: `Delete ${groupName(g).toLowerCase()}?`, text: `${course.code} ${groupName(g).toLowerCase()} and its sessions will be removed. This can't be undone.` };
   } else if (confirm?.kind === 'offering') {
-    dialog =
-      offeringStudents > 0
-        ? { title: `${course.code} can't be deleted`, text: `${students(offeringStudents)} assigned to its groups. Move or remove them first.`, blocked: true }
-        : { title: `Delete the ${course.code} offering?`, text: `All its groups will be removed from ${term.name}. The course stays in the catalogue. This can't be undone.` };
+    const templates = offering.usedByTemplates ?? [];
+    if (offeringStudents > 0) dialog = { title: `${course.code} can't be deleted`, text: `${students(offeringStudents)} assigned to its groups. Move or remove them first.`, blocked: true };
+    else if (templates.length > 0)
+      dialog = { title: `${course.code} can't be deleted`, text: `It is used by the schedule template${templates.length === 1 ? '' : 's'} ${templates.join(', ')}. Remove it from ${templates.length === 1 ? 'that template' : 'those templates'} first.`, blocked: true };
+    else dialog = { title: `Delete the ${course.code} offering?`, text: `All its groups will be removed from ${term.name}. The course stays in the catalogue. This can't be undone.` };
   }
 
   return (
@@ -250,8 +253,8 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
             <strong>Groups</strong>
             <SegmentedControl label="Group type" options={TYPE_TABS} value={typeFilter} onChange={setTypeFilter} />
           </div>
-          <Button size="sm" icon="plus" onClick={() => setGroupForm({ open: true, group: null })}>
-            Add group
+          <Button size="sm" icon="plus" onClick={() => setAddOpen(true)}>
+            Add groups
           </Button>
         </div>
 
@@ -260,7 +263,16 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
           rows={rows}
           columns={[
             { key: 'type', header: 'Type', render: (g) => <Tag>{TYPE_SHORT[g.type]}</Tag> },
-            { key: 'groupNumber', header: 'Group', render: (g) => <strong>{groupCode(g)}</strong> },
+            {
+              key: 'groupNumber',
+              header: 'Group',
+              render: (g) => (
+                <div>
+                  <strong>{groupCode(g)}</strong>
+                  {g.usedBy?.length > 0 && <div className="ot-muted" title="Schedule templates (Module 8) that use this group">In {g.usedBy.join(', ')}</div>}
+                </div>
+              ),
+            },
             { key: 'day', header: 'Day', render: (g) => perSession(g, (s) => <span title={s.day}>{s.day.slice(0, 3)}</span>) },
             { key: 'slot', header: 'Slot', render: (g) => perSession(g, (s) => <SlotCell {...s} />) },
             {
@@ -295,7 +307,7 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
               title="No groups"
               description={typeFilter === 'all' ? 'This offering has no groups yet.' : `This offering has no ${typeFilter} groups.`}
               action={
-                <Button icon="plus" onClick={() => setGroupForm({ open: true, group: null })}>
+                <Button icon="plus" onClick={() => setAddOpen(true)}>
                   Add group
                 </Button>
               }
@@ -304,7 +316,7 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
         />
 
         <Note>
-          Remaining seats are calculated. Edits that clash or drop capacity below assigned are blocked; groups with students cannot be deleted.
+          Remaining seats are calculated. Edits that clash or drop capacity below assigned are blocked; groups with students, or used by a schedule template, cannot be deleted.
         </Note>
       </div>
 
@@ -315,6 +327,7 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
         onClose={() => setGroupForm({ open: false, group: null })}
         onSaved={applyUpdate}
       />
+      <AddGroupsDrawer open={addOpen} offering={offering} onClose={() => setAddOpen(false)} onSaved={applyUpdate} />
       <EditOfferingDrawer open={editOpen} offering={offering} onClose={() => setEditOpen(false)} onSaved={applyUpdate} />
       <ConfirmDialog
         open={Boolean(dialog)}
