@@ -20,7 +20,7 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  * rowHeight / showRooms: fine-tune (e.g. a tight full schedule that still shows rooms)
  */
 export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover, rowHeight, showRooms }) {
-  const minHeight = rowHeight ?? (compact ? 48 : 66);
+  const minHeight = rowHeight ?? (compact ? 44 : 66); // compact (pop-ups): 6 rows fit a 768px-high laptop screen
   const rooms = showRooms ?? !compact;
 
   return (
@@ -61,7 +61,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
                     style={{ height: 'auto', minHeight, ...firstRow, display: 'flex', flexDirection: 'column', gap: 3 }}
                   >
                     {here.map((s, k) => (
-                      <Block key={k} s={s} clash={!s.variant && chosenHere > 1} stacked={here.length > 1} rooms={rooms} hoverKey={hoverKey} onHover={onHover} />
+                      <Block key={k} s={s} clash={!s.variant && chosenHere > 1} stacked={here.length > 1} rooms={rooms} compact={compact} hoverKey={hoverKey} onHover={onHover} />
                     ))}
                   </div>
                 );
@@ -74,7 +74,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
   );
 }
 
-function Block({ s, clash, stacked, rooms, hoverKey, onHover }) {
+function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover }) {
   const bg = `var(--course-${s.color + 1}-bg)`;
   const fg = `var(--course-${s.color + 1}-fg)`;
   const hovered = s.groupKey && s.groupKey === hoverKey;
@@ -107,8 +107,9 @@ function Block({ s, clash, stacked, rooms, hoverKey, onHover }) {
         {s.variant === 'blocked' && <Icon name="alert" size={12} />}
         {s.variant === 'swap' && <Icon name="swap" size={12} />}
       </div>
+      {/* course name: up to 2 lines, 1 line in compact grids (pop-ups) */}
       {s.name && !stacked && (
-        <span className="ot-sched__name" style={{ font: '500 11px/1.25 var(--font-sans)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', opacity: 0.9 }}>
+        <span className="ot-sched__name" style={{ font: '500 11px/1.25 var(--font-sans)', display: '-webkit-box', WebkitLineClamp: compact ? 1 : 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', opacity: 0.9 }}>
           {s.name}
         </span>
       )}
