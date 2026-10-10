@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Card, CardHeader, DataTable, EmptyState, KeyValue, Modal, NameCell, PageHeader, Spinner, Tag } from '../../../components/ui';
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, KeyValue, Modal, PageHeader, Spinner, Tag } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { DAYS } from '../../../constants/enums';
 import { fetchSwapDestinations } from '../api';
-import { GROUP_FIELDS, TYPE_LABEL, sessionsText, shortDay, toCalendarSessions } from '../schedule';
+import { shortDay, toCalendarSessions } from '../schedule';
 import WeekGrid from '../components/WeekGrid';
 import MiniWeek from '../components/MiniWeek';
 
@@ -88,7 +88,7 @@ export default function SwapGroupsPage() {
             <CardHeader title={`Your group: ${current.studyGroup}`} icon="users" action={
                 data.term.swapDeadline ? (
                   closed ? (
-                    <Badge tone="neutral">Swap closed {formatDate(data.term.swapDeadline)}</Badge>
+                    <Badge tone="danger">Swap closed {formatDate(data.term.swapDeadline)}</Badge>
                   ) : (
                     <Tag>Swap deadline {formatDate(data.term.swapDeadline)}</Tag>
                   )
@@ -153,7 +153,7 @@ export default function SwapGroupsPage() {
         </>
       )}
 
-      {/* The detailed view: every class with its course, type, time and room, then the course list */}
+      {/* The detailed view: every class with its course, type, time and room */}
       <Modal
         open={Boolean(open)}
         onClose={() => setOpen(null)}
@@ -162,24 +162,8 @@ export default function SwapGroupsPage() {
         description={open ? `Days off: ${daysOffText(open.summary)} · Earliest start ${open.summary.earliest} · Latest end ${open.summary.latest}` : ''}
         width={1080}
       >
-        {open && (
-          <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
-            <WeekGrid sessions={open.summary.sessions} compact rowHeight={52} showRooms />
-            <DataTable
-              caption="Courses in this group"
-              rows={open.entries}
-              rowKey="offering"
-              columns={[
-                { key: 'course', header: 'Course', render: (e) => <NameCell name={e.course.code} sub={e.course.name} /> },
-                ...GROUP_FIELDS.map(([type, field]) => ({
-                  key: field,
-                  header: TYPE_LABEL[type],
-                  render: (e) => (e[field] ? `${TYPE_LABEL[type]} ${e[field].groupNumber} · ${sessionsText(e[field])}` : '—'),
-                })),
-              ]}
-            />
-          </div>
-        )}
+        {/* Only the week grid: full-size blocks with course name, type and room (no course table underneath) */}
+        {open && <WeekGrid sessions={open.summary.sessions} showRooms />}
       </Modal>
     </>
   );

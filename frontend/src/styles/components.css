@@ -199,8 +199,13 @@
 .ot-sidebar__urole { font: 400 12px var(--font-sans); color: var(--sidebar-muted); }
 
 /* Overlays */
-.ot-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(15,15,20,.45); display: flex; align-items: center; justify-content: center; padding: 20px; }
-.ot-modal { width: 100%; max-width: 560px; background: var(--surface); border-radius: var(--radius-modal); padding: 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: var(--shadow-modal); }
+.ot-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(15,15,20,.45); display: flex; align-items: center; justify-content: center; padding: 32px 20px; }
+/* A dialog always keeps 32px of space above and below; only content that is really taller than the screen scrolls. */
+.ot-modal { width: 100%; max-width: 560px; max-height: calc(100vh - 64px); overflow-y: auto; background: var(--surface); border-radius: var(--radius-modal); padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: var(--shadow-modal); }
+.ot-modal > * { flex-shrink: 0; } /* when a tall dialog scrolls, its parts keep their size */
+.ot-modal > [hidden] { display: none; } /* a hidden part must not add an empty gap */
+.ot-modal .ot-table th { padding-top: 8px; padding-bottom: 8px; }
+.ot-modal .ot-table td { padding-top: 7px; padding-bottom: 7px; }
 .ot-modal__head { display: flex; align-items: center; gap: 10px; }
 .ot-modal__title { margin: 0; font: 700 18px var(--font-sans); }
 .ot-modal__desc { font: 400 12px var(--font-sans); color: var(--muted); }
@@ -240,7 +245,7 @@
 .ot-sched__row1 .ot-sched__day, .ot-sched__row1 .ot-sched__cell { border-top: none; }
 .ot-sched__block { height: 100%; border-radius: 9px; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between; border: none; width: 100%; text-align: left; font-family: var(--font-sans); cursor: default; }
 .ot-sched__block[data-clickable="true"] { cursor: pointer; }
-.ot-sched__code { font: 700 12px var(--font-sans); }
+.ot-sched__code { font: 700 12px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ot-sched__type { font: 800 10px var(--font-sans); letter-spacing: .05em; border-radius: 5px; padding: 1px 5px; background: rgba(255,255,255,.55); }
 .ot-sched__room { display: flex; align-items: center; gap: 4px; font: 500 11px var(--font-sans); }
 .ot-sched__off { grid-column: span 5; border-left: 1px solid var(--border); border-top: 1px solid var(--border); height: 66px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 13px var(--font-sans); color: var(--muted); background: repeating-linear-gradient(135deg, var(--surface), var(--surface) 8px, var(--surface-alt) 8px, var(--surface-alt) 16px); }
