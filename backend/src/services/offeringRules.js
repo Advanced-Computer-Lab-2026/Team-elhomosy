@@ -218,6 +218,37 @@ export function assertGroupChangeValid({ offering, group, existingGroup, termOff
   throwIfConflicts(findConflicts(candidate, offering, all));
 }
 
+// ---------------------------------------------------------------- Module 8 templates (409)
+
+/*
+ * `usages` = the schedule templates (Module 8) that use one offering: [{ label: '7CS1', groupIds: ['<group _id>', ...] }].
+ * The controller reads them from the ScheduleTemplate collection. A template points at specific groups, so deleting
+ * one of them, or the whole offering, or unpublishing it, would break that template even before any student is
+ * assigned (Product Manager: block it).
+ */
+const listLabels = (labels) => (labels.length <= 3 ? labels.join(', ') : `${labels.slice(0, 3).join(', ')} and ${labels.length - 3} more`);
+const templatesWord = (n) => `schedule template${n === 1 ? '' : 's'}`;
+
+/** The labels of the templates that use this group, e.g. ['7CS1', '7CS2']. */
+export function templatesUsingGroup(usages = [], group) {
+  return usages.filter((u) => u.groupIds.includes(String(group._id))).map((u) => u.label);
+}
+
+export function assertGroupNotInTemplates(offering, group, usages = []) {
+  const labels = templatesUsingGroup(usages, group);
+  if (labels.length) {
+    throw new ApiError(409, `${cap(groupLabel(offering, group))} is used by the ${templatesWord(labels.length)} ${listLabels(labels)}. Remove it from ${labels.length === 1 ? 'that template' : 'those templates'} first`);
+  }
+}
+
+/** action: 'deleted' or 'unpublished' */
+export function assertOfferingNotInTemplates(offering, usages = [], action) {
+  if (usages.length) {
+    const labels = usages.map((u) => u.label);
+    throw new ApiError(409, `${courseLabel(offering)} cannot be ${action}: it is used by the ${templatesWord(labels.length)} ${listLabels(labels)}`);
+  }
+}
+
 // ---------------------------------------------------------------- delete and publish guards (409)
 
 export const groupHasAssignedStudents = (group) => (group?.assignedCount ?? 0) > 0;

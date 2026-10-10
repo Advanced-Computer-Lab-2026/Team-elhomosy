@@ -50,6 +50,12 @@ export async function addGroup(offeringId, group) {
   return data.offering;
 }
 
+/** Several groups at once, all or nothing: groups = [{ type, groupNumber, maxCapacity, sessions }]. Returns the updated offering. */
+export async function addGroups(offeringId, groups) {
+  const { data } = await api.post(`/offerings/${offeringId}/groups/bulk`, { groups });
+  return data.offering;
+}
+
 // ---------------------------------------------------------------- editing (req 25)
 
 /** Same body as addGroup. Returns the updated offering. */

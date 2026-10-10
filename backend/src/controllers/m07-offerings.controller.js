@@ -1,4 +1,4 @@
-import { CourseOffering, Course, Term } from '../models/index.js';
+import { CourseOffering, Course, Term, ScheduleTemplate } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging } from '../utils/query.js';
@@ -10,6 +10,9 @@ import {
   assertCanDeleteOffering,
   assertCanPublish,
   assertCanUnpublish,
+  templatesUsingGroup,
+  assertGroupNotInTemplates,
+  assertOfferingNotInTemplates,
 } from '../services/offeringRules.js';
 
 /**
@@ -19,6 +22,7 @@ import {
  * Slice 3 (req 25): editing an offering and its groups.
  * Slice 4 (req 26): deleting a group or a whole offering.
  * Slice 5 (req 27): publishing and unpublishing.
+ * Groups, offerings and publishing are also protected when a Module 8 schedule template uses them.
  * The business rules (clashes, capacity, "has students") live in services/offeringRules.js.
  * Only the Module 7 owner edits this file.
  */
@@ -65,6 +69,36 @@ function shapeOffering(offering) {
   data.groupCounts = countGroups(data.groups);
   data.seats = seatTotals(data.groups);
   return data;
+}
+
+/**
+ * Module 8's schedule templates that use these offerings: Map(offeringId -> [{ label: '7CS1', groupIds: [...] }]).
+ * Read-only: we only look at which offering and groups each template points to.
+ */
+async function templateUsages(offeringIds) {
+  const ids = offeringIds.map(String);
+  const templates = await ScheduleTemplate.find({ 'entries.offering': { $in: ids } }).select('studyGroup major semester groupNumber entries').lean();
+  const byOffering = new Map(ids.map((id) => [id, []]));
+  for (const t of templates) {
+    const label = t.studyGroup || `${t.major} sem ${t.semester} group ${t.groupNumber}`;
+    for (const e of t.entries ?? []) {
+      const list = byOffering.get(String(e.offering));
+      if (!list) continue;
+      let usage = list.find((u) => u.label === label);
+      if (!usage) list.push((usage = { label, groupIds: [] }));
+      usage.groupIds.push(...[e.lectureGroup, e.tutorialGroup, e.labGroup].filter(Boolean).map(String));
+    }
+  }
+  return byOffering;
+}
+
+/** Sends one offering to the screen, marking which templates use it and each of its groups. */
+async function sendOffering(res, offering, status = 200) {
+  const data = shapeOffering(offering);
+  const usages = (await templateUsages([offering._id])).get(String(offering._id)) ?? [];
+  data.usedByTemplates = usages.map((u) => u.label);
+  for (const g of data.groups) g.usedBy = templatesUsingGroup(usages, g);
+  res.status(status).json({ offering: data });
 }
 
 // ---------------------------------------------------------------- GET /api/offerings   (req 23)
@@ -166,7 +200,7 @@ export const listAvailableCourses = asyncHandler(async (req, res) => {
  */
 export const getOffering = asyncHandler(async (req, res) => {
   const offering = await loadOffering(req.params.id);
-  res.json({ offering: shapeOffering(offering) });
+  await sendOffering(res, offering);
 });
 
 // ---------------------------------------------------------------- POST /api/offerings   (req 22)
@@ -225,7 +259,7 @@ export const createOffering = asyncHandler(async (req, res) => {
   });
 
   const offering = await loadOffering(created._id);
-  res.status(201).json({ offering: shapeOffering(offering) });
+  await sendOffering(res, offering, 201);
 });
 
 // ---------------------------------------------------------------- helpers for groups
@@ -274,7 +308,45 @@ export const addGroup = asyncHandler(async (req, res) => {
 
   offering.groups.push({ ...group, assignedCount: 0 });
   await offering.save();
-  res.status(201).json({ offering: shapeOffering(offering) });
+  await sendOffering(res, offering, 201);
+});
+
+// ---------------------------------------------------------------- POST /api/offerings/:id/groups/bulk   (req 22)
+
+const typeName = (t) => ({ lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' })[t];
+
+/**
+ * Adds SEVERAL groups at once (e.g. 1 lecture + 5 tutorials + 3 labs).
+ *   POST /api/offerings/:id/groups/bulk   { groups: [ <same shape as one group>, ... ] }
+ * All or nothing. Each group is checked against the term AND against the groups before it in the same request,
+ * so two new tutorials can't take the same room at the same time. The error says which group failed.
+ */
+export const addGroups = asyncHandler(async (req, res) => {
+  const list = (req.body ?? {}).groups;
+  if (!Array.isArray(list) || list.length === 0) throw new ApiError(400, 'Add at least one group');
+  if (list.length > 30) throw new ApiError(400, 'At most 30 groups at a time');
+
+  const offering = await loadOffering(req.params.id);
+  const others = (await loadTermOfferings(offering.term._id)).filter((o) => String(o._id) !== String(offering._id));
+  // a plain copy of the offering that grows as each new group passes, so later ones are checked against it
+  const working = { _id: offering._id, course: offering.course, instructors: offering.instructors, groups: offering.groups.map((g) => g.toObject()) };
+
+  const accepted = list.map((raw, i) => {
+    const group = pickGroupInput(raw ?? {});
+    try {
+      assertGroupChangeValid({ offering: working, group, termOfferings: [...others, working] });
+    } catch (err) {
+      if (!err.statusCode) throw err;
+      const name = typeName(group.type) && Number.isInteger(group.groupNumber) ? `${typeName(group.type)} ${group.groupNumber}` : `Group ${i + 1}`;
+      throw new ApiError(err.statusCode, `${name}: ${err.message}`, err.details);
+    }
+    working.groups = [...working.groups, { ...group, _id: `new-${i}` }];
+    return group;
+  });
+
+  for (const group of accepted) offering.groups.push({ ...group, assignedCount: 0 });
+  await offering.save();
+  await sendOffering(res, offering, 201);
 });
 
 // ---------------------------------------------------------------- PUT /api/offerings/:id/groups/:groupId   (req 25)
@@ -292,7 +364,7 @@ export const updateGroup = asyncHandler(async (req, res) => {
 
   existing.set(group);
   await offering.save();
-  res.json({ offering: shapeOffering(offering) });
+  await sendOffering(res, offering);
 });
 
 // ---------------------------------------------------------------- PUT /api/offerings/:id   (req 25)
@@ -321,7 +393,7 @@ export const updateOffering = asyncHandler(async (req, res) => {
   if (body.eligibleGroups !== undefined) offering.eligibleGroups = cleanEligibleGroups(body.eligibleGroups);
 
   await offering.save();
-  res.json({ offering: shapeOffering(offering) });
+  await sendOffering(res, offering);
 });
 
 // ---------------------------------------------------------------- DELETE   (req 26)
@@ -332,10 +404,11 @@ export const deleteGroup = asyncHandler(async (req, res) => {
   const group = findGroup(offering, req.params.groupId);
 
   assertCanDeleteGroup(offering, group);
+  assertGroupNotInTemplates(offering, group, (await templateUsages([offering._id])).get(String(offering._id)));
 
   offering.groups.pull({ _id: group._id });
   await offering.save();
-  res.json({ offering: shapeOffering(offering) });
+  await sendOffering(res, offering);
 });
 
 /** Deletes a whole offering. Refused while students are assigned to any of its groups. */
@@ -343,6 +416,7 @@ export const deleteOffering = asyncHandler(async (req, res) => {
   const offering = await loadOffering(req.params.id);
 
   assertCanDeleteOffering(offering);
+  assertOfferingNotInTemplates(offering, (await templateUsages([offering._id])).get(String(offering._id)), 'deleted');
 
   await offering.deleteOne();
   res.json({ message: `${offering.course.code} offering deleted` });
@@ -353,7 +427,7 @@ export const deleteOffering = asyncHandler(async (req, res) => {
 /**
  * Publishes or unpublishes several offerings at once (the checkboxes + the Publish / Unpublish buttons).
  *   PATCH /api/offerings/publish   { offeringIds: [id, ...], isPublished: true | false }
- * All or nothing: if even one offering is not allowed (no groups yet / students already use it),
+ * All or nothing: if even one offering is not allowed (no groups yet / students or a template already use it),
  * NOTHING changes and the answer lists every offering that blocked it.
  */
 export const setPublished = asyncHandler(async (req, res) => {
@@ -365,11 +439,15 @@ export const setPublished = asyncHandler(async (req, res) => {
   const offerings = await CourseOffering.find({ _id: { $in: ids } }).populate('course', 'code name');
   if (offerings.length !== ids.length) throw new ApiError(404, 'Some of the selected offerings no longer exist');
 
+  const usages = body.isPublished ? new Map() : await templateUsages(ids);
   const problems = [];
   for (const offering of offerings) {
     try {
       if (body.isPublished) assertCanPublish(offering);
-      else assertCanUnpublish(offering);
+      else {
+        assertCanUnpublish(offering);
+        assertOfferingNotInTemplates(offering, usages.get(String(offering._id)), 'unpublished');
+      }
     } catch (err) {
       if (!err.statusCode) throw err;
       problems.push({ offeringId: offering._id, course: offering.course?.code, message: err.message });
