@@ -125,6 +125,7 @@ export default function NotificationsPage() {
     <>
       <PageHeader
         title="Notifications"
+        req="5"
         subtitle={data ? (unreadCount ? `${unreadCount} unread` : 'You are all caught up') : undefined}
         unread={unreadCount}
         actions={
