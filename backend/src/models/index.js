@@ -12,3 +12,4 @@ export { ScheduleTemplate } from './ScheduleTemplate.js';
 export { StudentSchedule } from './StudentSchedule.js';
 export { SchedulingPreference, PREFERENCE_KEYS } from './SchedulingPreference.js';
 export { AcademicRecord } from './AcademicRecord.js';
+export { SlotChangeRequest, SLOT_CHANGE_STATUSES, SLOT_CHANGE_STATUS_VALUES } from './SlotChangeRequest.js';

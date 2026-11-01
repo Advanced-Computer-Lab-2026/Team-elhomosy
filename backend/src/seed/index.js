@@ -22,6 +22,7 @@ import seedM07 from './modules/m07-offerings.js';
 import seedM08 from './modules/m08-templates.js';
 import seedM10 from './modules/m10-academic.js';
 import seedM09 from './modules/m09-schedules.js';
+import seedM07Requests from './modules/m07-slot-change-requests.js';
 
 if (isProd) {
   console.error('Refusing to seed with NODE_ENV=production');
@@ -164,7 +165,8 @@ async function run() {
     ['Module 8', seedM08],
     ['Module 10', seedM10],
     ['Module 9', seedM09],
-    ['Module 2', seedM02], // last: notifications for every account, incl. real-email test accounts
+    ['Module 2', seedM02],
+    ['Module 7 (slot-change requests)', seedM07Requests], // after Module 9: requests belong to schedules // last: notifications for every account, incl. real-email test accounts
   ]) {
     await fn(ctx);
     console.log(`  ✓ ${name} seed`);
