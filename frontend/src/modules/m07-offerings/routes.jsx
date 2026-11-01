@@ -1,4 +1,5 @@
 import OfferingsPage from './pages/OfferingsPage';
+import AssignGroupsPage from './pages/AssignGroupsPage';
 
 /**
  * Module 7 pages. Only the Module 7 owner edits this file.
@@ -9,6 +10,7 @@ import OfferingsPage from './pages/OfferingsPage';
  */
 const routes = [
   { path: '/offerings', element: <OfferingsPage />, roles: ['admin'] },
+  { path: '/assign-groups', element: <AssignGroupsPage />, roles: ['advisor', 'coordinator'] }, // reqs 75-78
 ];
 
 export default routes;

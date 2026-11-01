@@ -106,3 +106,29 @@ export async function copyOfferings({ fromTermId, toTermId, offeringIds }) {
   const { data } = await api.post('/offerings/copy', { fromTermId, toTermId, offeringIds });
   return data;
 }
+
+// ---------------------------------------------------------------- groups in a draft schedule (reqs 75-78)
+
+/** Advising drafts to work on (Advisor: own students; Coordinator: all). Returns { items, total, page, limit, term }. */
+export async function fetchDrafts({ search = '', term } = {}) {
+  const { data } = await api.get('/offerings/drafts', { params: { ...(search ? { search } : {}), ...(term ? { term } : {}), limit: 100 } });
+  return data;
+}
+
+/** One draft: the student and every course with its chosen groups. Returns the schedule. */
+export async function fetchDraft(scheduleId) {
+  const { data } = await api.get(`/offerings/drafts/${scheduleId}`);
+  return data.schedule;
+}
+
+/** Req 75: a course's groups for this student, with seats left, current choice and clashes. */
+export async function fetchCourseGroups(scheduleId, courseId) {
+  const { data } = await api.get(`/offerings/drafts/${scheduleId}/courses/${courseId}/groups`);
+  return data;
+}
+
+/** Reqs 76-78: set { lectureGroup, tutorialGroup, labGroup } (an id, or null to remove). Returns the updated schedule. */
+export async function setCourseGroups(scheduleId, courseId, groups) {
+  const { data } = await api.put(`/offerings/drafts/${scheduleId}/courses/${courseId}/groups`, groups);
+  return data.schedule;
+}
