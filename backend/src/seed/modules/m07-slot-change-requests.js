@@ -3,7 +3,11 @@ import { assignSlot, moveSlot } from '../../services/seats.js';
 import { syncSlotChangeWorkflow } from '../../services/slotChangeWorkflow.js';
 
 /**
- * Module 7 seed, part 2: slot-change requests (runs AFTER Module 9, because a request belongs to a schedule).
+ * Module 7 seed, part 2 (runs AFTER Module 9, because both belong to schedules):
+ *   A) DRAFT schedules with courses but groups still to choose (reqs 75-78), see DRAFTS below
+ *   B) slot-change requests (reqs 40-42), see PLAN below
+ *
+ * B) Slot-change requests
  * Gives Modules 5 (review), 9 (processing is blocked while pending) and 2 (notifications) real data to build on.
  *
  * Each student below gets a clash-free schedule that is "Ready for Student Review" for the current term (only if
@@ -40,6 +44,15 @@ const PLAN = [
       { course: 'DMET 703', type: 'tutorial', status: 'rejected', by: 'coordinator', daysAgo: 5, note: 'Can I join my friends in another tutorial?', response: 'All other DMET 703 tutorials are reserved for their study groups.' },
     ],
   },
+];
+
+/**
+ * A) Drafts for reqs 75-78: an Advisor/Coordinator chooses each course's lecture, tutorial and lab group.
+ *    `chosen` lists group types already picked (the first free, clash-free group); everything else is still open.
+ */
+const DRAFTS = [
+  { student: 'Hamza Wael', courses: [{ code: 'CSEN 501' }, { code: 'CSEN 701' }, { code: 'CSEN 703' }] }, // nothing chosen yet; CSEN 501 has labs
+  { student: 'Rana Magdy', courses: [{ code: 'CSEN 701', chosen: ['lecture'] }, { code: 'DMET 703' }] }, // half done
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -91,8 +104,38 @@ async function buildSchedule(student, term) {
   return { schedule, offerings, taken };
 }
 
+/** A) Draft schedules with groups still to choose. */
+async function seedDrafts(term) {
+  for (const { student: name, courses } of DRAFTS) {
+    const student = await User.findOne({ fullName: name, role: 'student' });
+    if (!student || (await StudentSchedule.exists({ student: student._id, term: term._id }))) continue; // never overwrite a schedule
+
+    const taken = [];
+    const entries = [];
+    for (const { code, chosen = [] } of courses) {
+      const offering = (await CourseOffering.find({ term: term._id, isPublished: true }).populate('course', 'code')).find((o) => o.course.code === code);
+      if (!offering) continue;
+      const entry = { offering: offering._id, course: offering.course._id, lectureGroup: null, tutorialGroup: null, labGroup: null, isMandatory: false };
+      for (const type of chosen) {
+        const group = pickGroup(offering, type, taken);
+        if (!group) continue;
+        await assignSlot({ offeringId: offering._id, groupId: group._id }); // the real seat helper
+        taken.push(...group.sessions);
+        entry[`${type}Group`] = group._id;
+      }
+      entries.push(entry);
+    }
+    await StudentSchedule.create({ student: student._id, term: term._id, kind: 'advising', status: 'draft', version: 1, entries });
+    await User.updateOne(
+      { _id: student._id },
+      { $set: { 'student.workflow.status': 'Draft', 'student.workflow.blockingStep': 'Advisor must choose the groups', 'student.workflow.updatedAt': new Date() } }
+    );
+  }
+}
+
 export default async function seed(ctx) {
   const term = ctx.currentTerm;
+  await seedDrafts(term);
   const coordinator = ctx.coordinator ?? (await User.findOne({ role: 'coordinator' }));
 
   for (const { student: name, requests } of PLAN) {
