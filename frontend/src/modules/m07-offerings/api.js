@@ -89,3 +89,20 @@ export async function setPublished(offeringIds, isPublished) {
   const { data } = await api.patch('/offerings/publish', { offeringIds, isPublished });
   return data;
 }
+
+// ---------------------------------------------------------------- copying from a previous term (req 24)
+
+/**
+ * What would be copied from one term into another.
+ * Returns { source, target, items: [{ _id, course, groupCounts, alreadyInTarget, seasonHint, conflicts: [message] }] }.
+ */
+export async function fetchCopyPreview(fromTermId, toTermId) {
+  const { data } = await api.get('/offerings/copy-preview', { params: { from: fromTermId, to: toTermId } });
+  return data;
+}
+
+/** Copies the chosen offerings as drafts. Returns { source, target, copied, skipped, conflicts }. */
+export async function copyOfferings({ fromTermId, toTermId, offeringIds }) {
+  const { data } = await api.post('/offerings/copy', { fromTermId, toTermId, offeringIds });
+  return data;
+}

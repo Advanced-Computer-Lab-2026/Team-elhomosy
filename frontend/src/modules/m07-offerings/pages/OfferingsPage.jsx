@@ -6,10 +6,12 @@ import { fetchTerms, setPublished } from '../api';
 import OfferingsList, { FILTER_KEYS } from '../components/OfferingsList';
 import OfferingDetail from '../components/OfferingDetail';
 import NewOfferingDrawer from '../components/NewOfferingDrawer';
+import CopyOfferingsDrawer from '../components/CopyOfferingsDrawer';
 
 /**
  * MODULE 7: Course offerings (reqs 22, 23, 25, 26, 27), admin only. Layout from the wireframe:
- *   header   title  ·  [N selected | Publish | Unpublish]  ·  New offering
+ *   header   title  ·  [N selected | Publish | Unpublish]  ·  Copy from another term  ·  New offering
+ *   An empty term offers both ways to start: copy a previous term's offerings (req 24) or create one (req 22).
  *   toolbar  term picker  ·  search  ·  All / Published / Drafts      (kept in the URL)
  *   panels   offerings of that term on the left, the selected offering on the right
  */
@@ -29,6 +31,7 @@ export default function OfferingsPage() {
   const [listKey, setListKey] = useState(0); // bump it to make the list reload
   const [detailKey, setDetailKey] = useState(0); // bump it to make the right panel reload
   const [creating, setCreating] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false); // req 24
   const [checked, setChecked] = useState([]); // ticked offerings, for bulk publish
   const [busy, setBusy] = useState(null); // 'publish' | 'unpublish' while saving
   const [bulkError, setBulkError] = useState('');
@@ -45,6 +48,7 @@ export default function OfferingsPage() {
   // The term in the URL, or else the current term. Picking another term starts fresh.
   const urlTerm = filters.term?.[0] ?? '';
   const termId = urlTerm || terms.find((t) => t.isCurrent)?._id || '';
+  const targetTerm = terms.find((t) => t._id === termId) ?? null; // the term the page shows = where copies go
   const status = filters.status?.[0] ?? 'all';
   const firstRun = useRef(true);
   useEffect(() => {
@@ -107,6 +111,9 @@ export default function OfferingsPage() {
                 </Button>
               </div>
             )}
+            <Button variant="secondary" icon="download" disabled={!targetTerm} onClick={() => setCopyOpen(true)}>
+              Copy from another term
+            </Button>
             <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
               New offering
             </Button>
@@ -132,7 +139,24 @@ export default function OfferingsPage() {
       {bulkError && <Alert tone="danger">{bulkError}</Alert>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(0, 2.2fr)', gap: 'var(--space-4)', alignItems: 'start' }}>
-        <OfferingsList selectedId={selectedId} onSelect={setSelectedId} refreshKey={listKey} checked={checked} onCheckedChange={setChecked} />
+        <OfferingsList
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          refreshKey={listKey}
+          checked={checked}
+          onCheckedChange={setChecked}
+          emptyAction={
+            // an empty term: the two ways to fill it
+            <div className="ot-row" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Button variant="primary" icon="download" disabled={!targetTerm} onClick={() => setCopyOpen(true)}>
+                Copy from another term
+              </Button>
+              <Button variant="secondary" icon="plus" onClick={() => setCreating(true)}>
+                Create an offering
+              </Button>
+            </div>
+          }
+        />
         <OfferingDetail
           offeringId={selectedId}
           refreshKey={detailKey}
@@ -143,6 +167,8 @@ export default function OfferingsPage() {
           }}
         />
       </div>
+
+      <CopyOfferingsDrawer open={copyOpen} terms={terms} target={targetTerm} onClose={() => setCopyOpen(false)} onCopied={refreshList} />
 
       <NewOfferingDrawer
         open={creating}

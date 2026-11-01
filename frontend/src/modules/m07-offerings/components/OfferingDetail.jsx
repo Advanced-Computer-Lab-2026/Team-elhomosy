@@ -241,6 +241,18 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
 
         {actionError && <Alert tone="danger">{actionError}</Alert>}
 
+        {offering.conflictCount > 0 && (
+          // e.g. after copying from another term: tell the admin exactly what to fix before publishing
+          <Alert tone="warning" title={`${offering.conflictCount === 1 ? '1 group clashes' : `${offering.conflictCount} groups clash`} with other classes in ${term.name}`}>
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {offering.groups
+                .filter((g) => g.conflicts?.length)
+                .flatMap((g) => g.conflicts.map((m, i) => <li key={`${g._id}-${i}`}>{`${groupName(g)}: ${m}`}</li>))}
+            </ul>
+            Fix them with the pencil on each group before publishing.
+          </Alert>
+        )}
+
         <div className="ot-grid ot-grid--4" style={{ background: 'var(--surface-alt)', borderRadius: 'var(--radius-list)', padding: 'var(--space-4)' }}>
           <KeyValue icon="calendar" label="Year / term" value={`${term.academicYear} · ${term.season}`} />
           <KeyValue icon="user" label="Instructors" value={offering.instructors.join(', ') || null} />
@@ -270,6 +282,11 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
                 <div>
                   <strong>{groupCode(g)}</strong>
                   {g.usedBy?.length > 0 && <div className="ot-muted" title="Schedule templates (Module 8) that use this group">In {g.usedBy.join(', ')}</div>}
+                  {g.conflicts?.length > 0 && (
+                    <div style={{ color: 'var(--danger)' }} title={g.conflicts.join('\n')}>
+                      ⚠ Clash
+                    </div>
+                  )}
                 </div>
               ),
             },
