@@ -9,7 +9,7 @@ import { fetchOfferings } from '../api';
  * as compact cards (from the wireframe). The term picker, search and tabs live in the toolbar at the
  * top of the page; they are stored in the URL, so this panel simply reads them from there.
  *
- *   <OfferingsList selectedId={id} onSelect={setId} refreshKey={listKey} checked={ids} onCheckedChange={setIds} />
+ *   <OfferingsList selectedId={id} onSelect={setId} refreshKey={listKey} checked={ids} onCheckedChange={setIds} emptyAction={<buttons/>} />
  *   - checked / onCheckedChange: the ticked offerings, for Publish / Unpublish in the page header (req 27)
  */
 
@@ -22,7 +22,7 @@ function groupSummary({ lecture, tutorial, lab }) {
   return parts.length ? parts.join(' · ') : 'No groups yet';
 }
 
-export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, checked = [], onCheckedChange }) {
+export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, checked = [], onCheckedChange, emptyAction }) {
   const { search, filters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0, term: null });
   const [loading, setLoading] = useState(true);
@@ -79,8 +79,9 @@ export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, ch
         ) : data.items.length === 0 ? (
           <EmptyState
             icon="layers"
-            title={hasFilters ? 'No offerings match' : 'No offerings yet'}
-            description={hasFilters ? 'Try a different search or switch tabs.' : 'Offerings created for this term will appear here.'}
+            title={hasFilters ? 'No offerings match' : 'No offerings in this term yet'}
+            description={hasFilters ? 'Try a different search or switch tabs.' : 'Copy them from an earlier term, or create them one by one.'}
+            action={hasFilters ? undefined : emptyAction}
           />
         ) : (
           <ul className="ot-col" style={{ gap: 6, listStyle: 'none', margin: 0, padding: 0 }} aria-label="Course offerings">
@@ -101,6 +102,11 @@ export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, ch
                       {o.course.name}
                     </span>
                     <span className="ot-listitem__sub">{groupSummary(o.groupCounts)}</span>
+                    {o.conflictCount > 0 && (
+                      <span className="ot-listitem__sub" style={{ color: 'var(--danger)' }}>
+                        ⚠ {o.conflictCount === 1 ? '1 group clashes' : `${o.conflictCount} groups clash`}
+                      </span>
+                    )}
                   </button>
                   <StatusBadge status={o.isPublished ? 'Published' : 'Draft'} />
                 </li>
