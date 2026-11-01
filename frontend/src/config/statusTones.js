@@ -5,22 +5,27 @@ export const STATUS_TONES = {
   "Not Started": "neutral",
   Draft: "neutral",
   "Swap Withdrawn": "neutral",
+  Withdrawn: "neutral",
   // info: ready / in review
   "Ready for Student Review": "info",
   "Ready for Review": "info",
   "Ready to Process": "info",
   Upcoming: "info",
+  Submitted: "info",
   // success: done
   "Schedule Assigned": "success",
   Processed: "success",
   "Swap Completed": "success",
   Published: "success",
   Active: "success",
+  Approved: "success",
+  Accepted: "success",
   // warning: waiting on someone
   "Change Request Pending": "warning",
   "Pending Approval": "warning",
   "Awaiting Payment Choice": "warning",
   "Deferred to Next Installment": "warning",
+  Pending: "warning",
   // purple: an open request
   "Swap Request Open": "purple",
   Reopened: "purple",
@@ -28,6 +33,7 @@ export const STATUS_TONES = {
   "Swap Expired": "danger",
   Deactivated: "danger",
   Failed: "danger",
+  Rejected: "danger",
 };
 
 export const toneForStatus = (status) => STATUS_TONES[status] ?? "neutral";
