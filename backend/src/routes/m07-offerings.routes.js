@@ -17,6 +17,7 @@ import {
   copyPreview,
   copyOfferings,
 } from '../controllers/m07-offerings.controller.js';
+import { listDrafts, getDraft, listCourseGroups, setCourseGroups } from '../controllers/m07-draft-groups.controller.js';
 
 /**
  * MODULE 7: Course Offerings  -  mounted at /api/offerings
@@ -45,6 +46,14 @@ router.get('/available-courses', protect, authorize(ROLES.ADMIN), listAvailableC
 router.get('/terms', protect, authorize(ROLES.ADMIN), listTerms); // must stay above '/:id'
 router.get('/copy-preview', protect, authorize(ROLES.ADMIN), copyPreview); // req 24, must stay above '/:id'
 router.post('/copy', protect, authorize(ROLES.ADMIN), copyOfferings); // req 24
+
+// Sprint 2, reqs 75-78: groups in an advising student's DRAFT schedule (Advisor: own students; Coordinator: all).
+// Must stay above '/:id'.
+const SCHEDULERS = [ROLES.ADVISOR, ROLES.COORDINATOR];
+router.get('/drafts', protect, authorize(...SCHEDULERS), listDrafts);
+router.get('/drafts/:scheduleId', protect, authorize(...SCHEDULERS), getDraft);
+router.get('/drafts/:scheduleId/courses/:courseId/groups', protect, authorize(...SCHEDULERS), listCourseGroups); // req 75
+router.put('/drafts/:scheduleId/courses/:courseId/groups', protect, authorize(...SCHEDULERS), setCourseGroups); // reqs 76-78
 router.get('/:id', protect, authorize(ROLES.ADMIN), getOffering);
 router.post('/', protect, authorize(ROLES.ADMIN), createOffering);
 
