@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { CourseOffering, Course, Term, ScheduleTemplate } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -11,6 +12,7 @@ import {
   assertCanPublish,
   assertCanUnpublish,
   templatesUsingGroup,
+  findConflicts,
   assertGroupNotInTemplates,
   assertOfferingNotInTemplates,
 } from '../services/offeringRules.js';
@@ -23,6 +25,7 @@ import {
  * Slice 4 (req 26): deleting a group or a whole offering.
  * Slice 5 (req 27): publishing and unpublishing.
  * Groups, offerings and publishing are also protected when a Module 8 schedule template uses them.
+ * Sprint 2, req 24: copying a previous term's offerings into another term (preview, copy, clash markers).
  * The business rules (clashes, capacity, "has students") live in services/offeringRules.js.
  * Only the Module 7 owner edits this file.
  */
@@ -92,12 +95,34 @@ async function templateUsages(offeringIds) {
   return byOffering;
 }
 
-/** Sends one offering to the screen, marking which templates use it and each of its groups. */
+/**
+ * Clash messages per group id for the given offerings, checked against EVERY offering of the term.
+ * Used to put a warning next to clashing groups, e.g. after copying from another term (req 24).
+ */
+function conflictsByGroup(offerings, termOfferings) {
+  const result = new Map();
+  for (const o of offerings) {
+    for (const g of o.groups ?? []) {
+      const messages = findConflicts(g, o, termOfferings).map((c) => c.message);
+      if (messages.length) result.set(String(g._id), messages);
+    }
+  }
+  return result;
+}
+
+/** Sends one offering to the screen, marking which templates use it and which of its groups clash. */
 async function sendOffering(res, offering, status = 200) {
   const data = shapeOffering(offering);
-  const usages = (await templateUsages([offering._id])).get(String(offering._id)) ?? [];
+  const [usagesByOffering, termOfferings] = await Promise.all([templateUsages([offering._id]), loadTermOfferings(offering.term._id ?? offering.term)]);
+  const usages = usagesByOffering.get(String(offering._id)) ?? [];
+  const self = termOfferings.find((o) => String(o._id) === String(offering._id));
+  const clashes = self ? conflictsByGroup([self], termOfferings) : new Map();
   data.usedByTemplates = usages.map((u) => u.label);
-  for (const g of data.groups) g.usedBy = templatesUsingGroup(usages, g);
+  for (const g of data.groups) {
+    g.usedBy = templatesUsingGroup(usages, g);
+    g.conflicts = clashes.get(String(g._id)) ?? [];
+  }
+  data.conflictCount = data.groups.filter((g) => g.conflicts.length).length;
   res.status(status).json({ offering: data });
 }
 
@@ -137,11 +162,15 @@ export const listOfferings = asyncHandler(async (req, res) => {
   const offerings = (await CourseOffering.find(filter).populate('course', 'code name').lean()).filter((o) => o.course); // skip offerings whose course was deleted
   offerings.sort((a, b) => a.course.code.localeCompare(b.course.code, undefined, { numeric: true }));
 
+  // how many groups of each offering clash with something in the term (shown on the cards)
+  const termOfferings = await loadTermOfferings(term._id);
+  const clashes = conflictsByGroup(termOfferings, termOfferings);
   const items = offerings.slice(skip, skip + limit).map((o) => ({
     _id: o._id,
     course: { _id: o.course._id, code: o.course.code, name: o.course.name },
     isPublished: o.isPublished,
     groupCounts: countGroups(o.groups),
+    conflictCount: (o.groups ?? []).filter((g) => clashes.has(String(g._id))).length,
   }));
 
   res.json({
@@ -162,7 +191,7 @@ export const listOfferings = asyncHandler(async (req, res) => {
  */
 export const listTerms = asyncHandler(async (_req, res) => {
   const terms = await Term.find().sort({ termStart: -1 });
-  res.json({ items: terms.map((t) => ({ ...termSummary(t), isCurrent: Boolean(t.isCurrent) })) });
+  res.json({ items: terms.map((t) => ({ ...termSummary(t), termStart: t.termStart, isCurrent: Boolean(t.isCurrent) })) });
 });
 
 // ---------------------------------------------------------------- GET /api/offerings/available-courses   (req 22)
@@ -460,4 +489,139 @@ export const setPublished = asyncHandler(async (req, res) => {
 
   await CourseOffering.updateMany({ _id: { $in: ids } }, { $set: { isPublished: body.isPublished } });
   res.json({ updated: ids.length, isPublished: body.isPublished });
+});
+
+// ---------------------------------------------------------------- copying offerings between terms (req 24)
+
+/** Loads the source and target terms, and checks the source comes BEFORE the target ("a previous term"). */
+async function loadCopyTerms(fromId, toId) {
+  if (!fromId || !toId) throw new ApiError(400, 'Choose the term to copy from and the term to copy into');
+  if (String(fromId) === String(toId)) throw new ApiError(400, 'The source term and the target term must be different');
+  const [from, to] = await Promise.all([Term.findById(fromId), Term.findById(toId)]);
+  if (!from) throw new ApiError(404, 'Source term not found');
+  if (!to) throw new ApiError(404, 'Target term not found');
+  if (!(new Date(from.termStart) < new Date(to.termStart))) {
+    throw new ApiError(400, `Copy from a previous term: ${from.name} does not come before ${to.name}`);
+  }
+  return { from, to };
+}
+
+/**
+ * The copy of one offering for the target term: the same structure, as a DRAFT, with no students.
+ * Copied: course, instructors, eligible groups, and every group with its days, times, rooms and maximum capacity.
+ * Not copied: seat counts (they start at 0, so seats left = maximum capacity), schedules, requests,
+ * published status and history. New _ids are made here so clashes can be checked before saving.
+ */
+function copyOf(source, targetTermId) {
+  return {
+    _id: new mongoose.Types.ObjectId(),
+    term: targetTermId,
+    course: { _id: source.course._id, code: source.course.code }, // filled in for clash messages; saved as the id
+    instructors: [...(source.instructors ?? [])],
+    eligibleGroups: (source.eligibleGroups ?? []).map(({ major, semester }) => ({ major, semester })),
+    isPublished: false,
+    groups: (source.groups ?? []).map((g) => ({
+      _id: new mongoose.Types.ObjectId(),
+      type: g.type,
+      groupNumber: g.groupNumber,
+      maxCapacity: g.maxCapacity,
+      assignedCount: 0,
+      sessions: g.sessions.map(({ day, startTime, endTime, room }) => ({ day, startTime, endTime, room })),
+    })),
+  };
+}
+
+/** A hint for the review: "CSEN 301 is normally offered in Winter" when the target term's season doesn't fit. */
+function seasonHint(course, season) {
+  const seasons = course?.offeringSeasons ?? [];
+  return seasons.length && !seasons.includes(season) ? `${course.code} is normally offered in ${seasons.join(' and ')}` : null;
+}
+
+/** Clash messages for each copy, checked against the target term AND the other copies. */
+function predictClashes(copies, targetOfferings) {
+  const all = [...targetOfferings, ...copies];
+  return copies.map((c) => c.groups.flatMap((g) => findConflicts(g, c, all).map((x) => `${typeName(g.type)} ${g.groupNumber}: ${x.message}`)));
+}
+
+const byCode = (a, b) => a.course.code.localeCompare(b.course.code, undefined, { numeric: true });
+
+/**
+ * The preview before copying.
+ *   GET /api/offerings/copy-preview?from=<sourceTermId>&to=<targetTermId>
+ * Every offering of the source term, with: already in the target (it will be skipped), the season hint, and the
+ * clashes the copy would have in the target term.
+ */
+export const copyPreview = asyncHandler(async (req, res) => {
+  const { from, to } = await loadCopyTerms(req.query.from, req.query.to);
+  const [sources, targets] = await Promise.all([
+    CourseOffering.find({ term: from._id }).populate('course', 'code name offeringSeasons').lean(),
+    loadTermOfferings(to._id),
+  ]);
+  sources.sort(byCode);
+  const inTarget = new Set(targets.map((o) => String(o.course?._id ?? o.course)));
+  const toCopy = sources.filter((o) => !inTarget.has(String(o.course._id)));
+  const clashes = predictClashes(toCopy.map((o) => copyOf(o, to._id)), targets);
+  const clashBySource = new Map(toCopy.map((o, i) => [String(o._id), clashes[i]]));
+
+  res.json({
+    source: termSummary(from),
+    target: termSummary(to),
+    items: sources.map((o) => ({
+      _id: o._id,
+      course: { _id: o.course._id, code: o.course.code, name: o.course.name },
+      isPublished: o.isPublished,
+      groupCounts: countGroups(o.groups),
+      alreadyInTarget: inTarget.has(String(o.course._id)),
+      seasonHint: seasonHint(o.course, to.season),
+      conflicts: clashBySource.get(String(o._id)) ?? [],
+    })),
+  });
+});
+
+/**
+ * Copies the selected offerings into the target term as DRAFTS.
+ *   POST /api/offerings/copy   { fromTermId, toTermId, offeringIds: [source offering ids] }
+ * An offering whose course already has an offering in the target is SKIPPED, never overwritten (also when someone
+ * else creates it at the same moment). Clashes are not blocked: they are reported here and stay marked on the
+ * offering page until fixed, because the admin must review and publish the copies anyway.
+ * Returns 201 { source, target, copied: [{ _id, course }], skipped: [{ course, reason }], conflicts: [{ offeringId, course, message }] }
+ */
+export const copyOfferings = asyncHandler(async (req, res) => {
+  const body = req.body ?? {};
+  const { from, to } = await loadCopyTerms(body.fromTermId, body.toTermId);
+  const ids = [...new Set((Array.isArray(body.offeringIds) ? body.offeringIds : []).map(String))];
+  if (ids.length === 0) throw new ApiError(400, 'Select at least one offering to copy');
+
+  const sources = await CourseOffering.find({ _id: { $in: ids }, term: from._id }).populate('course', 'code name').lean();
+  if (sources.length !== ids.length) throw new ApiError(400, `Some of the selected offerings are not in ${from.name}`);
+  sources.sort(byCode);
+
+  const targets = await loadTermOfferings(to._id);
+  const inTarget = new Set(targets.map((o) => String(o.course?._id ?? o.course)));
+  const skipped = [];
+  const copied = [];
+  for (const source of sources) {
+    if (inTarget.has(String(source.course._id))) {
+      skipped.push({ course: source.course.code, reason: `already in ${to.name}` });
+      continue;
+    }
+    const copy = copyOf(source, to._id);
+    try {
+      await CourseOffering.create({ ...copy, course: copy.course._id });
+      copied.push({ _id: copy._id, course: copy.course.code });
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      skipped.push({ course: source.course.code, reason: `already in ${to.name}` }); // created by someone else just now
+    }
+  }
+
+  // the clashes the new drafts have in the target term, now that they are saved
+  const after = await loadTermOfferings(to._id);
+  const copiedIds = new Set(copied.map((c) => String(c._id)));
+  const conflicts = after
+    .filter((o) => copiedIds.has(String(o._id)))
+    .sort(byCode)
+    .flatMap((o) => o.groups.flatMap((g) => findConflicts(g, o, after).map((x) => ({ offeringId: o._id, course: o.course.code, message: `${typeName(g.type)} ${g.groupNumber}: ${x.message}` }))));
+
+  res.status(201).json({ source: termSummary(from), target: termSummary(to), copied, skipped, conflicts });
 });

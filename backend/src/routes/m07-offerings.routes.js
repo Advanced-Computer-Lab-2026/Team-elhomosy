@@ -14,6 +14,8 @@ import {
   deleteGroup,
   deleteOffering,
   setPublished,
+  copyPreview,
+  copyOfferings,
 } from '../controllers/m07-offerings.controller.js';
 
 /**
@@ -31,6 +33,7 @@ import {
  *   25 PUT  /api/offerings/:id  and PUT /api/offerings/:id/groups/:groupId  <- done
  *   26 DELETE /api/offerings/:id  and DELETE /api/offerings/:id/groups/:groupId  <- done
  *   27 PATCH /api/offerings/publish { offeringIds, isPublished }      <- done
+ *   24 GET /api/offerings/copy-preview?from=&to=  and POST /api/offerings/copy (copy a previous term)
  */
 const router = Router();
 
@@ -40,6 +43,8 @@ router.get('/_ping', (_req, res) => res.json({ module: 7, ok: true }));
 router.get('/', protect, authorize(ROLES.ADMIN), listOfferings);
 router.get('/available-courses', protect, authorize(ROLES.ADMIN), listAvailableCourses); // must stay above '/:id'
 router.get('/terms', protect, authorize(ROLES.ADMIN), listTerms); // must stay above '/:id'
+router.get('/copy-preview', protect, authorize(ROLES.ADMIN), copyPreview); // req 24, must stay above '/:id'
+router.post('/copy', protect, authorize(ROLES.ADMIN), copyOfferings); // req 24
 router.get('/:id', protect, authorize(ROLES.ADMIN), getOffering);
 router.post('/', protect, authorize(ROLES.ADMIN), createOffering);
 
