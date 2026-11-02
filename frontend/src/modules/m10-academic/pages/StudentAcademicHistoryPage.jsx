@@ -1,11 +1,18 @@
-import { useState } from 'react';
-import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { PageHeader } from '../../../components/ui';
-import { useAuth } from '../../../context/AuthContext';
-import AcademicHistoryView from '../components/AcademicHistoryView';
+import { useEffect, useState } from "react";
+import {
+  Navigate,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import { PageHeader } from "../../../components/ui";
+import { useAuth } from "../../../context/AuthContext";
+import AcademicHistoryView from "../components/AcademicHistoryView";
+import EligibilityCards from "../components/EligibilityCards";
+import { fetchEligibility } from "../api";
 
 /**
- * MODULE 10 (reqs 54, 55, 56, 61): an advising student's academic history, for advisors and coordinators.
+ * MODULE 10 (reqs 54, 55, 56, 59, 61): an advising student's academic history, for advisors and coordinators.
  *   /advising-students/:id/academic-history   (link from Module 5's student page; advisor, coordinator)
  *   /students/:id/academic-history            (link from Module 4's student page; coordinator)
  * The path decides the breadcrumb, so it leads back to the page the user came from (no browser back button
@@ -16,8 +23,14 @@ import AcademicHistoryView from '../components/AcademicHistoryView';
 
 function backTrail(underStudents, id) {
   return underStudents
-    ? { list: { label: 'Students', to: '/students' }, details: `/students/${id}` }
-    : { list: { label: 'Advising students', to: '/advising-students' }, details: `/advising-students/${id}` };
+    ? {
+        list: { label: "Students", to: "/students" },
+        details: `/students/${id}`,
+      }
+    : {
+        list: { label: "Advising students", to: "/advising-students" },
+        details: `/advising-students/${id}`,
+      };
 }
 
 export default function StudentAcademicHistoryPage() {
@@ -26,12 +39,42 @@ export default function StudentAcademicHistoryPage() {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const [history, setHistory] = useState(null);
+  const [eligibility, setEligibility] = useState(null);
+  const [eligibilityError, setEligibilityError] = useState("");
 
-  const underStudents = pathname.startsWith('/students/');
+  // Req 59: advising reason, credit-hour allowance, workflow status, bachelor-project eligibility.
+  useEffect(() => {
+    let cancelled = false;
+    setEligibility(null);
+    setEligibilityError("");
+    fetchEligibility(id)
+      .then((d) => !cancelled && setEligibility(d))
+      .catch(
+        (e) =>
+          !cancelled &&
+          setEligibilityError(
+            e.message || "Could not load advising eligibility",
+          ),
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
-  if (!underStudents && searchParams.get('from') === 'students' && user?.role === 'coordinator') {
-    const tab = searchParams.get('tab');
-    return <Navigate replace to={`/students/${id}/academic-history${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`} />;
+  const underStudents = pathname.startsWith("/students/");
+
+  if (
+    !underStudents &&
+    searchParams.get("from") === "students" &&
+    user?.role === "coordinator"
+  ) {
+    const tab = searchParams.get("tab");
+    return (
+      <Navigate
+        replace
+        to={`/students/${id}/academic-history${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`}
+      />
+    );
   }
 
   const student = history?.student;
@@ -41,9 +84,32 @@ export default function StudentAcademicHistoryPage() {
     <>
       <PageHeader
         title="Academic history"
-        subtitle={student ? `${student.fullName} · ${student.studentId}` : undefined}
-        breadcrumbs={[trail.list, { label: student?.fullName ?? 'Student', to: trail.details }, { label: 'Academic history' }]}
+        subtitle={
+          student ? `${student.fullName} · ${student.studentId}` : undefined
+        }
+        breadcrumbs={[
+          trail.list,
+          { label: student?.fullName ?? "Student", to: trail.details },
+          { label: "Academic history" },
+        ]}
       />
+      {eligibilityError && (
+        <div
+          className="ot-card"
+          style={{
+            padding: "16px",
+            color: "var(--danger)",
+            marginBottom: "16px",
+          }}
+        >
+          {eligibilityError}
+        </div>
+      )}
+      {eligibility && (
+        <div style={{ marginBottom: "16px" }}>
+          <EligibilityCards eligibility={eligibility} />
+        </div>
+      )}
       <AcademicHistoryView studentId={id} staff onLoaded={setHistory} />
     </>
   );
