@@ -1,10 +1,15 @@
-import mongoose from 'mongoose';
-import { User, Course, AcademicRecord } from '../models/index.js';
-import { ApiError } from '../utils/ApiError.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
-import { paging } from '../utils/query.js';
-import { ROLES, STUDENT_TYPES, RESULT_SEASONS, SEASONS } from '../constants/enums.js';
-
+import mongoose from "mongoose";
+import { User, Course, AcademicRecord } from "../models/index.js";
+import { ApiError } from "../utils/ApiError.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { paging } from "../utils/query.js";
+import {
+  ROLES,
+  STUDENT_TYPES,
+  RESULT_SEASONS,
+  SEASONS,
+} from "../constants/enums.js";
+import { getCreditAllowance } from "../utils/advising.js";
 /**
  * MODULE 10: Academic History & Transcripts (reqs 54, 55, 56, 61).
  * Everything is derived from AcademicRecord rows (one row per course attempt). Nothing here writes to the database.
@@ -14,34 +19,50 @@ import { ROLES, STUDENT_TYPES, RESULT_SEASONS, SEASONS } from '../constants/enum
 const [WINTER, SPRING, SUMMER, FIRST_MAKEUP, SECOND_MAKEUP] = RESULT_SEASONS;
 
 // MAJORS / COURSE_TYPES in constants/enums.js are plain arrays without named constants.
-const UNDECLARED_MAJOR = 'UNDECLARED';
-const ELECTIVE = 'elective';
+const UNDECLARED_MAJOR = "UNDECLARED";
+const ELECTIVE = "elective";
 
 // GUC scale: 0.7 best, 5.0 worst (best value of each range). Unattended counts as F.
 const GRADE_POINTS = {
-  'A+': 0.7, A: 1.0, 'A-': 1.3, 'B+': 1.7, B: 2.0, 'B-': 2.3, 'C+': 2.7, C: 3.0, 'C-': 3.3, 'D+': 3.7, D: 4.0, F: 5.0, FA: 5.0,
+  "A+": 0.7,
+  A: 1.0,
+  "A-": 1.3,
+  "B+": 1.7,
+  B: 2.0,
+  "B-": 2.3,
+  "C+": 2.7,
+  C: 3.0,
+  "C-": 3.3,
+  "D+": 3.7,
+  D: 4.0,
+  F: 5.0,
+  FA: 5.0,
 };
 const UNATTENDED_POINTS = 5.0;
 
 // Transcript sections of one academic year, in display order (there is no Summer makeup).
 const SECTIONS = [
-  { key: 'winter', label: 'Winter' },
-  { key: 'winter_makeup', label: 'Winter makeup' },
-  { key: 'spring', label: 'Spring' },
-  { key: 'summer', label: 'Summer' },
-  { key: 'spring_makeup', label: 'Spring makeup' },
+  { key: "winter", label: "Winter" },
+  { key: "winter_makeup", label: "Winter makeup" },
+  { key: "spring", label: "Spring" },
+  { key: "summer", label: "Summer" },
+  { key: "spring_makeup", label: "Spring makeup" },
 ];
 const SECTION_INDEX = Object.fromEntries(SECTIONS.map((s, i) => [s.key, i]));
 const SECTION_LABEL = Object.fromEntries(SECTIONS.map((s) => [s.key, s.label]));
-const REGULAR_SECTION = { [WINTER]: 'winter', [SPRING]: 'spring', [SUMMER]: 'summer' };
-const MAKEUP_KIND = { [FIRST_MAKEUP]: 'first', [SECOND_MAKEUP]: 'second' };
+const REGULAR_SECTION = {
+  [WINTER]: "winter",
+  [SPRING]: "spring",
+  [SUMMER]: "summer",
+};
+const MAKEUP_KIND = { [FIRST_MAKEUP]: "first", [SECOND_MAKEUP]: "second" };
 
 // The Excel curriculum lists "Elective I" and "Elective II" in semesters 9 and 10 (2 lecture + 2 tutorial hours each).
 const ELECTIVE_SLOTS = [
-  { semester: 9, name: 'Elective I' },
-  { semester: 9, name: 'Elective II' },
-  { semester: 10, name: 'Elective I' },
-  { semester: 10, name: 'Elective II' },
+  { semester: 9, name: "Elective I" },
+  { semester: 9, name: "Elective II" },
+  { semester: 10, name: "Elective I" },
+  { semester: 10, name: "Elective II" },
 ];
 const ELECTIVE_SLOT_HOURS = 4;
 const ELECTIVE_SLOT_SEASONS = [SEASONS[0], SEASONS[1]]; // Winter, Spring (same as the elective catalogue courses)
@@ -49,13 +70,14 @@ const ELECTIVE_SLOT_SEASONS = [SEASONS[0], SEASONS[1]]; // Winter, Spring (same 
 // Sprint 1 decision: the bachelor project is defined here only (not in the catalogue) and is ALWAYS remaining.
 // This may change once bachelor-project eligibility (reqs 59, 60) is built.
 const BACHELOR_PROJECT = {
-  kind: 'bachelor',
+  kind: "bachelor",
   semester: 8,
-  courseCode: '—',
-  courseName: 'Bachelor project',
+  courseCode: "—",
+  courseName: "Bachelor project",
   creditHours: 2,
   prerequisites: [],
-  prerequisitesText: 'All semester 1–6 courses and all English courses including RPW',
+  prerequisitesText:
+    "All semester 1–6 courses and all English courses including RPW",
   offeringSeasons: [WINTER, SPRING],
 };
 
@@ -71,22 +93,29 @@ async function resolveStudent(req) {
 
   if (req.user.role === ROLES.STUDENT) {
     if (req.user.student?.studentType !== STUDENT_TYPES.ADVISING) {
-      throw new ApiError(403, 'Only advising students have an academic history page');
+      throw new ApiError(
+        403,
+        "Only advising students have an academic history page",
+      );
     }
-    if (studentId !== 'me' && studentId !== String(req.user._id)) {
-      throw new ApiError(403, 'You can only view your own academic history');
+    if (studentId !== "me" && studentId !== String(req.user._id)) {
+      throw new ApiError(403, "You can only view your own academic history");
     }
-    await req.user.populate({ path: 'student.assignedAdvisor', select: 'fullName' });
+    await req.user.populate({
+      path: "student.assignedAdvisor",
+      select: "fullName",
+    });
     return req.user;
   }
 
-  if (!mongoose.isValidObjectId(studentId)) throw new ApiError(400, 'Invalid student id');
+  if (!mongoose.isValidObjectId(studentId))
+    throw new ApiError(400, "Invalid student id");
   const student = await User.findOne({
     _id: studentId,
     role: ROLES.STUDENT,
-    'student.studentType': STUDENT_TYPES.ADVISING,
-  }).populate({ path: 'student.assignedAdvisor', select: 'fullName' });
-  if (!student) throw new ApiError(404, 'Advising student not found');
+    "student.studentType": STUDENT_TYPES.ADVISING,
+  }).populate({ path: "student.assignedAdvisor", select: "fullName" });
+  if (!student) throw new ApiError(404, "Advising student not found");
   return student;
 }
 
@@ -109,11 +138,11 @@ const studentView = (s) => {
 
 /** "2025/2026" -> "2024/2025" */
 function previousYear(academicYear) {
-  const [start, end] = academicYear.split('/').map(Number);
+  const [start, end] = academicYear.split("/").map(Number);
   return `${start - 1}/${end - 1}`;
 }
 
-const isFinalFail = (r) => r.status === 'failed' || r.status === 'unattended';
+const isFinalFail = (r) => r.status === "failed" || r.status === "unattended";
 
 /**
  * Gives every attempt its transcript section and a sortable position in time.
@@ -128,28 +157,50 @@ function placeAttempts(records) {
     const makeup = MAKEUP_KIND[r.season] ?? null;
 
     if (makeup) {
-      const originYear = makeup === 'first' ? r.academicYear : previousYear(r.academicYear);
+      const originYear =
+        makeup === "first" ? r.academicYear : previousYear(r.academicYear);
       const origin = records
-        .filter((o) => REGULAR_SECTION[o.season] && o.courseCode === r.courseCode && o.academicYear === originYear && isFinalFail(o))
-        .sort((a, b) => SECTION_INDEX[REGULAR_SECTION[b.season]] - SECTION_INDEX[REGULAR_SECTION[a.season]])[0];
-      sectionKey = origin?.season === WINTER || !origin ? 'winter_makeup' : 'spring_makeup';
+        .filter(
+          (o) =>
+            REGULAR_SECTION[o.season] &&
+            o.courseCode === r.courseCode &&
+            o.academicYear === originYear &&
+            isFinalFail(o),
+        )
+        .sort(
+          (a, b) =>
+            SECTION_INDEX[REGULAR_SECTION[b.season]] -
+            SECTION_INDEX[REGULAR_SECTION[a.season]],
+        )[0];
+      sectionKey =
+        origin?.season === WINTER || !origin
+          ? "winter_makeup"
+          : "spring_makeup";
     }
 
-    const order = Number(r.academicYear.slice(0, 4)) * 10 + SECTION_INDEX[sectionKey];
+    const order =
+      Number(r.academicYear.slice(0, 4)) * 10 + SECTION_INDEX[sectionKey];
     return { ...r, sectionKey, makeup, order };
   });
 }
 
 /** "Winter 2024/2025" or, for a makeup, "Spring makeup (first) 2024/2025". */
 const termLabel = (a) =>
-  a.makeup ? `${SECTION_LABEL[a.sectionKey]} (${a.makeup}) ${a.academicYear}` : `${a.season} ${a.academicYear}`;
+  a.makeup
+    ? `${SECTION_LABEL[a.sectionKey]} (${a.makeup}) ${a.academicYear}`
+    : `${a.season} ${a.academicYear}`;
 
 /** All attempts of a student, placed and sorted oldest first. */
 async function loadAttempts(studentId) {
   const records = await AcademicRecord.find({ student: studentId })
-    .populate('course', 'code name creditHours courseType prerequisites offeringSeasons recommendedFor')
+    .populate(
+      "course",
+      "code name creditHours courseType prerequisites offeringSeasons recommendedFor",
+    )
     .lean();
-  return placeAttempts(records).sort((a, b) => a.order - b.order || a.courseCode.localeCompare(b.courseCode));
+  return placeAttempts(records).sort(
+    (a, b) => a.order - b.order || a.courseCode.localeCompare(b.courseCode),
+  );
 }
 
 // ---------------------------------------------------------------- GET /api/academic/:studentId/history   (req 54)
@@ -168,7 +219,7 @@ export const getHistory = asyncHandler(async (req, res) => {
   const completed = [];
   const passedCodes = new Set();
   for (const a of attempts) {
-    if (a.status !== 'passed' || passedCodes.has(a.courseCode)) continue;
+    if (a.status !== "passed" || passedCodes.has(a.courseCode)) continue;
     passedCodes.add(a.courseCode);
     completed.push({
       courseCode: a.courseCode,
@@ -180,7 +231,7 @@ export const getHistory = asyncHandler(async (req, res) => {
       termLabel: termLabel(a),
     });
   }
-  const inProgress = attempts.filter((a) => a.status === 'in_progress');
+  const inProgress = attempts.filter((a) => a.status === "in_progress");
   const current = inProgress.map((a) => ({
     courseCode: a.courseCode,
     courseName: a.course?.name ?? a.courseCode,
@@ -191,16 +242,27 @@ export const getHistory = asyncHandler(async (req, res) => {
   }));
   const currentCodes = new Set(inProgress.map((a) => a.courseCode));
 
-  const transcriptYears = [...new Set(attempts.filter((a) => a.status !== 'in_progress').map((a) => a.academicYear))].sort().reverse();
+  const transcriptYears = [
+    ...new Set(
+      attempts
+        .filter((a) => a.status !== "in_progress")
+        .map((a) => a.academicYear),
+    ),
+  ]
+    .sort()
+    .reverse();
 
   const { major } = student.student;
   let remaining = { declared: false, items: [] };
   if (major !== UNDECLARED_MAJOR) {
-    const curriculum = await Course.find({ 'recommendedFor.major': major, courseType: { $ne: ELECTIVE } }).lean();
+    const curriculum = await Course.find({
+      "recommendedFor.major": major,
+      courseType: { $ne: ELECTIVE },
+    }).lean();
     const items = curriculum
       .filter((c) => !passedCodes.has(c.code) && !currentCodes.has(c.code))
       .map((c) => ({
-        kind: 'course',
+        kind: "course",
         semester: c.recommendedFor.find((r) => r.major === major).semester,
         courseCode: c.code,
         courseName: c.name,
@@ -211,13 +273,19 @@ export const getHistory = asyncHandler(async (req, res) => {
 
     // Each passed or in-progress elective course fills one slot, in slot order.
     const electivesTaken = new Set(
-      attempts.filter((a) => a.course?.courseType === ELECTIVE && (a.status === 'passed' || a.status === 'in_progress')).map((a) => a.courseCode)
+      attempts
+        .filter(
+          (a) =>
+            a.course?.courseType === ELECTIVE &&
+            (a.status === "passed" || a.status === "in_progress"),
+        )
+        .map((a) => a.courseCode),
     ).size;
     for (const slot of ELECTIVE_SLOTS.slice(electivesTaken)) {
       items.push({
-        kind: 'elective',
+        kind: "elective",
         semester: slot.semester,
-        courseCode: '—',
+        courseCode: "—",
         courseName: `${slot.name} (semester ${slot.semester})`,
         creditHours: ELECTIVE_SLOT_HOURS,
         prerequisites: [],
@@ -228,17 +296,25 @@ export const getHistory = asyncHandler(async (req, res) => {
     items.push(BACHELOR_PROJECT);
 
     // By semester, courses before elective slots, then by code (slots keep their I, II order).
-    const kindRank = (i) => (i.kind === 'elective' ? 1 : 0);
+    const kindRank = (i) => (i.kind === "elective" ? 1 : 0);
     items.sort(
       (a, b) =>
         a.semester - b.semester ||
         kindRank(a) - kindRank(b) ||
-        (a.kind === 'elective' ? a.courseName.localeCompare(b.courseName) : a.courseCode.localeCompare(b.courseCode))
+        (a.kind === "elective"
+          ? a.courseName.localeCompare(b.courseName)
+          : a.courseCode.localeCompare(b.courseCode)),
     );
     remaining = { declared: true, items };
   }
 
-  res.json({ student: studentView(student), completed, current, remaining, transcriptYears });
+  res.json({
+    student: studentView(student),
+    completed,
+    current,
+    remaining,
+    transcriptYears,
+  });
 });
 
 // ---------------------------------------------------------------- GET /api/academic/:studentId/transcript   (reqs 55, 56)
@@ -246,8 +322,9 @@ export const getHistory = asyncHandler(async (req, res) => {
 const YEAR_REGEX = /^\d{4}\/\d{4}$/;
 
 /** Grade shown on the transcript: unattended courses always show "F". */
-const displayGrade = (a) => (a.status === 'unattended' ? 'F' : a.grade);
-const gradePoints = (a) => (a.status === 'unattended' ? UNATTENDED_POINTS : GRADE_POINTS[a.grade]);
+const displayGrade = (a) => (a.status === "unattended" ? "F" : a.grade);
+const gradePoints = (a) =>
+  a.status === "unattended" ? UNATTENDED_POINTS : GRADE_POINTS[a.grade];
 
 /**
  *   GET /api/academic/me/transcript?year=2024/2025
@@ -260,18 +337,26 @@ const gradePoints = (a) => (a.status === 'unattended' ? UNATTENDED_POINTS : GRAD
  * 400 missing / badly formatted year · 404 no results in that year · + the history errors
  */
 export const getTranscript = asyncHandler(async (req, res) => {
-  const academicYear = String(req.query.year ?? '').trim();
-  if (!academicYear) throw new ApiError(400, 'Choose an academic year, e.g. ?year=2025/2026');
-  if (!YEAR_REGEX.test(academicYear)) throw new ApiError(400, 'The academic year must look like 2025/2026');
+  const academicYear = String(req.query.year ?? "").trim();
+  if (!academicYear)
+    throw new ApiError(400, "Choose an academic year, e.g. ?year=2025/2026");
+  if (!YEAR_REGEX.test(academicYear))
+    throw new ApiError(400, "The academic year must look like 2025/2026");
 
   const student = await resolveStudent(req);
-  const attempts = (await loadAttempts(student._id)).filter((a) => a.status !== 'in_progress' && a.academicYear === academicYear);
-  if (attempts.length === 0) throw new ApiError(404, `No transcript results for ${academicYear}`);
+  const attempts = (await loadAttempts(student._id)).filter(
+    (a) => a.status !== "in_progress" && a.academicYear === academicYear,
+  );
+  if (attempts.length === 0)
+    throw new ApiError(404, `No transcript results for ${academicYear}`);
 
   const sections = SECTIONS.map(({ key, label }) => {
     const inSection = attempts.filter((a) => a.sectionKey === key);
     const creditHours = inSection.reduce((sum, a) => sum + a.creditHours, 0);
-    const points = inSection.reduce((sum, a) => sum + gradePoints(a) * a.creditHours, 0);
+    const points = inSection.reduce(
+      (sum, a) => sum + gradePoints(a) * a.creditHours,
+      0,
+    );
     return {
       key,
       label,
@@ -282,7 +367,9 @@ export const getTranscript = asyncHandler(async (req, res) => {
         return {
           courseCode: a.courseCode,
           courseName,
-          displayName: a.makeup ? `${courseName} (${a.makeup} makeup)` : courseName,
+          displayName: a.makeup
+            ? `${courseName} (${a.makeup} makeup)`
+            : courseName,
           creditHours: a.creditHours,
           grade: displayGrade(a),
           status: a.status,
@@ -309,25 +396,160 @@ export const getMandatoryCandidates = asyncHandler(async (req, res) => {
   const attempts = await loadAttempts(student._id); // oldest first
 
   const byCourse = new Map();
-  for (const a of attempts) byCourse.set(a.courseCode, [...(byCourse.get(a.courseCode) ?? []), a]);
+  for (const a of attempts)
+    byCourse.set(a.courseCode, [...(byCourse.get(a.courseCode) ?? []), a]);
 
   const candidates = [];
   for (const courseAttempts of byCourse.values()) {
-    if (courseAttempts.some((a) => a.status === 'passed')) continue;
+    if (courseAttempts.some((a) => a.status === "passed")) continue;
     const latest = courseAttempts.at(-1);
     if (!isFinalFail(latest)) continue;
     candidates.push({
       courseCode: latest.courseCode,
       courseName: latest.course?.name ?? latest.courseCode,
       creditHours: latest.creditHours,
-      reason: latest.status === 'unattended' ? 'Unattended' : 'Failed',
+      reason: latest.status === "unattended" ? "Unattended" : "Failed",
       season: latest.season,
       academicYear: latest.academicYear,
       whenLabel: termLabel(latest),
     });
   }
-  candidates.sort((a, b) => a.academicYear.localeCompare(b.academicYear) || a.courseCode.localeCompare(b.courseCode));
+  candidates.sort(
+    (a, b) =>
+      a.academicYear.localeCompare(b.academicYear) ||
+      a.courseCode.localeCompare(b.courseCode),
+  );
 
   const { page, limit, skip } = paging(req.query, { defaultLimit: 100 });
-  res.json({ items: candidates.slice(skip, skip + limit), total: candidates.length, page, limit });
+  res.json({
+    items: candidates.slice(skip, skip + limit),
+    total: candidates.length,
+    page,
+    limit,
+  });
+});
+// ---------------------------------------------------------------- GET /api/academic/:studentId/eligibility   (req 59)
+
+const isOnProbation = (standing) =>
+  String(standing ?? "").toLowerCase() === "probation";
+
+// From the curriculum sheet. Compared without spaces, upper-case ("AS 102" -> "AS102").
+const ENGLISH_CODES = ["AS102", "SM101", "CPS402", "RPW401"];
+const normCode = (c) =>
+  String(c ?? "")
+    .replace(/\s+/g, "")
+    .toUpperCase();
+
+function getAdvisingReasons(s, attempts) {
+  const reasons = [];
+  const passed = new Set(
+    attempts.filter((a) => a.status === "passed").map((a) => a.courseCode),
+  );
+
+  if (isOnProbation(s.student.academicStanding))
+    reasons.push("Academic probation");
+
+  const failedPerSeason = new Map();
+  for (const a of attempts.filter((a) => a.status === "failed")) {
+    const key = `${a.academicYear}|${a.season}`;
+    failedPerSeason.set(key, (failedPerSeason.get(key) ?? 0) + 1);
+  }
+  if ([...failedPerSeason.values()].some((n) => n > 2))
+    reasons.push("More than two failed courses in a season");
+
+  if (
+    attempts.some((a) => a.status === "unattended" && !passed.has(a.courseCode))
+  )
+    reasons.push("Unattended courses");
+
+  if (s.student.major === UNDECLARED_MAJOR) reasons.push("Undeclared major");
+
+  if (s.student.isTransfer)
+    // TODO: rename to your real transfer field
+    reasons.push("Transfer from another major/university");
+
+  return reasons;
+}
+
+async function getBachelorEligibility(s, attempts) {
+  const { major } = s.student;
+  if (major === UNDECLARED_MAJOR)
+    return {
+      eligible: false,
+      status: "Not eligible",
+      reasons: ["Major not declared"],
+    };
+
+  const passed = new Set(
+    attempts
+      .filter((a) => a.status === "passed")
+      .map((a) => normCode(a.courseCode)),
+  );
+  const failed = new Set(
+    attempts
+      .filter((a) => a.status === "failed")
+      .map((a) => normCode(a.courseCode)),
+  );
+
+  const curriculum = await Course.find({
+    recommendedFor: { $elemMatch: { major, semester: { $lte: 6 } } },
+    courseType: { $ne: ELECTIVE },
+  }).lean();
+
+  const missing = curriculum.filter((c) => !passed.has(normCode(c.code)));
+  const missingFailed = missing.filter((c) => failed.has(normCode(c.code)));
+  const missingOther = missing.filter((c) => !failed.has(normCode(c.code)));
+  const missingEnglish = ENGLISH_CODES.filter((c) => !passed.has(c));
+
+  const reasons = [];
+  if (missingOther.length)
+    reasons.push(
+      `Semester 1-6 courses not completed: ${missingOther.map((c) => c.code).join(", ")}`,
+    );
+  if (missingFailed.length > 2)
+    reasons.push(
+      `More than two failed semester 1-6 courses: ${missingFailed.map((c) => c.code).join(", ")}`,
+    );
+  if (missingEnglish.length)
+    reasons.push(`English courses not completed: ${missingEnglish.join(", ")}`);
+
+  const eligible = reasons.length === 0;
+  return {
+    eligible,
+    status: !eligible
+      ? "Not eligible"
+      : missingFailed.length
+        ? `Eligible (${missingFailed.length} failed semester 1-6 course${missingFailed.length > 1 ? "s" : ""})`
+        : "Eligible",
+    reasons,
+  };
+}
+export const getAdvisingEligibility = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  const attempts = await loadAttempts(student._id);
+  const { currentSemester, academicStanding } = student.student;
+  const onProbation = isOnProbation(academicStanding);
+
+  const reasons = getAdvisingReasons(student, attempts);
+  const bachelor = await getBachelorEligibility(student, attempts);
+
+  res.json({
+    // The four fields the page reads (names and types must not change):
+    workflowStatus: student.student.workflowStatus || "Not Started", // string
+    advisingReason: reasons.length ? reasons.join("; ") : "None", // string
+    creditAllowance: getCreditAllowance(currentSemester, academicStanding), // NUMBER (the page prints "{creditAllowance} hrs")
+    bachelorEligibility: bachelor.status, // string
+
+    // Extras, safe to ignore (the page only reads the four above):
+    advisingReasons: reasons,
+    standardAllowance: getCreditAllowance(currentSemester, null),
+    onProbation,
+    canRequestIncrease: !onProbation,
+    bachelorEligible: bachelor.eligible,
+    bachelorReasons: bachelor.reasons,
+    student: {
+      ...studentView(student),
+      academicStanding: academicStanding ?? null,
+    },
+  });
 });

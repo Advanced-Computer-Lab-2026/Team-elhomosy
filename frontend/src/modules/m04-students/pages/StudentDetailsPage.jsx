@@ -1,8 +1,8 @@
-import { useParams } from 'react-router-dom';
-import StudentDetailsView from '../components/StudentDetailsView';
-import { fetchStudent } from '../api';
+import { useParams } from "react-router-dom";
+import StudentDetailsView from "../components/StudentDetailsView";
+import { fetchStudent } from "../api";
 
-const LIST = { label: 'Students', to: '/students' };
+const LIST = { label: "Students", to: "/students" };
 
 /**
  * MODULE 4 (req 9): a student opened from the Students list (Coordinator, Administrator). Normal and advising
