@@ -9,6 +9,8 @@ import {
   RESULT_SEASONS,
   SEASONS,
 } from "../constants/enums.js";
+import { GraduationPlan } from "../models/GraduationPlan.js";
+import { ExitExamRequest } from "../models/ExitExamRequest.js";
 import { getCreditAllowance } from "../utils/advising.js";
 /**
  * MODULE 10: Academic History & Transcripts (reqs 54, 55, 56, 61).
@@ -202,7 +204,71 @@ async function loadAttempts(studentId) {
     (a, b) => a.order - b.order || a.courseCode.localeCompare(b.courseCode),
   );
 }
+/** Remaining courses, elective slots and the bachelor project (shared by req 54 and req 103). */
+async function loadRemaining(student, attempts) {
+  const { major } = student.student;
+  if (major === UNDECLARED_MAJOR) return { declared: false, items: [] };
 
+  const passedCodes = new Set(
+    attempts.filter((a) => a.status === "passed").map((a) => a.courseCode),
+  );
+  const currentCodes = new Set(
+    attempts.filter((a) => a.status === "in_progress").map((a) => a.courseCode),
+  );
+
+  const curriculum = await Course.find({
+    "recommendedFor.major": major,
+    courseType: { $ne: ELECTIVE },
+  }).lean();
+  const items = curriculum
+    .filter((c) => !passedCodes.has(c.code) && !currentCodes.has(c.code))
+    .map((c) => ({
+      kind: "course",
+      planKey: c.code,
+      semester: c.recommendedFor.find((r) => r.major === major).semester,
+      courseCode: c.code,
+      courseName: c.name,
+      creditHours: c.creditHours,
+      prerequisites: c.prerequisites,
+      offeringSeasons: c.offeringSeasons,
+    }));
+
+  // Each passed or in-progress elective course fills one slot, in slot order.
+  const electivesTaken = new Set(
+    attempts
+      .filter(
+        (a) =>
+          a.course?.courseType === ELECTIVE &&
+          (a.status === "passed" || a.status === "in_progress"),
+      )
+      .map((a) => a.courseCode),
+  ).size;
+  for (const slot of ELECTIVE_SLOTS.slice(electivesTaken)) {
+    items.push({
+      kind: "elective",
+      planKey: `ELECTIVE-${slot.semester}-${slot.name.replace("Elective ", "")}`,
+      semester: slot.semester,
+      courseCode: "—",
+      courseName: `${slot.name} (semester ${slot.semester})`,
+      creditHours: ELECTIVE_SLOT_HOURS,
+      prerequisites: [],
+      offeringSeasons: ELECTIVE_SLOT_SEASONS,
+    });
+  }
+
+  items.push({ ...BACHELOR_PROJECT, planKey: "BACHELOR-PROJECT" });
+
+  const kindRank = (i) => (i.kind === "elective" ? 1 : 0);
+  items.sort(
+    (a, b) =>
+      a.semester - b.semester ||
+      kindRank(a) - kindRank(b) ||
+      (a.kind === "elective"
+        ? a.courseName.localeCompare(b.courseName)
+        : a.courseCode.localeCompare(b.courseCode)),
+  );
+  return { declared: true, items };
+}
 // ---------------------------------------------------------------- GET /api/academic/:studentId/history   (req 54)
 
 /**
@@ -252,61 +318,7 @@ export const getHistory = asyncHandler(async (req, res) => {
     .sort()
     .reverse();
 
-  const { major } = student.student;
-  let remaining = { declared: false, items: [] };
-  if (major !== UNDECLARED_MAJOR) {
-    const curriculum = await Course.find({
-      "recommendedFor.major": major,
-      courseType: { $ne: ELECTIVE },
-    }).lean();
-    const items = curriculum
-      .filter((c) => !passedCodes.has(c.code) && !currentCodes.has(c.code))
-      .map((c) => ({
-        kind: "course",
-        semester: c.recommendedFor.find((r) => r.major === major).semester,
-        courseCode: c.code,
-        courseName: c.name,
-        creditHours: c.creditHours,
-        prerequisites: c.prerequisites,
-        offeringSeasons: c.offeringSeasons,
-      }));
-
-    // Each passed or in-progress elective course fills one slot, in slot order.
-    const electivesTaken = new Set(
-      attempts
-        .filter(
-          (a) =>
-            a.course?.courseType === ELECTIVE &&
-            (a.status === "passed" || a.status === "in_progress"),
-        )
-        .map((a) => a.courseCode),
-    ).size;
-    for (const slot of ELECTIVE_SLOTS.slice(electivesTaken)) {
-      items.push({
-        kind: "elective",
-        semester: slot.semester,
-        courseCode: "—",
-        courseName: `${slot.name} (semester ${slot.semester})`,
-        creditHours: ELECTIVE_SLOT_HOURS,
-        prerequisites: [],
-        offeringSeasons: ELECTIVE_SLOT_SEASONS,
-      });
-    }
-
-    items.push(BACHELOR_PROJECT);
-
-    // By semester, courses before elective slots, then by code (slots keep their I, II order).
-    const kindRank = (i) => (i.kind === "elective" ? 1 : 0);
-    items.sort(
-      (a, b) =>
-        a.semester - b.semester ||
-        kindRank(a) - kindRank(b) ||
-        (a.kind === "elective"
-          ? a.courseName.localeCompare(b.courseName)
-          : a.courseCode.localeCompare(b.courseCode)),
-    );
-    remaining = { declared: true, items };
-  }
+  const remaining = await loadRemaining(student, attempts);
 
   res.json({
     student: studentView(student),
@@ -550,6 +562,211 @@ export const getAdvisingEligibility = asyncHandler(async (req, res) => {
     student: {
       ...studentView(student),
       academicStanding: academicStanding ?? null,
+    },
+  });
+});
+// ---------------------------------------------------------------- POST /api/academic/:studentId/graduation-plan   (req 103)
+
+const TERM_SEASONS = [WINTER, SPRING, SUMMER];
+const termIndex = (year, season) =>
+  Number(String(year).slice(0, 4)) * 3 + TERM_SEASONS.indexOf(season);
+const validYear = (y) => {
+  const m = /^(\d{4})\/(\d{4})$/.exec(String(y ?? ""));
+  return !!m && Number(m[2]) === Number(m[1]) + 1;
+};
+
+/** The student's latest regular term on record (in progress counts), or null. */
+function getCurrentTermIndex(attempts) {
+  const regular = attempts.filter((a) => TERM_SEASONS.includes(a.season));
+  return regular.length
+    ? Math.max(...regular.map((a) => termIndex(a.academicYear, a.season)))
+    : null;
+}
+
+/** Semester number the student will be in at a later term (Winter and Spring advance it, Summer does not). */
+function projectedSemester(semester, fromIdx, toIdx) {
+  let s = semester;
+  for (let i = fromIdx + 1; i <= toIdx; i++) if (i % 3 !== 2) s++;
+  return s;
+}
+
+/**
+ *   POST /api/academic/<student _id>/graduation-plan     (advisor of that student)
+ * Body: { terms: [{ season: "Winter", year: "2026/2027", courses: ["CSEN 701", "ELECTIVE-9-I", ...] }] }
+ * Course keys are the `planKey` of each item in GET .../history -> remaining.items.
+ * 201 { plan, summary } · 422 { message, errors: [...] } when a rule is broken · 403 / 404 / 409 otherwise.
+ * The plan is saved as a private Draft; submitting it is req 107.
+ */
+export const createGraduationPlan = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
+    throw new ApiError(
+      403,
+      "You can only create a graduation plan for your own advising students",
+    );
+
+  const bodyTerms = req.body?.terms;
+  if (!Array.isArray(bodyTerms) || bodyTerms.length === 0)
+    throw new ApiError(
+      400,
+      "Send at least one term: { terms: [{ season, year, courses }] }",
+    );
+
+  const existing = await GraduationPlan.findOne({
+    student: student._id,
+    status: { $in: ["Draft", "Submitted", "Accepted"] },
+  });
+  if (existing)
+    throw new ApiError(
+      409,
+      "This student already has a graduation plan in progress",
+    );
+
+  const attempts = await loadAttempts(student._id);
+  const { declared, items } = await loadRemaining(student, attempts);
+  if (!declared)
+    throw new ApiError(
+      409,
+      "The student's major must be declared before a graduation plan can be created",
+    );
+  const byKey = new Map(items.map((i) => [normCode(i.planKey), i]));
+
+  // One approved exit exam may replace the single failed course it covers.
+  const failed = new Set(
+    attempts
+      .filter((a) => a.status === "failed")
+      .map((a) => normCode(a.courseCode)),
+  );
+  const approvedExams = await ExitExamRequest.find({
+    student: student._id,
+    status: "Approved",
+  }).lean();
+  const exitExamCode =
+    approvedExams
+      .map((e) => e.courseCode)
+      .find(
+        (code) => failed.has(normCode(code)) && byKey.has(normCode(code)),
+      ) ?? null;
+
+  const satisfied = new Set(
+    attempts
+      .filter((a) => a.status === "passed" || a.status === "in_progress")
+      .map((a) => normCode(a.courseCode)),
+  );
+  if (exitExamCode) satisfied.add(normCode(exitExamCode));
+
+  const currentIdx = getCurrentTermIndex(attempts);
+  const { currentSemester, academicStanding } = student.student;
+  const errors = [];
+  const seenTerms = new Set();
+  const assignedAt = new Map(); // normalised key -> term index
+  const terms = [];
+
+  for (const t of bodyTerms) {
+    if (
+      !TERM_SEASONS.includes(t?.season) ||
+      !validYear(t?.year) ||
+      !Array.isArray(t?.courses)
+    ) {
+      errors.push(
+        "Every term needs a season (Winter, Spring or Summer), a year like 2026/2027 and a courses list.",
+      );
+      continue;
+    }
+    const label = `${t.season} ${t.year}`;
+    const idx = termIndex(t.year, t.season);
+    if (seenTerms.has(idx)) errors.push(`${label} appears more than once.`);
+    seenTerms.add(idx);
+    if (currentIdx !== null && idx <= currentIdx)
+      errors.push(`${label} is not after the student's current term.`);
+    if (t.courses.length === 0) errors.push(`${label} has no courses.`);
+
+    let hours = 0;
+    const planned = [];
+    for (const key of t.courses) {
+      const item = byKey.get(normCode(key));
+      if (!item) {
+        errors.push(`${key} is not one of the student's remaining courses.`);
+        continue;
+      }
+      if (assignedAt.has(normCode(key))) {
+        errors.push(`${item.planKey} is assigned more than once.`);
+        continue;
+      }
+      assignedAt.set(normCode(key), idx);
+      planned.push(item.planKey);
+      hours += item.creditHours;
+      if (!item.offeringSeasons.includes(t.season))
+        errors.push(`${item.planKey} is not offered in ${t.season}.`);
+    }
+
+    const standard = getCreditAllowance(
+      projectedSemester(currentSemester, currentIdx ?? idx - 1, idx),
+      academicStanding,
+    );
+    const approvedLimit = null; // TODO: separately approved extra-hours limit once ExtraHoursRequest (Module 8) is merged
+    const limit = Math.max(standard, approvedLimit ?? 0);
+    if (hours > limit)
+      errors.push(`${label} has ${hours} credit hours; the limit is ${limit}.`);
+
+    terms.push({
+      season: t.season,
+      year: t.year,
+      plannedCourses: planned,
+      idx,
+    });
+  }
+
+  // Prerequisites must be passed (or in progress / covered by the exit exam) or sit in an EARLIER planned term.
+  for (const item of items) {
+    const at = assignedAt.get(normCode(item.planKey));
+    if (at === undefined) continue;
+    for (const p of item.prerequisites ?? []) {
+      const ok =
+        satisfied.has(normCode(p)) ||
+        (assignedAt.has(normCode(p)) && assignedAt.get(normCode(p)) < at);
+      if (!ok)
+        errors.push(
+          `${item.planKey} needs ${p} to be passed or planned in an earlier term.`,
+        );
+    }
+  }
+
+  // Every remaining course must be assigned (except the one covered by an approved exit exam).
+  for (const item of items) {
+    const key = normCode(item.planKey);
+    if (assignedAt.has(key)) continue;
+    if (exitExamCode && key === normCode(exitExamCode)) continue;
+    errors.push(
+      `${item.planKey} (${item.courseName}) is not assigned to any term.`,
+    );
+  }
+
+  if (errors.length)
+    return res
+      .status(422)
+      .json({ message: "The graduation plan is not valid", errors });
+
+  terms.sort((a, b) => a.idx - b.idx);
+  const exitUsed = exitExamCode && !assignedAt.has(normCode(exitExamCode));
+  const plan = await GraduationPlan.create({
+    student: student._id,
+    advisor: req.user._id,
+    status: "Draft",
+    exitExamCourse: exitUsed ? exitExamCode : null,
+    terms: terms.map(({ season, year, plannedCourses }) => ({
+      season,
+      year,
+      plannedCourses,
+    })),
+  });
+
+  res.status(201).json({
+    plan,
+    summary: {
+      terms: terms.length,
+      courses: assignedAt.size,
+      exitExamCourse: plan.exitExamCourse,
     },
   });
 });
