@@ -1,29 +1,166 @@
 /* Module 5: slot-change requests list (reqs 43-45) and details (req 46). Tokens only. */
 
-/* Filter chips on the left, the submission-date range on the right of the same row (wraps on small screens). */
+/* Filter chips + the Submitted date chip on one row, the result count on the right. */
 .m05-scr-filters {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
 }
-.m05-scr-filters > .ot-filterbar {
-  flex: 1 1 520px;
+.m05-scr-count {
+  margin-left: auto;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
 }
-.m05-scr-dates {
+
+/* ---------- Date-range picker (Submitted chip) ---------- */
+.m05-drp {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  grid-template-columns: 150px 280px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-popover);
+  overflow: hidden;
+}
+.m05-drp__presets {
+  list-style: none;
+  margin: 0;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface-alt);
+  border-right: 1px solid var(--border);
+}
+.m05-drp__preset {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
 }
-.m05-scr-dates__label {
-  font: 600 12px var(--font-sans);
-  color: var(--muted);
-  text-transform: uppercase;
+.m05-drp__preset:hover {
+  background: var(--surface);
+}
+.m05-drp__preset.is-on {
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.m05-drp__cal {
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.m05-drp__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.m05-drp__title {
+  font: 700 14px var(--font-sans);
+}
+.m05-drp__nav {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.m05-drp__nav:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.m05-drp__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 2px;
+}
+.m05-drp__wd {
+  padding: 4px 0;
+  text-align: center;
+  font: 700 11px var(--font-sans);
   letter-spacing: 0.04em;
+  color: var(--muted);
 }
-.m05-scr-dates .ot-field {
-  width: 150px;
+.m05-drp__day {
+  height: 34px;
+  border: none;
+  background: transparent;
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.m05-drp__day:hover:not(:disabled) {
+  background: var(--surface-alt);
+}
+.m05-drp__day.is-outside {
+  color: var(--muted);
+  opacity: 0.55;
+}
+.m05-drp__day:disabled {
+  color: var(--muted);
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.m05-drp__day.is-today {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+/* the days between the two ends: one continuous soft band */
+.m05-drp__day.is-range {
+  background: var(--accent-soft);
+  border-radius: 0;
+}
+.m05-drp__day.is-start {
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
+}
+.m05-drp__day.is-end {
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+.m05-drp__day.is-edge {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+}
+
+.m05-drp__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font: 400 12px var(--font-sans);
+}
+.m05-drp__clear {
+  border: none;
+  background: none;
+  font: 600 12px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
 }
 
 .m05-scr-course {
@@ -33,12 +170,26 @@
 }
 
 /* ---------- Details ---------- */
+/* Two aligned rows: [Requested change | Student] then [Response | Timeline]. Cards stretch, so both columns line up.
+   Without a response the Requested change card spans both rows. */
 .m05-scr-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-areas:
+    'change student'
+    'response timeline';
   gap: var(--space-3);
-  align-items: start;
+  align-items: stretch;
 }
+.m05-scr-grid--no-response {
+  grid-template-areas:
+    'change student'
+    'change timeline';
+}
+.m05-scr-area-change { grid-area: change; }
+.m05-scr-area-student { grid-area: student; }
+.m05-scr-area-response { grid-area: response; }
+.m05-scr-area-timeline { grid-area: timeline; }
 
 /* Current slot -> new slot */
 .m05-scr-change {
@@ -143,7 +294,9 @@
 }
 
 @media (max-width: 1000px) {
-  .m05-scr-grid {
+  .m05-scr-grid,
+  .m05-scr-grid--no-response {
     grid-template-columns: 1fr;
+    grid-template-areas: 'change' 'student' 'response' 'timeline';
   }
 }

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { PageHeader, SearchBar, FilterBar, DataTable, NameCell, StatusBadge, Pagination, EmptyState, Button, Alert, Tag, TextField } from '../../../components/ui';
+import { PageHeader, SearchBar, FilterBar, DataTable, NameCell, StatusBadge, Pagination, EmptyState, Button, Alert, Tag } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { fetchSlotChangeRequests, fetchSlotChangeFilterOptions } from '../api';
+import DateRangeFilter from '../components/DateRangeFilter';
 import { SLOT_CHANGE_STATUS_LABELS, formatDate, formatDateTime, slotStatusLabel, slotTypeLabel } from '../utils';
 import '../slot-changes.css';
 
@@ -77,7 +78,7 @@ export default function SlotChangeRequestsPage() {
 
   const from = filters.from?.[0] ?? '';
   const to = filters.to?.[0] ?? '';
-  const setDate = (key) => (e) => setFilters({ ...filters, [key]: e.target.value ? [e.target.value] : [] });
+  const setDates = (range) => setFilters({ ...filters, from: range.from ? [range.from] : [], to: range.to ? [range.to] : [] });
   const hasFilters = Boolean(search) || Object.keys(filters).length > 0;
   const clearAll = () => {
     setSearch('');
@@ -99,14 +100,13 @@ export default function SlotChangeRequestsPage() {
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), student name or course code" />
       </div>
 
+      {/* The option chips, the Submitted date chip and the result count share one row */}
       <div className="m05-scr-filters">
-        <FilterBar filters={filterDefs} values={filters} onChange={setFilters} resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`} />
-        <div className="m05-scr-dates" role="group" aria-label="Submission date">
-          <span className="m05-scr-dates__label">Submitted</span>
-          <TextField aria-label="Submitted from" type="date" value={from} max={to || undefined} onChange={setDate('from')} />
-          <span className="ot-muted">–</span>
-          <TextField aria-label="Submitted to" type="date" value={to} min={from || undefined} onChange={setDate('to')} />
-        </div>
+        <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
+        <DateRangeFilter label="Submitted" value={{ from, to }} onChange={setDates} />
+        <span className="m05-scr-count" aria-live="polite">
+          {loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
+        </span>
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
