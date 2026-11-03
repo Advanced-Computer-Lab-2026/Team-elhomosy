@@ -10,6 +10,7 @@ import {
   listAdvisingStudents,
   getAdvisingStudent,
 } from '../controllers/m05-advisors.controller.js';
+import { listSlotChangeRequests, slotChangeFilterOptions, getSlotChangeRequest } from '../controllers/m05-slot-changes.controller.js';
 
 /**
  * MODULE 5: Advisor Management  -  mounted at /api/advisors
@@ -23,6 +24,9 @@ import {
  *   14 PATCH  /api/advisors/students/:id/advisor { advisorId, reason? }
  *   50-52 GET /api/advisors/students?search=&advisor=me,<id>,none&major=&reason=&status=&pendingType=&page=&limit=
  *   53 GET    /api/advisors/students/:id            -> { student, advisorHistory }
+ *   43-45 GET /api/advisors/slot-change-requests?search=&status=&advisor=&course=&from=&to=&page=&limit=
+ *   45 GET    /api/advisors/slot-change-requests/filter-options  -> { courses, advisors }
+ *   46 GET    /api/advisors/slot-change-requests/:id  -> { request }
  */
 const router = Router();
 
@@ -33,13 +37,16 @@ router.get('/_ping', (_req, res) => res.json({ module: 5, ok: true }));
 const staff = [protect, authorize(ROLES.COORDINATOR, ROLES.ADVISOR), requireActiveAdvisor];
 const coordinator = [protect, authorize(ROLES.COORDINATOR)];
 
-// Keep '/_ping', '/lookup' and '/students...' above '/:email'.
+// Keep '/_ping', '/lookup', '/students...' and '/slot-change-requests...' above '/:email'.
 router.get('/', ...staff, listAdvisors);
 router.get('/lookup', ...coordinator, lookupAdvisor);
 router.post('/', ...coordinator, addAdvisor);
 router.get('/students', ...staff, listAdvisingStudents);
 router.get('/students/:id', ...staff, getAdvisingStudent);
 router.patch('/students/:id/advisor', ...coordinator, assignAdvisor);
+router.get('/slot-change-requests', ...staff, listSlotChangeRequests);
+router.get('/slot-change-requests/filter-options', ...staff, slotChangeFilterOptions);
+router.get('/slot-change-requests/:id', ...staff, getSlotChangeRequest);
 router.delete('/:email', ...coordinator, removeAdvisor);
 
 export default router;
