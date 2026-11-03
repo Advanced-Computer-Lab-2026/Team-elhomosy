@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Drawer, Button, Select, Checkbox, Tag, Alert, Note, Spinner, EmptyState, useToast } from '../../../components/ui';
+import { Button, Select, Checkbox, Tag, Alert, Note, Spinner, EmptyState, useToast } from '../../../components/ui';
+import M7Modal from './M7Modal';
 import { errorMessage } from '../../../api/client';
 import { fetchCopyPreview, copyOfferings } from '../api';
 
@@ -11,7 +12,7 @@ import { fetchCopyPreview, copyOfferings } from '../api';
  *   3. copy: a summary of what was copied, skipped and what clashes, so the admin knows what to review
  * Copies are drafts with no students; the admin reviews them and publishes them on the page.
  *
- *   <CopyOfferingsDrawer open={open} terms={terms} target={targetTerm} onClose={close} onCopied={(result) => ...} />
+ *   <CopyOfferingsModal open={open} terms={terms} target={targetTerm} onClose={close} onCopied={(result) => ...} />
  */
 
 const SEASON_ORDER = ['Winter', 'Spring', 'Summer'];
@@ -62,7 +63,7 @@ function CopyResult({ result }) {
   );
 }
 
-export default function CopyOfferingsDrawer({ open, onClose, terms = [], target, onCopied }) {
+export default function CopyOfferingsModal({ open, onClose, terms = [], target, onCopied }) {
   const toast = useToast();
   const [year, setYear] = useState('');
   const [season, setSeason] = useState('');
@@ -161,7 +162,8 @@ export default function CopyOfferingsDrawer({ open, onClose, terms = [], target,
   );
 
   return (
-    <Drawer
+    <M7Modal
+      width={900}
       open={open}
       onClose={onClose}
       title={`Copy offerings into ${target?.name ?? 'this term'}`}
@@ -227,6 +229,6 @@ export default function CopyOfferingsDrawer({ open, onClose, terms = [], target,
           )}
         </>
       )}
-    </Drawer>
+    </M7Modal>
   );
 }

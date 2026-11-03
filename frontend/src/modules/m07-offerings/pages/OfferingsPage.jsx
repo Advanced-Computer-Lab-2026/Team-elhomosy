@@ -5,8 +5,8 @@ import { errorMessage } from '../../../api/client';
 import { fetchTerms, setPublished } from '../api';
 import OfferingsList, { FILTER_KEYS } from '../components/OfferingsList';
 import OfferingDetail from '../components/OfferingDetail';
-import NewOfferingDrawer from '../components/NewOfferingDrawer';
-import CopyOfferingsDrawer from '../components/CopyOfferingsDrawer';
+import NewOfferingModal from '../components/NewOfferingModal';
+import CopyOfferingsModal from '../components/CopyOfferingsModal';
 
 /**
  * MODULE 7: Course offerings (reqs 22, 23, 25, 26, 27), admin only. Layout from the wireframe:
@@ -168,9 +168,9 @@ export default function OfferingsPage() {
         />
       </div>
 
-      <CopyOfferingsDrawer open={copyOpen} terms={terms} target={targetTerm} onClose={() => setCopyOpen(false)} onCopied={refreshList} />
+      <CopyOfferingsModal open={copyOpen} terms={terms} target={targetTerm} onClose={() => setCopyOpen(false)} onCopied={refreshList} />
 
-      <NewOfferingDrawer
+      <NewOfferingModal
         open={creating}
         termId={termId}
         onClose={() => setCreating(false)}

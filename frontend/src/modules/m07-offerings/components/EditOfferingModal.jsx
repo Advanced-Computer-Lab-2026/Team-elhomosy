@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Drawer, Button, Alert, useToast } from '../../../components/ui';
+import { Button, Alert, useToast } from '../../../components/ui';
+import M7Modal from './M7Modal';
 import { errorMessage } from '../../../api/client';
 import { updateOffering } from '../api';
 import { InstructorsField, EligibleGroupsField, withDraft } from './OfferingFields';
@@ -8,9 +9,9 @@ import { InstructorsField, EligibleGroupsField, withDraft } from './OfferingFiel
  * MODULE 7, req 25: edit an offering's instructors and eligible groups.
  * The server checks that a new lecturer isn't already lecturing somewhere else at the same time.
  *
- *   <EditOfferingDrawer open={open} onClose={close} offering={offering} onSaved={(updated) => ...} />
+ *   <EditOfferingModal open={open} onClose={close} offering={offering} onSaved={(updated) => ...} />
  */
-export default function EditOfferingDrawer({ open, onClose, offering, onSaved }) {
+export default function EditOfferingModal({ open, onClose, offering, onSaved }) {
   const toast = useToast();
   const [instructors, setInstructors] = useState([]);
   const [instructorDraft, setInstructorDraft] = useState('');
@@ -43,7 +44,8 @@ export default function EditOfferingDrawer({ open, onClose, offering, onSaved })
   };
 
   return (
-    <Drawer
+    <M7Modal
+      width={640}
       open={open}
       onClose={onClose}
       title={offering ? `Edit ${offering.course.code}` : 'Edit offering'}
@@ -62,6 +64,6 @@ export default function EditOfferingDrawer({ open, onClose, offering, onSaved })
       {error && <Alert tone="danger">{error}</Alert>}
       <InstructorsField value={instructors} onChange={setInstructors} draft={instructorDraft} onDraftChange={setInstructorDraft} />
       <EligibleGroupsField value={eligible} onChange={setEligible} emptyHint="None. Nobody can take this course until you add a group." />
-    </Drawer>
+    </M7Modal>
   );
 }
