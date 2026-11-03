@@ -29,3 +29,10 @@ export async function fetchEligibility(studentId) {
   const { data } = await api.get(`/academic/${studentId}/eligibility`);
   return data;
 }
+/** Create a graduation plan as a private draft (req 103, the student's advisor only). terms: [{ season, year, courses: [planKey] }] */
+export async function createGraduationPlan(studentId, terms) {
+  const { data } = await api.post(`/academic/${studentId}/graduation-plan`, {
+    terms,
+  });
+  return data;
+}

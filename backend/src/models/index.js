@@ -22,5 +22,5 @@ export {
 } from "./SlotChangeRequest.js";
 export { ExtraHoursRequest } from "./ExtraHoursRequest.js";
 export { MandatoryRemovalRequest } from "./MandatoryRemovalRequest.js";
-// ... export other models as usual
+
 export { GraduationPlan } from "./GraduationPlan.js";
