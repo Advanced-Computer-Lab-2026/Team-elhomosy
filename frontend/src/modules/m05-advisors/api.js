@@ -46,3 +46,21 @@ export async function fetchAdvisingStudent(id) {
   const { data } = await api.get(`/advisors/students/${id}`);
   return data;
 }
+
+/** Reqs 43-45. queryString from useUrlFilters; the page turns the from/to dates into local day bounds. */
+export async function fetchSlotChangeRequests(queryString) {
+  const { data } = await api.get(`/advisors/slot-change-requests?${queryString}`);
+  return data;
+}
+
+/** Req 45: { courses: [{ _id, code, name }], advisors: [{ _id, fullName }] } (advisors only for the Coordinator). */
+export async function fetchSlotChangeFilterOptions() {
+  const { data } = await api.get('/advisors/slot-change-requests/filter-options');
+  return data;
+}
+
+/** Req 46. Returns { request }. */
+export async function fetchSlotChangeRequest(id) {
+  const { data } = await api.get(`/advisors/slot-change-requests/${id}`);
+  return data;
+}

@@ -23,3 +23,15 @@ export const majorLabel = (m) => (m === 'UNDECLARED' ? 'Undeclared' : m);
 
 /** History action -> what the details page shows. */
 export const ASSIGNMENT_ACTION_LABELS = { assigned: 'Assigned', reassigned: 'Reassigned', unassigned: 'Unassigned' };
+
+/** Slot-change request statuses (stored lowercase) -> the labels StatusBadge colours (config/statusTones.js). */
+export const SLOT_CHANGE_STATUS_LABELS = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' };
+export const slotStatusLabel = (s) => SLOT_CHANGE_STATUS_LABELS[s] ?? s;
+
+/** lecture | tutorial | lab -> "Lecture" ... */
+export const SLOT_TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
+export const slotTypeLabel = (t) => SLOT_TYPE_LABELS[t] ?? t;
+
+/** A group's sessions as short text: "Mon 11:45-13:15 · C7.202, Wed 08:15-09:45 · H1". */
+export const sessionsText = (group) =>
+  (group?.sessions ?? []).map((s) => `${s.day.slice(0, 3)} ${s.startTime}–${s.endTime} · ${s.room}`).join(', ');
