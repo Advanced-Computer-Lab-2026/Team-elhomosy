@@ -7,6 +7,7 @@ import {
   listAvailableCourses,
   getOffering,
   createOffering,
+  validateNewOffering,
   addGroup,
   addGroups,
   updateGroup,
@@ -55,6 +56,7 @@ router.get('/drafts/:scheduleId', protect, authorize(...SCHEDULERS), getDraft);
 router.get('/drafts/:scheduleId/courses/:courseId/groups', protect, authorize(...SCHEDULERS), listCourseGroups); // req 75
 router.put('/drafts/:scheduleId/courses/:courseId/groups', protect, authorize(...SCHEDULERS), setCourseGroups); // reqs 76-78
 router.get('/:id', protect, authorize(ROLES.ADMIN), getOffering);
+router.post('/validate', protect, authorize(ROLES.ADMIN), validateNewOffering); // the New offering pop-up's check
 router.post('/', protect, authorize(ROLES.ADMIN), createOffering);
 
 // req 22 / 25 / 26: groups inside an offering

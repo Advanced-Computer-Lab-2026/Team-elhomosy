@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Drawer, Button, IconButton, Select, TextField, SegmentedControl, Alert, Note, useToast } from '../../../components/ui';
+import { Button, IconButton, Select, TextField, SegmentedControl, Alert, Note, useToast } from '../../../components/ui';
+import M7Modal from './M7Modal';
 import { errorMessage } from '../../../api/client';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
 import { addGroup, updateGroup } from '../api';
@@ -9,7 +10,7 @@ import { expectedSessions } from '../sessionRules';
  * MODULE 7, req 22 (add) and req 25 (edit): the drawer for ONE lecture / tutorial / lab group.
  * The same form is used for both; pass `group` to edit it, or leave it out to add a new one.
  *
- *   <GroupFormDrawer open={open} onClose={close} offering={offering} group={groupOrNull} onSaved={(updatedOffering) => ...} />
+ *   <GroupFormModal open={open} onClose={close} offering={offering} group={groupOrNull} onSaved={(updatedOffering) => ...} />
  *
  * A group can meet more than once a week ("2 hours = 1 session"), so it has a list of sessions.
  * How many is decided by the course (see sessionRules.js): the form shows exactly that many rows,
@@ -34,7 +35,7 @@ const resize = (list, n) => (n <= list.length ? list.slice(0, n) : [...list, ...
 /** The next free group number for a type, e.g. tutorials 1-4 exist -> 5. */
 const nextNumber = (groups, type) => Math.max(0, ...groups.filter((g) => g.type === type).map((g) => g.groupNumber)) + 1;
 
-export default function GroupFormDrawer({ open, onClose, offering, group, onSaved }) {
+export default function GroupFormModal({ open, onClose, offering, group, onSaved }) {
   const toast = useToast();
   const editing = Boolean(group);
 
@@ -140,7 +141,8 @@ export default function GroupFormDrawer({ open, onClose, offering, group, onSave
   };
 
   return (
-    <Drawer
+    <M7Modal
+      width={760}
       open={open}
       onClose={onClose}
       title={editing ? `Edit ${TYPE_LABEL[group.type].toLowerCase()} ${group.groupNumber}` : 'Add group'}
@@ -215,6 +217,6 @@ export default function GroupFormDrawer({ open, onClose, offering, group, onSave
           <Note>This is the first {type} of this course, so you choose how often it meets. The next {type}s will have to match it.</Note>
         </>
       )}
-    </Drawer>
+    </M7Modal>
   );
 }

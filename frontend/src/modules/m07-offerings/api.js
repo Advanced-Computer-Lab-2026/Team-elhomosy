@@ -40,8 +40,14 @@ export async function fetchAvailableCourses(termId) {
 
 /** body: { courseId, termId?, instructors: [name], eligibleGroups: [{ major, semester }] }. Returns the new (draft) offering. */
 export async function createOffering(body) {
-  const { data } = await api.post('/offerings', body);
+  const { data } = await api.post('/offerings', body); // body may also hold groups: [...] and publish: true
   return data.offering;
+}
+
+/** The New offering pop-up's check before its review step (nothing is saved). Returns { ok, alreadyExists, problems }. */
+export async function validateNewOffering(body) {
+  const { data } = await api.post('/offerings/validate', body);
+  return data;
 }
 
 /** group: { type, groupNumber, maxCapacity, sessions: [{ day, startTime, endTime, room }] }. Returns the updated offering. */

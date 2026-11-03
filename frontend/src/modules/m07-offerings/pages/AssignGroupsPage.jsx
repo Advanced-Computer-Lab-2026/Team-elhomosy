@@ -1,29 +1,42 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PageHeader, Card, SearchBar, DataTable, Button, Tag, Alert, Spinner, EmptyState } from '../../../components/ui';
+import { PageHeader, Card, SearchBar, Button, Badge, Alert, Spinner, EmptyState } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
-import { GUC_SLOTS } from '../../../constants/enums';
 import { fetchDrafts, fetchDraft } from '../api';
-import ChooseGroupsDrawer from '../components/ChooseGroupsDrawer';
+import { TYPE_LABEL, TYPE_SHORT, whenShort } from '../groupText';
+import ChooseGroupsModal from '../components/ChooseGroupsModal';
 
 /**
- * MODULE 7, reqs 75-78 (Advisor / Coordinator): choose the groups of every course in advising students' drafts.
- *   left   the drafts to work on (an Advisor sees only their own students)
- *   right  the chosen student's courses with their lecture / tutorial / lab; "Choose groups" opens the drawer
- * Module 6's draft page can later open the same ChooseGroupsDrawer per course.
+ * MODULE 7, reqs 75-78 (Advisor / Coordinator): finish advising students' drafts by choosing every course's
+ * lecture, tutorial and lab group. The page is a to-do list:
+ *   left   drafts with a progress bar (an Advisor sees only their own students)
+ *   right  the student's progress, "Next: choose groups for ..." and each course with its groups as chips
+ * "Choose groups" opens ChooseGroupsModal; "Save and next course" moves straight on to the next unfinished course.
  */
 
-const TYPES = [
-  ['lecture', 'Lecture'],
-  ['tutorial', 'Tutorial'],
-  ['lab', 'Lab'],
-];
+const TYPES = ['lecture', 'tutorial', 'lab'];
 
-/** "Lecture 1 · Sat Slot 1" for a chosen group (first session) */
-function groupText(label, g) {
-  const s = g.sessions[0];
-  const slot = s && GUC_SLOTS.find((x) => x.start === s.startTime && x.end === s.endTime);
-  const when = s ? ` · ${s.day.slice(0, 3)} ${slot ? `Slot ${slot.slot}` : s.startTime}${g.sessions.length > 1 ? ` +${g.sessions.length - 1}` : ''}` : '';
-  return `${label} ${g.groupNumber}${when}`;
+function ProgressBar({ done, total, height = 6 }) {
+  const percent = total ? Math.round((done / total) * 100) : 0;
+  return (
+    <span role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={`${done} of ${total} courses ready`} style={{ display: 'block', flex: 1, height, borderRadius: 999, background: 'var(--border)' }}>
+      <span style={{ display: 'block', width: `${percent}%`, height, borderRadius: 999, background: 'var(--primary)' }} />
+    </span>
+  );
+}
+
+const chip = (tone) => ({
+  padding: '4px 10px',
+  borderRadius: 'var(--radius-xs)',
+  fontSize: 12,
+  fontWeight: 600,
+  ...(tone === 'ok' ? { background: 'var(--success-bg)', color: 'var(--success)' } : { background: 'var(--warning-bg)', color: 'var(--warning)' }),
+});
+
+/** The student's classes in every course except `courseId`, for the week preview in the pop-up. */
+function otherSessionsOf(schedule, courseId) {
+  return schedule.entries
+    .filter((e) => e.course._id !== courseId)
+    .flatMap((e) => TYPES.filter((t) => e[t]).flatMap((t) => e[t].sessions.map((s) => ({ ...s, label: `${e.course.code} ${TYPE_SHORT[t]} ${e[t].groupNumber}` }))));
 }
 
 export default function AssignGroupsPage() {
@@ -66,27 +79,40 @@ export default function AssignGroupsPage() {
     };
   }, [selectedId]);
 
-  const afterSave = (updated) => {
-    setSchedule(updated);
-    loadList(); // the "x of y courses ready" count changes
+  const entries = schedule?.entries ?? [];
+  const todo = entries.filter((e) => !e.complete);
+  const position = editing ? entries.findIndex((e) => e.course._id === editing._id) : -1;
+  // the next unfinished course AFTER this one in the list (never wrapping back to earlier ones)
+  const nextAfter = (list, courseId) => list.slice(list.findIndex((e) => e.course._id === courseId) + 1).find((e) => !e.complete) ?? null;
+
+  const afterSave = (updated, { goNext }) => {
+    const current = updated ?? schedule;
+    if (updated) {
+      setSchedule(updated);
+      loadList(); // the progress on the left changes
+    }
+    if (goNext) {
+      const next = nextAfter(current.entries, editing._id);
+      setEditing(next ? next.course : null);
+    }
   };
 
   return (
     <>
-      <PageHeader title="Assign groups" subtitle="Choose the lecture, tutorial and lab group of every course in an advising student’s draft schedule." />
+      <PageHeader title="Assign groups" subtitle="Choose the lecture, tutorial and lab of every course in your students’ draft schedules." />
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(0, 2.2fr)', gap: 'var(--space-4)', alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(0, 2.4fr)', gap: 'var(--space-4)', alignItems: 'start' }}>
         <Card>
           <div className="ot-col">
-            <strong>{list.term ? `Drafts · ${list.term.name}` : 'Drafts'}</strong>
-            <SearchBar value={search} onSearch={setSearch} placeholder="Search by student name or ID" />
+            <strong>{list.term ? `Drafts to finish · ${list.term.name}` : 'Drafts to finish'}</strong>
+            <SearchBar value={search} onSearch={setSearch} placeholder="Search by name or student ID" />
             {listLoading ? (
               <Spinner />
             ) : list.items.length === 0 ? (
-              <EmptyState icon="users" title={search ? 'No drafts match' : 'No drafts to work on'} description={search ? 'Try another name or ID.' : 'Drafts appear here once an advising student’s draft schedule is created.'} />
+              <EmptyState icon="users" title={search ? 'No drafts match' : 'No drafts to finish'} description={search ? 'Try another name or ID.' : 'Drafts appear here once an advising student’s draft schedule is created.'} />
             ) : (
-              <ul className="ot-col" style={{ gap: 6, listStyle: 'none', margin: 0, padding: 0 }} aria-label="Drafts">
+              <ul className="ot-col" style={{ gap: 8, listStyle: 'none', margin: 0, padding: 0 }} aria-label="Drafts">
                 {list.items.map((d) => (
                   <li key={d._id}>
                     <button
@@ -96,12 +122,14 @@ export default function AssignGroupsPage() {
                       className={`ot-listitem ot-listitem--bordered${d._id === selectedId ? ' ot-listitem--selected' : ''}`}
                       style={{ width: '100%', textAlign: 'left', background: 'none', color: 'inherit', cursor: 'pointer' }}
                     >
-                      <span className="ot-listitem__body">
+                      <span className="ot-listitem__body" style={{ gap: 6 }}>
                         <span className="ot-listitem__title">{d.student.fullName}</span>
                         <span className="ot-listitem__sub">{`${d.student.studentId} · ${d.student.major} · Semester ${d.student.semester}`}</span>
-                        <span className="ot-listitem__sub">{`${d.completeCourses} of ${d.courseCount} courses ready`}</span>
+                        <span className="ot-row" style={{ gap: 10 }}>
+                          <ProgressBar done={d.completeCourses} total={d.courseCount} />
+                          <span className="ot-muted" style={{ fontSize: 13 }}>{`${d.completeCourses} of ${d.courseCount}`}</span>
+                        </span>
                       </span>
-                      {d.completeCourses === d.courseCount ? <Tag>Ready</Tag> : null}
                     </button>
                   </li>
                 ))}
@@ -114,59 +142,83 @@ export default function AssignGroupsPage() {
           {!schedule ? (
             <EmptyState icon="calendar" title="Select a draft" description="Pick a student on the left to choose their groups." />
           ) : (
-            <div className="ot-col">
-              <div className="ot-col" style={{ gap: 4 }}>
-                <div className="ot-row">
-                  <h2 style={{ margin: 0 }}>{schedule.student.fullName}</h2>
-                  <Tag>Draft</Tag>
+            <div className="ot-col" style={{ gap: 18 }}>
+              <div className="ot-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
+                <div className="ot-col" style={{ gap: 4 }}>
+                  <div className="ot-row">
+                    <h2 style={{ margin: 0 }}>{schedule.student.fullName}</h2>
+                    <Badge tone="neutral" dot={false}>
+                      Draft
+                    </Badge>
+                  </div>
+                  <span className="ot-muted">{`${schedule.student.studentId} · ${schedule.student.major} · Semester ${schedule.student.semester}`}</span>
                 </div>
-                <span className="ot-muted">{`${schedule.student.studentId} · ${schedule.student.major} · Semester ${schedule.student.semester}`}</span>
-                <span className="ot-muted">{`${schedule.completeCourses} of ${schedule.entries.length} courses have all their groups`}</span>
+                {todo[0] && (
+                  <Button variant="primary" onClick={() => setEditing(todo[0].course)}>
+                    {`Next: choose groups for ${todo[0].course.code}`}
+                  </Button>
+                )}
               </div>
 
-              <DataTable
-                caption="Courses in this draft"
-                rows={schedule.entries.map((e) => ({ ...e, _id: e.course._id }))}
-                columns={[
-                  {
-                    key: 'course',
-                    header: 'Course',
-                    render: (e) => (
-                      <div>
-                        <strong className="ot-mono">{e.course.code}</strong>
-                        <div className="ot-muted">{e.course.name}</div>
+              <div className="ot-col" style={{ gap: 10, padding: '14px 16px', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)' }}>
+                <div className="ot-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                  <strong>{`${schedule.completeCourses} of ${entries.length} courses ready`}</strong>
+                  <span className="ot-muted">{todo.length ? `Still to do: ${todo.map((e) => e.course.code).join(', ')}` : 'Every course has all its groups.'}</span>
+                </div>
+                <ProgressBar done={schedule.completeCourses} total={entries.length} height={8} />
+                <span className="ot-muted">This is a draft. The student sees it only after it is marked Ready for Student Review.</span>
+              </div>
+
+              <div className="ot-col" style={{ gap: 10 }}>
+                <strong>Courses</strong>
+                {entries.map((e) => {
+                  const missing = TYPES.filter((t) => e.needs[t] && !e[t]).length;
+                  return (
+                    <div key={e.course._id} className="ot-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, padding: '14px 16px', border: '1px solid var(--border)', borderRadius: 'var(--radius-list)' }}>
+                      <div className="ot-col" style={{ gap: 6, minWidth: 0 }}>
+                        <span>
+                          <strong className="ot-mono">{e.course.code}</strong>
+                          {` · ${e.course.name}`}
+                        </span>
+                        <span className="ot-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          {TYPES.filter((t) => e.needs[t]).map((t) =>
+                            e[t] ? (
+                              <span key={t} style={chip('ok')}>{`${TYPE_LABEL[t]} ${e[t].groupNumber} · ${whenShort(e[t].sessions)}`}</span>
+                            ) : (
+                              <span key={t} style={chip('todo')}>{`${TYPE_LABEL[t]}: not chosen`}</span>
+                            )
+                          )}
+                        </span>
                       </div>
-                    ),
-                  },
-                  ...TYPES.map(([type, label]) => ({
-                    key: type,
-                    header: label,
-                    render: (e) =>
-                      !e.needs[type] ? (
-                        <span className="ot-muted">—</span>
-                      ) : e[type] ? (
-                        groupText(label, e[type])
-                      ) : (
-                        <span style={{ color: 'var(--warning)' }}>Not chosen</span>
-                      ),
-                  })),
-                  {
-                    key: 'actions',
-                    header: '',
-                    render: (e) => (
-                      <Button size="sm" variant={e.complete ? 'ghost' : 'primary'} icon={e.complete ? 'pencil' : 'plus'} onClick={() => setEditing(e.course)}>
-                        {e.complete ? 'Change' : 'Choose groups'}
-                      </Button>
-                    ),
-                  },
-                ]}
-              />
+                      <div className="ot-row" style={{ gap: 10 }}>
+                        <Badge tone={e.complete ? 'success' : 'warning'} dot={false}>
+                          {e.complete ? 'All groups chosen' : `Needs ${missing} group${missing === 1 ? '' : 's'}`}
+                        </Badge>
+                        <Button size="sm" variant={e.complete ? 'ghost' : 'primary'} icon={e.complete ? 'pencil' : 'plus'} onClick={() => setEditing(e.course)}>
+                          {e.complete ? 'Change' : 'Choose groups'}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </Card>
       </div>
 
-      <ChooseGroupsDrawer open={Boolean(editing)} scheduleId={schedule?._id} course={editing} onClose={() => setEditing(null)} onSaved={afterSave} />
+      {schedule && editing && (
+        <ChooseGroupsModal
+          open
+          scheduleId={schedule._id}
+          course={editing}
+          context={`${editing.name} · for ${schedule.student.fullName} · course ${position + 1} of ${entries.length}`}
+          otherSessions={otherSessionsOf(schedule, editing._id)}
+          hasNext={Boolean(nextAfter(entries, editing._id))}
+          onClose={() => setEditing(null)}
+          onSaved={afterSave}
+        />
+      )}
     </>
   );
 }
