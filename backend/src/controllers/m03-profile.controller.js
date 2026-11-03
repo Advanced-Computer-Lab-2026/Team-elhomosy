@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { User, WalletTransaction } from '../models/index.js';
+import { User, WalletTransaction, ExtraHoursRequest } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { paging, studentSearch, toArray } from '../utils/query.js';
@@ -120,4 +120,50 @@ export const setAccountStatus = asyncHandler(async (req, res) => {
   if (!user) throw new ApiError(404, 'User not found');
 
   res.json({ user: { _id: user._id, fullName: user.fullName, email: user.email, role: user.role, isActive: user.isActive } });
+});
+
+// ---------------------------------------------------------------- GET /api/profile/extra-hours  (req 98)
+
+/**
+ * List of extra-hours financial records for Coordinator/Admin.
+ * ?search= student name/ID, request ID, or reference · ?status=pending|approved|rejected|paid · ?page=&limit=
+ */
+export const listExtraHoursRecords = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = paging(req.query);
+  const search = req.query.search;
+
+  // 1. Build student search criteria (fullName, email, studentId)
+  const studentFilter = studentSearch(search);
+
+  // 2. Build general filter using $or to include request ID and reference
+  const filter = {
+    $or: [
+      ...Object.entries(studentFilter).map(([k, v]) => ({ [`student.${k}`]: v })),
+      { reference: { $regex: search, options: 'i' } },
+    ],
+  };
+
+  // If search is empty, remove the $or filter to show all
+  if (!search) {
+    delete filter.$or;
+  } else if (mongoose.isValidObjectId(search)) {
+    // Allow searching by the Request's own MongoDB ID
+    filter.$or.push({ _id: search });
+  }
+
+  if (req.query.status) {
+    filter.status = req.query.status;
+  }
+
+  const [items, total] = await Promise.all([
+    ExtraHoursRequest.find(filter)
+      .populate('student', 'fullName email "student.studentId"')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    ExtraHoursRequest.countDocuments(filter),
+  ]);
+
+  res.json({ items, total, page, limit });
 });
