@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Tag, Alert, Spinner, Button, Icon } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Alert, Spinner, Button, Icon } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { fetchSlotChangeRequest } from '../api';
@@ -8,7 +8,6 @@ import { formatDateTime, majorLabel, slotStatusLabel, slotTypeLabel } from '../u
 import '../slot-changes.css';
 
 const LIST_LABEL = 'Slot-change requests';
-const SCHEDULE_STATUS = { draft: 'Draft', ready_for_review: 'Ready for Student Review', processed: 'Processed' };
 
 /** One lecture / tutorial / lab group: its days, times, rooms and seats. `tone` = 'current' | 'new'. */
 function SlotCard({ label, group, slotType, tone = 'current' }) {
@@ -86,140 +85,121 @@ export default function SlotChangeRequestDetailsPage() {
   const approved = r.status === 'approved';
   const reviewed = r.status === 'approved' || r.status === 'rejected';
 
+  // Each fact appears once: status in the header, course in the title, student in the Student card,
+  // reviewer and dates in the timeline.
   return (
     <>
       <PageHeader
         title={`${slotTypeLabel(r.slotType)} change · ${r.course?.code ?? ''}`}
-        subtitle={`${s?.fullName ?? 'Unknown student'} · ${s?.studentId ?? ''}${r.term ? ` · ${r.term.name}` : ''}`}
-        breadcrumbs={[LIST, { label: `${s?.studentId ?? 'Request'} · ${r.course?.code ?? ''}` }]}
+        subtitle={[r.course?.name, r.term?.name].filter(Boolean).join(' · ')}
+        breadcrumbs={[LIST, { label: s?.fullName ?? 'Request' }]}
         actions={<StatusBadge status={slotStatusLabel(r.status)} />}
       />
 
-      <div className="m05-scr-grid">
-        <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
-          <Card>
-            <CardHeader title="Requested change" icon="swap" />
-            <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
-              <div className="ot-grid ot-grid--3">
-                <KeyValue
-                  label="Course"
-                  value={
-                    <span>
-                      <span className="ot-mono">{r.course?.code}</span> {r.course?.name}
-                    </span>
-                  }
-                />
-                <KeyValue label="Component" value={<Tag>{slotTypeLabel(r.slotType)}</Tag>} />
-                <KeyValue label="Instructors" value={r.instructors?.length ? r.instructors.join(', ') : '—'} />
+      {/* Two aligned rows: Requested change | Student, then Response | Timeline (the left card spans both rows
+          when there is no response yet, so both columns always end at the same line). */}
+      <div className={`m05-scr-grid${reviewed ? '' : ' m05-scr-grid--no-response'}`}>
+        <Card className="m05-scr-area-change">
+          <CardHeader title="Requested change" icon="swap" />
+          <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
+            {approved ? (
+              <div className="m05-scr-change">
+                <SlotCard label="Previous slot" group={r.currentGroup} slotType={r.slotType} />
+                <span className="m05-scr-change__arrow" aria-hidden="true">
+                  <Icon name="arrowRight" size={20} />
+                </span>
+                <SlotCard label="New slot" group={r.replacementGroup} slotType={r.slotType} tone="new" />
               </div>
+            ) : (
+              <SlotCard label="Current slot" group={r.currentGroup} slotType={r.slotType} />
+            )}
 
-              {approved ? (
-                <div className="m05-scr-change">
-                  <SlotCard label="Previous slot" group={r.currentGroup} slotType={r.slotType} />
-                  <span className="m05-scr-change__arrow" aria-hidden="true">
-                    <Icon name="arrowRight" size={20} />
-                  </span>
-                  <SlotCard label="New slot" group={r.replacementGroup} slotType={r.slotType} tone="new" />
-                </div>
-              ) : (
-                <SlotCard label="Current slot" group={r.currentGroup} slotType={r.slotType} />
-              )}
+            {r.instructors?.length > 0 && <KeyValue label="Instructors" value={r.instructors.join(', ')} />}
 
-              <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
-                <span className="m05-scr-slot__label">Student's note</span>
-                <p className={`m05-scr-note${r.note ? '' : ' m05-scr-note--empty'}`}>{r.note || 'The student did not add a note.'}</p>
-              </div>
+            <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
+              <span className="m05-scr-slot__label">Student's note</span>
+              <p className={`m05-scr-note${r.note ? '' : ' m05-scr-note--empty'}`}>{r.note || 'The student did not add a note.'}</p>
             </div>
-          </Card>
+          </div>
+        </Card>
 
-          {reviewed && (
-            <Card>
-              <CardHeader title="Response" icon="checkCircle" />
-              <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
-                <div className="ot-grid ot-grid--3">
-                  <KeyValue label="Decision" value={<StatusBadge status={slotStatusLabel(r.status)} />} />
-                  <KeyValue
-                    label="Reviewed by"
-                    value={r.reviewedBy ? `${r.reviewedBy.fullName}${r.reviewedBy.role === 'coordinator' ? ' (Coordinator)' : ''}` : '—'}
-                  />
-                  <KeyValue label="Reviewed on" value={formatDateTime(r.reviewedAt)} />
-                </div>
-                <p className={`m05-scr-note${r.responseNote ? '' : ' m05-scr-note--empty'}`}>{r.responseNote || 'No response note.'}</p>
-              </div>
-            </Card>
-          )}
-        </div>
-
-        <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
-          <Card>
-            <CardHeader
-              title="Student"
-              icon="user"
-              action={
-                studentLink && (
-                  <Button size="sm" as={Link} to={studentLink} iconRight="arrowRight">
-                    Open
-                  </Button>
-                )
-              }
+        <Card className="m05-scr-area-student">
+          <CardHeader
+            title="Student"
+            icon="user"
+            action={
+              studentLink && (
+                <Button size="sm" as={Link} to={studentLink} iconRight="arrowRight">
+                  View
+                </Button>
+              )
+            }
+          />
+          <div className="ot-grid ot-grid--2">
+            <KeyValue label="Name" value={s?.fullName} />
+            <KeyValue label="Student ID" value={<span className="ot-mono">{s?.studentId}</span>} />
+            <KeyValue label="Major · Semester" value={s ? `${majorLabel(s.major)} · ${s.currentSemester}` : '—'} />
+            <KeyValue
+              label="Advisor"
+              value={r.advisor ? `${r.advisor.fullName}${r.advisor._id === user?._id ? ' (you)' : ''}` : <Badge tone="warning">Unassigned</Badge>}
             />
-            <div className="ot-grid ot-grid--2">
-              <KeyValue label="Name" value={s?.fullName} />
-              <KeyValue label="Student ID" value={<span className="ot-mono">{s?.studentId}</span>} />
-              <KeyValue label="Major · Semester" value={s ? `${majorLabel(s.major)} · ${s.currentSemester}` : '—'} />
-              <KeyValue label="Advisor" value={r.advisor?.fullName ?? <Badge tone="warning">Unassigned</Badge>} />
-              <KeyValue label="Schedule" value={r.schedule ? <StatusBadge status={SCHEDULE_STATUS[r.schedule.status] ?? r.schedule.status} /> : '—'} />
-              <KeyValue label="Workflow status" value={r.studentWorkflow?.status ? <StatusBadge status={r.studentWorkflow.status} /> : '—'} />
-            </div>
-          </Card>
+          </div>
+          <KeyValue label="Workflow status" value={r.studentWorkflow?.status ? <StatusBadge status={r.studentWorkflow.status} /> : '—'} />
+        </Card>
 
-          <Card>
-            <CardHeader title="Timeline" icon="clock" />
-            <ol className="m05-scr-timeline">
+        {reviewed && (
+          <Card className="m05-scr-area-response">
+            <CardHeader title="Response" icon="checkCircle" />
+            <p className={`m05-scr-note${r.responseNote ? '' : ' m05-scr-note--empty'}`}>{r.responseNote || 'No response note.'}</p>
+          </Card>
+        )}
+
+        <Card className="m05-scr-area-timeline">
+          <CardHeader title="Timeline" icon="clock" />
+          <ol className="m05-scr-timeline">
+            <li>
+              <span className="m05-scr-timeline__dot m05-scr-timeline__dot--done" />
+              <span>
+                <span className="m05-scr-timeline__title">Submitted by the student</span>
+                <br />
+                <span className="m05-scr-timeline__meta">{formatDateTime(r.createdAt)}</span>
+              </span>
+            </li>
+            {r.status === 'pending' && (
+              <li>
+                <span className="m05-scr-timeline__dot" />
+                <span>
+                  <span className="m05-scr-timeline__title">Waiting for review</span>
+                  <br />
+                  <span className="m05-scr-timeline__meta">The student's schedule stays in review until this request is answered.</span>
+                </span>
+              </li>
+            )}
+            {reviewed && (
               <li>
                 <span className="m05-scr-timeline__dot m05-scr-timeline__dot--done" />
                 <span>
-                  <span className="m05-scr-timeline__title">Submitted by the student</span>
+                  <span className="m05-scr-timeline__title">
+                    {approved ? 'Approved' : 'Rejected'}
+                    {r.reviewedBy ? ` by ${r.reviewedBy.fullName}${r.reviewedBy.role === 'coordinator' ? ' (Coordinator)' : ''}` : ''}
+                  </span>
                   <br />
-                  <span className="m05-scr-timeline__meta">{formatDateTime(r.createdAt)}</span>
+                  <span className="m05-scr-timeline__meta">{formatDateTime(r.reviewedAt)}</span>
                 </span>
               </li>
-              {r.status === 'pending' && (
-                <li>
-                  <span className="m05-scr-timeline__dot" />
-                  <span>
-                    <span className="m05-scr-timeline__title">Waiting for review</span>
-                    <br />
-                    <span className="m05-scr-timeline__meta">The student's schedule stays in review until this request is answered.</span>
-                  </span>
-                </li>
-              )}
-              {reviewed && (
-                <li>
-                  <span className="m05-scr-timeline__dot m05-scr-timeline__dot--done" />
-                  <span>
-                    <span className="m05-scr-timeline__title">
-                      {approved ? 'Approved' : 'Rejected'}
-                      {r.reviewedBy ? ` by ${r.reviewedBy.fullName}` : ''}
-                    </span>
-                    <br />
-                    <span className="m05-scr-timeline__meta">{formatDateTime(r.reviewedAt)}</span>
-                  </span>
-                </li>
-              )}
-              {r.status === 'withdrawn' && (
-                <li>
-                  <span className="m05-scr-timeline__dot m05-scr-timeline__dot--done" />
-                  <span>
-                    <span className="m05-scr-timeline__title">Withdrawn by the student</span>
-                    <br />
-                    <span className="m05-scr-timeline__meta">{formatDateTime(r.withdrawnAt)}</span>
-                  </span>
-                </li>
-              )}
-            </ol>
-          </Card>
-        </div>
+            )}
+            {r.status === 'withdrawn' && (
+              <li>
+                <span className="m05-scr-timeline__dot m05-scr-timeline__dot--done" />
+                <span>
+                  <span className="m05-scr-timeline__title">Withdrawn by the student</span>
+                  <br />
+                  <span className="m05-scr-timeline__meta">{formatDateTime(r.withdrawnAt)}</span>
+                </span>
+              </li>
+            )}
+          </ol>
+        </Card>
       </div>
     </>
   );
