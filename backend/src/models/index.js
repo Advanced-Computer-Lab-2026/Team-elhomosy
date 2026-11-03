@@ -1,5 +1,4 @@
 // Import models from here: import { User, Course } from '../models/index.js';
-
 export { User } from "./User.js";
 export { AdvisorAssignment } from "./AdvisorAssignment.js";
 export { AdvisorMembershipLog } from "./AdvisorMembershipLog.js";
@@ -21,7 +20,7 @@ export {
   SLOT_CHANGE_STATUSES,
   SLOT_CHANGE_STATUS_VALUES,
 } from "./SlotChangeRequest.js";
-export { MandatoryRemovalRequest } from "./MandatoryRemovalRequest.js";
-// ... export other models as usual
-
 export { ExtraHoursRequest } from "./ExtraHoursRequest.js";
+export { MandatoryRemovalRequest } from "./MandatoryRemovalRequest.js";
+
+export { GraduationPlan } from "./GraduationPlan.js";
