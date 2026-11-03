@@ -34,6 +34,7 @@ export const NAV_BY_ROLE = {
     { id: "catalogue", label: "Course Catalogue", icon: "book", to: "/courses" },
     { id: "offerings", label: "Course Offerings", icon: "layers", to: "/offerings" },
     { id: "user-accounts", label: "User Accounts", icon: "shield", to: "/user-accounts" },
+    { id: "extra-hours", label: "Extra-Hours Records", icon: "file", to: "/extra-hours" },
     notifications,
     profile,
   ],
@@ -44,6 +45,7 @@ export const NAV_BY_ROLE = {
     { id: "templates", label: "Schedule Templates", icon: "grid", to: "/templates" },
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     { id: "student-groups", label: "Student Groups", icon: "layers", to: "/student-groups" },
+    { id: "extra-hours", label: "Extra-Hours Records", icon: "file", to: "/extra-hours" },
     notifications,
     profile,
   ],
