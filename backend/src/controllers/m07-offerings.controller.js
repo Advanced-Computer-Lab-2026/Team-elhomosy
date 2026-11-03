@@ -215,7 +215,7 @@ export const listAvailableCourses = asyncHandler(async (req, res) => {
     filter.$or = [{ code: rx }, { name: rx }];
   }
 
-  const courses = await Course.find(filter).select('code name creditHours courseType recommendedFor').lean();
+  const courses = await Course.find(filter).select('code name creditHours courseType recommendedFor lectureHours tutorialHours labHours').lean();
   courses.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
 
   res.json({ items: courses, total: courses.length, term: termSummary(term) });
@@ -265,26 +265,57 @@ function cleanEligibleGroups(value = []) {
  *   - termId is optional: without it the offering goes into the CURRENT term.
  * Only the course is required, because a draft is allowed to be unfinished. Returns 201 { offering }.
  */
-export const createOffering = asyncHandler(async (req, res) => {
-  const body = req.body ?? {}; // a request with no body at all arrives as undefined, not as {}
+/** What a new offering would be: the course, the term, and a growing plain copy to check groups against. */
+async function prepareNewOffering(body) {
   if (!body.courseId) throw new ApiError(400, 'Choose a course for the offering');
-
   const term = await findTerm(body.termId);
   const course = await Course.findById(body.courseId);
   if (!course) throw new ApiError(404, 'Course not found');
+  const working = { _id: new mongoose.Types.ObjectId(), course, instructors: cleanInstructors(body.instructors), groups: [] };
+  return { term, course, working };
+}
+
+/**
+ * The New offering pop-up's check before its review step: the SAME rules as saving, but nothing is saved.
+ *   POST /api/offerings/validate   { courseId, termId?, instructors, groups }
+ *   -> { ok, alreadyExists, problems: [{ index, group, status, message }] }
+ */
+export const validateNewOffering = asyncHandler(async (req, res) => {
+  const body = req.body ?? {};
+  const { term, course, working } = await prepareNewOffering(body);
+  const alreadyExists = Boolean(await CourseOffering.exists({ term: term._id, course: course._id }));
+  const list = Array.isArray(body.groups) ? body.groups : [];
+  const { problems } = checkNewGroups(working, list, await loadTermOfferings(term._id));
+  res.json({ ok: !alreadyExists && problems.length === 0, alreadyExists, problems });
+});
+
+/**
+ * Req 22: create an offering, optionally WITH its groups and published straight away (the guided pop-up).
+ *   POST /api/offerings   { courseId, termId?, instructors, eligibleGroups, groups?: [...], publish?: true }
+ * One document is saved, so the offering and its groups are created together or not at all.
+ */
+export const createOffering = asyncHandler(async (req, res) => {
+  const body = req.body ?? {}; // a request with no body at all arrives as undefined, not as {}
+  const { term, course, working } = await prepareNewOffering(body);
 
   // one offering per course per term (the database enforces it too, but this message is friendlier)
   if (await CourseOffering.exists({ term: term._id, course: course._id })) {
     throw new ApiError(409, `${course.code} already has an offering in ${term.name}`);
   }
 
+  const list = Array.isArray(body.groups) ? body.groups : [];
+  if (list.length > 30) throw new ApiError(400, 'At most 30 groups at a time');
+  const { accepted, problems } = checkNewGroups(working, list, await loadTermOfferings(term._id));
+  if (problems.length) throw problemsError(problems);
+  if (body.publish === true && accepted.length === 0) throw new ApiError(409, `${course.code} has no groups yet. Add at least one before publishing`);
+
   const created = await CourseOffering.create({
     term: term._id,
     course: course._id,
-    instructors: cleanInstructors(body.instructors),
+    instructors: working.instructors,
     eligibleGroups: cleanEligibleGroups(body.eligibleGroups),
-    isPublished: false,
-    groups: [],
+    isPublished: body.publish === true,
+    groups: accepted.map((g) => ({ ...g, assignedCount: 0 })),
   });
 
   const offering = await loadOffering(created._id);
@@ -345,6 +376,33 @@ export const addGroup = asyncHandler(async (req, res) => {
 const typeName = (t) => ({ lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' })[t];
 
 /**
+ * Checks NEW groups one by one against the term AND against the new groups before them (`working` grows as each
+ * one passes). Returns { accepted, problems: [{ index, group: 'Tutorial 2', status, message }] } with EVERY problem,
+ * not just the first, so a form can show each one on its own card.
+ * Used by bulk add, the New offering check and create-with-groups.
+ */
+function checkNewGroups(working, list, others) {
+  const accepted = [];
+  const problems = [];
+  list.forEach((raw, i) => {
+    const group = pickGroupInput(raw ?? {});
+    const name = typeName(group.type) && Number.isInteger(group.groupNumber) ? `${typeName(group.type)} ${group.groupNumber}` : `Group ${i + 1}`;
+    try {
+      assertGroupChangeValid({ offering: working, group, termOfferings: [...others, working] });
+      working.groups = [...working.groups, { ...group, _id: `new-${i}` }];
+      accepted.push(group);
+    } catch (err) {
+      if (!err.statusCode) throw err;
+      problems.push({ index: i, group: name, status: err.statusCode, message: err.message });
+    }
+  });
+  return { accepted, problems };
+}
+
+/** Turns the first problem into the error to send (the message names the group); all problems go in `details`. */
+const problemsError = (problems) => new ApiError(problems[0].status, `${problems[0].group}: ${problems[0].message}`, problems);
+
+/**
  * Adds SEVERAL groups at once (e.g. 1 lecture + 5 tutorials + 3 labs).
  *   POST /api/offerings/:id/groups/bulk   { groups: [ <same shape as one group>, ... ] }
  * All or nothing. Each group is checked against the term AND against the groups before it in the same request,
@@ -360,18 +418,8 @@ export const addGroups = asyncHandler(async (req, res) => {
   // a plain copy of the offering that grows as each new group passes, so later ones are checked against it
   const working = { _id: offering._id, course: offering.course, instructors: offering.instructors, groups: offering.groups.map((g) => g.toObject()) };
 
-  const accepted = list.map((raw, i) => {
-    const group = pickGroupInput(raw ?? {});
-    try {
-      assertGroupChangeValid({ offering: working, group, termOfferings: [...others, working] });
-    } catch (err) {
-      if (!err.statusCode) throw err;
-      const name = typeName(group.type) && Number.isInteger(group.groupNumber) ? `${typeName(group.type)} ${group.groupNumber}` : `Group ${i + 1}`;
-      throw new ApiError(err.statusCode, `${name}: ${err.message}`, err.details);
-    }
-    working.groups = [...working.groups, { ...group, _id: `new-${i}` }];
-    return group;
-  });
+  const { accepted, problems } = checkNewGroups(working, list, others);
+  if (problems.length) throw problemsError(problems);
 
   for (const group of accepted) offering.groups.push({ ...group, assignedCount: 0 });
   await offering.save();
