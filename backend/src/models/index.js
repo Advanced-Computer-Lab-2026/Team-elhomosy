@@ -24,3 +24,5 @@ export { ExtraHoursRequest } from "./ExtraHoursRequest.js";
 export { MandatoryRemovalRequest } from "./MandatoryRemovalRequest.js";
 
 export { GraduationPlan } from "./GraduationPlan.js";
+export { CalendarConnection } from "./CalendarConnection.js";
+export { ProbationWarning, PROBATION_WARNING_STATUSES } from "./ProbationWarning.js";
