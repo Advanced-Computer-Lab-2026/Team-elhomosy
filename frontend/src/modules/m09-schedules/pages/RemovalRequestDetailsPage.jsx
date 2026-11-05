@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Note, Alert, Spinner } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Note, Alert, Spinner, Button, Modal, TextField, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
-import { fetchRemovalRequest, formatDateTime, majorLabel, reasonTypeLabel, roleLabel } from '../removalRequests';
+import {
+  fetchRemovalRequest,
+  decideRemovalRequest,
+  DECISION_NOTE_MAX,
+  formatDateTime,
+  majorLabel,
+  reasonTypeLabel,
+  roleLabel,
+} from '../removalRequests';
+import { scheduleStatusLabel } from '../advisingSchedules';
 import '../removal-requests.css';
 
 const LIST_LABEL = 'Removal requests';
@@ -19,18 +28,53 @@ function TextBlock({ label, text, emptyText }) {
 }
 
 /**
- * MODULE 9 (req 68): one mandatory-course removal request, opened from the Coordinator's list (reqs 65-67).
+ * MODULE 9 (reqs 68, 69): one mandatory-course removal request, opened from the Coordinator's list (reqs 65-67).
  * Shows the request (reason type, the Advisor's reason, term, submitted), the student, the course, the Advisor,
- * why the course is mandatory (from the student's academic record) and the decision once there is one.
- * Req 69 (approve / reject with a note) will add its buttons to the Decision card.
+ * why the course is mandatory (from the student's academic record) and the decision. While it is pending, the
+ * Coordinator approves or rejects it with a required response note (req 69).
  */
 export default function RemovalRequestDetailsPage() {
   const { id } = useParams();
   const location = useLocation();
+  const toast = useToast();
   // The breadcrumb goes back to the list with the same search / filters / page it had when this request was opened.
   const LIST = { label: LIST_LABEL, to: `/removal-requests${location.state?.listSearch ?? ''}` };
   const [request, setRequest] = useState(null);
   const [error, setError] = useState('');
+  // Req 69: the decision being written ('Approved' | 'Rejected'), its note, and the request's state.
+  const [decision, setDecision] = useState(null);
+  const [note, setNote] = useState('');
+  const [noteError, setNoteError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  const openDecision = (value) => {
+    setDecision(value);
+    setNote('');
+    setNoteError('');
+    setActionError('');
+  };
+  const submitDecision = async () => {
+    if (!note.trim()) {
+      setNoteError('Write a response note for the Advisor');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { request: fresh, scheduleChange } = await decideRemovalRequest(request._id, decision, note.trim());
+      setRequest(fresh);
+      const removed = scheduleChange
+        ? ` ${scheduleChange.courseCode} was removed from the student's ${scheduleStatusLabel(scheduleChange.removedFrom).toLowerCase()} schedule.`
+        : '';
+      toast(`Request ${decision.toLowerCase()}.${removed}`);
+      setDecision(null);
+    } catch (err) {
+      setActionError(errorMessage(err));
+      setDecision(null);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -113,7 +157,18 @@ export default function RemovalRequestDetailsPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Why it's mandatory" icon="info" />
+          <CardHeader
+            title="Why it's mandatory"
+            icon="info"
+            // Req 69: once approved the course is no longer mandatory this term; the record below still explains why it was.
+            action={
+              r.status === 'Approved' ? (
+                <Badge tone="success" dot={false}>
+                  Removed (approved)
+                </Badge>
+              ) : null
+            }
+          />
           {!m ? (
             <Note>The student's academic record could not be read.</Note>
           ) : m.isCandidate ? (
@@ -132,7 +187,11 @@ export default function RemovalRequestDetailsPage() {
                 />
                 <KeyValue label="Attempts on record" value={m.attempts} />
               </div>
-              <Note>Failed and unattended courses are mandatory unless an approved removal applies.</Note>
+              <Note>
+                {r.status === 'Approved'
+                  ? `This approved request removes ${r.course.code} from the mandatory list for ${r.term?.name ?? 'its term'}.`
+                  : 'Failed and unattended courses are mandatory unless an approved removal applies.'}
+              </Note>
             </div>
           ) : (
             <Alert tone="warning" title="Not currently a mandatory candidate">
@@ -156,12 +215,66 @@ export default function RemovalRequestDetailsPage() {
             </div>
           ) : (
             <div className="ot-col">
-              <Note>Waiting for the Coordinator's decision.</Note>
-              {/* Req 69 (later PR): the Approve / Reject buttons and the response-note field go here. */}
+              <Note>
+                Waiting for the Coordinator's decision. Approving removes {r.course.code} from the mandatory list for{' '}
+                {r.term?.name ?? 'this term'} and from the student's draft or ready-for-review schedule; rejecting keeps it
+                mandatory.
+              </Note>
+              {actionError && (
+                <Alert tone="danger" title="The decision was not saved">
+                  {actionError}
+                </Alert>
+              )}
+              {/* Req 69: one primary action per card (Approve); Reject is the secondary one. */}
+              <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
+                <Button variant="primary" icon="check" onClick={() => openDecision('Approved')}>
+                  Approve removal
+                </Button>
+                <Button icon="x" onClick={() => openDecision('Rejected')}>
+                  Reject
+                </Button>
+              </div>
             </div>
           )}
         </Card>
       </div>
+
+      <Modal
+        open={decision !== null}
+        onClose={() => !busy && setDecision(null)}
+        title={decision === 'Approved' ? `Approve removing ${r.course.code}?` : `Reject removing ${r.course.code}?`}
+        description={
+          decision === 'Approved'
+            ? `${r.course.code} stops being mandatory for ${s?.fullName ?? 'the student'} this term and is taken out of their draft or ready-for-review schedule, if it is there.`
+            : `${r.course.code} stays mandatory for ${s?.fullName ?? 'the student'}.`
+        }
+        icon={decision === 'Approved' ? 'check' : 'x'}
+        width={480}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDecision(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="primary" icon={decision === 'Approved' ? 'check' : 'x'} loading={busy} onClick={submitDecision}>
+              {decision === 'Approved' ? 'Approve removal' : 'Reject request'}
+            </Button>
+          </>
+        }
+      >
+        <TextField
+          label="Response note"
+          placeholder={decision === 'Approved' ? 'e.g. Approved: more than 157 hours completed' : 'e.g. The student is not eligible for a second makeup'}
+          value={note}
+          maxLength={DECISION_NOTE_MAX}
+          onChange={(e) => {
+            setNote(e.target.value);
+            if (noteError) setNoteError('');
+          }}
+          error={noteError}
+          hint="Required. The Advisor sees it with the decision."
+          autoFocus
+        />
+      </Modal>
     </>
   );
 }

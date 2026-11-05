@@ -108,6 +108,20 @@ const getVisibleSchedule = async (studentId, user) => {
 };
 
 /**
+ * Req 82: an advising student whose current-term schedule was REOPENED (a draft again, version > 1) sees
+ * "Your advisor is updating your schedule" instead of their academic-record courses. A first draft that was never
+ * ready (version 1) keeps the usual "not uploaded yet" view. Only for the student themselves; staff see every schedule.
+ */
+const isBeingUpdated = async (studentId, user) => {
+  if (user.role !== 'student' || user.student?.studentType !== 'advising') return false;
+  const currentTerm = await Term.findOne({ isCurrent: true });
+  if (!currentTerm) return false;
+  return Boolean(
+    await StudentSchedule.exists({ student: studentId, term: currentTerm._id, kind: 'advising', status: 'draft', version: { $gt: 1 } })
+  );
+};
+
+/**
  * Helper to find "which courses is this student registered in".
  * If a visible schedule exists, we use its entries.
  * Otherwise, we fetch 'in_progress' records from AcademicRecord for the current term.
@@ -124,8 +138,12 @@ const getRegisteredCoursesData = async (studentId, user) => {
         credits: entry.offering?.course?.creditHours || 0,
       })),
       hasSchedule: true,
+      updating: false,
     };
   }
+
+  // Req 82: the advisor is working on the schedule, so no course list until it is ready again.
+  if (await isBeingUpdated(studentId, user)) return { courses: [], hasSchedule: false, updating: true };
 
   // Fallback to Module 10: AcademicRecord 'in_progress' for current term
   const currentTerm = await Term.findOne({ isCurrent: true });
@@ -148,6 +166,7 @@ const getRegisteredCoursesData = async (studentId, user) => {
       credits: r.creditHours,
     })),
     hasSchedule: false,
+    updating: false,
   };
 };
 
@@ -157,7 +176,8 @@ export const getMySchedule = asyncHandler(async (req, res) => {
   if (!schedule) {
     return res.json({
       success: true,
-      data: null
+      data: null,
+      updating: await isBeingUpdated(req.user._id, req.user), // req 82: true -> "Your advisor is updating your schedule"
     });
   }
 
@@ -186,7 +206,7 @@ export const getStudentSchedule = asyncHandler(async (req, res) => {
 
 export const getScheduleCourses = asyncHandler(async (req, res) => {
   const studentId = req.user.role === 'student' ? req.user._id : req.params.studentId;
-  const { courses, hasSchedule } = await getRegisteredCoursesData(studentId, req.user);
+  const { courses, hasSchedule, updating } = await getRegisteredCoursesData(studentId, req.user);
   const currentTerm = await Term.findOne({ isCurrent: true });
 
   res.json({
@@ -194,6 +214,7 @@ export const getScheduleCourses = asyncHandler(async (req, res) => {
     items: courses,
     total: courses.length,
     hasSchedule, // false = no visible schedule yet (e.g. an advising student before their advisor uploads it)
+    updating, // req 82: true = the advisor is updating the schedule (no course list until it is ready again)
     term: currentTerm ? `${currentTerm.season} ${currentTerm.academicYear}` : null
   });
 });
@@ -206,7 +227,8 @@ export const getCourseDetail = asyncHandler(async (req, res) => {
   if (!schedule) {
     // If no visible schedule, the course might still be registered via AcademicRecord
     // but it will have no assigned groups yet.
-    const { courses } = await getRegisteredCoursesData(studentId, req.user);
+    const { courses, updating } = await getRegisteredCoursesData(studentId, req.user);
+    if (updating) throw new ApiError(404, 'Your advisor is updating your schedule. Course details are back once it is ready.');
     const course = courses.find(c => c.courseId.toString() === courseId);
     if (!course) throw new ApiError(404, 'Course not found in this student\'s records.');
 

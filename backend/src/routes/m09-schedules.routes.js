@@ -1,8 +1,21 @@
 import { Router } from 'express';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js';
 import { ROLES, STAFF_ROLES } from '../constants/enums.js';
 import * as ctrl from '../controllers/m09-schedules.controller.js';
-import { listRemovalRequests, removalRequestFilterOptions, getRemovalRequest } from '../controllers/m09-removal-requests.controller.js';
+import {
+  listRemovalRequests,
+  removalRequestFilterOptions,
+  getRemovalRequest,
+  decideRemovalRequest,
+} from '../controllers/m09-removal-requests.controller.js';
+import {
+  listAdvisingSchedules,
+  advisingScheduleFilterOptions,
+  getAdvisingSchedule,
+  markReady,
+  processSchedule,
+  reopenSchedule,
+} from '../controllers/m09-advising-schedules.controller.js';
 
 /**
  * MODULE 9: Schedule Viewing  -  mounted at /api/schedules
@@ -12,9 +25,22 @@ import { listRemovalRequests, removalRequestFilterOptions, getRemovalRequest } f
  *         -> { items, total, page, limit, term }
  *   67    GET /api/schedules/removal-requests/filter-options   -> { advisors }
  *   68    GET /api/schedules/removal-requests/:id              -> { request }
+ *   69    PATCH /api/schedules/removal-requests/:id/decision   { decision: Approved | Rejected, note }
+ *         -> { request, scheduleChange }
+ *
+ * Advising schedules (Advisor: own advising students only; Coordinator: everyone):
+ *         GET /api/schedules/advising-schedules?search=&status=&advisor=&major=&page=&limit=
+ *         -> { items, total, page, limit, term }
+ *         GET /api/schedules/advising-schedules/filter-options   -> { advisors }   (Coordinator's Advisor chip)
+ *   79    GET /api/schedules/advising-schedules/:id              -> { schedule }   (with validation)
+ *   80    POST /api/schedules/advising-schedules/:id/ready       -> { schedule }   (draft -> ready_for_review)
+ *   81    POST /api/schedules/advising-schedules/:id/process     -> { schedule }   (ready_for_review -> processed)
+ *   82    POST /api/schedules/advising-schedules/:id/reopen      { reason } -> { schedule }   (processed -> draft, version + 1)
  */
 const router = Router();
 const coordinator = [protect, authorize(ROLES.COORDINATOR)];
+// requireActiveAdvisor: an advisor removed from the advising system (req 12) loses access; coordinators pass through.
+const schedulers = [protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), requireActiveAdvisor];
 
 router.get('/_ping', (_req, res) => res.json({ module: 9, ok: true }));
 
@@ -38,5 +64,14 @@ router.get('/student/:studentId/download', protect, authorize(...STAFF_ROLES), c
 router.get('/removal-requests', ...coordinator, listRemovalRequests);
 router.get('/removal-requests/filter-options', ...coordinator, removalRequestFilterOptions); // keep above '/removal-requests/:id'
 router.get('/removal-requests/:id', ...coordinator, getRemovalRequest);
+router.patch('/removal-requests/:id/decision', ...coordinator, decideRemovalRequest); // req 69
+
+// Reqs 79-82: advising schedules and their lifecycle
+router.get('/advising-schedules', ...schedulers, listAdvisingSchedules);
+router.get('/advising-schedules/filter-options', ...schedulers, advisingScheduleFilterOptions); // keep above '/:id'
+router.get('/advising-schedules/:id', ...schedulers, getAdvisingSchedule);
+router.post('/advising-schedules/:id/ready', ...schedulers, markReady); // req 80
+router.post('/advising-schedules/:id/process', ...schedulers, processSchedule); // req 81
+router.post('/advising-schedules/:id/reopen', ...schedulers, reopenSchedule); // req 82
 
 export default router;

@@ -49,6 +49,7 @@ export default function RegisteredCoursesPage() {
   const courses = data?.items ?? [];
   const totalCredits = courses.reduce((sum, c) => sum + (c.credits || 0), 0);
   const scheduleReady = Boolean(data?.hasSchedule);
+  const updating = Boolean(data?.updating); // req 82: the advisor is updating the schedule, so no course list for now
 
   return (
     <>
@@ -72,13 +73,28 @@ export default function RegisteredCoursesPage() {
             <Stat label="Total credit hours" value={totalCredits} icon="layers" hint="Sum of all registered courses" />
             <Stat
               label="Schedule"
-              value={scheduleReady ? 'Uploaded' : 'Not uploaded yet'}
+              value={scheduleReady ? 'Uploaded' : updating ? 'Being updated' : 'Not uploaded yet'}
               icon={scheduleReady ? 'checkCircle' : 'clock'}
-              hint={scheduleReady ? 'Lecture, tutorial and lab times are set' : isAdvising ? 'Your advisor will upload it' : 'Waiting for your study group'}
+              hint={
+                scheduleReady
+                  ? 'Lecture, tutorial and lab times are set'
+                  : updating
+                    ? 'Your advisor is changing it'
+                    : isAdvising
+                      ? 'Your advisor will upload it'
+                      : 'Waiting for your study group'
+              }
             />
           </div>
 
-          {!scheduleReady && courses.length > 0 && (
+          {updating && (
+            <Alert tone="info" title="Your advisor is updating your schedule">
+              Your courses and their lecture, tutorial and lab times appear here again once your advisor marks the schedule ready
+              for your review.
+            </Alert>
+          )}
+
+          {!updating && !scheduleReady && courses.length > 0 && (
             <Alert tone="info" title="Your schedule is not uploaded yet">
               {isAdvising
                 ? 'These are the courses you are registered for. Your advisor has not uploaded your schedule yet, so lecture, tutorial and lab times will appear once it is ready.'
@@ -86,7 +102,7 @@ export default function RegisteredCoursesPage() {
             </Alert>
           )}
 
-          {courses.length === 0 ? (
+          {updating ? null : courses.length === 0 ? (
             <Card>
               <EmptyState icon="book" title="No registered courses" description="You are not registered for any course this term yet." />
             </Card>

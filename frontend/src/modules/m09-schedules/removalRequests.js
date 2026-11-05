@@ -23,6 +23,18 @@ export async function fetchRemovalRequest(id) {
   return data;
 }
 
+/**
+ * Req 69: decision = 'Approved' | 'Rejected', note required.
+ * Returns { request, scheduleChange: { removedFrom: 'draft' | 'ready_for_review', courseCode } | null }.
+ */
+export async function decideRemovalRequest(id, decision, note) {
+  const { data } = await api.patch(`/schedules/removal-requests/${id}/decision`, { decision, note });
+  return data;
+}
+
+/** The longest response note the backend accepts. */
+export const DECISION_NOTE_MAX = 1000;
+
 /** Major as shown in the UI: "CS", "DMET", and "Undeclared" (stored as UNDECLARED). */
 export const majorLabel = (m) => (m === 'UNDECLARED' ? 'Undeclared' : (m ?? '—'));
 

@@ -18,6 +18,12 @@ const NO_SCHEDULE = {
       { to: '/preferences', icon: 'sliders', label: 'Scheduling preferences' },
     ],
   },
+  // Req 82: the schedule was reopened (a draft again), so it is hidden until it is ready again.
+  updating: {
+    title: 'Your advisor is updating your schedule',
+    description: 'Your schedule is being changed. It appears here again once your advisor marks it ready for your review.',
+    links: [{ to: '/preferences', icon: 'sliders', label: 'Scheduling preferences' }],
+  },
   normal: {
     title: 'No schedule assigned yet',
     description: "You are not in a study group yet. Your schedule is created from your group's standard schedule once the coordinator assigns you.",
@@ -29,6 +35,7 @@ export default function MySchedulePage() {
   const toast = useToast();
   const { user } = useAuth();
   const [schedule, setSchedule] = useState(null);
+  const [updating, setUpdating] = useState(false); // req 82: the advisor is updating the schedule
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -38,6 +45,7 @@ export default function MySchedulePage() {
         setLoading(true);
         const { data } = await api.get('/schedules/me');
         setSchedule(data.data);
+        setUpdating(Boolean(data.updating));
       } catch (err) {
         const msg = errorMessage(err);
         setError(msg);
@@ -59,7 +67,7 @@ export default function MySchedulePage() {
     );
   }
   if (!schedule) {
-    const empty = NO_SCHEDULE[user?.student?.studentType] ?? NO_SCHEDULE.normal;
+    const empty = updating ? NO_SCHEDULE.updating : (NO_SCHEDULE[user?.student?.studentType] ?? NO_SCHEDULE.normal);
     return (
       <>
         <PageHeader title="My Weekly Schedule" subtitle="Your courses and time slots for the current term" />

@@ -1,9 +1,11 @@
 import mongoose from 'mongoose';
-import { User, Course, Term, MandatoryRemovalRequest, AcademicRecord } from '../models/index.js';
+import { User, Course, Term, MandatoryRemovalRequest, StudentSchedule, SlotChangeRequest, SLOT_CHANGE_STATUSES } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, toArray } from '../utils/query.js';
-import { ROLES, RESULT_SEASONS } from '../constants/enums.js';
+import { ROLES } from '../constants/enums.js';
+import { mandatoryStatus, SCHEDULE_STATUS } from '../services/m09-schedule-rules.js';
+import { releaseSlot } from '../services/seats.js';
 
 /**
  * MODULE 9: the Coordinator's review of mandatory-course removal requests (reqs 65-68; approve / reject is req 69).
@@ -157,74 +159,7 @@ export const removalRequestFilterOptions = asyncHandler(async (_req, res) => {
   res.json({ advisors: advisors.map((a) => ({ _id: a._id, fullName: a.fullName })) });
 });
 
-// ---------------------------------------------------------------- "Why it's mandatory" (req 68)
-//
-// A compact copy of Module 10's rule (req 61, getMandatoryCandidates in controllers/m10-academic.controller.js):
-// a course is a mandatory candidate when it was never passed and its latest attempt is failed or unattended.
-// Attempts are ordered like Module 10's placeAttempts: a makeup sits in the makeup section of the season of its
-// original failed REGULAR attempt (first makeup -> same academic year, second makeup -> the year before; Summer
-// origin -> Spring makeup; no origin -> Winter makeup). Labels match Module 10's termLabel.
-// Only this course's rows are needed, because the origin search only looks at the same course.
-// Keep in sync with Module 10 if its rule changes. Module 10's file is not edited.
-
-const [WINTER, SPRING, SUMMER, FIRST_MAKEUP, SECOND_MAKEUP] = RESULT_SEASONS;
-const SECTIONS = ['winter', 'winter_makeup', 'spring', 'summer', 'spring_makeup']; // order inside one academic year
-const SECTION_LABEL = { winter: 'Winter', winter_makeup: 'Winter makeup', spring: 'Spring', summer: 'Summer', spring_makeup: 'Spring makeup' };
-const REGULAR_SECTION = { [WINTER]: 'winter', [SPRING]: 'spring', [SUMMER]: 'summer' };
-const MAKEUP_KIND = { [FIRST_MAKEUP]: 'first', [SECOND_MAKEUP]: 'second' };
-const isFinalFail = (r) => r.status === 'failed' || r.status === 'unattended';
-
-/** "2025/2026" -> "2024/2025" */
-function previousYear(academicYear) {
-  const [start, end] = academicYear.split('/').map(Number);
-  return `${start - 1}/${end - 1}`;
-}
-
-/** This course's attempts, oldest first, each with its Module 10 label ("Spring makeup (first) 2025/2026"). */
-function orderAttempts(records) {
-  return records
-    .map((r) => {
-      let section = REGULAR_SECTION[r.season];
-      const makeup = MAKEUP_KIND[r.season] ?? null;
-      if (makeup) {
-        const originYear = makeup === 'first' ? r.academicYear : previousYear(r.academicYear);
-        const origin = records
-          .filter((o) => REGULAR_SECTION[o.season] && o.academicYear === originYear && isFinalFail(o))
-          .sort((a, b) => SECTIONS.indexOf(REGULAR_SECTION[b.season]) - SECTIONS.indexOf(REGULAR_SECTION[a.season]))[0];
-        section = origin?.season === WINTER || !origin ? 'winter_makeup' : 'spring_makeup';
-      }
-      const label = makeup ? `${SECTION_LABEL[section]} (${makeup}) ${r.academicYear}` : `${r.season} ${r.academicYear}`;
-      return { ...r, label, order: Number(r.academicYear.slice(0, 4)) * 10 + SECTIONS.indexOf(section) };
-    })
-    .sort((a, b) => a.order - b.order);
-}
-
-/**
- * { isCandidate, result: 'failed' | 'unattended' | null, whenLabel, attempts, explanation }
- * explanation is the sentence the details page shows.
- */
-async function mandatoryStatus(studentId, courseCode) {
-  const records = await AcademicRecord.find({ student: studentId, courseCode }, 'academicYear season status').lean();
-  const attempts = orderAttempts(records);
-  const base = { isCandidate: false, result: null, whenLabel: null, attempts: attempts.length };
-  if (!attempts.length) return { ...base, explanation: "No attempt of this course is on the student's academic record." };
-
-  const passed = attempts.find((a) => a.status === 'passed');
-  if (passed) return { ...base, whenLabel: passed.label, explanation: `Passed in ${passed.label}, so it is no longer mandatory.` };
-
-  const latest = attempts.at(-1);
-  if (!isFinalFail(latest)) {
-    return { ...base, whenLabel: latest.label, explanation: `Currently in progress (${latest.label}), so it is not a mandatory candidate.` };
-  }
-  const result = latest.status; // 'failed' | 'unattended'
-  return {
-    isCandidate: true,
-    result,
-    whenLabel: latest.label,
-    attempts: attempts.length,
-    explanation: `${result === 'unattended' ? 'Unattended' : 'Failed'} – ${latest.label}. Failed and unattended courses are mandatory unless an approved removal applies.`,
-  };
-}
+// "Why it's mandatory" (req 68) uses mandatoryStatus() from services/m09-schedule-rules.js (Module 10's rule).
 
 // ---------------------------------------------------------------- GET /api/schedules/removal-requests/:id   (req 68)
 
@@ -235,21 +170,27 @@ async function mandatoryStatus(studentId, courseCode) {
  */
 export const getRemovalRequest = asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
-  const r = await MandatoryRemovalRequest.findById(req.params.id)
+  const request = await requestDetails(req.params.id);
+  if (!request) throw new ApiError(404, 'Removal request not found');
+  res.json({ request });
+});
+
+/** One request as the details page shows it (null when it doesn't exist). Used by reqs 68 and 69. */
+async function requestDetails(id) {
+  const r = await MandatoryRemovalRequest.findById(id)
     .populate('student', 'fullName email student.studentId student.major student.currentSemester student.completedHours')
     .populate('advisor', 'fullName email')
     .populate('reviewedBy', 'fullName role')
     .populate('term', 'season academicYear')
     .lean();
-  if (!r) throw new ApiError(404, 'Removal request not found');
+  if (!r) return null;
 
   const [course, mandatory] = await Promise.all([
     Course.findOne({ code: r.courseCode }, 'code name creditHours').lean(),
     r.student ? mandatoryStatus(r.student._id, r.courseCode) : null,
   ]);
   const s = r.student;
-  res.json({
-    request: {
+  return {
       _id: r._id,
       status: r.status,
       reasonType: r.reasonType,
@@ -273,6 +214,88 @@ export const getRemovalRequest = asyncHandler(async (req, res) => {
       advisor: r.advisor ? { _id: r.advisor._id, fullName: r.advisor.fullName, email: r.advisor.email } : null,
       reviewedBy: r.reviewedBy ? { _id: r.reviewedBy._id, fullName: r.reviewedBy.fullName, role: r.reviewedBy.role } : null,
       mandatory,
-    },
-  });
+  };
+}
+
+// ---------------------------------------------------------------- PATCH /api/schedules/removal-requests/:id/decision   (req 69)
+
+const DECISIONS = STATUS_VALUES.filter((s) => s !== 'Pending'); // 'Approved' | 'Rejected' (from the model's enum)
+const NOTE_MAX = 1000;
+const GROUP_FIELDS = ['lectureGroup', 'tutorialGroup', 'labGroup'];
+
+/**
+ *   PATCH /api/schedules/removal-requests/:id/decision   { decision: 'Approved' | 'Rejected', note }
+ * The Coordinator approves or rejects a PENDING request with a response note (stored as coordinatorNotes).
+ *  - Rejected: the course stays mandatory; nothing else changes.
+ *  - Approved: the course is no longer mandatory this term (Module 10's candidates and Module 9's validation skip it),
+ *    and it is removed from the student's current-term advising schedule if that schedule is a draft or ready for
+ *    review: its seats are given back (services/seats.js) in the same transaction. A processed schedule is not changed.
+ *    Blocked (409) while a slot-change request for that course in that schedule is pending.
+ * 400 bad id / decision / missing note · 404 not found · 409 already decided or a pending slot-change request.
+ * 200 { request (same shape as req 68), scheduleChange: { removedFrom: 'draft' | 'ready_for_review', courseCode } | null }
+ */
+export const decideRemovalRequest = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
+  const decision = req.body?.decision;
+  if (!DECISIONS.includes(decision)) throw new ApiError(400, `The decision must be ${DECISIONS.join(' or ')}`);
+  const note = String(req.body?.note ?? '').trim();
+  if (!note) throw new ApiError(400, 'A response note is required');
+  if (note.length > NOTE_MAX) throw new ApiError(400, `Keep the response note under ${NOTE_MAX} characters`);
+
+  let scheduleChange = null;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      scheduleChange = null; // the transaction may be retried
+      const r = await MandatoryRemovalRequest.findById(req.params.id).session(session);
+      if (!r) throw new ApiError(404, 'Removal request not found');
+      if (r.status !== 'Pending') throw new ApiError(409, `This request was already ${r.status.toLowerCase()}`);
+
+      if (decision === 'Approved') scheduleChange = await removeFromSchedule(r, session);
+
+      const updated = await MandatoryRemovalRequest.updateOne(
+        { _id: r._id, status: 'Pending' },
+        { $set: { status: decision, coordinatorNotes: note, reviewedBy: req.user._id, reviewedAt: new Date() } },
+        { session }
+      );
+      if (updated.modifiedCount !== 1) throw new ApiError(409, 'This request was decided at the same moment. Reload the page');
+    });
+  } finally {
+    await session.endSession();
+  }
+  res.json({ request: await requestDetails(req.params.id), scheduleChange });
 });
+
+/**
+ * Req 69 approval: takes the course out of the student's current-term advising schedule when it is a draft or ready
+ * for review, giving its seats back. Returns { removedFrom, courseCode } or null when there was nothing to remove.
+ */
+async function removeFromSchedule(request, session) {
+  const term = await Term.findOne({ isCurrent: true }, '_id').session(session).lean();
+  if (!term) return null;
+  const schedule = await StudentSchedule.findOne({
+    student: request.student,
+    term: term._id,
+    kind: 'advising',
+    status: { $in: [SCHEDULE_STATUS.DRAFT, SCHEDULE_STATUS.READY] },
+  }).session(session);
+  if (!schedule) return null;
+
+  const course = await Course.findOne({ code: request.courseCode }, '_id').session(session).lean();
+  const entry = course && schedule.entries.find((e) => String(e.course) === String(course._id));
+  if (!entry) return null;
+
+  const pending = await SlotChangeRequest.exists({ schedule: schedule._id, course: course._id, status: SLOT_CHANGE_STATUSES.PENDING }).session(session);
+  if (pending) throw new ApiError(409, 'Resolve the pending slot-change request for this course first');
+
+  for (const field of GROUP_FIELDS) {
+    if (entry[field]) await releaseSlot({ offeringId: entry.offering, groupId: entry[field], session });
+  }
+  const pulled = await StudentSchedule.updateOne(
+    { _id: schedule._id, status: schedule.status, version: schedule.version },
+    { $pull: { entries: { course: course._id } } },
+    { session }
+  );
+  if (pulled.modifiedCount !== 1) throw new ApiError(409, "The student's schedule was changed at the same moment. Reload the page and try again");
+  return { removedFrom: schedule.status, courseCode: request.courseCode };
+}
