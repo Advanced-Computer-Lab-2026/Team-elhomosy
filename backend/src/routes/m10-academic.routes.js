@@ -11,6 +11,7 @@ import {
   getMandatoryCandidates,
   getAdvisingEligibility,
   createGraduationPlan,
+  getGraduationPlan,
 } from "../controllers/m10-academic.controller.js";
 //import { createGraduationPlan } from "../controllers/graduationPlan.controller.js"; // wherever she really put it
 
@@ -48,5 +49,7 @@ router.post(
   requireActiveAdvisor,
   createGraduationPlan,
 ); // req 103
+
+router.get("/:studentId/graduation-plan", ...staff, getGraduationPlan); // reqs 103, 106 (drafts are private)
 
 export default router;
