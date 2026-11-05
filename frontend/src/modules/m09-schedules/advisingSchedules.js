@@ -35,6 +35,15 @@ export async function processAdvisingSchedule(id) {
   return data;
 }
 
+/** Req 82: processed -> draft (version + 1). reason is required (400 without it). */
+export async function reopenAdvisingSchedule(id, reason) {
+  const { data } = await api.post(`/schedules/advising-schedules/${id}/reopen`, { reason });
+  return data;
+}
+
+/** The longest reopening reason the backend accepts. */
+export const REOPEN_REASON_MAX = 500;
+
 /** StudentSchedule.status -> the label StatusBadge colours (config/statusTones.js). */
 export const SCHEDULE_STATUS_LABELS = { draft: 'Draft', ready_for_review: 'Ready for Student Review', processed: 'Processed' };
 export const scheduleStatusLabel = (s) => SCHEDULE_STATUS_LABELS[s] ?? s;

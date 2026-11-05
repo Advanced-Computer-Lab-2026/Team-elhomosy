@@ -290,3 +290,29 @@ export const processSchedule = asyncHandler(async (req, res) => {
     await logActivity({ student: schedule.student, action: SCHEDULE_ACTIONS.PROCESSED, scheduleVersion: schedule.version, performedBy: req.user, session });
   });
 });
+
+// ---------------------------------------------------------------- POST /api/schedules/advising-schedules/:id/reopen   (req 82)
+
+const REASON_MAX = 500;
+
+/**
+ * Reopens a PROCESSED schedule so it can be changed: it goes back to a draft, hidden from the student until it is
+ * marked ready again (req 80).
+ *   processed -> draft, version + 1, processedAt cleared;
+ *   workflow "Reopened" / "Advisor must update the schedule and mark it ready";
+ *   one "reopened" entry in the activity history at the NEW version, with the reason, by the logged-in staff member.
+ * Body { reason } (required, up to 500 characters). 400 no reason; 409 not processed.   200 { schedule }
+ */
+export const reopenSchedule = asyncHandler(async (req, res) => {
+  const reason = String(req.body?.reason ?? '').trim();
+  if (!reason) throw new ApiError(400, 'A reason is required to reopen a schedule');
+  if (reason.length > REASON_MAX) throw new ApiError(400, `Keep the reason under ${REASON_MAX} characters`);
+
+  await runAction(req, res, async (schedule, session) => {
+    if (schedule.status !== SCHEDULE_STATUS.PROCESSED) throw new ApiError(409, 'Only a processed schedule can be reopened');
+    const version = schedule.version + 1;
+    await moveStatus(schedule, SCHEDULE_STATUS.PROCESSED, { $set: { status: SCHEDULE_STATUS.DRAFT, version, processedAt: null } }, session);
+    await setWorkflow(schedule.student._id, WORKFLOW.REOPENED, session);
+    await logActivity({ student: schedule.student, action: SCHEDULE_ACTIONS.REOPENED, scheduleVersion: version, performedBy: req.user, reason, session });
+  });
+});

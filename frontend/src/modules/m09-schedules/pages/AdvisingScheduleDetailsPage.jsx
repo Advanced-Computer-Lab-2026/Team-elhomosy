@@ -1,12 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Note, Alert, Spinner, DataTable, Button, ConfirmDialog, useToast } from '../../../components/ui';
+import {
+  PageHeader,
+  Card,
+  CardHeader,
+  KeyValue,
+  StatusBadge,
+  Badge,
+  Note,
+  Alert,
+  Spinner,
+  DataTable,
+  Button,
+  ConfirmDialog,
+  Modal,
+  TextField,
+  useToast,
+} from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's weekly grid, reused as is (like MySchedulePage)
 import {
   fetchAdvisingSchedule,
   markScheduleReady,
   processAdvisingSchedule,
+  reopenAdvisingSchedule,
+  REOPEN_REASON_MAX,
   entriesToWeekSessions,
   scheduleStatusLabel,
   sessionText,
@@ -67,7 +85,8 @@ function IssueList({ issues }) {
 }
 
 /**
- * MODULE 9 (reqs 79, 80, 81; 82 is added to the header next): one advising student's schedule for the current term.
+ * MODULE 9 (reqs 79-82): one advising student's schedule for the current term, with its Ready (80), Process (81) and
+ * Reopen (82) actions in the header.
  * Shows the student, every course with its chosen lecture / tutorial / lab groups, the validation issues that block
  * "Ready for Student Review" and processing, and what else blocks processing (pending slot-change requests,
  * unresolved extra hours). Advisors can only open their own students' schedules (the API answers 403 otherwise).
@@ -80,9 +99,24 @@ export default function AdvisingScheduleDetailsPage() {
   const toast = useToast();
   const [schedule, setSchedule] = useState(null);
   const [error, setError] = useState('');
-  const [dialog, setDialog] = useState(null); // 'ready' | 'process' while its confirmation is open
+  const [dialog, setDialog] = useState(null); // 'ready' | 'process' | 'reopen' while its dialog is open
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [reason, setReason] = useState(''); // req 82
+  const [reasonError, setReasonError] = useState('');
+
+  const openReopen = () => {
+    setReason('');
+    setReasonError('');
+    setDialog('reopen');
+  };
+  const submitReopen = () => {
+    if (!reason.trim()) {
+      setReasonError('Give a reason for reopening this schedule');
+      return;
+    }
+    runAction(() => reopenAdvisingSchedule(schedule._id, reason.trim()), 'Schedule reopened. It is a draft again and hidden from the student');
+  };
 
   /** Runs one action (80-82): on success the page shows the refreshed schedule; on failure the reason, and reloads. */
   const runAction = async (call, successMessage) => {
@@ -154,6 +188,12 @@ export default function AdvisingScheduleDetailsPage() {
       </Button>
     );
     if (!v.canProcess && v.processReason) blockedNote = `Can't be processed yet: ${v.processReason.toLowerCase()}.`;
+  } else if (s.status === 'processed') {
+    action = (
+      <Button variant="primary" icon="pencil" disabled={!v.canReopen || busy} onClick={openReopen}>
+        Reopen schedule
+      </Button>
+    );
   }
 
   return (
@@ -203,6 +243,39 @@ export default function AdvisingScheduleDetailsPage() {
         {st?.fullName ?? "The student"}'s schedule (version {s.version}) becomes final for {s.term?.name ?? 'this term'} and can be
         downloaded. It is recorded in the activity history under your name. To change it later, reopen it with a reason.
       </ConfirmDialog>
+
+      <Modal
+        open={dialog === 'reopen'}
+        onClose={() => !busy && setDialog(null)}
+        title="Reopen this schedule?"
+        description={`It becomes a draft again (version ${s.version + 1}) and is hidden from ${st?.fullName ?? 'the student'} until it is marked ready for student review again.`}
+        icon="pencil"
+        width={480}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDialog(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="primary" icon="pencil" loading={busy} onClick={submitReopen}>
+              Reopen schedule
+            </Button>
+          </>
+        }
+      >
+        <TextField
+          label="Reason for reopening"
+          placeholder="e.g. A mandatory course was approved for removal"
+          value={reason}
+          maxLength={REOPEN_REASON_MAX}
+          onChange={(e) => {
+            setReason(e.target.value);
+            if (reasonError) setReasonError('');
+          }}
+          error={reasonError}
+          hint="Required. It is saved in the activity history."
+          autoFocus
+        />
+      </Modal>
 
       <div className="m09-as-grid">
         <Card>
