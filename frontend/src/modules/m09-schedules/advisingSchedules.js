@@ -23,6 +23,12 @@ export async function fetchAdvisingSchedule(id) {
   return data;
 }
 
+/** Req 80: draft -> ready for student review. Returns the refreshed { schedule }; 409 with details.issues if invalid. */
+export async function markScheduleReady(id) {
+  const { data } = await api.post(`/schedules/advising-schedules/${id}/ready`);
+  return data;
+}
+
 /** StudentSchedule.status -> the label StatusBadge colours (config/statusTones.js). */
 export const SCHEDULE_STATUS_LABELS = { draft: 'Draft', ready_for_review: 'Ready for Student Review', processed: 'Processed' };
 export const scheduleStatusLabel = (s) => SCHEDULE_STATUS_LABELS[s] ?? s;
@@ -43,3 +49,27 @@ export const STANDING_LABELS = { good: 'Good standing', probation: 'Probation' }
 
 /** "Sun 10:00–11:30 · C7.202" */
 export const sessionText = (s) => `${s.day.slice(0, 3)} ${s.startTime}–${s.endTime} · ${s.room}`;
+
+/**
+ * The details response's entries -> the sessions Module 8's WeekGrid draws
+ * ({ day, startTime, endTime, room, code, name, type, color }), one colour per course. Only CHOSEN groups are drawn,
+ * so WeekGrid outlines two classes in the same slot in red (a clash).
+ * (m09's toWeekSessions in schedule.js reads the student API's other shape: courses[].slots with a slot number.)
+ */
+export const entriesToWeekSessions = (entries = []) =>
+  entries.flatMap((e, courseIdx) =>
+    e.slots
+      .filter((slot) => slot.group)
+      .flatMap((slot) =>
+        slot.group.sessions.map((s) => ({
+          day: s.day,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          room: s.room,
+          code: e.course.code,
+          name: e.course.name,
+          type: slot.type,
+          color: courseIdx % 5,
+        }))
+      )
+  );

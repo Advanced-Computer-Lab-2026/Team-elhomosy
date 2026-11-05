@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Note, Alert, Spinner, DataTable } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Note, Alert, Spinner, DataTable, Button, ConfirmDialog, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
-import { fetchAdvisingSchedule, scheduleStatusLabel, sessionText, ISSUE_TYPE_LABELS, SLOT_TYPE_LABELS, STANDING_LABELS } from '../advisingSchedules';
+import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's weekly grid, reused as is (like MySchedulePage)
+import {
+  fetchAdvisingSchedule,
+  markScheduleReady,
+  entriesToWeekSessions,
+  scheduleStatusLabel,
+  sessionText,
+  ISSUE_TYPE_LABELS,
+  SLOT_TYPE_LABELS,
+  STANDING_LABELS,
+} from '../advisingSchedules';
 import { formatDateTime, majorLabel } from '../removalRequests';
 import '../advising-schedules.css';
 
@@ -56,7 +66,7 @@ function IssueList({ issues }) {
 }
 
 /**
- * MODULE 9 (req 79; actions 80-82 are added to the header): one advising student's schedule for the current term.
+ * MODULE 9 (reqs 79, 80; 81-82 are added to the header next): one advising student's schedule for the current term.
  * Shows the student, every course with its chosen lecture / tutorial / lab groups, the validation issues that block
  * "Ready for Student Review" and processing, and what else blocks processing (pending slot-change requests,
  * unresolved extra hours). Advisors can only open their own students' schedules (the API answers 403 otherwise).
@@ -66,8 +76,29 @@ export default function AdvisingScheduleDetailsPage() {
   const location = useLocation();
   // The breadcrumb goes back to the list with the same search / filters / page it had when this schedule was opened.
   const LIST = { label: LIST_LABEL, to: `/advising-schedules${location.state?.listSearch ?? ''}` };
+  const toast = useToast();
   const [schedule, setSchedule] = useState(null);
   const [error, setError] = useState('');
+  const [dialog, setDialog] = useState(null); // 'ready' while its confirmation is open
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  /** Runs one action (80-82): on success the page shows the refreshed schedule; on failure the reason, and reloads. */
+  const runAction = async (call, successMessage) => {
+    setBusy(true);
+    setActionError('');
+    try {
+      const { schedule: fresh } = await call();
+      setSchedule(fresh);
+      toast(successMessage);
+    } catch (err) {
+      setActionError(errorMessage(err));
+      load(); // the schedule may have changed meanwhile: show its current issues
+    } finally {
+      setBusy(false);
+      setDialog(null);
+    }
+  };
 
   const load = useCallback(() => {
     let alive = true;
@@ -101,6 +132,19 @@ export default function AdvisingScheduleDetailsPage() {
   const st = s.student;
   const v = s.validation;
   const slotOf = (entry, type) => entry.slots.find((x) => x.type === type) ?? null;
+  const weekSessions = entriesToWeekSessions(s.entries);
+  const hasClash = v.issues.some((i) => i.type === 'clash');
+
+  // The one primary action for the current status (req 80 now; 81 and 82 next). A blocked action stays visible,
+  // disabled, with the reason on hover; the Validation card lists the details.
+  let action = null;
+  if (s.status === 'draft') {
+    action = (
+      <Button variant="primary" icon="check" disabled={!v.canMarkReady || busy} title={v.readyReason ?? undefined} onClick={() => setDialog('ready')}>
+        Mark ready for student review
+      </Button>
+    );
+  }
 
   return (
     <>
@@ -108,10 +152,34 @@ export default function AdvisingScheduleDetailsPage() {
         title={`${st?.fullName ?? 'Student'}'s schedule`}
         subtitle={[s.term?.name, `Version ${s.version}`, s.processedAt ? `Processed ${formatDateTime(s.processedAt)}` : null].filter(Boolean).join(' · ')}
         breadcrumbs={[LIST, { label: st?.fullName ?? 'Schedule' }]}
-        actions={<StatusBadge status={scheduleStatusLabel(s.status)} />}
+        actions={
+          <>
+            <StatusBadge status={scheduleStatusLabel(s.status)} />
+            {action}
+          </>
+        }
       />
 
       {error && <Alert tone="danger">{error}</Alert>}
+      {actionError && (
+        <Alert tone="danger" title="The action was not done">
+          {actionError}
+        </Alert>
+      )}
+      {s.status === 'draft' && !v.canMarkReady && v.readyReason && <Note>Not ready for student review yet: {v.readyReason.toLowerCase()}.</Note>}
+
+      <ConfirmDialog
+        open={dialog === 'ready'}
+        onClose={() => !busy && setDialog(null)}
+        onConfirm={() => runAction(() => markScheduleReady(s._id), 'Schedule marked ready for student review')}
+        title="Mark ready for student review?"
+        confirmLabel="Mark ready"
+        tone="info"
+        loading={busy}
+      >
+        {st?.fullName ?? 'The student'} will be able to see this schedule (read-only) and ask for slot changes. After this, its groups
+        can only change through slot-change requests.
+      </ConfirmDialog>
 
       <div className="m09-as-grid">
         <Card>
@@ -155,6 +223,18 @@ export default function AdvisingScheduleDetailsPage() {
               <Note key={n}>{n}</Note>
             ))}
           </div>
+        </Card>
+
+        <Card className="m09-as-wide">
+          <CardHeader title="Weekly view" icon="calendar" />
+          {weekSessions.length === 0 ? (
+            <Note>No groups are chosen yet, so there is nothing to draw.</Note>
+          ) : (
+            <div className="ot-col">
+              <WeekGrid sessions={weekSessions} showRooms />
+              {hasClash && <Note>Classes outlined in red share a time slot. The Validation card lists each clash.</Note>}
+            </div>
+          )}
         </Card>
 
         <Card className="m09-as-wide">
