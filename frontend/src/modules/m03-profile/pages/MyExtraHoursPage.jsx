@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, Pagination, EmptyState, Spinner, Alert } from '../../../components/ui';
+import {
+  PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, Pagination, EmptyState, Spinner, Alert, useToast,
+} from '../../../components/ui';
 
 const PAGE_SIZE = 20;
 const KIND_LABELS = { repeated: 'Repeated course', new: 'New course' };
+const AWAITING_CHOICE = 'Awaiting Payment Choice';
+const SETTLEMENT_CHOICES = [
+  { value: 'pay_now', label: 'Pay now', icon: 'wallet' },
+  { value: 'next_installment', label: 'Add to next installment', icon: 'calendar' },
+];
 
 const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
 
@@ -15,26 +22,70 @@ const COLUMNS = [
   { key: 'subtotal', header: 'Subtotal', align: 'right', render: (c) => money(c.subtotal) },
 ];
 
-/** One approved request: its itemized courses, total credit hours and total cost. */
+/**
+ * Req 90: pick pay now or next installment. The choice can change until it is confirmed,
+ * so the request stays Awaiting Payment Choice here.
+ */
+function SettlementChoice({ request }) {
+  const toast = useToast();
+  const [chosen, setChosen] = useState(request.settlementOption);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const choose = async (option) => {
+    setSaving(true);
+    setError('');
+    try {
+      const { data } = await api.patch(`/profile/my-extra-hours/${request._id}/choice`, { option });
+      setChosen(data.request.settlementOption);
+      toast('Choice saved');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="ot-col">
+      {error && <Alert tone="danger">{error}</Alert>}
+      <div className="ot-row">
+        {SETTLEMENT_CHOICES.map((c) => (
+          <Button key={c.value} size="sm" icon={c.icon} variant={chosen === c.value ? 'primary' : 'secondary'} disabled={saving} onClick={() => choose(c.value)}>
+            {c.label}
+          </Button>
+        ))}
+      </div>
+      <Note>You can change your choice. This request stays {AWAITING_CHOICE} until you confirm an option.</Note>
+    </div>
+  );
+}
+
+/** One approved request: its itemized courses, total credit hours, total cost and settlement. */
 function ExtraHoursRequestCard({ request }) {
   const courses = request.courses ?? []; // older requests have no itemized courses
   const totalHours = courses.reduce((sum, c) => sum + c.creditHours, 0);
 
   return (
     <Card>
-      <CardHeader title={`Extra-hours request ${request.reference ?? ''}`} icon="file" />
+      <CardHeader
+        title={`Extra-hours request ${request.reference ?? ''}`}
+        icon="file"
+        action={request.settlementStatus ? <StatusBadge status={request.settlementStatus} /> : null}
+      />
       <div className="ot-col">
         <DataTable columns={COLUMNS} rows={courses} rowKey={(c) => `${c.course?._id}-${c.kind}`} />
         <div className="ot-grid ot-grid--2">
           <KeyValue label="Total credit hours" value={totalHours} />
           <KeyValue label="Total cost" value={money(request.amount)} />
         </div>
+        {request.settlementStatus === AWAITING_CHOICE && <SettlementChoice request={request} />}
       </div>
     </Card>
   );
 }
 
-/** Req 88: the advising student's Coordinator-approved extra-hours requests with their itemized cost. */
+/** Reqs 88, 90: the advising student's Coordinator-approved extra-hours requests, itemized, and the settlement choice. */
 export default function MyExtraHoursPage() {
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);
