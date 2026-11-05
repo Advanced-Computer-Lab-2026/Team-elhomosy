@@ -3,7 +3,13 @@ import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js'
 import { ROLES, STAFF_ROLES } from '../constants/enums.js';
 import * as ctrl from '../controllers/m09-schedules.controller.js';
 import { listRemovalRequests, removalRequestFilterOptions, getRemovalRequest } from '../controllers/m09-removal-requests.controller.js';
-import { listAdvisingSchedules, advisingScheduleFilterOptions, getAdvisingSchedule, markReady } from '../controllers/m09-advising-schedules.controller.js';
+import {
+  listAdvisingSchedules,
+  advisingScheduleFilterOptions,
+  getAdvisingSchedule,
+  markReady,
+  processSchedule,
+} from '../controllers/m09-advising-schedules.controller.js';
 
 /**
  * MODULE 9: Schedule Viewing  -  mounted at /api/schedules
@@ -20,6 +26,7 @@ import { listAdvisingSchedules, advisingScheduleFilterOptions, getAdvisingSchedu
  *         GET /api/schedules/advising-schedules/filter-options   -> { advisors }   (Coordinator's Advisor chip)
  *   79    GET /api/schedules/advising-schedules/:id              -> { schedule }   (with validation)
  *   80    POST /api/schedules/advising-schedules/:id/ready       -> { schedule }   (draft -> ready_for_review)
+ *   81    POST /api/schedules/advising-schedules/:id/process     -> { schedule }   (ready_for_review -> processed)
  */
 const router = Router();
 const coordinator = [protect, authorize(ROLES.COORDINATOR)];
@@ -54,5 +61,6 @@ router.get('/advising-schedules', ...schedulers, listAdvisingSchedules);
 router.get('/advising-schedules/filter-options', ...schedulers, advisingScheduleFilterOptions); // keep above '/:id'
 router.get('/advising-schedules/:id', ...schedulers, getAdvisingSchedule);
 router.post('/advising-schedules/:id/ready', ...schedulers, markReady); // req 80
+router.post('/advising-schedules/:id/process', ...schedulers, processSchedule); // req 81
 
 export default router;

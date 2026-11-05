@@ -29,6 +29,12 @@ export async function markScheduleReady(id) {
   return data;
 }
 
+/** Req 81: ready for student review -> processed. 409 with details.issues or details.blockers when blocked. */
+export async function processAdvisingSchedule(id) {
+  const { data } = await api.post(`/schedules/advising-schedules/${id}/process`);
+  return data;
+}
+
 /** StudentSchedule.status -> the label StatusBadge colours (config/statusTones.js). */
 export const SCHEDULE_STATUS_LABELS = { draft: 'Draft', ready_for_review: 'Ready for Student Review', processed: 'Processed' };
 export const scheduleStatusLabel = (s) => SCHEDULE_STATUS_LABELS[s] ?? s;

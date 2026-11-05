@@ -6,6 +6,7 @@ import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's we
 import {
   fetchAdvisingSchedule,
   markScheduleReady,
+  processAdvisingSchedule,
   entriesToWeekSessions,
   scheduleStatusLabel,
   sessionText,
@@ -66,7 +67,7 @@ function IssueList({ issues }) {
 }
 
 /**
- * MODULE 9 (reqs 79, 80; 81-82 are added to the header next): one advising student's schedule for the current term.
+ * MODULE 9 (reqs 79, 80, 81; 82 is added to the header next): one advising student's schedule for the current term.
  * Shows the student, every course with its chosen lecture / tutorial / lab groups, the validation issues that block
  * "Ready for Student Review" and processing, and what else blocks processing (pending slot-change requests,
  * unresolved extra hours). Advisors can only open their own students' schedules (the API answers 403 otherwise).
@@ -79,7 +80,7 @@ export default function AdvisingScheduleDetailsPage() {
   const toast = useToast();
   const [schedule, setSchedule] = useState(null);
   const [error, setError] = useState('');
-  const [dialog, setDialog] = useState(null); // 'ready' while its confirmation is open
+  const [dialog, setDialog] = useState(null); // 'ready' | 'process' while its confirmation is open
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
 
@@ -135,15 +136,24 @@ export default function AdvisingScheduleDetailsPage() {
   const weekSessions = entriesToWeekSessions(s.entries);
   const hasClash = v.issues.some((i) => i.type === 'clash');
 
-  // The one primary action for the current status (req 80 now; 81 and 82 next). A blocked action stays visible,
+  // The one primary action for the current status (reqs 80, 81; 82 next). A blocked action stays visible,
   // disabled, with the reason on hover; the Validation card lists the details.
   let action = null;
+  let blockedNote = null;
   if (s.status === 'draft') {
     action = (
       <Button variant="primary" icon="check" disabled={!v.canMarkReady || busy} title={v.readyReason ?? undefined} onClick={() => setDialog('ready')}>
         Mark ready for student review
       </Button>
     );
+    if (!v.canMarkReady && v.readyReason) blockedNote = `Not ready for student review yet: ${v.readyReason.toLowerCase()}.`;
+  } else if (s.status === 'ready_for_review') {
+    action = (
+      <Button variant="primary" icon="checkCircle" disabled={!v.canProcess || busy} title={v.processReason ?? undefined} onClick={() => setDialog('process')}>
+        Process schedule
+      </Button>
+    );
+    if (!v.canProcess && v.processReason) blockedNote = `Can't be processed yet: ${v.processReason.toLowerCase()}.`;
   }
 
   return (
@@ -166,7 +176,7 @@ export default function AdvisingScheduleDetailsPage() {
           {actionError}
         </Alert>
       )}
-      {s.status === 'draft' && !v.canMarkReady && v.readyReason && <Note>Not ready for student review yet: {v.readyReason.toLowerCase()}.</Note>}
+      {blockedNote && <Note>{blockedNote}</Note>}
 
       <ConfirmDialog
         open={dialog === 'ready'}
@@ -179,6 +189,19 @@ export default function AdvisingScheduleDetailsPage() {
       >
         {st?.fullName ?? 'The student'} will be able to see this schedule (read-only) and ask for slot changes. After this, its groups
         can only change through slot-change requests.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={dialog === 'process'}
+        onClose={() => !busy && setDialog(null)}
+        onConfirm={() => runAction(() => processAdvisingSchedule(s._id), 'Schedule processed')}
+        title="Process this schedule?"
+        confirmLabel="Process schedule"
+        tone="info"
+        loading={busy}
+      >
+        {st?.fullName ?? "The student"}'s schedule (version {s.version}) becomes final for {s.term?.name ?? 'this term'} and can be
+        downloaded. It is recorded in the activity history under your name. To change it later, reopen it with a reason.
       </ConfirmDialog>
 
       <div className="m09-as-grid">

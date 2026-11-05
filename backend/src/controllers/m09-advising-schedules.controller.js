@@ -5,6 +5,8 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { paging, studentSearch, toArray } from '../utils/query.js';
 import { MAJORS, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js';
 import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, WORKFLOW, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
+import { SCHEDULE_ACTIONS } from '../models/ScheduleActivity.js';
+import { logActivity } from '../utils/activity.js';
 
 /**
  * MODULE 9: advising students' schedules for the current term, and their lifecycle (reqs 79-82).
@@ -262,5 +264,29 @@ export const markReady = asyncHandler(async (req, res) => {
     if (issues.length) throw issuesError(issues, 'marking it ready');
     await moveStatus(schedule, SCHEDULE_STATUS.DRAFT, { $set: { status: SCHEDULE_STATUS.READY } }, session);
     await setWorkflow(schedule.student._id, WORKFLOW.READY, session);
+  });
+});
+
+// ---------------------------------------------------------------- POST /api/schedules/advising-schedules/:id/process   (req 81)
+
+/**
+ * Processes a valid schedule that is ready for student review.
+ *   ready_for_review -> processed, processedAt = now; workflow "Processed" (no blocking step);
+ *   one "processed" entry in the activity history (req 123) at the current version, by the logged-in staff member.
+ * 409: not ready_for_review; any validation issue (details.issues); a pending slot-change request or an unresolved
+ *      extra-hours request (details.blockers).   200 { schedule }
+ */
+export const processSchedule = asyncHandler(async (req, res) => {
+  await runAction(req, res, async (schedule, session) => {
+    if (schedule.status !== SCHEDULE_STATUS.READY) throw new ApiError(409, 'Only a schedule that is ready for student review can be processed');
+    const { issues } = await validateSchedule(schedule, schedule.student, { session });
+    if (issues.length) throw issuesError(issues, 'processing it');
+    const blockers = await processBlockers(schedule, { session });
+    if (blockers.length) {
+      throw new ApiError(409, `The schedule can't be processed yet: ${blockers.map((b) => b.message.charAt(0).toLowerCase() + b.message.slice(1)).join('; ')}`, { blockers });
+    }
+    await moveStatus(schedule, SCHEDULE_STATUS.READY, { $set: { status: SCHEDULE_STATUS.PROCESSED, processedAt: new Date() } }, session);
+    await setWorkflow(schedule.student._id, WORKFLOW.PROCESSED, session);
+    await logActivity({ student: schedule.student, action: SCHEDULE_ACTIONS.PROCESSED, scheduleVersion: schedule.version, performedBy: req.user, session });
   });
 });
