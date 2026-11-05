@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { importCourses } from '../controllers/m06-import.controller.js';
- import { protect, authorize } from '../middleware/auth.js';
+import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js';
 import { ROLES } from '../constants/enums.js';
 import {
   createTerm,
@@ -12,6 +12,8 @@ import {
   createCourse,
   updateCourse,
   deleteCourse,
+  getDraftSchedule,
+  createDraftSchedule
 } from '../controllers/m06-catalogue.controller.js';
 /**
  * MODULE 6: Terms & Course Catalogue  -  mounted at /api/catalogue
@@ -39,5 +41,20 @@ router.get('/terms/current', protect, getCurrentTermInfo);
 router.post('/courses', protect, authorize(ROLES.ADMIN), createCourse);
 router.put('/courses/:id', protect, authorize(ROLES.ADMIN), updateCourse);
 router.delete('/courses/:id', protect, authorize(ROLES.ADMIN), deleteCourse);
+// Advising draft schedule (req 62): advisors and coordinators only.
+router.get(
+  '/advising-students/:studentId/draft-schedule',
+  protect,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+  getDraftSchedule
+);
+router.post(
+  '/advising-students/:studentId/draft-schedule',
+  protect,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+  createDraftSchedule
+);
  
 export default router;
