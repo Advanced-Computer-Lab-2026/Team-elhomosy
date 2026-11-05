@@ -41,3 +41,11 @@ export const saveMyPreferences = (body) => api.put('/templates/preferences/me', 
 // Req 58 (advisor / coordinator): an advising student's latest preferences, read-only
 // -> { student: { fullName, studentId, ... }, term, open, preferences }   (preferences = null when none submitted)
 export const fetchStudentPreferences = (studentId) => api.get(`/templates/preferences/${studentId}`).then((r) => r.data);
+
+// Reqs 35-39 (normal student): whole-schedule swap requests
+// -> { term: { swapDeadline, swapOpen }, items: [{ _id, status, currentGroup, desiredGroups, currentSchedule, submittedAt, ... }], hasOpenRequest }
+export const fetchMySwapRequests = () => api.get('/templates/swap-requests/me').then((r) => r.data);
+// Req 35: desiredGroups = template ids of eligible groups; the current group + schedule are filled in by the server
+export const submitSwapRequest = (desiredGroups) => api.post('/templates/swap-requests', { desiredGroups }).then((r) => r.data.request);
+// Req 39
+export const withdrawSwapRequest = (id) => api.patch(`/templates/swap-requests/${id}/withdraw`).then((r) => r.data.request);
