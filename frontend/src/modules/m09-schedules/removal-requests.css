@@ -7,6 +7,10 @@
   gap: var(--space-2);
   flex-wrap: wrap;
 }
+/* The page draws its own "Clear all" after the Submitted chip, so hide FilterBar's (only inside this row) */
+.m09-rr-filters .ot-filterbar__clear:not(.m09-rr-clear) {
+  display: none;
+}
 .m09-rr-count {
   margin-left: auto;
   font-size: 13px;
@@ -18,4 +22,38 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* ---------- Details (req 68) ---------- */
+.m09-rr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.m09-rr-wide {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .m09-rr-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.m09-rr-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* Free text (the Advisor's reason, the coordinator's note): keeps the writer's line breaks */
+.m09-rr-text {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.m09-rr-text--empty {
+  color: var(--muted);
+  font-style: italic;
 }

@@ -5,11 +5,32 @@ import api from '../../api/client';
  * API calls and display helpers for the list and details pages. Lists return { items, total, page, limit, term }.
  */
 
-/** Req 65. queryString comes from useUrlFilters (page, limit). */
+/** Reqs 65-67. queryString from useUrlFilters; the page turns the from/to dates into local day bounds. */
 export async function fetchRemovalRequests(queryString) {
   const { data } = await api.get(`/schedules/removal-requests?${queryString}`);
   return data;
 }
+
+/** Req 67: { advisors: [{ _id, fullName }] } (Advisors with a request in the current term). */
+export async function fetchRemovalFilterOptions() {
+  const { data } = await api.get('/schedules/removal-requests/filter-options');
+  return data;
+}
+
+/** Req 68. Returns { request } (student, course, advisor, reviewer and the "why it's mandatory" block). */
+export async function fetchRemovalRequest(id) {
+  const { data } = await api.get(`/schedules/removal-requests/${id}`);
+  return data;
+}
+
+/** Major as shown in the UI: "CS", "DMET", and "Undeclared" (stored as UNDECLARED). */
+export const majorLabel = (m) => (m === 'UNDECLARED' ? 'Undeclared' : (m ?? '—'));
+
+/** User.role -> "Coordinator", "Advisor", ... */
+export const roleLabel = (r) => (r ? r.charAt(0).toUpperCase() + r.slice(1) : '');
+
+/** Request statuses (stored as these labels; StatusBadge colours them via config/statusTones.js). */
+export const REMOVAL_STATUSES = ['Pending', 'Approved', 'Rejected'];
 
 /** Why the Advisor asks for the removal (MandatoryRemovalRequest.reasonType) -> readable label. */
 export const REASON_TYPE_LABELS = {
