@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import {
-  PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, Pagination, EmptyState, Spinner, Alert, useToast,
+  PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, ConfirmDialog, Pagination, EmptyState, Spinner, Alert, useToast,
 } from '../../../components/ui';
 
 const PAGE_SIZE = 20;
@@ -13,6 +13,7 @@ const SETTLEMENT_CHOICES = [
 ];
 
 const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
+const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const COLUMNS = [
   { key: 'course', header: 'Course', render: (c) => (c.course ? `${c.course.code} ${c.course.name}` : '—') },
@@ -25,12 +26,28 @@ const COLUMNS = [
 /**
  * Req 90: pick pay now or next installment. The choice can change until it is confirmed,
  * so the request stays Awaiting Payment Choice here.
+ * Req 92: confirm the next installment, which creates the deferred charge.
  */
-function SettlementChoice({ request }) {
+function SettlementChoice({ request, onDeferred }) {
   const toast = useToast();
   const [chosen, setChosen] = useState(request.settlementOption);
   const [saving, setSaving] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState('');
+
+  const confirmInstallment = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const { data } = await api.post(`/profile/my-extra-hours/${request._id}/confirm-installment`);
+      toast('Added to your next installment');
+      onDeferred(data);
+    } catch (err) {
+      setError(errorMessage(err));
+      setConfirmOpen(false);
+      setSaving(false);
+    }
+  };
 
   const choose = async (option) => {
     setSaving(true);
@@ -51,12 +68,40 @@ function SettlementChoice({ request }) {
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="ot-row">
         {SETTLEMENT_CHOICES.map((c) => (
-          <Button key={c.value} size="sm" icon={c.icon} variant={chosen === c.value ? 'primary' : 'secondary'} disabled={saving} onClick={() => choose(c.value)}>
+          <Button key={c.value} size="sm" icon={chosen === c.value ? 'check' : c.icon} disabled={saving} onClick={() => choose(c.value)}>
             {c.label}
           </Button>
         ))}
+        {chosen === 'next_installment' && (
+          <Button size="sm" variant="primary" disabled={saving} onClick={() => setConfirmOpen(true)}>
+            Confirm next installment
+          </Button>
+        )}
       </div>
       <Note>You can change your choice. This request stays {AWAITING_CHOICE} until you confirm an option.</Note>
+      <ConfirmDialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={confirmInstallment}
+        title={`Add ${money(request.amount)} to your next installment?`}
+        confirmLabel="Confirm"
+        tone="info"
+        loading={saving}
+      >
+        The approved hours become active immediately. Your wallet is not charged and no payment is taken now.
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/** Req 92: the outstanding deferred charge. It is not a payment, so it is never labelled as paid. */
+function DeferredCharge({ charge }) {
+  return (
+    <div className="ot-grid ot-grid--4">
+      <KeyValue label="Deferred-charge reference" value={charge.reference} />
+      <KeyValue label="Installment" value={charge.installment?.label} />
+      <KeyValue label="Amount due" value={money(charge.amount)} />
+      <KeyValue label="Confirmed on" value={date(charge.confirmedAt)} />
     </div>
   );
 }
@@ -65,13 +110,20 @@ function SettlementChoice({ request }) {
 function ExtraHoursRequestCard({ request }) {
   const courses = request.courses ?? []; // older requests have no itemized courses
   const totalHours = courses.reduce((sum, c) => sum + c.creditHours, 0);
+  const [settlementStatus, setSettlementStatus] = useState(request.settlementStatus);
+  const [deferredCharge, setDeferredCharge] = useState(request.deferredCharge);
+
+  const onDeferred = (data) => {
+    setSettlementStatus(data.request.settlementStatus);
+    setDeferredCharge(data.deferredCharge);
+  };
 
   return (
     <Card>
       <CardHeader
         title={`Extra-hours request ${request.reference ?? ''}`}
         icon="file"
-        action={request.settlementStatus ? <StatusBadge status={request.settlementStatus} /> : null}
+        action={settlementStatus ? <StatusBadge status={settlementStatus} /> : null}
       />
       <div className="ot-col">
         <DataTable columns={COLUMNS} rows={courses} rowKey={(c) => `${c.course?._id}-${c.kind}`} />
@@ -79,13 +131,14 @@ function ExtraHoursRequestCard({ request }) {
           <KeyValue label="Total credit hours" value={totalHours} />
           <KeyValue label="Total cost" value={money(request.amount)} />
         </div>
-        {request.settlementStatus === AWAITING_CHOICE && <SettlementChoice request={request} />}
+        {settlementStatus === AWAITING_CHOICE && <SettlementChoice request={request} onDeferred={onDeferred} />}
+        {deferredCharge && <DeferredCharge charge={deferredCharge} />}
       </div>
     </Card>
   );
 }
 
-/** Reqs 88, 90: the advising student's Coordinator-approved extra-hours requests, itemized, and the settlement choice. */
+/** Reqs 88, 90, 92: the advising student's Coordinator-approved extra-hours requests, itemized, and their settlement. */
 export default function MyExtraHoursPage() {
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);

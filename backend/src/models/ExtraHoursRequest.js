@@ -63,6 +63,7 @@ const extraHoursRequestSchema = new Schema(
       note: { type: String, trim: true, default: '' },
     },
     settlementStatus: { type: String, enum: [...Object.values(SETTLEMENT_STATUSES), null], default: null },
+    activatedAt: { type: Date, default: null }, // set once the approved hours and courses are usable (reqs 91, 92)
   },
   { timestamps: true }
 );
