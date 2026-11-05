@@ -4,7 +4,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { paging, studentSearch, toArray } from '../utils/query.js';
 import { MAJORS, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js';
-import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
+import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, WORKFLOW, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
 
 /**
  * MODULE 9: advising students' schedules for the current term, and their lifecycle (reqs 79-82).
@@ -206,4 +206,61 @@ export async function scheduleDetails(schedule, { session = null } = {}) {
 export const getAdvisingSchedule = asyncHandler(async (req, res) => {
   const schedule = await loadSchedule(req.params.id, req.user);
   res.json({ schedule: await scheduleDetails(schedule) });
+});
+
+// ---------------------------------------------------------------- actions (reqs 80-82)
+
+/** Writes the student's workflow status + blocking step (derived from the action just done, never from a form). */
+function setWorkflow(studentId, { status, blockingStep }, session) {
+  return User.updateOne(
+    { _id: studentId },
+    { $set: { 'student.workflow.status': status, 'student.workflow.blockingStep': blockingStep, 'student.workflow.updatedAt': new Date() } },
+    { session }
+  );
+}
+
+/**
+ * Runs one action inside a Mongo transaction: loads the schedule (ownership checked), calls `action(schedule, session)`,
+ * then answers with the refreshed details. Anything thrown inside rolls the whole action back.
+ */
+async function runAction(req, res, action) {
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const schedule = await loadSchedule(req.params.id, req.user, { session });
+      await action(schedule, session);
+    });
+  } finally {
+    await session.endSession();
+  }
+  const fresh = await loadSchedule(req.params.id, req.user);
+  res.json({ schedule: await scheduleDetails(fresh) });
+}
+
+/** The status change itself: only if the schedule is still in `from` at the same version (nobody acted meanwhile). */
+async function moveStatus(schedule, from, set, session) {
+  const result = await StudentSchedule.updateOne({ _id: schedule._id, status: from, version: schedule.version }, set, { session });
+  if (result.modifiedCount !== 1) throw new ApiError(409, 'The schedule was changed at the same moment. Reload the page and try again');
+}
+
+const issuesError = (issues, what) =>
+  new ApiError(409, `The schedule has ${issues.length} validation issue${issues.length === 1 ? '' : 's'}. Fix ${issues.length === 1 ? 'it' : 'them'} before ${what}`, { issues });
+
+// ---------------------------------------------------------------- POST /api/schedules/advising-schedules/:id/ready   (req 80)
+
+/**
+ * Marks a complete, valid DRAFT "Ready for Student Review": the student can now see it (read-only) and ask for slot
+ * changes; its groups can no longer be changed directly (Module 7 only edits drafts).
+ *   draft -> ready_for_review; workflow "Ready for Student Review" / "Student is reviewing the schedule".
+ * 409: not a draft, no courses, or any validation issue (details.issues).   200 { schedule }
+ */
+export const markReady = asyncHandler(async (req, res) => {
+  await runAction(req, res, async (schedule, session) => {
+    if (schedule.status !== SCHEDULE_STATUS.DRAFT) throw new ApiError(409, 'Only a draft schedule can be marked ready for student review');
+    if (schedule.entries.length === 0) throw new ApiError(409, 'Add at least one course before marking the schedule ready');
+    const { issues } = await validateSchedule(schedule, schedule.student, { session });
+    if (issues.length) throw issuesError(issues, 'marking it ready');
+    await moveStatus(schedule, SCHEDULE_STATUS.DRAFT, { $set: { status: SCHEDULE_STATUS.READY } }, session);
+    await setWorkflow(schedule.student._id, WORKFLOW.READY, session);
+  });
 });
