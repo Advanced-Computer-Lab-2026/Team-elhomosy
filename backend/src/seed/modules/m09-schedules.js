@@ -1,6 +1,7 @@
 import { User } from '../../models/User.js';
 import { AcademicRecord } from '../../models/AcademicRecord.js';
 import { CourseOffering } from '../../models/CourseOffering.js';
+import { validateSchedule, SCHEDULE_STATUS, ISSUE_TYPES } from '../../services/m09-schedule-rules.js';
 import { StudentSchedule } from '../../models/StudentSchedule.js';
 import { MandatoryRemovalRequest } from '../../models/MandatoryRemovalRequest.js';
 import { ExtraHoursRequest } from '../../models/ExtraHoursRequest.js';
@@ -9,7 +10,6 @@ import { ROLES, SLOT_TYPES } from '../../constants/enums.js';
 import { assignSlot } from '../../services/seats.js';
 import { sessionsOverlap } from '../../services/offeringRules.js';
 import { logActivity } from '../../utils/activity.js';
-import { getCreditAllowance } from '../../utils/advising.js';
 
 /**
  * MODULE 9 SEED. Only the Module 9 owner edits this file.
@@ -151,59 +151,35 @@ async function seedAdvisingSchedules(ctx) {
   await checkAdvisingSchedules(ctx, fail);
 }
 
-/** Self-check: each seeded schedule really is what the table above says. */
+/** Self-check with the same validation the pages use (req 79): each seeded schedule is what the table above says. */
 async function checkAdvisingSchedules(ctx, fail) {
-  const term = ctx.currentTerm;
   const load = async (name) => {
     const student = await User.findOne({ role: ROLES.STUDENT, fullName: name }).lean();
-    const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
-      .populate({ path: 'entries.offering', populate: { path: 'course', select: 'code creditHours prerequisites' } })
-      .lean();
+    const schedule = await StudentSchedule.findOne({ student: student._id, term: ctx.currentTerm._id }).lean();
     if (!schedule) fail(`${name} has no schedule`);
-    const groups = schedule.entries.flatMap((e) =>
-      SLOT_TYPES.map((t) => e.offering.groups.find((g) => String(g._id) === String(e[`${t}Group`]))).filter(Boolean)
-    );
-    const missingSlots = schedule.entries.filter((e) =>
-      SLOT_TYPES.some((t) => e.offering.groups.some((g) => g.type === t) && !e[`${t}Group`])
-    );
-    const unpublished = schedule.entries.filter((e) => !e.offering.isPublished);
-    let clashes = 0;
-    for (let i = 0; i < groups.length; i++)
-      for (let j = i + 1; j < groups.length; j++)
-        if (groups[i].sessions.some((a) => groups[j].sessions.some((b) => sessionsOverlap(a, b)))) clashes++;
-    const hours = schedule.entries.reduce((sum, e) => sum + e.offering.course.creditHours, 0);
-    const allowance = getCreditAllowance(student.student.currentSemester, student.student.academicStanding);
-    const passed = new Set(await AcademicRecord.distinct('courseCode', { student: student._id, status: 'passed' }));
-    const missingPrereqs = schedule.entries.filter((e) => e.offering.course.prerequisites.some((p) => !passed.has(p)));
-    return { student, schedule, missingSlots, unpublished, clashes, hours, allowance, missingPrereqs };
+    const { issues, totals } = await validateSchedule(schedule, student);
+    return { student, schedule, issues, types: new Set(issues.map((i) => i.type)), totals };
   };
+  const list = (x) => x.issues.map((i) => i.message).join('; ');
 
   const seif = await load('Seif Abdelrahman');
-  if (seif.schedule.status !== 'processed' || seif.schedule.version !== 1 || !seif.schedule.processedAt) fail('Seif should be processed, version 1');
+  if (seif.schedule.status !== SCHEDULE_STATUS.PROCESSED || seif.schedule.version !== 1 || !seif.schedule.processedAt) fail('Seif should be processed, version 1');
   if (seif.student.student.workflow?.status !== 'Processed') fail('Seif\'s workflow should be "Processed"');
   const seifActivity = await ScheduleActivity.countDocuments({ student: seif.student._id, action: SCHEDULE_ACTIONS.PROCESSED, scheduleVersion: 1 });
   if (seifActivity !== 1) fail(`Seif should have 1 "processed" activity entry, found ${seifActivity}`);
-
-  const problems = (x) => x.missingSlots.length + x.unpublished.length + x.clashes + x.missingPrereqs.length + (x.hours > x.allowance ? 1 : 0);
-  if (problems(seif)) fail('Seif\'s schedule should be complete and valid (it is reopened and processed again in the demo)');
+  if (seif.issues.length) fail(`Seif's schedule should be valid (it is reopened and processed again in the demo): ${list(seif)}`);
 
   const farida = await load('Farida Mostafa');
-  if (farida.schedule.status !== 'draft' || problems(farida)) fail('Farida\'s draft should be complete and valid');
+  if (farida.schedule.status !== SCHEDULE_STATUS.DRAFT || farida.issues.length) fail(`Farida's draft should be complete and valid: ${list(farida)}`);
 
   const mostafa = await load('Mostafa Gamal');
-  const expected = {
-    'a missing slot': mostafa.missingSlots.length > 0,
-    'an unpublished offering': mostafa.unpublished.length > 0,
-    'a clash': mostafa.clashes > 0,
-    'a missing prerequisite': mostafa.missingPrereqs.length > 0,
-    'too many credit hours': mostafa.hours > mostafa.allowance,
-  };
-  const absent = Object.entries(expected).filter(([, ok]) => !ok).map(([what]) => what);
-  if (mostafa.schedule.status !== 'draft' || absent.length) fail(`Mostafa's draft should have ${absent.join(', ') || 'status draft'}`);
+  const expected = [ISSUE_TYPES.MISSING_SLOT, ISSUE_TYPES.UNPUBLISHED, ISSUE_TYPES.CLASH, ISSUE_TYPES.PREREQUISITE, ISSUE_TYPES.CREDIT_HOURS];
+  const absent = expected.filter((t) => !mostafa.types.has(t));
+  if (mostafa.schedule.status !== SCHEDULE_STATUS.DRAFT || absent.length) fail(`Mostafa's draft should have these issues: ${absent.join(', ')}`);
 
   console.log(
-    `    Advising schedules: Seif processed (v1, 1 activity) · Farida valid draft (${farida.hours}/${farida.allowance} h) · ` +
-      `Mostafa draft with issues (${mostafa.hours}/${mostafa.allowance} h, ${mostafa.clashes} clash(es))`
+    `    Advising schedules: Seif processed (v1, 1 activity) · Farida valid draft (${farida.totals.creditHours}/${farida.totals.allowance} h) · ` +
+      `Mostafa draft with ${mostafa.issues.length} issues (${[...mostafa.types].join(', ')})`
   );
 }
 

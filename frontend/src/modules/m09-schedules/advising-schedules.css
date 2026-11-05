@@ -1,0 +1,62 @@
+/* Module 9: advising schedules, list and details (reqs 79-82). Tokens only. */
+
+/* ---------- Details ---------- */
+.m09-as-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.m09-as-wide {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .m09-as-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Course cell: code on top, name underneath */
+.m09-as-course {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* One chosen group in the courses table: "Group 2" then its sessions and seats */
+.m09-as-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.m09-as-slot__title {
+  font-weight: 600;
+  color: var(--text);
+}
+.m09-as-slot__meta {
+  color: var(--muted);
+}
+
+/* Validation issues, grouped by type */
+.m09-as-issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.m09-as-issues__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.m09-as-issues__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.m09-as-issues__list {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--text);
+  font-size: 13px;
+}

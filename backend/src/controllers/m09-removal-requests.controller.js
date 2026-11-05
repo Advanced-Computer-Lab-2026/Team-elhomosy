@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
-import { User, Course, Term, MandatoryRemovalRequest, AcademicRecord } from '../models/index.js';
+import { User, Course, Term, MandatoryRemovalRequest } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, toArray } from '../utils/query.js';
-import { ROLES, RESULT_SEASONS } from '../constants/enums.js';
+import { ROLES } from '../constants/enums.js';
+import { mandatoryStatus } from '../services/m09-schedule-rules.js';
 
 /**
  * MODULE 9: the Coordinator's review of mandatory-course removal requests (reqs 65-68; approve / reject is req 69).
@@ -157,74 +158,7 @@ export const removalRequestFilterOptions = asyncHandler(async (_req, res) => {
   res.json({ advisors: advisors.map((a) => ({ _id: a._id, fullName: a.fullName })) });
 });
 
-// ---------------------------------------------------------------- "Why it's mandatory" (req 68)
-//
-// A compact copy of Module 10's rule (req 61, getMandatoryCandidates in controllers/m10-academic.controller.js):
-// a course is a mandatory candidate when it was never passed and its latest attempt is failed or unattended.
-// Attempts are ordered like Module 10's placeAttempts: a makeup sits in the makeup section of the season of its
-// original failed REGULAR attempt (first makeup -> same academic year, second makeup -> the year before; Summer
-// origin -> Spring makeup; no origin -> Winter makeup). Labels match Module 10's termLabel.
-// Only this course's rows are needed, because the origin search only looks at the same course.
-// Keep in sync with Module 10 if its rule changes. Module 10's file is not edited.
-
-const [WINTER, SPRING, SUMMER, FIRST_MAKEUP, SECOND_MAKEUP] = RESULT_SEASONS;
-const SECTIONS = ['winter', 'winter_makeup', 'spring', 'summer', 'spring_makeup']; // order inside one academic year
-const SECTION_LABEL = { winter: 'Winter', winter_makeup: 'Winter makeup', spring: 'Spring', summer: 'Summer', spring_makeup: 'Spring makeup' };
-const REGULAR_SECTION = { [WINTER]: 'winter', [SPRING]: 'spring', [SUMMER]: 'summer' };
-const MAKEUP_KIND = { [FIRST_MAKEUP]: 'first', [SECOND_MAKEUP]: 'second' };
-const isFinalFail = (r) => r.status === 'failed' || r.status === 'unattended';
-
-/** "2025/2026" -> "2024/2025" */
-function previousYear(academicYear) {
-  const [start, end] = academicYear.split('/').map(Number);
-  return `${start - 1}/${end - 1}`;
-}
-
-/** This course's attempts, oldest first, each with its Module 10 label ("Spring makeup (first) 2025/2026"). */
-function orderAttempts(records) {
-  return records
-    .map((r) => {
-      let section = REGULAR_SECTION[r.season];
-      const makeup = MAKEUP_KIND[r.season] ?? null;
-      if (makeup) {
-        const originYear = makeup === 'first' ? r.academicYear : previousYear(r.academicYear);
-        const origin = records
-          .filter((o) => REGULAR_SECTION[o.season] && o.academicYear === originYear && isFinalFail(o))
-          .sort((a, b) => SECTIONS.indexOf(REGULAR_SECTION[b.season]) - SECTIONS.indexOf(REGULAR_SECTION[a.season]))[0];
-        section = origin?.season === WINTER || !origin ? 'winter_makeup' : 'spring_makeup';
-      }
-      const label = makeup ? `${SECTION_LABEL[section]} (${makeup}) ${r.academicYear}` : `${r.season} ${r.academicYear}`;
-      return { ...r, label, order: Number(r.academicYear.slice(0, 4)) * 10 + SECTIONS.indexOf(section) };
-    })
-    .sort((a, b) => a.order - b.order);
-}
-
-/**
- * { isCandidate, result: 'failed' | 'unattended' | null, whenLabel, attempts, explanation }
- * explanation is the sentence the details page shows.
- */
-async function mandatoryStatus(studentId, courseCode) {
-  const records = await AcademicRecord.find({ student: studentId, courseCode }, 'academicYear season status').lean();
-  const attempts = orderAttempts(records);
-  const base = { isCandidate: false, result: null, whenLabel: null, attempts: attempts.length };
-  if (!attempts.length) return { ...base, explanation: "No attempt of this course is on the student's academic record." };
-
-  const passed = attempts.find((a) => a.status === 'passed');
-  if (passed) return { ...base, whenLabel: passed.label, explanation: `Passed in ${passed.label}, so it is no longer mandatory.` };
-
-  const latest = attempts.at(-1);
-  if (!isFinalFail(latest)) {
-    return { ...base, whenLabel: latest.label, explanation: `Currently in progress (${latest.label}), so it is not a mandatory candidate.` };
-  }
-  const result = latest.status; // 'failed' | 'unattended'
-  return {
-    isCandidate: true,
-    result,
-    whenLabel: latest.label,
-    attempts: attempts.length,
-    explanation: `${result === 'unattended' ? 'Unattended' : 'Failed'} – ${latest.label}. Failed and unattended courses are mandatory unless an approved removal applies.`,
-  };
-}
+// "Why it's mandatory" (req 68) uses mandatoryStatus() from services/m09-schedule-rules.js (Module 10's rule).
 
 // ---------------------------------------------------------------- GET /api/schedules/removal-requests/:id   (req 68)
 

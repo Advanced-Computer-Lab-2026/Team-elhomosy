@@ -1,0 +1,274 @@
+import { AcademicRecord, CourseOffering, MandatoryRemovalRequest, SlotChangeRequest, SLOT_CHANGE_STATUSES, ExtraHoursRequest } from '../models/index.js';
+import { RESULT_SEASONS, SLOT_TYPES } from '../constants/enums.js';
+import { sessionsOverlap } from './offeringRules.js';
+import { getCreditAllowance } from '../utils/advising.js';
+
+/**
+ * MODULE 9: the rules of an advising student's schedule lifecycle (reqs 69, 79-82). Only the Module 9 owner edits
+ * this file. Used by the Module 9 controllers and the Module 9 seed's self-check.
+ *
+ *   validateSchedule(schedule)       req 79: every issue that blocks "Ready for Student Review" (80) and processing (81)
+ *   processBlockers(schedule)        req 81: pending slot-change requests, unresolved extra hours
+ *   mandatoryCandidates(studentId)   failed / unattended courses never passed (same rule as Module 10, req 61)
+ *   mandatoryStatus(studentId, code) the same rule for one course (req 68's "Why it's mandatory")
+ *
+ * All functions accept an optional Mongo `session`, so they can run inside an action's transaction.
+ */
+
+// ---------------------------------------------------------------- statuses (StudentSchedule.status and User.student.workflow)
+
+export const SCHEDULE_STATUS = Object.freeze({ DRAFT: 'draft', READY: 'ready_for_review', PROCESSED: 'processed' });
+export const SCHEDULE_STATUS_VALUES = Object.values(SCHEDULE_STATUS);
+
+/** What each action writes to student.workflow (values from ADVISING_WORKFLOW_STATUSES in constants/enums.js). */
+export const WORKFLOW = Object.freeze({
+  READY: { status: 'Ready for Student Review', blockingStep: 'Student is reviewing the schedule' },
+  PROCESSED: { status: 'Processed', blockingStep: null },
+  REOPENED: { status: 'Reopened', blockingStep: 'Advisor must update the schedule and mark it ready' },
+});
+
+export const ISSUE_TYPES = Object.freeze({
+  MISSING_SLOT: 'missing_slot',
+  UNPUBLISHED: 'unpublished',
+  CLASH: 'clash',
+  OVER_CAPACITY: 'over_capacity',
+  PREREQUISITE: 'prerequisite',
+  CREDIT_HOURS: 'credit_hours',
+  MISSING_MANDATORY: 'missing_mandatory',
+});
+
+// ---------------------------------------------------------------- mandatory courses (Module 10's rule)
+//
+// A compact copy of Module 10's rule (req 61, getMandatoryCandidates in controllers/m10-academic.controller.js):
+// a course is a mandatory candidate when it was never passed and its latest attempt is failed or unattended.
+// Attempts are ordered like Module 10's placeAttempts: a makeup sits in the makeup section of the season of its
+// original failed REGULAR attempt of the same course (first makeup -> same academic year, second makeup -> the year
+// before; Summer origin -> Spring makeup; no origin -> Winter makeup). Labels match Module 10's termLabel.
+// Keep in sync with Module 10 if its rule changes.
+
+const [WINTER, SPRING, SUMMER, FIRST_MAKEUP, SECOND_MAKEUP] = RESULT_SEASONS;
+const SECTIONS = ['winter', 'winter_makeup', 'spring', 'summer', 'spring_makeup']; // order inside one academic year
+const SECTION_LABEL = { winter: 'Winter', winter_makeup: 'Winter makeup', spring: 'Spring', summer: 'Summer', spring_makeup: 'Spring makeup' };
+const REGULAR_SECTION = { [WINTER]: 'winter', [SPRING]: 'spring', [SUMMER]: 'summer' };
+const MAKEUP_KIND = { [FIRST_MAKEUP]: 'first', [SECOND_MAKEUP]: 'second' };
+const isFinalFail = (r) => r.status === 'failed' || r.status === 'unattended';
+
+/** "2025/2026" -> "2024/2025" */
+function previousYear(academicYear) {
+  const [start, end] = academicYear.split('/').map(Number);
+  return `${start - 1}/${end - 1}`;
+}
+
+/** ONE course's attempts, oldest first, each with its Module 10 label ("Spring makeup (first) 2025/2026"). */
+function orderAttempts(records) {
+  return records
+    .map((r) => {
+      let section = REGULAR_SECTION[r.season];
+      const makeup = MAKEUP_KIND[r.season] ?? null;
+      if (makeup) {
+        const originYear = makeup === 'first' ? r.academicYear : previousYear(r.academicYear);
+        const origin = records
+          .filter((o) => REGULAR_SECTION[o.season] && o.academicYear === originYear && isFinalFail(o))
+          .sort((a, b) => SECTIONS.indexOf(REGULAR_SECTION[b.season]) - SECTIONS.indexOf(REGULAR_SECTION[a.season]))[0];
+        section = origin?.season === WINTER || !origin ? 'winter_makeup' : 'spring_makeup';
+      }
+      const label = makeup ? `${SECTION_LABEL[section]} (${makeup}) ${r.academicYear}` : `${r.season} ${r.academicYear}`;
+      return { ...r, label, order: Number(r.academicYear.slice(0, 4)) * 10 + SECTIONS.indexOf(section) };
+    })
+    .sort((a, b) => a.order - b.order);
+}
+
+/**
+ * The rule applied to one course's records:
+ * { isCandidate, result: 'failed' | 'unattended' | null, whenLabel, attempts, explanation }
+ */
+function statusFromRecords(records) {
+  const attempts = orderAttempts(records);
+  const base = { isCandidate: false, result: null, whenLabel: null, attempts: attempts.length };
+  if (!attempts.length) return { ...base, explanation: "No attempt of this course is on the student's academic record." };
+
+  const passed = attempts.find((a) => a.status === 'passed');
+  if (passed) return { ...base, whenLabel: passed.label, explanation: `Passed in ${passed.label}, so it is no longer mandatory.` };
+
+  const latest = attempts.at(-1);
+  if (!isFinalFail(latest)) {
+    return { ...base, whenLabel: latest.label, explanation: `Currently in progress (${latest.label}), so it is not a mandatory candidate.` };
+  }
+  const result = latest.status; // 'failed' | 'unattended'
+  return {
+    isCandidate: true,
+    result,
+    whenLabel: latest.label,
+    attempts: attempts.length,
+    explanation: `${result === 'unattended' ? 'Unattended' : 'Failed'} – ${latest.label}. Failed and unattended courses are mandatory unless an approved removal applies.`,
+  };
+}
+
+const RECORD_FIELDS = 'courseCode academicYear season status';
+
+/** Req 68: the rule for one course of one student. */
+export async function mandatoryStatus(studentId, courseCode, { session = null } = {}) {
+  const records = await AcademicRecord.find({ student: studentId, courseCode }, RECORD_FIELDS).session(session).lean();
+  return statusFromRecords(records);
+}
+
+/** Every mandatory candidate of a student: [{ courseCode, result, whenLabel }], by course code. */
+export async function mandatoryCandidates(studentId, { session = null } = {}) {
+  const records = await AcademicRecord.find({ student: studentId }, RECORD_FIELDS).session(session).lean();
+  const byCourse = new Map();
+  for (const r of records) byCourse.set(r.courseCode, [...(byCourse.get(r.courseCode) ?? []), r]);
+  const out = [];
+  for (const [courseCode, rows] of byCourse) {
+    const s = statusFromRecords(rows);
+    if (s.isCandidate) out.push({ courseCode, result: s.result, whenLabel: s.whenLabel });
+  }
+  return out.sort((a, b) => a.courseCode.localeCompare(b.courseCode));
+}
+
+// ---------------------------------------------------------------- req 79: validation
+
+const TYPE_LABEL = { lecture: 'lecture', tutorial: 'tutorial', lab: 'lab' };
+const FIELD = { lecture: 'lectureGroup', tutorial: 'tutorialGroup', lab: 'labGroup' };
+const sameId = (a, b) => a != null && b != null && String(a) === String(b);
+const sessionText = (s) => `${s.day} ${s.startTime}-${s.endTime}`;
+
+/**
+ * Every validation issue of an advising schedule (req 79). Any issue blocks Ready (80) and Process (81).
+ *   schedule  the StudentSchedule (plain object or document): student, term, entries
+ *   student   the student's User (needs student.currentSemester and student.academicStanding)
+ * Returns {
+ *   issues: [{ type, courseCode?, message }]   (ISSUE_TYPES)
+ *   notes:  [string]                           (information, never blocking)
+ *   totals: { creditHours, allowance }
+ *   offerings: Map offeringId -> offering (with course populated), so callers don't load them again
+ * }
+ */
+export async function validateSchedule(schedule, student, { session = null } = {}) {
+  const issues = [];
+  const add = (type, message, courseCode) => issues.push({ type, ...(courseCode && { courseCode }), message });
+
+  const offeringIds = schedule.entries.map((e) => e.offering?._id ?? e.offering);
+  const [offeringList, passedCodes, candidates, approvedRemovals] = await Promise.all([
+    CourseOffering.find({ _id: { $in: offeringIds } })
+      .populate('course', 'code name creditHours prerequisites')
+      .session(session)
+      .lean(),
+    AcademicRecord.distinct('courseCode', { student: student._id, status: 'passed' }).session(session),
+    mandatoryCandidates(student._id, { session }),
+    MandatoryRemovalRequest.distinct('courseCode', { student: student._id, term: schedule.term?._id ?? schedule.term, status: 'Approved' }).session(session),
+  ]);
+  const offerings = new Map(offeringList.map((o) => [String(o._id), o]));
+  const passed = new Set(passedCodes);
+
+  // Per course: published, slots, capacity, prerequisites. Collect the chosen groups for the clash check.
+  const chosen = []; // { label, sessions }
+  let creditHours = 0;
+  const codesInSchedule = new Set();
+  for (const entry of schedule.entries) {
+    const offering = offerings.get(String(entry.offering?._id ?? entry.offering));
+    if (!offering) {
+      add(ISSUE_TYPES.UNPUBLISHED, 'A course in this schedule has an offering that no longer exists');
+      continue;
+    }
+    const code = offering.course.code;
+    codesInSchedule.add(code);
+    creditHours += offering.course.creditHours ?? 0;
+
+    if (!offering.isPublished) add(ISSUE_TYPES.UNPUBLISHED, `${code}: the course offering is not published`, code);
+
+    for (const type of SLOT_TYPES) {
+      const offered = offering.groups.some((g) => g.type === type);
+      const groupId = entry[FIELD[type]];
+      if (!groupId) {
+        if (offered) add(ISSUE_TYPES.MISSING_SLOT, `${code}: no ${TYPE_LABEL[type]} group is chosen`, code);
+        continue;
+      }
+      const group = offering.groups.find((g) => sameId(g._id, groupId));
+      if (!group) {
+        add(ISSUE_TYPES.MISSING_SLOT, `${code}: the chosen ${TYPE_LABEL[type]} group no longer exists`, code);
+        continue;
+      }
+      const label = `${code} ${TYPE_LABEL[type]} ${group.groupNumber}`;
+      if (group.assignedCount > group.maxCapacity) {
+        add(ISSUE_TYPES.OVER_CAPACITY, `${label} is over capacity (${group.assignedCount} of ${group.maxCapacity} seats)`, code);
+      }
+      chosen.push({ label, code, sessions: group.sessions ?? [] });
+    }
+
+    for (const p of offering.course.prerequisites ?? []) {
+      if (!passed.has(p)) add(ISSUE_TYPES.PREREQUISITE, `${code} needs ${p}, which the student has not passed`, code);
+    }
+  }
+
+  // Clashes between any two chosen groups (each pair once, first overlapping session shown).
+  for (let i = 0; i < chosen.length; i++) {
+    for (let j = i + 1; j < chosen.length; j++) {
+      const a = chosen[i];
+      const b = chosen[j];
+      const s = a.sessions.find((x) => b.sessions.some((y) => sessionsOverlap(x, y)));
+      if (s) add(ISSUE_TYPES.CLASH, `${a.label} clashes with ${b.label} (${sessionText(s)})`, a.code);
+    }
+  }
+
+  // Credit hours: the standard allowance only (approved extra hours aren't recorded with hours yet).
+  const allowance = getCreditAllowance(student.student?.currentSemester, student.student?.academicStanding);
+  if (creditHours > allowance) {
+    add(ISSUE_TYPES.CREDIT_HOURS, `${creditHours} credit hours, over the allowance of ${allowance} for this student`);
+  }
+
+  // Missing mandatory: a candidate with a PUBLISHED offering this term, not in the schedule, no approved removal this term.
+  const missing = candidates.filter((c) => !codesInSchedule.has(c.courseCode) && !approvedRemovals.includes(c.courseCode));
+  if (missing.length) {
+    const termId = schedule.term?._id ?? schedule.term;
+    const published = await CourseOffering.find({ term: termId, isPublished: true })
+      .populate('course', 'code')
+      .session(session)
+      .lean();
+    const offeredCodes = new Set(published.map((o) => o.course?.code));
+    for (const c of missing) {
+      if (!offeredCodes.has(c.courseCode)) continue;
+      const result = c.result === 'unattended' ? 'Unattended' : 'Failed';
+      add(ISSUE_TYPES.MISSING_MANDATORY, `${c.courseCode} is mandatory (${result} – ${c.whenLabel}) and is not in the schedule`, c.courseCode);
+    }
+  }
+
+  return {
+    issues,
+    notes: ['Approved extra hours are not counted yet: the allowance is the standard one for the semester and academic standing.'],
+    totals: { creditHours, allowance },
+    offerings,
+  };
+}
+
+// ---------------------------------------------------------------- req 81: what else blocks processing
+
+/**
+ * [{ type: 'slot_change' | 'extra_hours', message }]: reasons the schedule can't be processed yet, besides
+ * validation issues.
+ *  - any slot-change request of this schedule is still pending
+ *  - the student has an extra-hours request that is pending, or approved but not paid yet
+ */
+export async function processBlockers(schedule, { session = null } = {}) {
+  const studentId = schedule.student?._id ?? schedule.student;
+  const [pendingSlotChanges, extraHours] = await Promise.all([
+    SlotChangeRequest.countDocuments({ schedule: schedule._id, status: SLOT_CHANGE_STATUSES.PENDING }).session(session),
+    ExtraHoursRequest.find({ student: studentId, status: { $in: ['pending', 'approved'] } }, 'reference status')
+      .session(session)
+      .lean(),
+  ]);
+  const blockers = [];
+  if (pendingSlotChanges) {
+    blockers.push({
+      type: 'slot_change',
+      message: `${pendingSlotChanges} slot-change request${pendingSlotChanges === 1 ? ' is' : 's are'} still pending`,
+    });
+  }
+  for (const r of extraHours) {
+    const what = r.reference ? `Extra-hours request ${r.reference}` : 'An extra-hours request';
+    blockers.push({
+      type: 'extra_hours',
+      message: r.status === 'pending' ? `${what} is waiting for approval` : `${what} is approved but not paid yet`,
+    });
+  }
+  return blockers;
+}
