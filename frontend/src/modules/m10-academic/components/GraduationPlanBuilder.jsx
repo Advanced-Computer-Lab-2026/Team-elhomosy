@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Button,
@@ -6,17 +6,17 @@ import {
   DataTable,
   EmptyState,
   Note,
+  Spinner,
   Tag,
   useToast,
 } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
-import { createGraduationPlan } from "../api";
+import { createGraduationPlan, fetchGraduationPlan } from "../api";
 
 /**
- * MODULE 10, req 103: the advisor assigns every remaining course to a future Winter, Spring or Summer term.
- * history = the object from the history API (remaining, current, completed). The server re-checks every rule
- * (offering seasons, prerequisites, credit-hour limit, exit exam); this page only collects the choices
- * and shows the server's list of problems.
+ * MODULE 10, reqs 103 + 106: the advisor assigns remaining courses to future Winter, Spring or Summer terms.
+ * "Save draft" keeps an unfinished plan; "Create plan" needs every rule to hold. Both are saved as a PRIVATE draft
+ * that only this advisor can see. The server re-checks every rule; this page only collects the choices.
  */
 
 const SEASON_SEQ = ["Winter", "Spring", "Summer"];
@@ -56,12 +56,61 @@ const selectStyle = {
 export default function GraduationPlanBuilder({ history, studentId }) {
   const toast = useToast();
   const { remaining } = history;
-  const terms = useMemo(() => nextTerms(history), [history]);
+  const [existing, setExisting] = useState(null); // the newest plan this advisor may see, or null
+  const [loadingPlan, setLoadingPlan] = useState(true);
   const [assignment, setAssignment] = useState({}); // planKey -> "Season|Year"
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(null); // 'draft' | 'full' | null
   const [errors, setErrors] = useState([]);
-  const [created, setCreated] = useState(null);
+  const [warnings, setWarnings] = useState([]);
+  const [savedNote, setSavedNote] = useState("");
 
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingPlan(true);
+    fetchGraduationPlan(studentId)
+      .then(({ plan }) => {
+        if (cancelled) return;
+        setExisting(plan);
+        if (plan?.status === "Draft") {
+          const next = {};
+          for (const t of plan.terms)
+            for (const key of t.plannedCourses)
+              next[key] = `${t.season}|${t.year}`;
+          setAssignment(next);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setErrors([errorMessage(err)]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPlan(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId]);
+
+  // The next terms, plus any term already used by the saved draft.
+  const terms = useMemo(() => {
+    const extra =
+      existing?.status === "Draft"
+        ? existing.terms.map(({ season, year }) => ({ season, year }))
+        : [];
+    const seen = new Set();
+    return [...nextTerms(history), ...extra]
+      .filter((t) => !seen.has(termValue(t)) && seen.add(termValue(t)))
+      .sort(
+        (a, b) => termIndex(a.year, a.season) - termIndex(b.year, b.season),
+      );
+  }, [history, existing]);
+
+  if (loadingPlan) {
+    return (
+      <Card>
+        <Spinner />
+      </Card>
+    );
+  }
   if (!remaining.declared) {
     return (
       <Card>
@@ -72,26 +121,29 @@ export default function GraduationPlanBuilder({ history, studentId }) {
       </Card>
     );
   }
+  if (existing && existing.status !== "Draft") {
+    return (
+      <Card>
+        <Note>
+          This student's graduation plan is {existing.status.toLowerCase()} and
+          can no longer be edited here.
+        </Note>
+        <div className="ot-col" style={{ marginTop: 12 }}>
+          {existing.terms.map((t) => (
+            <div key={termValue(t)}>
+              <strong>{termLabel(t)}:</strong> {t.plannedCourses.join(", ")}
+            </div>
+          ))}
+        </div>
+      </Card>
+    );
+  }
   if (terms.length === 0) {
     return (
       <Card>
         <Note>
           No term on record for this student yet, so there is no "next term" to
           plan.
-        </Note>
-      </Card>
-    );
-  }
-  if (created) {
-    return (
-      <Card>
-        <Note>
-          Graduation plan saved as a private draft: {created.summary.courses}{" "}
-          courses across {created.summary.terms} terms
-          {created.summary.exitExamCourse
-            ? `, with ${created.summary.exitExamCourse} covered by an approved exit exam`
-            : ""}
-          .
         </Note>
       </Card>
     );
@@ -109,10 +161,12 @@ export default function GraduationPlanBuilder({ history, studentId }) {
     }))
     .filter((x) => x.hours > 0);
 
-  const assign = (planKey, value) =>
+  const assign = (planKey, value) => {
     setAssignment((prev) => ({ ...prev, [planKey]: value }));
+    setSavedNote("");
+  };
 
-  const submit = async () => {
+  const save = async (draft) => {
     const payload = terms
       .map((t) => ({
         season: t.season,
@@ -126,12 +180,21 @@ export default function GraduationPlanBuilder({ history, studentId }) {
       setErrors(["Assign at least one course to a term."]);
       return;
     }
-    setSaving(true);
+    setSaving(draft ? "draft" : "full");
     setErrors([]);
+    setWarnings([]);
+    setSavedNote("");
     try {
-      const result = await createGraduationPlan(studentId, payload);
-      setCreated(result);
-      toast("Graduation plan saved as a draft");
+      const result = await createGraduationPlan(studentId, payload, { draft });
+      setExisting(result.plan);
+      setWarnings(result.warnings ?? []);
+      const s = result.summary;
+      setSavedNote(
+        draft
+          ? `Draft saved: ${s.courses} courses planned, ${s.unassigned} still not assigned.`
+          : `Plan saved as a private draft: all ${s.courses} remaining courses are assigned.`,
+      );
+      toast(draft ? "Draft saved" : "Graduation plan saved as a draft");
     } catch (err) {
       const data = err?.response?.data;
       setErrors(
@@ -140,7 +203,7 @@ export default function GraduationPlanBuilder({ history, studentId }) {
           : [errorMessage(err)],
       );
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
 
@@ -149,9 +212,15 @@ export default function GraduationPlanBuilder({ history, studentId }) {
       <Card>
         <Note>
           Assign every remaining course to a future term. Only terms in which
-          the course is offered can be chosen. The plan is saved as a private
-          draft that only you can see.
+          the course is offered can be chosen. Use <strong>Save draft</strong>{" "}
+          to keep an unfinished plan. A draft is visible only to you until it is
+          submitted.
         </Note>
+        {existing?.status === "Draft" && (
+          <div style={{ marginTop: 8 }}>
+            <Tag>Private draft, only you can see it</Tag>
+          </div>
+        )}
       </Card>
 
       {errors.length > 0 && (
@@ -163,6 +232,23 @@ export default function GraduationPlanBuilder({ history, studentId }) {
             ))}
           </ul>
         </Alert>
+      )}
+      {savedNote && (
+        <Card>
+          <Note>{savedNote}</Note>
+        </Card>
+      )}
+      {warnings.length > 0 && (
+        <Card>
+          <Note>
+            <strong>Fix these before submitting:</strong>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </Note>
+        </Card>
       )}
 
       <Card>
@@ -245,14 +331,25 @@ export default function GraduationPlanBuilder({ history, studentId }) {
               </Tag>
             ))}
           </div>
-          <Button
-            variant="primary"
-            icon="check"
-            loading={saving}
-            onClick={submit}
-          >
-            Create plan
-          </Button>
+          <div className="ot-row" style={{ gap: "var(--space-2)" }}>
+            <Button
+              icon="file"
+              loading={saving === "draft"}
+              disabled={saving === "full"}
+              onClick={() => save(true)}
+            >
+              Save draft
+            </Button>
+            <Button
+              variant="primary"
+              icon="check"
+              loading={saving === "full"}
+              disabled={saving === "draft"}
+              onClick={() => save(false)}
+            >
+              Create plan
+            </Button>
+          </div>
         </div>
       </Card>
     </div>

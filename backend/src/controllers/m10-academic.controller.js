@@ -589,13 +589,13 @@ function projectedSemester(semester, fromIdx, toIdx) {
   for (let i = fromIdx + 1; i <= toIdx; i++) if (i % 3 !== 2) s++;
   return s;
 }
-
 /**
- *   POST /api/academic/<student _id>/graduation-plan     (advisor of that student)
- * Body: { terms: [{ season: "Winter", year: "2026/2027", courses: ["CSEN 701", "ELECTIVE-9-I", ...] }] }
- * Course keys are the `planKey` of each item in GET .../history -> remaining.items.
- * 201 { plan, summary } · 422 { message, errors: [...] } when a rule is broken · 403 / 404 / 409 otherwise.
- * The plan is saved as a private Draft; submitting it is req 107.
+ *   POST /api/academic/<student _id>/graduation-plan     (the student's advisor)
+ * Body: { draft?: boolean, terms: [{ season, year, courses: [planKey] }] }
+ * - draft: true  (req 106) saves an UNFINISHED plan: courses may stay unassigned and rule problems come back as warnings.
+ * - draft: false (req 103) needs every rule to hold, otherwise 422 { message, errors }.
+ * Either way the plan is saved as a PRIVATE Draft (only this advisor can see it). Saving again updates that draft.
+ * 201 created / 200 updated { plan, summary, warnings }
  */
 export const createGraduationPlan = asyncHandler(async (req, res) => {
   const student = await resolveStudent(req);
@@ -605,6 +605,7 @@ export const createGraduationPlan = asyncHandler(async (req, res) => {
       "You can only create a graduation plan for your own advising students",
     );
 
+  const isDraft = req.body?.draft === true;
   const bodyTerms = req.body?.terms;
   if (!Array.isArray(bodyTerms) || bodyTerms.length === 0)
     throw new ApiError(
@@ -616,7 +617,11 @@ export const createGraduationPlan = asyncHandler(async (req, res) => {
     student: student._id,
     status: { $in: ["Draft", "Submitted", "Accepted"] },
   });
-  if (existing)
+  const updatingOwnDraft =
+    existing &&
+    existing.status === "Draft" &&
+    String(existing.advisor) === String(req.user._id);
+  if (existing && !updatingOwnDraft)
     throw new ApiError(
       409,
       "This student already has a graduation plan in progress",
@@ -657,7 +662,8 @@ export const createGraduationPlan = asyncHandler(async (req, res) => {
 
   const currentIdx = getCurrentTermIndex(attempts);
   const { currentSemester, academicStanding } = student.student;
-  const errors = [];
+  const errors = []; // always block (bad data)
+  const problems = []; // rule violations: block a full plan, only warn on a draft
   const seenTerms = new Set();
   const assignedAt = new Map(); // normalised key -> term index
   const terms = [];
@@ -707,7 +713,9 @@ export const createGraduationPlan = asyncHandler(async (req, res) => {
     const approvedLimit = null; // TODO: separately approved extra-hours limit once ExtraHoursRequest (Module 8) is merged
     const limit = Math.max(standard, approvedLimit ?? 0);
     if (hours > limit)
-      errors.push(`${label} has ${hours} credit hours; the limit is ${limit}.`);
+      problems.push(
+        `${label} has ${hours} credit hours; the limit is ${limit}.`,
+      );
 
     terms.push({
       season: t.season,
@@ -717,56 +725,103 @@ export const createGraduationPlan = asyncHandler(async (req, res) => {
     });
   }
 
+  if (assignedAt.size === 0)
+    errors.push("Assign at least one course to a term.");
+
   // Prerequisites must be passed (or in progress / covered by the exit exam) or sit in an EARLIER planned term.
+  // In a draft, a prerequisite that is simply not planned yet is not a problem.
   for (const item of items) {
     const at = assignedAt.get(normCode(item.planKey));
     if (at === undefined) continue;
     for (const p of item.prerequisites ?? []) {
+      const n = normCode(p);
       const ok =
-        satisfied.has(normCode(p)) ||
-        (assignedAt.has(normCode(p)) && assignedAt.get(normCode(p)) < at);
-      if (!ok)
-        errors.push(
+        satisfied.has(n) || (assignedAt.has(n) && assignedAt.get(n) < at);
+      const notPlannedYet = !satisfied.has(n) && !assignedAt.has(n);
+      if (!ok && !(isDraft && notPlannedYet))
+        problems.push(
           `${item.planKey} needs ${p} to be passed or planned in an earlier term.`,
         );
     }
   }
 
   // Every remaining course must be assigned (except the one covered by an approved exit exam).
-  for (const item of items) {
+  const unassigned = items.filter((item) => {
     const key = normCode(item.planKey);
-    if (assignedAt.has(key)) continue;
-    if (exitExamCode && key === normCode(exitExamCode)) continue;
-    errors.push(
-      `${item.planKey} (${item.courseName}) is not assigned to any term.`,
+    return (
+      !assignedAt.has(key) && !(exitExamCode && key === normCode(exitExamCode))
     );
-  }
+  });
+  if (!isDraft)
+    for (const item of unassigned)
+      problems.push(
+        `${item.planKey} (${item.courseName}) is not assigned to any term.`,
+      );
 
-  if (errors.length)
+  const blocking = isDraft ? errors : [...errors, ...problems];
+  if (blocking.length)
     return res
       .status(422)
-      .json({ message: "The graduation plan is not valid", errors });
+      .json({ message: "The graduation plan is not valid", errors: blocking });
 
   terms.sort((a, b) => a.idx - b.idx);
+  const termDocs = terms.map(({ season, year, plannedCourses }) => ({
+    season,
+    year,
+    plannedCourses,
+  }));
   const exitUsed = exitExamCode && !assignedAt.has(normCode(exitExamCode));
-  const plan = await GraduationPlan.create({
-    student: student._id,
-    advisor: req.user._id,
-    status: "Draft",
-    exitExamCourse: exitUsed ? exitExamCode : null,
-    terms: terms.map(({ season, year, plannedCourses }) => ({
-      season,
-      year,
-      plannedCourses,
-    })),
-  });
 
-  res.status(201).json({
+  let plan;
+  if (updatingOwnDraft) {
+    existing.terms = termDocs;
+    existing.exitExamCourse = exitUsed ? exitExamCode : null;
+    plan = await existing.save();
+  } else {
+    plan = await GraduationPlan.create({
+      student: student._id,
+      advisor: req.user._id,
+      status: "Draft",
+      exitExamCourse: exitUsed ? exitExamCode : null,
+      terms: termDocs,
+    });
+  }
+
+  res.status(updatingOwnDraft ? 200 : 201).json({
     plan,
     summary: {
       terms: terms.length,
       courses: assignedAt.size,
+      unassigned: unassigned.length,
+      complete: unassigned.length === 0 && problems.length === 0,
       exitExamCourse: plan.exitExamCourse,
     },
+    warnings: isDraft ? problems : [],
   });
+});
+// ---------------------------------------------------------------- GET /api/academic/:studentId/graduation-plan   (req 106: drafts are private)
+
+/**
+ * WHO MAY SEE WHICH PLANS. A Draft is visible only to the advisor who created it; coordinators, students and other
+ * advisors only ever see plans that were submitted. Every query that lists or reads graduation plans
+ * (including the coordinator's review pages, reqs 110-113) must include this filter.
+ */
+export const visiblePlanFilter = (user) =>
+  user.role === ROLES.ADVISOR
+    ? { $or: [{ status: { $ne: "Draft" } }, { advisor: user._id }] }
+    : { status: { $ne: "Draft" } };
+
+/**
+ *   GET /api/academic/<student _id>/graduation-plan     (advisor, coordinator)
+ * 200 { plan }  the newest plan this user is allowed to see, or { plan: null }.
+ */
+export const getGraduationPlan = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  const plan = await GraduationPlan.findOne({
+    student: student._id,
+    ...visiblePlanFilter(req.user),
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json({ plan: plan ?? null });
 });

@@ -30,9 +30,21 @@ export async function fetchEligibility(studentId) {
   return data;
 }
 /** Create a graduation plan as a private draft (req 103, the student's advisor only). terms: [{ season, year, courses: [planKey] }] */
-export async function createGraduationPlan(studentId, terms) {
+/** The newest graduation plan this user may see for the student, or { plan: null } (reqs 103, 106). */
+export async function fetchGraduationPlan(studentId) {
+  const { data } = await api.get(`/academic/${studentId}/graduation-plan`);
+  return data;
+}
+
+/** Save a graduation plan as a private draft. draft: true = unfinished (req 106), false = complete (req 103). */
+export async function createGraduationPlan(
+  studentId,
+  terms,
+  { draft = false } = {},
+) {
   const { data } = await api.post(`/academic/${studentId}/graduation-plan`, {
     terms,
+    draft,
   });
   return data;
 }
