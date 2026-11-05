@@ -45,6 +45,7 @@ export const NAV_BY_ROLE = {
     { id: "advisors", label: "Advisors", icon: "userPlus", to: "/advisors" },
     { id: "slot-change-requests", label: "Slot-change Requests", icon: "swap", to: "/slot-change-requests" },
     { id: "removal-requests", label: "Removal Requests", icon: "outArrow", to: "/removal-requests" },
+    { id: "advising-schedules", label: "Advising Schedules", icon: "checkCircle", to: "/advising-schedules" },
     { id: "templates", label: "Schedule Templates", icon: "grid", to: "/templates" },
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     { id: "student-groups", label: "Student Groups", icon: "layers", to: "/student-groups" },
@@ -58,6 +59,7 @@ export const NAV_BY_ROLE = {
     { id: "advising-students", label: "Advising Students", icon: "users", to: "/advising-students" },
     { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
     { id: "slot-change-requests", label: "Slot-change Requests", icon: "swap", to: "/slot-change-requests" },
+    { id: "advising-schedules", label: "Advising Schedules", icon: "checkCircle", to: "/advising-schedules" },
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     notifications,
     profile,
