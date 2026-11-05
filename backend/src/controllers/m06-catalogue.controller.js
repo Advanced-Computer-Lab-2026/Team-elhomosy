@@ -5,7 +5,10 @@ import {
   AcademicRecord,
   ScheduleTemplate,
   StudentSchedule,
+  User,
+  SchedulingPreference,
 } from '../models/index.js';
+import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { findCurrentTerm, deadlineStatus } from '../services/termDeadlines.js';
@@ -235,6 +238,7 @@ export const deleteCourse = asyncHandler(async (req, res) => {
     StudentSchedule.exists({ 'entries.course': course._id }),
     Course.exists({ prerequisites: course.code }),
   ]);
+
  
   const usedBy = [
     offering && 'course offerings',
@@ -250,5 +254,66 @@ export const deleteCourse = asyncHandler(async (req, res) => {
  
   await course.deleteOne();
   res.json({ message: `${course.code} deleted` });
+});
+
+//helper method for the endpoint after it it takes the termid and studentid finds the student and checks that its valid then returns
+async function loadDraftContext(studentId, termId) {
+  const student = await User.findById(studentId);
+  if (!student || student.role !== ROLES.STUDENT) {
+    throw new ApiError(404, 'Student not found');
+  }
+  if (student.student.studentType !== STUDENT_TYPES.ADVISING) {
+    throw new ApiError(400, 'Draft schedules are only for advising students');
+  }
+
+  const term = termId ? await Term.findById(termId) : await findCurrentTerm();
+  if (!term) throw new ApiError(404, termId ? 'Term not found' : 'No current term is set');
+
+  // Preferences are optional: if the student never submitted any, this is null (req 62 rule)
+  const preferences = await SchedulingPreference.findOne({ student: student._id, term: term._id });
+
+  return { student, term, preferences };
+}
+
+
+// GET /api/catalogue/advising-students/:studentId/draft-schedule?termId=  (req 62)
+export const getDraftSchedule = asyncHandler(async (req, res) => {
+  const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.query.termId);
+
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
+    .populate('entries.course', 'code name creditHours');
+
+  res.json({
+    student,
+    term,
+    schedule, // null if no draft yet
+    preferences, // null if none submitted
+    canCreate: !schedule && term.isBeforeDeadline('advisingDeadline'),
+  });
+});
+
+
+// POST /api/catalogue/advising-students/:studentId/draft-schedule   body: { termId? }  (req 62)
+export const createDraftSchedule = asyncHandler(async (req, res) => {
+  const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.body?.termId);
+
+  if (!term.isBeforeDeadline('advisingDeadline')) {
+    throw new ApiError(400, `The advising deadline for ${term.name} has passed`);
+  }
+
+  const existing = await StudentSchedule.exists({ student: student._id, term: term._id });
+  if (existing) {
+    throw new ApiError(409, `${student.fullName} already has a schedule for ${term.name}`);
+  }
+
+  const schedule = await StudentSchedule.create({
+    student: student._id,
+    term: term._id,
+    kind: 'advising',
+    status: 'draft',
+    entries: [],
+  });
+
+  res.status(201).json({ schedule, preferences });
 });
  
