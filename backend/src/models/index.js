@@ -20,7 +20,11 @@ export {
   SLOT_CHANGE_STATUSES,
   SLOT_CHANGE_STATUS_VALUES,
 } from "./SlotChangeRequest.js";
-export { ExtraHoursRequest } from "./ExtraHoursRequest.js";
+export {
+  ExtraHoursRequest,
+  EXTRA_HOUR_PRICES,
+  SETTLEMENT_STATUSES,
+} from "./ExtraHoursRequest.js";
 export {
   FinancialRecord,
   SETTLEMENT_OPTIONS,
