@@ -109,3 +109,31 @@ export function advisorMembershipEmail(advisor, added) {
     html: layout(lines),
   };
 }
+
+/**
+ * Req 118: warning to an advising student after their second (or later) consecutive probation semester.
+ * `semesters` = consecutive probation semesters so far, `gpa` = current GPA (GUC scale, 3.70 or above = probation).
+ */
+export function probationWarningEmail(student, { semesters, gpa } = {}) {
+  const count = semesters >= 2 ? semesters : 2;
+  const warning =
+    'This is an official warning: if you do not leave probation in the following semester, you may be exposed to termination from the university.';
+  const intro = [
+    `Dear ${student.fullName},`,
+    `Our records show that you have remained on academic probation for ${count} consecutive semesters` +
+      (typeof gpa === 'number' ? ` (current GPA ${gpa.toFixed(2)}; probation is a GPA of 3.70 or above).` : '.'),
+  ];
+  const after = [
+    'Please meet your academic advisor as soon as possible to plan your courses and the support you need to raise your GPA.',
+    `You can review your academic history and advising details at ${env.CLIENT_URL}.`,
+  ];
+  return {
+    subject: 'Academic probation warning: risk of termination',
+    text: [...intro, warning, ...after].join('\n\n'),
+    html: layout(
+      intro,
+      `<div style="border-left:4px solid #DC2626;background:#FEF2F2;padding:12px 14px;margin:0 0 14px;font-weight:700">${escapeHtml(warning)}</div>` +
+        after.map((p) => `<p style="margin:0 0 14px">${escapeHtml(p)}</p>`).join('')
+    ),
+  };
+}

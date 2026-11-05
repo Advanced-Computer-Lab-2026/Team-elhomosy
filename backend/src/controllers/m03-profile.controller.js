@@ -1,5 +1,14 @@
 import mongoose from 'mongoose';
-import { User, WalletTransaction, ExtraHoursRequest } from '../models/index.js';
+import {
+  User,
+  Term,
+  WalletTransaction,
+  ExtraHoursRequest,
+  FinancialRecord,
+  SETTLEMENT_OPTIONS,
+  SETTLEMENT_STATUSES,
+  FINANCIAL_STATUSES,
+} from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { paging, studentSearch, toArray } from '../utils/query.js';
@@ -71,6 +80,130 @@ export const getMyWallet = asyncHandler(async (req, res) => {
   ]);
 
   res.json({ balance: req.user.student?.walletBalance ?? 0, items, total, page, limit });
+});
+
+// ---------------------------------------------------------------- GET /api/profile/my-extra-hours  (req 88)
+
+/**
+ * The advising student's own Coordinator-approved extra-hours requests, newest first, with their courses,
+ * credit hours, price per hour, subtotals and total. Pending and rejected requests are not included.
+ */
+export const getMyExtraHoursRequests = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = paging(req.query);
+  const filter = { student: req.user._id, status: { $in: ['approved', 'paid'] } };
+
+  const [items, total] = await Promise.all([
+    ExtraHoursRequest.find(filter)
+      .select('reference courses amount settlementOption settlementStatus createdAt')
+      .populate('courses.course', 'code name')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    ExtraHoursRequest.countDocuments(filter),
+  ]);
+
+  // A confirmed deferral shows its charge (req 92)
+  const charges = await FinancialRecord.find({
+    request: { $in: items.map((r) => r._id) },
+    settlementOption: SETTLEMENT_OPTIONS.NEXT_INSTALLMENT,
+  })
+    .select('request reference amount installment confirmedAt status')
+    .lean();
+  const chargeByRequest = Object.fromEntries(charges.map((c) => [String(c.request), c]));
+
+  res.json({ items: items.map((r) => ({ ...r, deferredCharge: chargeByRequest[String(r._id)] ?? null })), total, page, limit });
+});
+
+// ---------------------------------------------------------------- PATCH /api/profile/my-extra-hours/:id/choice  (req 90)
+
+/**
+ * The student picks pay now or next installment, and can change it while the request awaits a choice.
+ * The settlement status stays Awaiting Payment Choice until an option is confirmed (reqs 91, 92).
+ */
+export const chooseSettlementOption = asyncHandler(async (req, res) => {
+  const { option } = req.body ?? {};
+  if (!Object.values(SETTLEMENT_OPTIONS).includes(option)) throw new ApiError(400, 'Choose to pay now or add to the next installment');
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
+
+  const request = await ExtraHoursRequest.findOneAndUpdate(
+    { _id: req.params.id, student: req.user._id, status: 'approved', settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE },
+    { $set: { settlementOption: option } },
+    { new: true }
+  );
+  if (!request) throw new ApiError(409, 'This request is not waiting for a payment choice');
+
+  res.json({ request: { _id: request._id, settlementOption: request.settlementOption, settlementStatus: request.settlementStatus } });
+});
+
+// ---------------------------------------------------------------- POST /api/profile/my-extra-hours/:id/confirm-installment  (req 92)
+
+/** The installment after a term. No installment dates exist in the system, so it is named after the next term. */
+function nextInstallmentLabel(term) {
+  const [startYear, endYear] = term.academicYear.split('/').map(Number);
+  if (term.season === 'Winter') return `Spring ${term.academicYear} installment`;
+  if (term.season === 'Spring') return `Summer ${term.academicYear} installment`;
+  return `Winter ${startYear + 1}/${endYear + 1} installment`;
+}
+
+/**
+ * The student confirms adding the amount to the next installment. This creates an outstanding deferred charge and
+ * activates the approved hours immediately. Nothing is charged to the wallet or gateway.
+ */
+export const confirmNextInstallment = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
+
+  const term = await Term.findOne({ isCurrent: true });
+  if (!term) throw new ApiError(409, 'There is no current term to link the installment to');
+
+  // One atomic update, so a double click or a second tab can't defer the same request twice.
+  const now = new Date();
+  const request = await ExtraHoursRequest.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      student: req.user._id,
+      status: 'approved',
+      settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE,
+      settlementOption: SETTLEMENT_OPTIONS.NEXT_INSTALLMENT,
+    },
+    { $set: { settlementStatus: SETTLEMENT_STATUSES.DEFERRED, activatedAt: now } },
+    { new: true }
+  );
+  if (!request) throw new ApiError(409, 'Choose to add this request to the next installment first. It may already be settled.');
+
+  let charge;
+  try {
+    charge = await FinancialRecord.create({
+      request: request._id,
+      student: req.user._id,
+      amount: request.amount,
+      settlementOption: SETTLEMENT_OPTIONS.NEXT_INSTALLMENT,
+      status: FINANCIAL_STATUSES.OUTSTANDING,
+      reference: `DEF-${String(request._id).slice(-6).toUpperCase()}`,
+      installment: { label: nextInstallmentLabel(term) },
+      confirmedAt: now,
+      history: [{ status: FINANCIAL_STATUSES.OUTSTANDING, at: now, by: req.user._id }],
+    });
+  } catch (err) {
+    // No charge, so the request must not stay deferred and activated.
+    await ExtraHoursRequest.updateOne(
+      { _id: request._id },
+      { $set: { settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE, activatedAt: null } }
+    );
+    throw err;
+  }
+
+  res.status(201).json({
+    request: { _id: request._id, settlementStatus: request.settlementStatus, activatedAt: request.activatedAt },
+    deferredCharge: {
+      _id: charge._id,
+      reference: charge.reference,
+      amount: charge.amount,
+      installment: charge.installment,
+      confirmedAt: charge.confirmedAt,
+      status: charge.status,
+    },
+  });
 });
 
 // ---------------------------------------------------------------- GET /api/profile/users  (req 10)

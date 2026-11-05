@@ -20,7 +20,20 @@ export {
   SLOT_CHANGE_STATUSES,
   SLOT_CHANGE_STATUS_VALUES,
 } from "./SlotChangeRequest.js";
-export { ExtraHoursRequest } from "./ExtraHoursRequest.js";
+export {
+  ExtraHoursRequest,
+  EXTRA_HOUR_PRICES,
+  SETTLEMENT_STATUSES,
+} from "./ExtraHoursRequest.js";
+export {
+  FinancialRecord,
+  SETTLEMENT_OPTIONS,
+  PAYMENT_METHODS,
+  FINANCIAL_STATUSES,
+} from "./FinancialRecord.js"; // Module 3 (reqs 90-94, 97, 102), read by Module 4
+export { SwapRequest, SWAP_STATUSES, SWAP_STATUS_VALUES } from "./SwapRequest.js"; // Module 8 (reqs 35-39)
 export { MandatoryRemovalRequest } from "./MandatoryRemovalRequest.js";
 
 export { GraduationPlan } from "./GraduationPlan.js";
+export { CalendarConnection } from "./CalendarConnection.js";
+export { ProbationWarning, PROBATION_WARNING_STATUSES } from "./ProbationWarning.js";

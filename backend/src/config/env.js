@@ -28,6 +28,14 @@ export const env = {
   OTP_EXPIRES_MINUTES: Number(process.env.OTP_EXPIRES_MINUTES) || 10,
   EMAIL_REDIRECT_TO: process.env.EMAIL_REDIRECT_TO || '', // Module 2: demo only, see .env.example
   SEED_PASSWORD: process.env.SEED_PASSWORD || 'Password123!',
+  // Module 2, req 116: Google Calendar OAuth app (see .env.example). Empty = calendar sync is switched off.
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || '',
+  GOOGLE_REDIRECT_URI:
+    process.env.GOOGLE_REDIRECT_URI ||
+    `http://localhost:${Number(process.env.PORT) || 5000}/api/notifications/calendar/google/callback`,
+  // Module 2, req 118: hours between automatic probation-warning checks. 0 = only check when the server starts.
+  PROBATION_CHECK_HOURS: Number(process.env.PROBATION_CHECK_HOURS ?? 6),
 };
 
 export const isProd = env.NODE_ENV === 'production';

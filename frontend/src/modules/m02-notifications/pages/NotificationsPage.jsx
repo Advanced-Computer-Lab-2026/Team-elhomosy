@@ -16,6 +16,7 @@ import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../api';
 import NotificationModal from '../components/NotificationModal';
+import { NOTIFICATION_TYPES } from '../../../constants/enums';
 
 /**
  * MODULE 2: My in-app notifications (req 5). Every role has this page.
@@ -28,11 +29,32 @@ const VIEWS = [
 ];
 
 // Notification.type -> icon. Unknown types get the bell.
+const T = NOTIFICATION_TYPES;
 const TYPE_ICONS = {
-  password_changed: 'key',
-  advisor_assigned: 'userPlus',
-  swap_completed: 'swap',
-  schedule_ready: 'calendar',
+  [T.PASSWORD_CHANGED]: 'key',
+  [T.ADVISOR_ASSIGNED]: 'userPlus',
+  [T.SLOT_CHANGE_SUBMITTED]: 'swap',
+  [T.SLOT_CHANGE_WITHDRAWN]: 'swap',
+  [T.SLOT_CHANGE_DECIDED]: 'swap',
+  [T.SWAP_REQUEST_OPEN]: 'swap',
+  [T.SWAP_COMPLETED]: 'swap',
+  [T.SCHEDULE_READY]: 'calendar',
+  [T.SCHEDULE_READY_FOR_REVIEW]: 'calendar',
+  [T.SCHEDULE_PROCESSED]: 'calendar',
+  [T.SCHEDULE_REOPENED]: 'calendar',
+  [T.EXTRA_HOURS_DECIDED]: 'clock',
+  [T.EXTRA_HOURS_REQUESTED]: 'clock',
+  [T.PAYMENT_COMPLETED]: 'wallet',
+  [T.DEFERRED_CHARGE_ADDED]: 'wallet',
+  [T.REFUND_ISSUED]: 'wallet',
+  [T.FINANCIAL_REVERSAL_REQUESTED]: 'wallet',
+  [T.GRADUATION_PLAN_SUBMITTED]: 'grad',
+  [T.GRADUATION_PLAN_DECIDED]: 'grad',
+  [T.EXIT_EXAM_REQUESTED]: 'file',
+  [T.EXIT_EXAM_DECIDED]: 'file',
+  [T.MANDATORY_REMOVAL_REQUESTED]: 'book',
+  [T.PROBATION_WARNING]: 'alert',
+  [T.ADVISING_DEADLINE_REMINDER]: 'clock',
 };
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });

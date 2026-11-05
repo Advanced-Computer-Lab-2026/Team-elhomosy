@@ -46,3 +46,49 @@ export async function markAllNotificationsRead() {
   const { data } = await api.patch('/notifications/read-all');
   return data.updated;
 }
+
+// ---- Req 116: calendar sync (students)
+
+/** Returns { configured, provider, timeZone, connection | null, schedule: { processed, term, sessions, changedSinceSync } }. */
+export async function fetchCalendarStatus() {
+  const { data } = await api.get('/notifications/calendar');
+  return data;
+}
+
+/** Returns Google's consent-page URL; the page then sends the browser there. */
+export async function getGoogleConnectUrl() {
+  const { data } = await api.get('/notifications/calendar/google/connect');
+  return data.url;
+}
+
+/** Returns { connection, created }. */
+export async function syncCalendar() {
+  const { data } = await api.post('/notifications/calendar/sync');
+  return data;
+}
+
+/** Returns how many events were removed from the calendar. */
+export async function disconnectCalendar({ keepEvents = false } = {}) {
+  const { data } = await api.delete(`/notifications/calendar${keepEvents ? '?keepEvents=true' : ''}`);
+  return data.removed;
+}
+
+// ---- Req 118: probation warning emails (staff)
+
+/** `queryString` from useUrlFilters (search, warning, page). Returns { items, total, page, limit, term, summary }. */
+export async function fetchProbationWarnings(queryString = '') {
+  const { data } = await api.get(`/notifications/probation-warnings?${queryString}`);
+  return data;
+}
+
+/** Coordinator: sends every warning that is due. Returns { term, sent, failed, alreadySent }. */
+export async function runProbationWarnings() {
+  const { data } = await api.post('/notifications/probation-warnings/run');
+  return data;
+}
+
+/** Coordinator: sends (again) one student's warning. Returns the updated row. */
+export async function sendProbationWarning(studentId) {
+  const { data } = await api.post(`/notifications/probation-warnings/${studentId}/send`);
+  return data.item;
+}

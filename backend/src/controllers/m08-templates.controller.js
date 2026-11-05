@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
-import { CourseOffering, PREFERENCE_KEYS, ScheduleTemplate, SchedulingPreference, StudentSchedule, Term, User } from '../models/index.js';
+import {
+  Course, CourseOffering, PREFERENCE_KEYS, ScheduleTemplate, SchedulingPreference, StudentSchedule, SWAP_STATUSES, SwapRequest, Term, User,
+} from '../models/index.js';
 import { DAYS, GUC_SLOTS, MAJORS, NORMAL_WORKFLOW_STATUSES, ROLES, SLOT_TYPES, STUDENT_TYPES, TIME_REGEX } from '../constants/enums.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -811,6 +813,12 @@ export const assignStudents = asyncHandler(async (req, res) => {
   );
   for (const c of changes.filter((x) => x.n < 0)) await releaseSeats(c.offering, c.group, -c.n);
 
+  // An open swap request was made from the old group, so it no longer makes sense (req 35-39)
+  await SwapRequest.updateMany(
+    { student: { $in: moving.map((u) => u._id) }, term: template.term, status: SWAP_STATUSES.OPEN },
+    { $set: { status: SWAP_STATUSES.WITHDRAWN, withdrawnAt: now, withdrawnReason: `The coordinator moved you to ${template.studyGroup}` } }
+  );
+
   res.json({
     template: await presentTemplate(template._id),
     assigned: moving.length,
@@ -837,21 +845,16 @@ const forStudent = (t) => ({
 });
 
 /**
- * For a NORMAL student (always the logged-in one, so students only ever see their own options):
- * the study groups they could move to in a whole-schedule swap, each with its full weekly schedule.
- * A group is eligible when it is in the same term, published, of the same major and semester as the student's
- * group, not their own group, and has EXACTLY the same set of courses as the student's schedule (no extra, no missing).
- * Returns { term: { ...name, swapDeadline }, current, groups } (current = null when the student has no group yet).
- * Viewing only: requesting a swap is req 35 (Sprint 2).
+ * The swap picture of a NORMAL student this term: their schedule (null when they have no group) and the study groups
+ * they could move to. A group is eligible when it is in the same term, published, of the same major and semester as
+ * the student's group, not their own group, and has EXACTLY the same set of courses as the student's schedule.
+ * Shared by req 34 (show the groups) and req 35 (only these can be requested).
  */
-export const getSwapDestinations = asyncHandler(async (req, res) => {
-  const term = await resolveTerm();
-  const termInfo = { ...termSummary(term), swapDeadline: term.swapDeadline };
-
-  const schedule = await StudentSchedule.findOne({ student: req.user._id, term: term._id, kind: 'standard', template: { $ne: null } })
-    .populate('template', 'major semester')
+async function swapContext(studentId, term) {
+  const schedule = await StudentSchedule.findOne({ student: studentId, term: term._id, kind: 'standard', template: { $ne: null } })
+    .populate('template', 'major semester groupNumber studyGroup')
     .lean();
-  if (!schedule?.template) return res.json({ term: termInfo, current: null, groups: [] });
+  if (!schedule?.template) return { schedule: null, eligible: [] };
 
   // The student's own course set: from THEIR schedule (what they actually follow)
   const mine = new Set(schedule.entries.map((e) => String(e.course)));
@@ -864,13 +867,189 @@ export const getSwapDestinations = asyncHandler(async (req, res) => {
     semester: schedule.template.semester,
     _id: { $ne: schedule.template._id },
   })
-    .select('entries.course groupNumber')
+    .select('entries.course groupNumber studyGroup')
     .sort({ groupNumber: 1 })
     .lean();
-  const eligible = candidates.filter(sameCourses);
+  return { schedule, eligible: candidates.filter(sameCourses) };
+}
+
+/**
+ * For a NORMAL student (always the logged-in one, so students only ever see their own options):
+ * the study groups they could move to in a whole-schedule swap, each with its full weekly schedule.
+ * Returns { term: { ...name, swapDeadline, swapOpen }, current, groups } (current = null when the student has no group yet).
+ */
+export const getSwapDestinations = asyncHandler(async (req, res) => {
+  const term = await resolveTerm();
+  const termInfo = { ...termSummary(term), swapDeadline: term.swapDeadline, swapOpen: swapOpen(term) };
+
+  const { schedule, eligible } = await swapContext(req.user._id, term);
+  if (!schedule) return res.json({ term: termInfo, current: null, groups: [] });
 
   const [current, ...groups] = await Promise.all([schedule.template._id, ...eligible.map((t) => t._id)].map((id) => presentTemplate(id)));
   res.json({ term: termInfo, current: forStudent(current), groups: groups.filter(Boolean).map(forStudent) });
+});
+
+// ---------------------------------------------------------------- /api/templates/swap-requests   (reqs 35, 38, 39)
+
+/** Swaps are allowed until the end of the term's swap deadline day. */
+const swapOpen = (term) => {
+  if (!term.swapDeadline) return true;
+  const end = new Date(term.swapDeadline);
+  end.setUTCHours(23, 59, 59, 999);
+  return Date.now() <= end.getTime();
+};
+
+const setWorkflow = (studentIds, status, blockingStep = null) =>
+  User.updateMany(
+    { _id: { $in: studentIds } },
+    { $set: { 'student.workflow.status': status, 'student.workflow.blockingStep': blockingStep, 'student.workflow.updatedAt': new Date() } }
+  );
+
+/** After the swap deadline, every Open request of the term becomes Expired (and its student's status follows). */
+async function expireOverdue(term) {
+  if (swapOpen(term)) return;
+  const overdue = await SwapRequest.find({ term: term._id, status: SWAP_STATUSES.OPEN }).select('student').lean();
+  if (overdue.length === 0) return;
+  await SwapRequest.updateMany(
+    { _id: { $in: overdue.map((r) => r._id) }, status: SWAP_STATUSES.OPEN },
+    { $set: { status: SWAP_STATUSES.EXPIRED, expiredAt: new Date() } }
+  );
+  await setWorkflow(overdue.map((r) => r.student), 'Swap Expired');
+}
+
+/** What the student sees of one of their requests (req 38). */
+async function presentSwapRequests(requests) {
+  const courseIds = [...new Set(requests.flatMap((r) => r.currentEntries.map((e) => String(e.course))))];
+  const offeringIds = [...new Set(requests.flatMap((r) => r.currentEntries.map((e) => String(e.offering))))];
+  const [courses, offerings] = await Promise.all([
+    Course.find({ _id: { $in: courseIds } }).select('code name').lean(),
+    CourseOffering.find({ _id: { $in: offeringIds } }).select('groups').lean(),
+  ]);
+  const courseById = new Map(courses.map((c) => [String(c._id), c]));
+  const groupById = new Map(offerings.flatMap((o) => o.groups.map((g) => [String(g._id), g])));
+  const part = (gid) => {
+    const g = gid && groupById.get(String(gid));
+    return g ? { type: g.type, groupNumber: g.groupNumber, sessions: g.sessions.map(({ day, startTime, endTime, room }) => ({ day, startTime, endTime, room })) } : null;
+  };
+
+  return requests.map((r) => ({
+    _id: r._id,
+    status: r.status,
+    currentGroup: { studyGroup: r.currentGroup.studyGroup, groupNumber: r.currentGroup.groupNumber },
+    desiredGroups: r.desiredGroups.map((g) => ({ studyGroup: g.studyGroup, groupNumber: g.groupNumber })),
+    // The schedule they had when they asked (req 35: auto-filled, never edited)
+    currentSchedule: r.currentEntries.map((e) => ({
+      course: courseById.get(String(e.course)) ?? { code: '?', name: 'Deleted course' },
+      lectureGroup: part(e.lectureGroup),
+      tutorialGroup: part(e.tutorialGroup),
+      labGroup: part(e.labGroup),
+    })),
+    submittedAt: r.createdAt,
+    withdrawnAt: r.withdrawnAt,
+    withdrawnReason: r.withdrawnReason,
+    expiredAt: r.expiredAt,
+    completedAt: r.completedAt,
+    canWithdraw: r.status === SWAP_STATUSES.OPEN,
+  }));
+}
+
+/**
+ * GET /swap-requests/me (req 38): the logged-in normal student's swap requests this term, newest first, with their
+ * group details and statuses (Open, Completed, Withdrawn, Expired). Open requests past the deadline are expired first.
+ */
+export const getMySwapRequests = asyncHandler(async (req, res) => {
+  const term = await resolveTerm();
+  await expireOverdue(term);
+  const requests = await SwapRequest.find({ student: req.user._id, term: term._id }).sort({ createdAt: -1 }).lean();
+  res.json({
+    term: { ...termSummary(term), swapDeadline: term.swapDeadline, swapOpen: swapOpen(term) },
+    items: await presentSwapRequests(requests),
+    hasOpenRequest: requests.some((r) => r.status === SWAP_STATUSES.OPEN),
+  });
+});
+
+/**
+ * POST /swap-requests { desiredGroups: [templateId, ...] } (req 35).
+ * Rules: before the swap deadline; the student follows a PROCESSED standard schedule this term; at most one Open
+ * request; every desired group is one of the student's eligible groups (req 34). The current group and the complete
+ * current schedule are copied by the server from the processed schedule: nothing about them comes from the browser.
+ */
+export const createSwapRequest = asyncHandler(async (req, res) => {
+  const term = await resolveTerm();
+  await expireOverdue(term);
+  if (!swapOpen(term)) throw new ApiError(403, 'The swap deadline has passed, so swap requests can no longer be submitted');
+
+  const raw = req.body?.desiredGroups;
+  if (!Array.isArray(raw) || raw.length === 0) throw new ApiError(400, 'Choose at least one desired group');
+  const desiredIds = [...new Set(raw.map(String))];
+  if (desiredIds.some((id) => !isId(id))) throw new ApiError(400, 'Invalid group');
+
+  const { schedule, eligible } = await swapContext(req.user._id, term);
+  if (!schedule) throw new ApiError(400, "You're not in a study group yet, so there is nothing to swap");
+  if (schedule.status !== 'processed') throw new ApiError(400, 'Your schedule is not processed yet, so it cannot be swapped');
+
+  if (await SwapRequest.exists({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN })) {
+    throw new ApiError(409, 'You already have an open swap request. Withdraw it first to send a new one');
+  }
+
+  const eligibleById = new Map(eligible.map((t) => [String(t._id), t]));
+  const notEligible = desiredIds.filter((id) => !eligibleById.has(id));
+  if (notEligible.length) {
+    if (notEligible.includes(String(schedule.template._id))) throw new ApiError(400, `${schedule.template.studyGroup} is your own group`);
+    throw new ApiError(400, 'You can only choose groups with exactly your courses in your major and semester');
+  }
+
+  const courses = await Course.find({ _id: { $in: schedule.entries.map((e) => e.course) } }).select('code').lean();
+  const group = (t) => ({ template: t._id, studyGroup: t.studyGroup, groupNumber: t.groupNumber });
+
+  let created;
+  try {
+    created = await SwapRequest.create({
+      student: req.user._id,
+      term: term._id,
+      schedule: schedule._id,
+      currentGroup: group(schedule.template),
+      currentEntries: schedule.entries.map(({ offering, course, lectureGroup, tutorialGroup, labGroup }) => ({ offering, course, lectureGroup, tutorialGroup, labGroup })),
+      courseCodes: courses.map((c) => c.code).sort(),
+      desiredGroups: desiredIds.map((id) => group(eligibleById.get(id))).sort((a, b) => a.groupNumber - b.groupNumber),
+    });
+  } catch (err) {
+    // Two submissions at the same moment: the unique index on (student, term, Open) lets only one through
+    if (err.code === 11000) throw new ApiError(409, 'You already have an open swap request. Withdraw it first to send a new one');
+    throw err;
+  }
+  await setWorkflow([req.user._id], 'Swap Request Open', 'Waiting for a student in a desired group to accept the swap');
+
+  const [item] = await presentSwapRequests([created.toObject()]);
+  res.status(201).json({ request: item });
+});
+
+/**
+ * PATCH /swap-requests/:id/withdraw (req 39): the logged-in student withdraws their OWN Open request.
+ * Completed, withdrawn or expired requests can't be withdrawn. The status change is conditional, so a request that
+ * is completed (req 37) at the same moment can't also be withdrawn.
+ */
+export const withdrawSwapRequest = asyncHandler(async (req, res) => {
+  if (!isId(req.params.id)) throw new ApiError(400, 'Invalid swap request');
+  const term = await resolveTerm();
+  await expireOverdue(term);
+
+  const request = await SwapRequest.findOne({ _id: req.params.id, student: req.user._id }).lean();
+  if (!request) throw new ApiError(404, 'Swap request not found'); // also for someone else's request: never reveal it exists
+  if (request.status !== SWAP_STATUSES.OPEN) {
+    throw new ApiError(409, `This request is ${request.status.toLowerCase()}, so it can't be withdrawn`);
+  }
+
+  const updated = await SwapRequest.findOneAndUpdate(
+    { _id: request._id, status: SWAP_STATUSES.OPEN },
+    { $set: { status: SWAP_STATUSES.WITHDRAWN, withdrawnAt: new Date() } },
+    { new: true }
+  ).lean();
+  if (!updated) throw new ApiError(409, 'This request is no longer open, so it can\'t be withdrawn');
+  await setWorkflow([req.user._id], 'Swap Withdrawn');
+
+  const [item] = await presentSwapRequests([updated]);
+  res.json({ request: item });
 });
 
 // ---------------------------------------------------------------- /api/templates/preferences/me   (req 57)

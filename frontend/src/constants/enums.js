@@ -35,3 +35,32 @@ export const GUC_SLOTS = [
   { slot: 4, start: '13:45', end: '15:15' },
   { slot: 5, start: '15:45', end: '17:15' },
 ];
+
+// Notification.type values (Module 2). Same list as NOTIFICATION_TYPES in the backend enums.js.
+export const NOTIFICATION_TYPES = Object.freeze({
+  GENERAL: 'general',
+  PASSWORD_CHANGED: 'password_changed',
+  ADVISOR_ASSIGNED: 'advisor_assigned',
+  SLOT_CHANGE_SUBMITTED: 'slot_change_submitted',
+  SLOT_CHANGE_WITHDRAWN: 'slot_change_withdrawn',
+  SCHEDULE_READY: 'schedule_ready',
+  SWAP_REQUEST_OPEN: 'swap_request_open',
+  SWAP_COMPLETED: 'swap_completed',
+  SCHEDULE_READY_FOR_REVIEW: 'schedule_ready_for_review',
+  SLOT_CHANGE_DECIDED: 'slot_change_decided',
+  SCHEDULE_PROCESSED: 'schedule_processed',
+  SCHEDULE_REOPENED: 'schedule_reopened',
+  EXTRA_HOURS_DECIDED: 'extra_hours_decided',
+  PAYMENT_COMPLETED: 'payment_completed',
+  DEFERRED_CHARGE_ADDED: 'deferred_charge_added',
+  REFUND_ISSUED: 'refund_issued',
+  GRADUATION_PLAN_DECIDED: 'graduation_plan_decided',
+  EXIT_EXAM_DECIDED: 'exit_exam_decided',
+  PROBATION_WARNING: 'probation_warning',
+  GRADUATION_PLAN_SUBMITTED: 'graduation_plan_submitted',
+  EXIT_EXAM_REQUESTED: 'exit_exam_requested',
+  MANDATORY_REMOVAL_REQUESTED: 'mandatory_removal_requested',
+  EXTRA_HOURS_REQUESTED: 'extra_hours_requested',
+  FINANCIAL_REVERSAL_REQUESTED: 'financial_reversal_requested',
+  ADVISING_DEADLINE_REMINDER: 'advising_deadline_reminder',
+});

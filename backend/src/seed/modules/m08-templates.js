@@ -1,4 +1,4 @@
-import { CourseOffering, ScheduleTemplate, StudentSchedule, SchedulingPreference, User } from '../../models/index.js';
+import { Course, CourseOffering, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
 import { env } from '../../config/env.js';
 // Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
@@ -75,6 +75,15 @@ const PREFERENCES = {
     priorityOrder: ['desiredDaysOff', 'avoidedDays', 'avoidedTimeRanges'],
   },
 };
+
+// Whole-schedule swap requests (reqs 35-39), so "My swap requests" has data and reqs 36/37 have requests to act on.
+// Ziad's open request lists 7CS2, so 7CS2 students (e.g. Salma Adel) are the ones who can accept it (req 36).
+// Omar Khalil has none on purpose: he is the account to demo submitting one.
+const SWAP_REQUESTS = [
+  { student: 'Ziad Hisham', desired: ['7CS2', '7CS3'], status: 'Open', daysAgo: 2 },
+  { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Withdrawn', daysAgo: 9, withdrawnDaysAgo: 6 },
+  { student: 'Habiba Walid', desired: ['7DMET2', '7DMET3'], status: 'Open', daysAgo: 1 },
+];
 
 // Extra normal students who are NOT in any study group yet, to demo assigning (req 30) on the Student groups page.
 // Their majors and semesters match the templates above. (The main seed students in seed/data/users.js are all assigned.)
@@ -273,6 +282,44 @@ export default async function seed(ctx) {
     return { student: student._id, term: term._id, ...prefs };
   });
   await SchedulingPreference.insertMany(preferenceDocs);
+
+  // ---- Swap requests (reqs 35-39): built from each student's processed schedule, like the API does ----
+  const DAY = 24 * 60 * 60 * 1000;
+  const byName = Object.fromEntries(ctx.normalStudents.map((s) => [s.fullName, s]));
+  const swapDocs = [];
+  const openIds = [];
+  for (const row of SWAP_REQUESTS) {
+    const student = byName[row.student];
+    const schedule = student && (await StudentSchedule.findOne({ student: student._id, term: term._id }).populate('template'));
+    const desired = row.desired.map((label) => templateByLabel[label]).filter(Boolean);
+    if (!schedule?.template || desired.length !== row.desired.length) {
+      console.warn(`  ! Module 8 seed: skipped a swap request of ${row.student} (no schedule or a desired group is missing)`);
+      continue;
+    }
+    const codes = (await Course.find({ _id: { $in: schedule.entries.map((e) => e.course) } }).select('code').lean()).map((c) => c.code).sort();
+    const group = (t) => ({ template: t._id, studyGroup: t.studyGroup, groupNumber: t.groupNumber });
+    const at = new Date(Date.now() - row.daysAgo * DAY);
+    swapDocs.push({
+      student: student._id,
+      term: term._id,
+      schedule: schedule._id,
+      currentGroup: group(schedule.template),
+      currentEntries: schedule.entries.map(({ offering, course, lectureGroup, tutorialGroup, labGroup }) => ({ offering, course, lectureGroup, tutorialGroup, labGroup })),
+      courseCodes: codes,
+      desiredGroups: desired.map(group),
+      status: row.status,
+      withdrawnAt: row.withdrawnDaysAgo ? new Date(Date.now() - row.withdrawnDaysAgo * DAY) : null,
+      createdAt: at,
+      updatedAt: row.withdrawnDaysAgo ? new Date(Date.now() - row.withdrawnDaysAgo * DAY) : at,
+    });
+    if (row.status === 'Open') openIds.push(student._id);
+  }
+  await SwapRequest.insertMany(swapDocs, { timestamps: false });
+  // Their workflow status comes from the open request (derived, never typed in)
+  await User.updateMany(
+    { _id: { $in: openIds } },
+    { $set: { 'student.workflow.status': 'Swap Request Open', 'student.workflow.blockingStep': 'Waiting for a student in a desired group to accept the swap' } }
+  );
 
   // ---- Extra normal students with no study group yet (to demo assigning, req 30) ----
   // User.create (not insertMany) so the password-hashing hook runs, like the main seed
