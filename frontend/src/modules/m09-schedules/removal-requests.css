@@ -1,0 +1,8 @@
+/* Module 9: mandatory-course removal requests, list (reqs 65-67) and details (req 68). Tokens only. */
+
+/* Course cell: code on top, name underneath */
+.m09-rr-course {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

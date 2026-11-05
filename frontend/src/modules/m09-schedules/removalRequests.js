@@ -1,0 +1,32 @@
+import api from '../../api/client';
+
+/**
+ * MODULE 9 (reqs 65-68): the Coordinator's mandatory-course removal requests.
+ * API calls and display helpers for the list and details pages. Lists return { items, total, page, limit, term }.
+ */
+
+/** Req 65. queryString comes from useUrlFilters (page, limit). */
+export async function fetchRemovalRequests(queryString) {
+  const { data } = await api.get(`/schedules/removal-requests?${queryString}`);
+  return data;
+}
+
+/** Why the Advisor asks for the removal (MandatoryRemovalRequest.reasonType) -> readable label. */
+export const REASON_TYPE_LABELS = {
+  wrong_designation_makeup: 'Wrong designation (makeup eligibility)',
+  deferral_over_157_hours: 'Deferral: over 157 hours',
+  deferral_restricted_pair: 'Deferral: restricted course pair',
+};
+export const reasonTypeLabel = (t) => REASON_TYPE_LABELS[t] ?? t;
+
+/** "2026-10-28T..." -> "28 Oct 2026" ("—" when empty). */
+export function formatDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Same as formatDate plus the time: "28 Oct 2026, 10:15". */
+export function formatDateTime(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
