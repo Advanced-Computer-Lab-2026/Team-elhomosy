@@ -21,6 +21,7 @@ export {
   SLOT_CHANGE_STATUS_VALUES,
 } from "./SlotChangeRequest.js";
 export { ExtraHoursRequest } from "./ExtraHoursRequest.js";
+export { SwapRequest, SWAP_STATUSES, SWAP_STATUS_VALUES } from "./SwapRequest.js"; // Module 8 (reqs 35-39)
 export { MandatoryRemovalRequest } from "./MandatoryRemovalRequest.js";
 
 export { GraduationPlan } from "./GraduationPlan.js";

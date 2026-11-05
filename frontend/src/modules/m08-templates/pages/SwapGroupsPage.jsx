@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, KeyValue, Modal, PageHeader, Spinner, Tag } from '../../../components/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, DataTable, EmptyState, KeyValue, Modal, PageHeader, Spinner, Tag, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { DAYS } from '../../../constants/enums';
-import { fetchSwapDestinations } from '../api';
+import { fetchMySwapRequests, fetchSwapDestinations, submitSwapRequest, withdrawSwapRequest } from '../api';
 import { shortDay, toCalendarSessions } from '../schedule';
 import WeekGrid from '../components/WeekGrid';
 import MiniWeek from '../components/MiniWeek';
@@ -21,52 +21,113 @@ function weekSummary(entries) {
   };
 }
 
-const formatDate = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const daysOffText = (s) => (s.daysOff.length ? s.daysOff.join(', ') : 'None');
+const groupsText = (groups) => groups.map((g) => g.studyGroup).join(', ');
 
-/** The swap period ends at the END of the deadline day (no deadline = still open). */
-const swapClosed = (deadline) => {
-  if (!deadline) return false;
-  const end = new Date(deadline);
-  end.setHours(23, 59, 59, 999);
-  return Date.now() > end.getTime();
-};
+// Swap request statuses (req 38) -> badge colour
+const STATUS_TONE = { Open: 'purple', Completed: 'success', Withdrawn: 'neutral', Expired: 'danger' };
+
+/** The date and reason of a request's last change, for the history table. */
+function lastChange(r) {
+  if (r.status === 'Withdrawn') return `${formatDate(r.withdrawnAt)}${r.withdrawnReason ? ` · ${r.withdrawnReason}` : ''}`;
+  if (r.status === 'Expired') return r.expiredAt ? `${formatDate(r.expiredAt)} · the swap deadline passed` : 'The swap deadline passed';
+  if (r.status === 'Completed') return formatDate(r.completedAt);
+  return 'Waiting for a student in a desired group';
+}
 
 /**
- * Swap groups (Module 8, req 34, normal students): every study group the student could move to in a whole-schedule
- * swap (same term, same major and semester, exactly the same courses). Each card gives the week at a glance
- * (days off, earliest start, latest end, a mini week); "View full schedule" shows every class with its time and room.
- * "Desired" marks the groups the student would like; sending the swap request is not available yet (req 35).
- * After the swap deadline the groups can still be compared, but none can be marked as desired.
+ * Swap groups (Module 8, normal students).
+ * Req 34: every study group the student could move to in a whole-schedule swap (same term, major and semester,
+ * exactly the same courses), each with its week at a glance and a full schedule.
+ * Req 35: choose one or more of them and send ONE swap request; the current group and schedule are added by the server.
+ * Req 38: the student's swap requests with their groups and statuses (Open, Completed, Withdrawn, Expired).
+ * Req 39: withdraw the open request.
+ * After the swap deadline the groups can still be compared, but no request can be sent.
  */
 export default function SwapGroupsPage() {
-  const [data, setData] = useState(null);
+  const toast = useToast();
+  const [data, setData] = useState(null); // swap destinations (req 34)
+  const [requests, setRequests] = useState(null); // my swap requests (req 38)
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(null); // the group shown in full
-  const [desired, setDesired] = useState(() => new Set());
+  const [open, setOpen] = useState(null); // a group shown in full
+  const [chosen, setChosen] = useState(() => new Set()); // desired group ids for a new request
+  const [confirmSend, setConfirmSend] = useState(false);
+  const [toWithdraw, setToWithdraw] = useState(null);
+  const [scheduleOf, setScheduleOf] = useState(null); // a request whose saved schedule is shown
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
 
+  const load = useCallback(
+    () =>
+      Promise.all([fetchSwapDestinations(), fetchMySwapRequests()])
+        .then(([d, r]) => {
+          setData(d);
+          setRequests(r);
+        })
+        .catch((err) => setError(errorMessage(err))),
+    []
+  );
   useEffect(() => {
-    fetchSwapDestinations()
-      .then(setData)
-      .catch((err) => setError(errorMessage(err)));
-  }, []);
+    load();
+  }, [load]);
 
   const current = data?.current;
   const groups = useMemo(() => (data?.groups ?? []).map((g) => ({ ...g, summary: weekSummary(g.entries) })), [data]);
   const courses = current?.entries.map((e) => e.course) ?? [];
-  const closed = swapClosed(data?.term?.swapDeadline);
+  const closed = data ? data.term.swapOpen === false : false;
+  const openRequest = requests?.items.find((r) => r.status === 'Open');
+  const canChoose = !closed && !openRequest;
+  const chosenGroups = groups.filter((g) => chosen.has(g._id));
 
-  const toggleDesired = (id) =>
-    setDesired((cur) => {
+  const toggle = (id) =>
+    setChosen((cur) => {
       const next = new Set(cur);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
 
+  const send = async () => {
+    setBusy(true);
+    setActionError('');
+    try {
+      const request = await submitSwapRequest(chosenGroups.map((g) => g._id));
+      toast(`Swap request sent for ${groupsText(request.desiredGroups)}`);
+      setConfirmSend(false);
+      setChosen(new Set());
+      await load();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const withdraw = async () => {
+    setBusy(true);
+    setActionError('');
+    try {
+      await withdrawSwapRequest(toWithdraw._id);
+      toast('Swap request withdrawn');
+      setToWithdraw(null);
+      await load();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const closeDialogs = () => {
+    setConfirmSend(false);
+    setToWithdraw(null);
+    setActionError('');
+  };
+
   return (
     <>
-      <PageHeader title="Swap groups" subtitle="Compare the study groups you could move to: they have exactly the same courses as yours." />
+      <PageHeader title="Swap groups" subtitle="Compare the study groups you could move to (they have exactly your courses) and ask to swap into one." />
 
       {error && <Alert tone="danger" title="Could not load the groups">{error}</Alert>}
       {!data && !error && <Spinner />}
@@ -83,9 +144,11 @@ export default function SwapGroupsPage() {
 
       {current && (
         <>
-          {/* Just which group they are in: their own timetable is on My Schedule */}
           <Card>
-            <CardHeader title={`Your group: ${current.studyGroup}`} icon="users" action={
+            <CardHeader
+              title={`Your group: ${current.studyGroup}`}
+              icon="users"
+              action={
                 data.term.swapDeadline ? (
                   closed ? (
                     <Badge tone="danger">Swap closed {formatDate(data.term.swapDeadline)}</Badge>
@@ -103,13 +166,39 @@ export default function SwapGroupsPage() {
             </div>
           </Card>
 
+          {/* Req 39: the one open request, with its withdraw button */}
+          {openRequest && (
+            <Card style={{ boxShadow: '0 0 0 2px var(--purple)' }}>
+              <CardHeader
+                title="Your open swap request"
+                icon="swap"
+                action={
+                  <Button size="sm" variant="danger" icon="x" onClick={() => setToWithdraw(openRequest)}>
+                    Withdraw
+                  </Button>
+                }
+              />
+              <div className="ot-grid ot-grid--3">
+                <KeyValue label="From" icon="users" value={openRequest.currentGroup.studyGroup} />
+                <KeyValue label="To any of" icon="swap" value={groupsText(openRequest.desiredGroups)} />
+                <KeyValue label="Sent" icon="calendar" value={formatDate(openRequest.submittedAt)} />
+              </div>
+              <span className="ot-muted" style={{ fontSize: 13 }}>
+                A student in one of these groups can accept it. You can't send another request while this one is open.
+              </span>
+            </Card>
+          )}
+
           {closed && (
             <Alert tone="warning" title="The swap deadline has passed">
-              Swaps closed on {formatDate(data.term.swapDeadline)}. You can still compare the groups, but you can no longer mark one as desired.
+              Swaps closed on {formatDate(data.term.swapDeadline)}. You can still compare the groups, but you can no longer send a swap request.
             </Alert>
           )}
 
-          <h2 style={{ margin: 0, fontSize: 18 }}>Eligible groups</h2>
+          <div className="ot-row" style={{ justifyContent: 'space-between' }}>
+            <h2 style={{ margin: 0, fontSize: 18 }}>Eligible groups</h2>
+            {canChoose && groups.length > 0 && <span className="ot-muted" style={{ fontSize: 13 }}>Choose one or more groups you would like to move to.</span>}
+          </div>
 
           {groups.length === 0 ? (
             <Card>
@@ -118,18 +207,21 @@ export default function SwapGroupsPage() {
           ) : (
             <div className="ot-grid ot-grid--2" style={{ gap: 'var(--space-4)', alignItems: 'start' }}>
               {groups.map((g) => {
-                const isDesired = !closed && desired.has(g._id);
+                const isChosen = canChoose && chosen.has(g._id);
+                const requested = openRequest?.desiredGroups.some((d) => d.studyGroup === g.studyGroup);
                 return (
-                  <Card key={g._id} style={isDesired ? { boxShadow: '0 0 0 2px var(--primary)' } : undefined}>
+                  <Card key={g._id} style={isChosen ? { boxShadow: '0 0 0 2px var(--primary)' } : undefined}>
                     <CardHeader
                       title={`Group ${g.groupNumber} · ${g.studyGroup}`}
                       icon="users"
                       action={
-                        closed ? null : (
-                        <Button size="sm" variant={isDesired ? 'primary' : 'secondary'} icon={isDesired ? 'check' : 'plus'} onClick={() => toggleDesired(g._id)} aria-pressed={isDesired}>
-                          {isDesired ? 'Desired' : 'Mark as desired'}
-                        </Button>
-                        )
+                        requested ? (
+                          <Badge tone="purple">Requested</Badge>
+                        ) : canChoose ? (
+                          <Button size="sm" variant={isChosen ? 'primary' : 'secondary'} icon={isChosen ? 'check' : 'plus'} onClick={() => toggle(g._id)} aria-pressed={isChosen}>
+                            {isChosen ? 'Chosen' : 'Choose'}
+                          </Button>
+                        ) : null
                       }
                     />
                     <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
@@ -150,10 +242,65 @@ export default function SwapGroupsPage() {
               })}
             </div>
           )}
+
+          {/* Req 35: send the request for the chosen groups */}
+          {canChoose && chosenGroups.length > 0 && (
+            <Card style={{ position: 'sticky', bottom: 'var(--space-4)', zIndex: 2, boxShadow: 'var(--shadow-popover)' }}>
+              <div className="ot-row" style={{ justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 14 }}>
+                  <strong>{chosenGroups.length === 1 ? '1 group chosen' : `${chosenGroups.length} groups chosen`}:</strong> {groupsText(chosenGroups)}
+                </span>
+                <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
+                  <Button variant="ghost" onClick={() => setChosen(new Set())}>
+                    Clear
+                  </Button>
+                  <Button variant="primary" icon="send" onClick={() => setConfirmSend(true)}>
+                    Send swap request
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          )}
         </>
       )}
 
-      {/* The detailed view: every class with its course, type, time and room */}
+      {/* Req 38: every request this term */}
+      {requests && current && (
+        <Card>
+          <CardHeader title="My swap requests" icon="file" />
+          <DataTable
+            caption="My swap requests"
+            rows={requests.items}
+            empty={<EmptyState icon="swap" title="No swap requests yet" description="Choose the groups you would like and send a request." />}
+            columns={[
+              { key: 'submittedAt', header: 'Sent', render: (r) => formatDate(r.submittedAt) },
+              { key: 'from', header: 'From', render: (r) => r.currentGroup.studyGroup },
+              { key: 'to', header: 'Desired groups', render: (r) => groupsText(r.desiredGroups) },
+              { key: 'status', header: 'Status', render: (r) => <Badge tone={STATUS_TONE[r.status] ?? 'neutral'}>{r.status}</Badge> },
+              { key: 'change', header: 'Details', render: (r) => <span className="ot-muted" style={{ fontSize: 13 }}>{lastChange(r)}</span> },
+              {
+                key: 'actions',
+                header: '',
+                align: 'right',
+                render: (r) => (
+                  <div className="ot-row" style={{ gap: 'var(--space-2)', justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                    <Button size="sm" icon="eye" onClick={() => setScheduleOf(r)}>
+                      Schedule
+                    </Button>
+                    {r.canWithdraw && (
+                      <Button size="sm" variant="danger" icon="x" onClick={() => setToWithdraw(r)}>
+                        Withdraw
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </Card>
+      )}
+
+      {/* A group's full week */}
       <Modal
         open={Boolean(open)}
         onClose={() => setOpen(null)}
@@ -162,9 +309,46 @@ export default function SwapGroupsPage() {
         description={open ? `Days off: ${daysOffText(open.summary)} · Earliest start ${open.summary.earliest} · Latest end ${open.summary.latest}` : ''}
         width={1080}
       >
-        {/* Only the week grid: full-size blocks with course name, type and room (no course table underneath) */}
         {open && <WeekGrid sessions={open.summary.sessions} showRooms />}
       </Modal>
+
+      {/* The schedule saved with a request (the student's schedule when they sent it) */}
+      <Modal
+        open={Boolean(scheduleOf)}
+        onClose={() => setScheduleOf(null)}
+        icon="calendar"
+        title={scheduleOf ? `Your ${scheduleOf.currentGroup.studyGroup} schedule when you sent the request` : ''}
+        description={scheduleOf ? `Sent ${formatDate(scheduleOf.submittedAt)} · desired groups: ${groupsText(scheduleOf.desiredGroups)}` : ''}
+        width={1080}
+      >
+        {scheduleOf && <WeekGrid sessions={toCalendarSessions(scheduleOf.currentSchedule)} showRooms />}
+      </Modal>
+
+      <ConfirmDialog
+        open={confirmSend}
+        onClose={closeDialogs}
+        onConfirm={send}
+        loading={busy}
+        tone="primary"
+        title="Send swap request?"
+        confirmLabel="Send request"
+      >
+        <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
+          <span>
+            Move from <strong>{current?.studyGroup}</strong> to <strong>{groupsText(chosenGroups)}</strong>.
+          </span>
+          {actionError && <Alert tone="danger">{actionError}</Alert>}
+        </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog open={Boolean(toWithdraw)} onClose={closeDialogs} onConfirm={withdraw} loading={busy} title="Withdraw swap request?" confirmLabel="Withdraw">
+        <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
+          <span>
+            Your request to move to <strong>{toWithdraw && groupsText(toWithdraw.desiredGroups)}</strong> will be withdrawn.
+          </span>
+          {actionError && <Alert tone="danger">{actionError}</Alert>}
+        </div>
+      </ConfirmDialog>
     </>
   );
 }
