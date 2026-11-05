@@ -2,11 +2,19 @@ import { Router } from 'express';
 import { protect, authorize } from '../middleware/auth.js';
 import { ROLES, STAFF_ROLES } from '../constants/enums.js';
 import * as ctrl from '../controllers/m09-schedules.controller.js';
+import { listRemovalRequests, removalRequestFilterOptions, getRemovalRequest } from '../controllers/m09-removal-requests.controller.js';
 
 /**
  * MODULE 9: Schedule Viewing  -  mounted at /api/schedules
+ *
+ * Mandatory-course removal requests (Coordinator only):
+ *   65-67 GET /api/schedules/removal-requests?search=&advisor=&status=&reasonType=&from=&to=&page=&limit=
+ *         -> { items, total, page, limit, term }
+ *   67    GET /api/schedules/removal-requests/filter-options   -> { advisors }
+ *   68    GET /api/schedules/removal-requests/:id              -> { request }
  */
 const router = Router();
+const coordinator = [protect, authorize(ROLES.COORDINATOR)];
 
 router.get('/_ping', (_req, res) => res.json({ module: 9, ok: true }));
 
@@ -25,5 +33,10 @@ router.get('/student/:studentId/courses/:courseId', protect, authorize(...STAFF_
 // Req 49: Download/Print (Processed schedules only)
 router.get('/me/download', protect, ctrl.downloadSchedule);
 router.get('/student/:studentId/download', protect, authorize(...STAFF_ROLES), ctrl.downloadSchedule);
+
+// Reqs 65-68: the Coordinator reviews mandatory-course removal requests
+router.get('/removal-requests', ...coordinator, listRemovalRequests);
+router.get('/removal-requests/filter-options', ...coordinator, removalRequestFilterOptions); // keep above '/removal-requests/:id'
+router.get('/removal-requests/:id', ...coordinator, getRemovalRequest);
 
 export default router;
