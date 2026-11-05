@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { User, WalletTransaction, ExtraHoursRequest } from '../models/index.js';
+import { User, WalletTransaction, ExtraHoursRequest, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { paging, studentSearch, toArray } from '../utils/query.js';
@@ -85,7 +85,7 @@ export const getMyExtraHoursRequests = asyncHandler(async (req, res) => {
 
   const [items, total] = await Promise.all([
     ExtraHoursRequest.find(filter)
-      .select('reference courses amount createdAt')
+      .select('reference courses amount settlementOption settlementStatus createdAt')
       .populate('courses.course', 'code name')
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -95,6 +95,27 @@ export const getMyExtraHoursRequests = asyncHandler(async (req, res) => {
   ]);
 
   res.json({ items, total, page, limit });
+});
+
+// ---------------------------------------------------------------- PATCH /api/profile/my-extra-hours/:id/choice  (req 90)
+
+/**
+ * The student picks pay now or next installment, and can change it while the request awaits a choice.
+ * The settlement status stays Awaiting Payment Choice until an option is confirmed (reqs 91, 92).
+ */
+export const chooseSettlementOption = asyncHandler(async (req, res) => {
+  const { option } = req.body ?? {};
+  if (!Object.values(SETTLEMENT_OPTIONS).includes(option)) throw new ApiError(400, 'Choose to pay now or add to the next installment');
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
+
+  const request = await ExtraHoursRequest.findOneAndUpdate(
+    { _id: req.params.id, student: req.user._id, status: 'approved', settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE },
+    { $set: { settlementOption: option } },
+    { new: true }
+  );
+  if (!request) throw new ApiError(409, 'This request is not waiting for a payment choice');
+
+  res.json({ request: { _id: request._id, settlementOption: request.settlementOption, settlementStatus: request.settlementStatus } });
 });
 
 // ---------------------------------------------------------------- GET /api/profile/users  (req 10)

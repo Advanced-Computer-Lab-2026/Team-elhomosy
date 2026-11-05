@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { SETTLEMENT_OPTIONS } from './FinancialRecord.js';
 
 const { Schema } = mongoose;
 
@@ -45,7 +46,7 @@ const extraHoursRequestSchema = new Schema(
 
     settlementOption: {
       type: String,
-      enum: ['wallet', 'cash'],
+      enum: ['wallet', 'cash', ...Object.values(SETTLEMENT_OPTIONS)], // the student's choice (req 90): pay_now | next_installment
     },
     reference: { type: String, trim: true }, // e.g. "EH-0012"
     status: {
