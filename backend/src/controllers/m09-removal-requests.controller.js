@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
-import { User, Course, Term, MandatoryRemovalRequest } from '../models/index.js';
+import { User, Course, Term, MandatoryRemovalRequest, StudentSchedule, SlotChangeRequest, SLOT_CHANGE_STATUSES } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, toArray } from '../utils/query.js';
 import { ROLES } from '../constants/enums.js';
-import { mandatoryStatus } from '../services/m09-schedule-rules.js';
+import { mandatoryStatus, SCHEDULE_STATUS } from '../services/m09-schedule-rules.js';
+import { releaseSlot } from '../services/seats.js';
 
 /**
  * MODULE 9: the Coordinator's review of mandatory-course removal requests (reqs 65-68; approve / reject is req 69).
@@ -169,21 +170,27 @@ export const removalRequestFilterOptions = asyncHandler(async (_req, res) => {
  */
 export const getRemovalRequest = asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
-  const r = await MandatoryRemovalRequest.findById(req.params.id)
+  const request = await requestDetails(req.params.id);
+  if (!request) throw new ApiError(404, 'Removal request not found');
+  res.json({ request });
+});
+
+/** One request as the details page shows it (null when it doesn't exist). Used by reqs 68 and 69. */
+async function requestDetails(id) {
+  const r = await MandatoryRemovalRequest.findById(id)
     .populate('student', 'fullName email student.studentId student.major student.currentSemester student.completedHours')
     .populate('advisor', 'fullName email')
     .populate('reviewedBy', 'fullName role')
     .populate('term', 'season academicYear')
     .lean();
-  if (!r) throw new ApiError(404, 'Removal request not found');
+  if (!r) return null;
 
   const [course, mandatory] = await Promise.all([
     Course.findOne({ code: r.courseCode }, 'code name creditHours').lean(),
     r.student ? mandatoryStatus(r.student._id, r.courseCode) : null,
   ]);
   const s = r.student;
-  res.json({
-    request: {
+  return {
       _id: r._id,
       status: r.status,
       reasonType: r.reasonType,
@@ -207,6 +214,88 @@ export const getRemovalRequest = asyncHandler(async (req, res) => {
       advisor: r.advisor ? { _id: r.advisor._id, fullName: r.advisor.fullName, email: r.advisor.email } : null,
       reviewedBy: r.reviewedBy ? { _id: r.reviewedBy._id, fullName: r.reviewedBy.fullName, role: r.reviewedBy.role } : null,
       mandatory,
-    },
-  });
+  };
+}
+
+// ---------------------------------------------------------------- PATCH /api/schedules/removal-requests/:id/decision   (req 69)
+
+const DECISIONS = STATUS_VALUES.filter((s) => s !== 'Pending'); // 'Approved' | 'Rejected' (from the model's enum)
+const NOTE_MAX = 1000;
+const GROUP_FIELDS = ['lectureGroup', 'tutorialGroup', 'labGroup'];
+
+/**
+ *   PATCH /api/schedules/removal-requests/:id/decision   { decision: 'Approved' | 'Rejected', note }
+ * The Coordinator approves or rejects a PENDING request with a response note (stored as coordinatorNotes).
+ *  - Rejected: the course stays mandatory; nothing else changes.
+ *  - Approved: the course is no longer mandatory this term (Module 10's candidates and Module 9's validation skip it),
+ *    and it is removed from the student's current-term advising schedule if that schedule is a draft or ready for
+ *    review: its seats are given back (services/seats.js) in the same transaction. A processed schedule is not changed.
+ *    Blocked (409) while a slot-change request for that course in that schedule is pending.
+ * 400 bad id / decision / missing note · 404 not found · 409 already decided or a pending slot-change request.
+ * 200 { request (same shape as req 68), scheduleChange: { removedFrom: 'draft' | 'ready_for_review', courseCode } | null }
+ */
+export const decideRemovalRequest = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
+  const decision = req.body?.decision;
+  if (!DECISIONS.includes(decision)) throw new ApiError(400, `The decision must be ${DECISIONS.join(' or ')}`);
+  const note = String(req.body?.note ?? '').trim();
+  if (!note) throw new ApiError(400, 'A response note is required');
+  if (note.length > NOTE_MAX) throw new ApiError(400, `Keep the response note under ${NOTE_MAX} characters`);
+
+  let scheduleChange = null;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      scheduleChange = null; // the transaction may be retried
+      const r = await MandatoryRemovalRequest.findById(req.params.id).session(session);
+      if (!r) throw new ApiError(404, 'Removal request not found');
+      if (r.status !== 'Pending') throw new ApiError(409, `This request was already ${r.status.toLowerCase()}`);
+
+      if (decision === 'Approved') scheduleChange = await removeFromSchedule(r, session);
+
+      const updated = await MandatoryRemovalRequest.updateOne(
+        { _id: r._id, status: 'Pending' },
+        { $set: { status: decision, coordinatorNotes: note, reviewedBy: req.user._id, reviewedAt: new Date() } },
+        { session }
+      );
+      if (updated.modifiedCount !== 1) throw new ApiError(409, 'This request was decided at the same moment. Reload the page');
+    });
+  } finally {
+    await session.endSession();
+  }
+  res.json({ request: await requestDetails(req.params.id), scheduleChange });
 });
+
+/**
+ * Req 69 approval: takes the course out of the student's current-term advising schedule when it is a draft or ready
+ * for review, giving its seats back. Returns { removedFrom, courseCode } or null when there was nothing to remove.
+ */
+async function removeFromSchedule(request, session) {
+  const term = await Term.findOne({ isCurrent: true }, '_id').session(session).lean();
+  if (!term) return null;
+  const schedule = await StudentSchedule.findOne({
+    student: request.student,
+    term: term._id,
+    kind: 'advising',
+    status: { $in: [SCHEDULE_STATUS.DRAFT, SCHEDULE_STATUS.READY] },
+  }).session(session);
+  if (!schedule) return null;
+
+  const course = await Course.findOne({ code: request.courseCode }, '_id').session(session).lean();
+  const entry = course && schedule.entries.find((e) => String(e.course) === String(course._id));
+  if (!entry) return null;
+
+  const pending = await SlotChangeRequest.exists({ schedule: schedule._id, course: course._id, status: SLOT_CHANGE_STATUSES.PENDING }).session(session);
+  if (pending) throw new ApiError(409, 'Resolve the pending slot-change request for this course first');
+
+  for (const field of GROUP_FIELDS) {
+    if (entry[field]) await releaseSlot({ offeringId: entry.offering, groupId: entry[field], session });
+  }
+  const pulled = await StudentSchedule.updateOne(
+    { _id: schedule._id, status: schedule.status, version: schedule.version },
+    { $pull: { entries: { course: course._id } } },
+    { session }
+  );
+  if (pulled.modifiedCount !== 1) throw new ApiError(409, "The student's schedule was changed at the same moment. Reload the page and try again");
+  return { removedFrom: schedule.status, courseCode: request.courseCode };
+}

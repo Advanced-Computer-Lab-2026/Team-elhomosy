@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { User, Course, AcademicRecord } from "../models/index.js";
+import { User, Course, AcademicRecord, Term, MandatoryRemovalRequest } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { paging } from "../utils/query.js";
@@ -399,13 +399,26 @@ export const getTranscript = asyncHandler(async (req, res) => {
 /**
  *   GET /api/academic/<student _id>/mandatory-candidates     (advisor, coordinator)
  * Courses never passed whose latest attempt is failed or unattended. They are mandatory unless an approved
- * removal applies (removal requests arrive in Sprint 2, so none are applied yet).
+ * removal applies: a course with an Approved mandatory-course removal request for the CURRENT term (Module 9,
+ * req 69) is left out.
  * A course whose latest attempt is in progress is not a candidate.
  * 200 { items: [{ courseCode, courseName, creditHours, reason, season, academicYear, whenLabel }], total, page, limit }
  */
 export const getMandatoryCandidates = asyncHandler(async (req, res) => {
   const student = await resolveStudent(req);
   const attempts = await loadAttempts(student._id); // oldest first
+
+  // Req 69 (Module 9): approved removals for the current term.
+  const currentTerm = await Term.findOne({ isCurrent: true }, "_id").lean();
+  const removed = new Set(
+    currentTerm
+      ? await MandatoryRemovalRequest.distinct("courseCode", {
+          student: student._id,
+          term: currentTerm._id,
+          status: "Approved",
+        })
+      : [],
+  );
 
   const byCourse = new Map();
   for (const a of attempts)
@@ -416,6 +429,7 @@ export const getMandatoryCandidates = asyncHandler(async (req, res) => {
     if (courseAttempts.some((a) => a.status === "passed")) continue;
     const latest = courseAttempts.at(-1);
     if (!isFinalFail(latest)) continue;
+    if (removed.has(latest.courseCode)) continue; // approved removal this term
     candidates.push({
       courseCode: latest.courseCode,
       courseName: latest.course?.name ?? latest.courseCode,

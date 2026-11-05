@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js';
 import { ROLES, STAFF_ROLES } from '../constants/enums.js';
 import * as ctrl from '../controllers/m09-schedules.controller.js';
-import { listRemovalRequests, removalRequestFilterOptions, getRemovalRequest } from '../controllers/m09-removal-requests.controller.js';
+import {
+  listRemovalRequests,
+  removalRequestFilterOptions,
+  getRemovalRequest,
+  decideRemovalRequest,
+} from '../controllers/m09-removal-requests.controller.js';
 import {
   listAdvisingSchedules,
   advisingScheduleFilterOptions,
@@ -20,6 +25,8 @@ import {
  *         -> { items, total, page, limit, term }
  *   67    GET /api/schedules/removal-requests/filter-options   -> { advisors }
  *   68    GET /api/schedules/removal-requests/:id              -> { request }
+ *   69    PATCH /api/schedules/removal-requests/:id/decision   { decision: Approved | Rejected, note }
+ *         -> { request, scheduleChange }
  *
  * Advising schedules (Advisor: own advising students only; Coordinator: everyone):
  *         GET /api/schedules/advising-schedules?search=&status=&advisor=&major=&page=&limit=
@@ -57,6 +64,7 @@ router.get('/student/:studentId/download', protect, authorize(...STAFF_ROLES), c
 router.get('/removal-requests', ...coordinator, listRemovalRequests);
 router.get('/removal-requests/filter-options', ...coordinator, removalRequestFilterOptions); // keep above '/removal-requests/:id'
 router.get('/removal-requests/:id', ...coordinator, getRemovalRequest);
+router.patch('/removal-requests/:id/decision', ...coordinator, decideRemovalRequest); // req 69
 
 // Reqs 79-82: advising schedules and their lifecycle
 router.get('/advising-schedules', ...schedulers, listAdvisingSchedules);
