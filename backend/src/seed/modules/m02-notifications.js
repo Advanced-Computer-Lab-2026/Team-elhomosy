@@ -12,6 +12,8 @@ import { env } from '../../config/env.js';
  * 2. Sample notifications for EVERY seeded user (req 5), matched to their role: a mix of read and unread,
  *    with dates spread over the last month. Each has a short `message` (list) plus a `sender` and longer
  *    `details` that the notifications page shows in a pop-up when the user opens it.
+ * 3. PROBATION_HISTORY (req 118): two probation students reach 2+ consecutive probation semesters, so the
+ *    server sends them the probation warning email when it starts.
  *
  * Runs LAST in seed/index.js so the notifications cover every account, including the real-email ones.
  */
@@ -20,6 +22,12 @@ import { env } from '../../config/env.js';
 const REAL_EMAIL_ACCOUNTS = [
   { fullName: 'Habiba Ali Galal', email: 'habiba.aligalal@student.guc.edu.eg', studentId: '64-19001', major: 'CS', currentSemester: 7, studyGroup: '7CS2', gpa: 1.9 },
 ];
+
+// studentId -> consecutive probation semesters (req 118). Both students are on probation in seed/data/users.js.
+const PROBATION_HISTORY = {
+  '58-10231': 2, // Youssef Ibrahim: second consecutive probation semester -> warning email
+  '55-30112': 3, // Hamza Wael: third -> warning email
+};
 
 const SYSTEM = 'GUC Scheduling (automatic)';
 const HOUR = 60 * 60 * 1000;
@@ -87,9 +95,23 @@ export default async function seed(ctx) {
   const rows = await buildNotifications(ctx.currentTerm, await User.find({}));
   await Notification.insertMany(rows);
 
+  // ---- 3. Probation history (req 118) ----
+  // The base seed gives every probation student 1 consecutive probation semester. Two of them have now stayed on
+  // probation for a second (or third) semester, so the server emails them the warning the first time it starts
+  // (services/probationWarnings.js). Ali Ashraf stays at 1, so the Probation warnings page shows "Not due yet" too.
+  const updated = [];
+  for (const [studentId, semesters] of Object.entries(PROBATION_HISTORY)) {
+    const { modifiedCount } = await User.updateOne(
+      { 'student.studentId': studentId, 'student.academicStanding': 'probation' },
+      { $set: { 'student.consecutiveProbationSemesters': semesters } }
+    );
+    if (modifiedCount) updated.push(`${studentId} (${semesters})`);
+  }
+
   console.log(
     `    ${rows.length} notifications (${rows.filter((r) => !r.isRead).length} unread) for every seeded account\n` +
-      `    Real-email accounts for the password-reset demo (password: ${env.SEED_PASSWORD}): ${realStudents.map((s) => s.email).join(', ')}`
+      `    Real-email accounts for the password-reset demo (password: ${env.SEED_PASSWORD}): ${realStudents.map((s) => s.email).join(', ')}\n` +
+      `    Consecutive probation semesters (warning email due at 2+): ${updated.join(', ') || 'none'}`
   );
 }
 

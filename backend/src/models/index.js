@@ -35,3 +35,5 @@ export { SwapRequest, SWAP_STATUSES, SWAP_STATUS_VALUES } from "./SwapRequest.js
 export { MandatoryRemovalRequest } from "./MandatoryRemovalRequest.js";
 
 export { GraduationPlan } from "./GraduationPlan.js";
+export { CalendarConnection } from "./CalendarConnection.js";
+export { ProbationWarning, PROBATION_WARNING_STATUSES } from "./ProbationWarning.js";

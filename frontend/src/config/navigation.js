@@ -34,6 +34,7 @@ export const NAV_BY_ROLE = {
     { id: "catalogue", label: "Course Catalogue", icon: "book", to: "/courses" },
     { id: "offerings", label: "Course Offerings", icon: "layers", to: "/offerings" },
     { id: "user-accounts", label: "User Accounts", icon: "shield", to: "/user-accounts" },
+    { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
     { id: "extra-hours", label: "Extra-Hours Records", icon: "file", to: "/extra-hours" },
     notifications,
     profile,
@@ -47,6 +48,7 @@ export const NAV_BY_ROLE = {
     { id: "templates", label: "Schedule Templates", icon: "grid", to: "/templates" },
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     { id: "student-groups", label: "Student Groups", icon: "layers", to: "/student-groups" },
+    { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
     { id: "extra-hours", label: "Extra-Hours Records", icon: "file", to: "/extra-hours" },
     notifications,
     profile,
@@ -54,6 +56,7 @@ export const NAV_BY_ROLE = {
   [ROLES.ADVISOR]: [
     dashboard,
     { id: "advising-students", label: "Advising Students", icon: "users", to: "/advising-students" },
+    { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
     { id: "slot-change-requests", label: "Slot-change Requests", icon: "swap", to: "/slot-change-requests" },
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     notifications,
@@ -63,6 +66,7 @@ export const NAV_BY_ROLE = {
     dashboard,
     { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
     { id: "courses", label: "Registered Courses", icon: "book", to: "/my-courses" },
+    { id: "calendar-sync", label: "Calendar Sync", icon: "upDown", to: "/calendar-sync" }, // Module 2, req 116
     { id: "swap", label: "Swap Groups", icon: "swap", to: "/swap-groups" },
     notifications,
     profile,
@@ -71,6 +75,7 @@ export const NAV_BY_ROLE = {
     dashboard,
     { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
     { id: "courses", label: "Registered Courses", icon: "book", to: "/my-courses" },
+    { id: "calendar-sync", label: "Calendar Sync", icon: "upDown", to: "/calendar-sync" }, // Module 2, req 116
     { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" },
     { id: "history", label: "Academic History", icon: "grad", to: "/academic-history" },
     { id: "wallet", label: "Wallet", icon: "wallet", to: "/wallet" },
