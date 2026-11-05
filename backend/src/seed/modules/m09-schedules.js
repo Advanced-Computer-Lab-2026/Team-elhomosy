@@ -1,123 +1,233 @@
-import mongoose from 'mongoose';
 import { User } from '../../models/User.js';
-import { Term } from '../../models/Term.js';
 import { AcademicRecord } from '../../models/AcademicRecord.js';
 import { CourseOffering } from '../../models/CourseOffering.js';
 import { StudentSchedule } from '../../models/StudentSchedule.js';
 import { MandatoryRemovalRequest } from '../../models/MandatoryRemovalRequest.js';
-import { ROLES } from '../../constants/enums.js';
+import { ExtraHoursRequest } from '../../models/ExtraHoursRequest.js';
+import { ScheduleActivity, SCHEDULE_ACTIONS } from '../../models/ScheduleActivity.js';
+import { ROLES, SLOT_TYPES } from '../../constants/enums.js';
+import { assignSlot } from '../../services/seats.js';
+import { sessionsOverlap } from '../../services/offeringRules.js';
+import { logActivity } from '../../utils/activity.js';
+import { getCreditAllowance } from '../../utils/advising.js';
 
 /**
  * MODULE 9 SEED. Only the Module 9 owner edits this file.
  * ctx = { users, advisors, advisingStudents, normalStudents, admin, coordinator, courses, courseByCode, terms, currentTerm }
- *  1. A processed advising schedule for Seif Abdelrahman (reqs 31-33, 49).
- *  2. Mandatory-course removal requests for the Coordinator's review pages (reqs 65-68), see seedRemovalRequests.
- * Runs after Module 10, so the students' AcademicRecord rows already exist.
+ *  1. Advising schedules for the schedule lifecycle (reqs 31-33, 49, 79-82), see seedAdvisingSchedules.
+ *  2. Mandatory-course removal requests for the Coordinator's review pages (reqs 65-69), see seedRemovalRequests.
+ *  3. One unresolved extra-hours request that blocks processing (req 81), see seedExtraHours.
+ * Runs after Module 10 (AcademicRecord rows exist) and BEFORE Module 7's slot-change seed, which skips any student
+ * who already has a schedule: so this file only uses students Module 7 doesn't (Seif, Farida, Mostafa).
  */
 export default async function seedM09(ctx) {
-  console.log('Seeding Module 9: Student Schedules...');
+  await seedAdvisingSchedules(ctx);
+  await seedRemovalRequests(ctx);
+  await seedExtraHours(ctx);
+}
 
-  const studentEmail = 'seif.abdelrahman@student.guc.edu.eg';
-  const student = await User.findOne({ email: studentEmail });
-  if (!student) throw new Error(`Student not found: ${studentEmail}`);
+// ---------------------------------------------------------------- advising schedules (reqs 79-82)
 
-  const currentTerm = await Term.findOne({ isCurrent: true });
-  if (!currentTerm) throw new Error('Current academic term not defined.');
+/**
+ * Three advising schedules for the current term. Every seat is taken through services/seats.js.
+ *  - Seif Abdelrahman: PROCESSED, version 1, workflow "Processed", one "processed" activity entry by his advisor.
+ *    Valid (no prerequisites, none of his failed courses is offered, 10 h): reopen (82), then ready and process again.
+ *  - Farida Mostafa: a complete, valid DRAFT (ELCT 301 with lecture, tutorial and lab): ready (80) -> process (81) -> reopen (82).
+ *    Her failed CSEN 202 has no offering this term, so it is not a missing mandatory course.
+ *  - Mostafa Gamal: a DRAFT with deliberate issues for req 79 (he has no advisor, so only the Coordinator acts on it):
+ *      DMET 703       prerequisite DMET 603 not passed
+ *      CSEN 503       offering not published, and no groups chosen (missing slots)
+ *      MATH 501       its tutorial is chosen to clash with one of his other groups
+ *      7 courses      33 credit hours, over his 30-hour allowance (semester 5, good standing)
+ *    Missing mandatory courses and over-capacity groups have no seed case: no failed course has a published
+ *    offering this term, and services/seats.js never lets a group go over capacity.
+ * Module 7's seed adds the other cases: drafts with missing slots (Hamza, Rana) and ready-for-review schedules with
+ * (Youssef, Ali) and without (Malak, Jana) pending slot-change requests.
+ */
+const SCHEDULES = [
+  {
+    student: 'Seif Abdelrahman',
+    status: 'processed',
+    workflow: { status: 'Processed', blockingStep: null },
+    courses: [{ code: 'CSEN 501' }, { code: 'MATH 501' }],
+  },
+  {
+    student: 'Farida Mostafa',
+    status: 'draft',
+    workflow: { status: 'Draft', blockingStep: 'Advisor must mark the schedule ready' },
+    courses: [{ code: 'ELCT 301' }],
+  },
+  {
+    student: 'Mostafa Gamal',
+    status: 'draft',
+    workflow: { status: 'Draft', blockingStep: null }, // null = keep "Coordinator must assign an advisor"
+    allowClashes: true,
+    courses: [
+      { code: 'CSEN 501' },
+      { code: 'CSEN 701' },
+      { code: 'CSEN 703' },
+      { code: 'ELCT 301' },
+      { code: 'DMET 703' },
+      { code: 'MATH 501', clash: 'tutorial' }, // this group is picked to overlap one he already has
+      { code: 'CSEN 503', slots: [] }, // unpublished, nothing chosen
+    ],
+  },
+];
 
-  // 1. Find 'in_progress' records for the current term
-  const records = await AcademicRecord.find({
-    student: student._id,
-    academicYear: currentTerm.academicYear,
-    season: currentTerm.season,
-    status: 'in_progress'
-  }).populate('course');
+/** Every session of the groups chosen so far, for clash checks. */
+const sessionsOf = (groups) => groups.flatMap((g) => g.sessions);
 
-  if (!records || records.length === 0) {
-    throw new Error(`No in_progress records found for student ${studentEmail} in the current term.`);
-  }
+/**
+ * A group of `type` with a free seat. Prefers high group numbers (Module 8's templates use the low ones).
+ * clash = false: its sessions must not overlap `taken` (null if there is none, or any free group when allowClashes).
+ * clash = true:  its sessions MUST overlap `taken`.
+ */
+function pickGroup(offering, type, taken, { clash = false, allowClashes = false } = {}) {
+  const free = offering.groups
+    .filter((g) => g.type === type && g.assignedCount < g.maxCapacity)
+    .sort((a, b) => b.groupNumber - a.groupNumber);
+  const overlaps = (g) => g.sessions.some((s) => taken.some((t) => sessionsOverlap(s, t)));
+  if (clash) return free.find(overlaps) ?? null;
+  return free.find((g) => !overlaps(g)) ?? (allowClashes ? free[0] ?? null : null);
+}
 
-  const entries = [];
-  const occupiedSlots = new Set();
+async function seedAdvisingSchedules(ctx) {
+  const fail = (msg) => {
+    throw new Error(`Module 9 seed (schedules): ${msg}`);
+  };
+  const term = ctx.currentTerm;
+  if (!term) fail('no current term');
 
-  // Course codes to seed: CSEN 501 and MATH 501
-  const targets = ['CSEN 501', 'MATH 501'];
+  for (const plan of SCHEDULES) {
+    const student = await User.findOne({ role: ROLES.STUDENT, fullName: plan.student });
+    if (!student) fail(`student "${plan.student}" not found`);
+    if (await StudentSchedule.exists({ student: student._id, term: term._id })) fail(`${plan.student} already has a schedule this term`);
 
-  for (const code of targets) {
-    const record = records.find(r => r.course?.code === code || r.courseCode === code);
-    if (!record) throw new Error(`Course ${code} not found in in_progress records for ${studentEmail}`);
+    const chosen = []; // groups taken so far (for clash checks)
+    const entries = [];
+    for (const c of plan.courses) {
+      const course = ctx.courseByCode[c.code];
+      if (!course) fail(`course "${c.code}" is not in the catalogue`);
+      const offering = await CourseOffering.findOne({ course: course._id, term: term._id });
+      if (!offering) fail(`no offering of ${c.code} this term`);
 
-    const courseId = record.course?._id || record._id;
-
-    // Find published offering for this course and term
-    const offering = await CourseOffering.findOne({
-      course: courseId,
-      term: currentTerm._id,
-      isPublished: true
-    });
-
-    if (!offering) throw new Error(`No published offering found for course ${code} in the current term.`);
-
-    // Helper to pick a group and avoid clashes
-    const pickGroup = async (type) => {
-      // Prefer high group numbers
-      const groups = offering.groups
-        .filter(g => g.type === type)
-        .sort((a, b) => b.groupNumber - a.groupNumber);
-
-      for (const group of groups) {
-        const hasClash = group.sessions.some(s => occupiedSlots.has(`${s.day}-${s.startTime}`));
-        if (!hasClash) {
-          // Atomic update for capacity
-          const updated = await CourseOffering.updateOne(
-            {
-              _id: offering._id,
-              'groups._id': group._id,
-              'groups.assignedCount': { $lt: group.maxCapacity }
-            },
-            { $inc: { 'groups.$.assignedCount': 1 } }
-          );
-
-          if (updated.modifiedCount === 1) {
-            group.sessions.forEach(s => occupiedSlots.add(`${s.day}-${s.startTime}`));
-            return group._id;
-          }
-        }
+      const entry = { offering: offering._id, course: course._id, lectureGroup: null, tutorialGroup: null, labGroup: null, isMandatory: false };
+      const types = c.slots ?? SLOT_TYPES.filter((t) => offering.groups.some((g) => g.type === t));
+      for (const type of types) {
+        const wantClash = c.clash === type;
+        const group = pickGroup(offering, type, sessionsOf(chosen), { clash: wantClash, allowClashes: plan.allowClashes });
+        if (!group) fail(`${plan.student}: no ${wantClash ? 'clashing' : 'clash-free'} ${type} group with a free seat in ${c.code}`);
+        await assignSlot({ offeringId: offering._id, groupId: group._id });
+        group.assignedCount += 1; // keep the in-memory copy in step for the next pick
+        chosen.push(group);
+        entry[`${type}Group`] = group._id;
       }
-      throw new Error(`Could not find available ${type} group for ${code} without clashes or capacity.`);
-    };
-
-    const lectureGroup = await pickGroup('lecture');
-    const tutorialGroup = await pickGroup('tutorial');
-    let labGroup = null;
-    if (code === 'CSEN 501') {
-      labGroup = await pickGroup('lab');
+      entries.push(entry);
     }
 
-    entries.push({
-      offering: offering._id,
-      course: courseId,
-      lectureGroup,
-      tutorialGroup,
-      labGroup
+    const processed = plan.status === 'processed';
+    const schedule = await StudentSchedule.create({
+      student: student._id,
+      term: term._id,
+      kind: 'advising',
+      status: plan.status,
+      version: 1,
+      entries,
+      processedAt: processed ? new Date() : null,
     });
+
+    const set = { 'student.workflow.status': plan.workflow.status, 'student.workflow.updatedAt': new Date() };
+    if (plan.workflow.blockingStep !== null || processed) set['student.workflow.blockingStep'] = plan.workflow.blockingStep;
+    await User.updateOne({ _id: student._id }, { $set: set });
+
+    // Req 123 history: the processing is recorded by the student's advisor, exactly as req 81 will do it.
+    if (processed) {
+      const advisor = student.student.assignedAdvisor;
+      if (!advisor) fail(`${plan.student} has no advisor to record the processing`);
+      await logActivity({ student, action: SCHEDULE_ACTIONS.PROCESSED, scheduleVersion: schedule.version, performedBy: advisor });
+    }
   }
 
-  // Create or update StudentSchedule
-  await StudentSchedule.findOneAndUpdate(
-    { student: student._id, term: currentTerm._id },
-    {
-      kind: 'advising',
-      template: null,
-      status: 'processed',
-      entries: entries,
-      processedAt: new Date()
-    },
-    { upsert: true }
+  await checkAdvisingSchedules(ctx, fail);
+}
+
+/** Self-check: each seeded schedule really is what the table above says. */
+async function checkAdvisingSchedules(ctx, fail) {
+  const term = ctx.currentTerm;
+  const load = async (name) => {
+    const student = await User.findOne({ role: ROLES.STUDENT, fullName: name }).lean();
+    const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
+      .populate({ path: 'entries.offering', populate: { path: 'course', select: 'code creditHours prerequisites' } })
+      .lean();
+    if (!schedule) fail(`${name} has no schedule`);
+    const groups = schedule.entries.flatMap((e) =>
+      SLOT_TYPES.map((t) => e.offering.groups.find((g) => String(g._id) === String(e[`${t}Group`]))).filter(Boolean)
+    );
+    const missingSlots = schedule.entries.filter((e) =>
+      SLOT_TYPES.some((t) => e.offering.groups.some((g) => g.type === t) && !e[`${t}Group`])
+    );
+    const unpublished = schedule.entries.filter((e) => !e.offering.isPublished);
+    let clashes = 0;
+    for (let i = 0; i < groups.length; i++)
+      for (let j = i + 1; j < groups.length; j++)
+        if (groups[i].sessions.some((a) => groups[j].sessions.some((b) => sessionsOverlap(a, b)))) clashes++;
+    const hours = schedule.entries.reduce((sum, e) => sum + e.offering.course.creditHours, 0);
+    const allowance = getCreditAllowance(student.student.currentSemester, student.student.academicStanding);
+    const passed = new Set(await AcademicRecord.distinct('courseCode', { student: student._id, status: 'passed' }));
+    const missingPrereqs = schedule.entries.filter((e) => e.offering.course.prerequisites.some((p) => !passed.has(p)));
+    return { student, schedule, missingSlots, unpublished, clashes, hours, allowance, missingPrereqs };
+  };
+
+  const seif = await load('Seif Abdelrahman');
+  if (seif.schedule.status !== 'processed' || seif.schedule.version !== 1 || !seif.schedule.processedAt) fail('Seif should be processed, version 1');
+  if (seif.student.student.workflow?.status !== 'Processed') fail('Seif\'s workflow should be "Processed"');
+  const seifActivity = await ScheduleActivity.countDocuments({ student: seif.student._id, action: SCHEDULE_ACTIONS.PROCESSED, scheduleVersion: 1 });
+  if (seifActivity !== 1) fail(`Seif should have 1 "processed" activity entry, found ${seifActivity}`);
+
+  const problems = (x) => x.missingSlots.length + x.unpublished.length + x.clashes + x.missingPrereqs.length + (x.hours > x.allowance ? 1 : 0);
+  if (problems(seif)) fail('Seif\'s schedule should be complete and valid (it is reopened and processed again in the demo)');
+
+  const farida = await load('Farida Mostafa');
+  if (farida.schedule.status !== 'draft' || problems(farida)) fail('Farida\'s draft should be complete and valid');
+
+  const mostafa = await load('Mostafa Gamal');
+  const expected = {
+    'a missing slot': mostafa.missingSlots.length > 0,
+    'an unpublished offering': mostafa.unpublished.length > 0,
+    'a clash': mostafa.clashes > 0,
+    'a missing prerequisite': mostafa.missingPrereqs.length > 0,
+    'too many credit hours': mostafa.hours > mostafa.allowance,
+  };
+  const absent = Object.entries(expected).filter(([, ok]) => !ok).map(([what]) => what);
+  if (mostafa.schedule.status !== 'draft' || absent.length) fail(`Mostafa's draft should have ${absent.join(', ') || 'status draft'}`);
+
+  console.log(
+    `    Advising schedules: Seif processed (v1, 1 activity) · Farida valid draft (${farida.hours}/${farida.allowance} h) · ` +
+      `Mostafa draft with issues (${mostafa.hours}/${mostafa.allowance} h, ${mostafa.clashes} clash(es))`
   );
+}
 
-  console.log(`Successfully seeded processed advising schedule for ${studentEmail}`);
+// ---------------------------------------------------------------- unresolved extra hours (req 81)
 
-  await seedRemovalRequests(ctx);
+/**
+ * One extra-hours request that is approved but not paid yet, so processing Jana Tamer's ready-for-review schedule
+ * (from Module 7's seed) is blocked until it is resolved. Her schedule itself is not touched.
+ * It also appears on Module 3's Extra-Hours Records page. Model owners informed (Habiba, Dana).
+ */
+async function seedExtraHours(ctx) {
+  const jana = await User.findOne({ role: ROLES.STUDENT, fullName: 'Jana Tamer' }).lean();
+  if (!jana) throw new Error('Module 9 seed (extra hours): student "Jana Tamer" not found');
+  await ExtraHoursRequest.create({
+    student: jana._id,
+    requestDetails: `4 extra credit hours in ${ctx.currentTerm.season} ${ctx.currentTerm.academicYear}`,
+    amount: 2400,
+    settlementOption: 'wallet',
+    reference: 'EH-0013',
+    status: 'approved',
+  });
+  const count = await ExtraHoursRequest.countDocuments({ student: jana._id, status: 'approved', reference: 'EH-0013' });
+  if (count !== 1) throw new Error(`Module 9 seed (extra hours): expected 1 approved request for Jana, found ${count}`);
+  console.log('    Extra hours: Jana Tamer EH-0013 approved, not paid (blocks processing)');
 }
 
 // ---------------------------------------------------------------- mandatory-course removal requests (reqs 65-68)
