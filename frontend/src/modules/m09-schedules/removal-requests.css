@@ -1,5 +1,18 @@
 /* Module 9: mandatory-course removal requests, list (reqs 65-67) and details (req 68). Tokens only. */
 
+/* Filter row: chips on the left, the result count on the right */
+.m09-rr-filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.m09-rr-count {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* Course cell: code on top, name underneath */
 .m09-rr-course {
   display: flex;

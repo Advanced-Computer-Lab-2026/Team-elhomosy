@@ -8,7 +8,7 @@ import { listRemovalRequests } from '../controllers/m09-removal-requests.control
  * MODULE 9: Schedule Viewing  -  mounted at /api/schedules
  *
  * Mandatory-course removal requests (Coordinator only):
- *   65 GET /api/schedules/removal-requests?page=&limit=   -> { items, total, page, limit, term }
+ *   65-66 GET /api/schedules/removal-requests?search=&page=&limit=   -> { items, total, page, limit, term }
  */
 const router = Router();
 const coordinator = [protect, authorize(ROLES.COORDINATOR)];

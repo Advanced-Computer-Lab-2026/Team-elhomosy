@@ -1,6 +1,7 @@
-import { Course, Term, MandatoryRemovalRequest } from '../models/index.js';
+import { User, Course, Term, MandatoryRemovalRequest } from '../models/index.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { paging } from '../utils/query.js';
+import { escapeRegex, paging } from '../utils/query.js';
+import { ROLES } from '../constants/enums.js';
 
 /**
  * MODULE 9: the Coordinator's review of mandatory-course removal requests (reqs 65-68; approve / reject is req 69).
@@ -20,6 +21,37 @@ async function coursesByCode(codes) {
   return new Map(courses.map((c) => [c.code, c]));
 }
 
+/**
+ * "CSEN202" or "csen 202" -> matches "CSEN 202" (spaces in course codes are optional when searching).
+ * Same idea as Module 5's slot-change search; each character is escaped on its own, so "(" or "c++" can't break it.
+ */
+const codeRegex = (text) =>
+  new RegExp(
+    text
+      .replace(/\s+/g, '')
+      .split('')
+      .map(escapeRegex)
+      .join('\\s*'),
+    'i'
+  );
+
+/**
+ * Req 66: one search box over student ID, course code, Advisor name and Advisor GUC email
+ * (case-insensitive, partial). Returns a Mongo condition, or null when the box is empty.
+ */
+async function searchCondition(rawSearch) {
+  const search = String(rawSearch ?? '').trim();
+  if (!search) return null;
+  const rx = new RegExp(escapeRegex(search), 'i');
+  const [studentIds, advisorIds] = await Promise.all([
+    User.distinct('_id', { role: ROLES.STUDENT, 'student.studentId': rx }),
+    User.distinct('_id', { role: ROLES.ADVISOR, $or: [{ fullName: rx }, { email: rx }] }),
+  ]);
+  return {
+    $or: [{ student: { $in: studentIds } }, { courseCode: codeRegex(search) }, { advisor: { $in: advisorIds } }],
+  };
+}
+
 /** One row of the list. */
 function listItem(r, courses) {
   const course = courses.get(r.courseCode);
@@ -37,16 +69,22 @@ function listItem(r, courses) {
 // ---------------------------------------------------------------- GET /api/schedules/removal-requests   (req 65)
 
 /**
- *   GET /api/schedules/removal-requests?page=&limit=
+ *   GET /api/schedules/removal-requests?search=&page=&limit=
+ *   - search   student ID, course code ("csen202" finds "CSEN 202"), Advisor name or GUC email   (req 66)
  * Every request of the current term (Term.isCurrent), all statuses, newest first.
  * 200 { items, total, page, limit, term: { _id, name } | null }   (no current term -> no items, term null)
  */
 export const listRemovalRequests = asyncHandler(async (req, res) => {
-  const { page, limit, skip } = paging(req.query);
+  const q = req.query;
+  const { page, limit, skip } = paging(q);
   const term = await Term.findOne({ isCurrent: true }, 'season academicYear').lean();
   if (!term) return res.json({ items: [], total: 0, page, limit, term: null });
 
-  const filter = { term: term._id };
+  const and = [{ term: term._id }];
+  const search = await searchCondition(q.search);
+  if (search) and.push(search);
+
+  const filter = { $and: and };
   const [rows, total] = await Promise.all([
     MandatoryRemovalRequest.find(filter)
       .sort({ createdAt: -1, _id: -1 })
