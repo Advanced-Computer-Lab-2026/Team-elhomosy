@@ -73,6 +73,30 @@ export const getMyWallet = asyncHandler(async (req, res) => {
   res.json({ balance: req.user.student?.walletBalance ?? 0, items, total, page, limit });
 });
 
+// ---------------------------------------------------------------- GET /api/profile/my-extra-hours  (req 88)
+
+/**
+ * The advising student's own Coordinator-approved extra-hours requests, newest first, with their courses,
+ * credit hours, price per hour, subtotals and total. Pending and rejected requests are not included.
+ */
+export const getMyExtraHoursRequests = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = paging(req.query);
+  const filter = { student: req.user._id, status: { $in: ['approved', 'paid'] } };
+
+  const [items, total] = await Promise.all([
+    ExtraHoursRequest.find(filter)
+      .select('reference courses amount createdAt')
+      .populate('courses.course', 'code name')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    ExtraHoursRequest.countDocuments(filter),
+  ]);
+
+  res.json({ items, total, page, limit });
+});
+
 // ---------------------------------------------------------------- GET /api/profile/users  (req 10)
 
 /**

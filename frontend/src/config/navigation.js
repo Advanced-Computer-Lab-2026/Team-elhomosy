@@ -74,6 +74,7 @@ export const NAV_BY_ROLE = {
     { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" },
     { id: "history", label: "Academic History", icon: "grad", to: "/academic-history" },
     { id: "wallet", label: "Wallet", icon: "wallet", to: "/wallet" },
+    { id: "my-extra-hours", label: "Extra Hours", icon: "file", to: "/my-extra-hours" },
     notifications,
     profile,
   ],
