@@ -1,4 +1,5 @@
 import LoginPage from './pages/LoginPage';
+import ActivityHistoryPage from './pages/ActivityHistoryPage';
 
 /**
  * Module 1 pages. Only the Module 1 owner edits this file.
@@ -9,6 +10,7 @@ import LoginPage from './pages/LoginPage';
  */
 const routes = [
   { path: '/login', element: <LoginPage />, public: true },
+  { path: '/activity-history', element: <ActivityHistoryPage />, roles: ['coordinator', 'admin'] }, // reqs 123-125
 ];
 
 export default routes;

@@ -1,0 +1,15 @@
+/* Module 1 (Sprint 2): schedule activity history (reqs 123-125). Tokens only. */
+
+.m01-act-when {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Long reopening reasons wrap inside the cell instead of stretching the table. */
+.m01-act-reason {
+  display: inline-block;
+  max-width: 320px;
+  white-space: normal;
+  line-height: 1.4;
+  color: var(--text);
+}
