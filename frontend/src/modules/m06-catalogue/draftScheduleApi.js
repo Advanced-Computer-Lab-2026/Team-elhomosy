@@ -20,3 +20,30 @@ export async function createDraftSchedule(studentId, termId) {
   );
   return data;
 }
+
+/** Req 63: set which mandatory courses are in the draft. Returns { schedule, credit }. */
+export async function saveMandatoryCourses(studentId, courseIds, termId) {
+  const { data } = await api.put(
+    `/catalogue/advising-students/${studentId}/draft-schedule/mandatory`,
+    termId ? { courseIds, termId } : { courseIds }
+  );
+  return data;
+}
+
+/** Req 71: add an eligible non-mandatory course to the draft. Returns { schedule, credit }. */
+export async function addDraftCourse(studentId, courseId, termId) {
+  const { data } = await api.post(
+    `/catalogue/advising-students/${studentId}/draft-schedule/courses`,
+    termId ? { courseId, termId } : { courseId }
+  );
+  return data;
+}
+
+/** Req 72: remove a non-mandatory course from the draft (its seats are given back). */
+export async function removeDraftCourse(studentId, courseId, termId) {
+  const { data } = await api.delete(
+    `/catalogue/advising-students/${studentId}/draft-schedule/courses/${courseId}`,
+    { params: termId ? { termId } : {} }
+  );
+  return data;
+}
