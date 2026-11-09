@@ -1,5 +1,11 @@
 import mongoose from "mongoose";
-import { User, Course, AcademicRecord, Term, MandatoryRemovalRequest } from "../models/index.js";
+import {
+  User,
+  Course,
+  AcademicRecord,
+  Term,
+  MandatoryRemovalRequest,
+} from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { paging } from "../utils/query.js";
@@ -12,6 +18,13 @@ import {
 import { GraduationPlan } from "../models/GraduationPlan.js";
 import { ExitExamRequest } from "../models/ExitExamRequest.js";
 import { getCreditAllowance } from "../utils/advising.js";
+//import { Term } from "../models/Term.js";
+import { StudentSchedule } from "../models/StudentSchedule.js";
+import {
+  BACHELOR_PROJECT_SEASONS,
+  checkBachelorCourseLimits,
+  isHumanities,
+} from "../utils/bachelorProject.js";
 /**
  * MODULE 10: Academic History & Transcripts (reqs 54, 55, 56, 61).
  * Everything is derived from AcademicRecord rows (one row per course attempt). Nothing here writes to the database.
@@ -550,6 +563,23 @@ async function getBachelorEligibility(s, attempts) {
     reasons,
   };
 }
+/** The student's advising schedule for the current term (and that term), or nulls. */
+async function findCurrentAdvisingSchedule(studentId, withCourses = false) {
+  const term = await Term.findOne({ isCurrent: true });
+  if (!term) return { term: null, schedule: null };
+  let query = StudentSchedule.findOne({
+    student: studentId,
+    term: term._id,
+    kind: "advising",
+  });
+  if (withCourses)
+    query = query.populate(
+      "entries.course",
+      "code name courseType creditHours",
+    );
+  return { term, schedule: await query };
+}
+
 export const getAdvisingEligibility = asyncHandler(async (req, res) => {
   const student = await resolveStudent(req);
   const attempts = await loadAttempts(student._id);
@@ -558,21 +588,24 @@ export const getAdvisingEligibility = asyncHandler(async (req, res) => {
 
   const reasons = getAdvisingReasons(student, attempts);
   const bachelor = await getBachelorEligibility(student, attempts);
+  const { schedule } = await findCurrentAdvisingSchedule(student._id);
 
   res.json({
     // The four fields the page reads (names and types must not change):
-    workflowStatus: student.student.workflowStatus || "Not Started", // string
-    advisingReason: reasons.length ? reasons.join("; ") : "None", // string
-    creditAllowance: getCreditAllowance(currentSemester, academicStanding), // NUMBER (the page prints "{creditAllowance} hrs")
-    bachelorEligibility: bachelor.status, // string
+    workflowStatus: student.student.workflowStatus || "Not Started",
+    advisingReason: reasons.length ? reasons.join("; ") : "None",
+    creditAllowance: getCreditAllowance(currentSemester, academicStanding), // NUMBER
+    bachelorEligibility: bachelor.status,
 
-    // Extras, safe to ignore (the page only reads the four above):
+    // Extras
     advisingReasons: reasons,
     standardAllowance: getCreditAllowance(currentSemester, null),
     onProbation,
     canRequestIncrease: !onProbation,
     bachelorEligible: bachelor.eligible,
     bachelorReasons: bachelor.reasons,
+    hasDraftSchedule: schedule?.status === "draft", // req 60: a project can only be added to a draft
+    bachelorProjectSeason: schedule?.bachelorProject?.season ?? null,
     student: {
       ...studentView(student),
       academicStanding: academicStanding ?? null,
@@ -838,4 +871,71 @@ export const getGraduationPlan = asyncHandler(async (req, res) => {
     .sort({ createdAt: -1 })
     .lean();
   res.json({ plan: plan ?? null });
+});
+
+// ---------------------------------------------------------------- PUT /api/academic/:studentId/bachelor-project   (req 60)
+
+/**
+ *   PUT /api/academic/<student _id>/bachelor-project     (advisor of that student, coordinator)
+ * Body: { season: "Winter" | "Spring" }. Adds the bachelor project to the student's DRAFT schedule for the current
+ * term, or changes its season. Saving again with another season changes it.
+ * 200 { bachelorProject, extraHoursCourses } · 400 bad season · 403 · 409 no draft schedule · 422 { message, errors }
+ * Humanities courses taken with the project are extra hours (they go through the extra-hours approval flow).
+ */
+export const setBachelorProject = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  if (
+    req.user.role === ROLES.ADVISOR &&
+    String(student.student.assignedAdvisor?._id) !== String(req.user._id)
+  )
+    throw new ApiError(403, "You can only manage your own advising students");
+
+  const season = req.body?.season;
+  if (!BACHELOR_PROJECT_SEASONS.includes(season))
+    throw new ApiError(400, "Choose Winter or Spring for the bachelor project");
+
+  const attempts = await loadAttempts(student._id);
+  const bachelor = await getBachelorEligibility(student, attempts);
+  if (!bachelor.eligible)
+    return res.status(422).json({
+      message: "The student is not eligible for the bachelor project",
+      errors: bachelor.reasons,
+    });
+
+  const { term, schedule } = await findCurrentAdvisingSchedule(
+    student._id,
+    true,
+  );
+  if (!term) throw new ApiError(409, "No current academic term is set");
+  if (!schedule)
+    throw new ApiError(
+      409,
+      "Create this student's draft schedule first (req 62)",
+    );
+  if (schedule.status !== "draft")
+    throw new ApiError(
+      409,
+      "Only a draft schedule can be changed. Reopen it first",
+    );
+
+  const courses = schedule.entries.map((e) => e.course);
+  const problems = checkBachelorCourseLimits(courses);
+  if (problems.length)
+    return res.status(422).json({
+      message:
+        "This schedule has too many courses to include the bachelor project",
+      errors: problems,
+    });
+
+  schedule.bachelorProject = {
+    season,
+    addedBy: req.user._id,
+    addedAt: new Date(),
+  };
+  await schedule.save();
+
+  res.json({
+    bachelorProject: schedule.bachelorProject,
+    extraHoursCourses: courses.filter(isHumanities).map((c) => c.code),
+  });
 });
