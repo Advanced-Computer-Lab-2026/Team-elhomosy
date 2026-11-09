@@ -48,3 +48,10 @@ export async function createGraduationPlan(
   });
   return data;
 }
+/** Add the bachelor project to the student's draft schedule, or change its season (req 60). season: 'Winter' | 'Spring' */
+export async function setBachelorProject(studentId, season) {
+  const { data } = await api.put(`/academic/${studentId}/bachelor-project`, {
+    season,
+  });
+  return data;
+}
