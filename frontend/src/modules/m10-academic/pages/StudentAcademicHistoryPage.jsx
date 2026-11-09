@@ -11,7 +11,7 @@ import AcademicHistoryView from "../components/AcademicHistoryView";
 import EligibilityCards from "../components/EligibilityCards";
 import BachelorProjectControl from "../components/BachelorProjectControl";
 import { fetchEligibility } from "../api";
-
+import ExitExamCard from "../components/ExitExamCard";
 /**
  * MODULE 10 (reqs 54, 55, 56, 59, 60, 61, 103, 106): an advising student's academic history, for advisors and coordinators.
  *   /advising-students/:id/academic-history   (link from Module 5's student page; advisor, coordinator)
@@ -114,8 +114,15 @@ export default function StudentAcademicHistoryPage() {
             eligibility={eligibility}
             onChanged={() => setReloadKey((k) => k + 1)}
           />
+          <BachelorProjectControl
+            studentId={id}
+            eligibility={eligibility}
+            onChanged={() => setReloadKey((k) => k + 1)}
+          />
+          <ExitExamCard studentId={id} />
         </div>
       )}
+
       <AcademicHistoryView studentId={id} staff onLoaded={setHistory} />
     </>
   );

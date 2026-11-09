@@ -1,11 +1,5 @@
 import mongoose from "mongoose";
-import {
-  User,
-  Course,
-  AcademicRecord,
-  Term,
-  MandatoryRemovalRequest,
-} from "../models/index.js";
+import { User, Course, AcademicRecord, Term } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { paging } from "../utils/query.js";
@@ -16,9 +10,12 @@ import {
   SEASONS,
 } from "../constants/enums.js";
 import { GraduationPlan } from "../models/GraduationPlan.js";
-import { ExitExamRequest } from "../models/ExitExamRequest.js";
+import {
+  ExitExamRequest,
+  EXIT_EXAM_REASONS,
+} from "../models/ExitExamRequest.js";
 import { getCreditAllowance } from "../utils/advising.js";
-//import { Term } from "../models/Term.js";
+import { MandatoryRemovalRequest } from "../models/MandatoryRemovalRequest.js";
 import { StudentSchedule } from "../models/StudentSchedule.js";
 import {
   BACHELOR_PROJECT_SEASONS,
@@ -406,33 +403,10 @@ export const getTranscript = asyncHandler(async (req, res) => {
 
   res.json({ student: studentView(student), academicYear, sections });
 });
+// ---------------------------------------------------------------- GET /api/academic/:studentId/mandatory-candidates   (reqs 61, 64)
 
-// ---------------------------------------------------------------- GET /api/academic/:studentId/mandatory-candidates   (req 61)
-
-/**
- *   GET /api/academic/<student _id>/mandatory-candidates     (advisor, coordinator)
- * Courses never passed whose latest attempt is failed or unattended. They are mandatory unless an approved
- * removal applies: a course with an Approved mandatory-course removal request for the CURRENT term (Module 9,
- * req 69) is left out.
- * A course whose latest attempt is in progress is not a candidate.
- * 200 { items: [{ courseCode, courseName, creditHours, reason, season, academicYear, whenLabel }], total, page, limit }
- */
-export const getMandatoryCandidates = asyncHandler(async (req, res) => {
-  const student = await resolveStudent(req);
-  const attempts = await loadAttempts(student._id); // oldest first
-
-  // Req 69 (Module 9): approved removals for the current term.
-  const currentTerm = await Term.findOne({ isCurrent: true }, "_id").lean();
-  const removed = new Set(
-    currentTerm
-      ? await MandatoryRemovalRequest.distinct("courseCode", {
-          student: student._id,
-          term: currentTerm._id,
-          status: "Approved",
-        })
-      : [],
-  );
-
+/** Never-passed courses whose latest attempt is failed or unattended, each with that course's attempts (oldest first). */
+function listMandatoryCandidates(attempts) {
   const byCourse = new Map();
   for (const a of attempts)
     byCourse.set(a.courseCode, [...(byCourse.get(a.courseCode) ?? []), a]);
@@ -442,17 +416,62 @@ export const getMandatoryCandidates = asyncHandler(async (req, res) => {
     if (courseAttempts.some((a) => a.status === "passed")) continue;
     const latest = courseAttempts.at(-1);
     if (!isFinalFail(latest)) continue;
-    if (removed.has(latest.courseCode)) continue; // approved removal this term
     candidates.push({
-      courseCode: latest.courseCode,
-      courseName: latest.course?.name ?? latest.courseCode,
-      creditHours: latest.creditHours,
-      reason: latest.status === "unattended" ? "Unattended" : "Failed",
-      season: latest.season,
-      academicYear: latest.academicYear,
-      whenLabel: termLabel(latest),
+      item: {
+        courseCode: latest.courseCode,
+        courseName: latest.course?.name ?? latest.courseCode,
+        creditHours: latest.creditHours,
+        reason: latest.status === "unattended" ? "Unattended" : "Failed",
+        season: latest.season,
+        academicYear: latest.academicYear,
+        whenLabel: termLabel(latest),
+      },
+      attempts: courseAttempts,
     });
   }
+  return candidates;
+}
+
+/**
+ *   GET /api/academic/<student _id>/mandatory-candidates     (advisor, coordinator)
+ * Courses never passed whose latest attempt is failed or unattended. They are mandatory unless an approved
+ * removal applies (req 64 requests; the Coordinator's approval is req 69). Each row has `removal`:
+ * null, or { status, reasonType, coordinatorNotes } of the newest request for that course.
+ * 200 { items: [{ courseCode, courseName, creditHours, reason, season, academicYear, whenLabel, removal }], total, page, limit }
+ */
+export const getMandatoryCandidates = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  const attempts = await loadAttempts(student._id); // oldest first
+
+  const requests = await MandatoryRemovalRequest.find({ student: student._id })
+    .sort({ createdAt: -1 })
+    .lean();
+  const approved = new Set(
+    requests
+      .filter((r) => r.status === "Approved")
+      .map((r) => normCode(r.courseCode)),
+  );
+  const newest = new Map();
+  for (const r of requests)
+    if (!newest.has(normCode(r.courseCode)))
+      newest.set(normCode(r.courseCode), r);
+
+  const candidates = listMandatoryCandidates(attempts)
+    .map((c) => c.item)
+    .filter((c) => !approved.has(normCode(c.courseCode)))
+    .map((c) => {
+      const r = newest.get(normCode(c.courseCode));
+      return {
+        ...c,
+        removal: r
+          ? {
+              status: r.status,
+              reasonType: r.reasonType,
+              coordinatorNotes: r.coordinatorNotes,
+            }
+          : null,
+      };
+    });
   candidates.sort(
     (a, b) =>
       a.academicYear.localeCompare(b.academicYear) ||
@@ -644,7 +663,12 @@ function projectedSemester(semester, fromIdx, toIdx) {
  * Either way the plan is saved as a PRIVATE Draft (only this advisor can see it). Saving again updates that draft.
  * 201 created / 200 updated { plan, summary, warnings }
  */
-export const createGraduationPlan = asyncHandler(async (req, res) => {
+export const createGraduationPlan = async function saveGraduationPlan(
+  req,
+  res,
+  mode,
+  { submit = false } = {},
+) {
   const student = await resolveStudent(req);
   if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
     throw new ApiError(
@@ -659,20 +683,33 @@ export const createGraduationPlan = asyncHandler(async (req, res) => {
       400,
       "Send at least one term: { terms: [{ season, year, courses }] }",
     );
-
-  const existing = await GraduationPlan.findOne({
-    student: student._id,
-    status: { $in: ["Draft", "Submitted", "Accepted"] },
-  });
-  const updatingOwnDraft =
-    existing &&
-    existing.status === "Draft" &&
-    String(existing.advisor) === String(req.user._id);
-  if (existing && !updatingOwnDraft)
-    throw new ApiError(
-      409,
-      "This student already has a graduation plan in progress",
-    );
+  let existing = null; // the draft being updated (update mode only)
+  let updatingOwnDraft = false;
+  if (mode === "update") {
+    // Req 104: only my own plan, and only while it is still a draft.
+    existing = await GraduationPlan.findOne({
+      student: student._id,
+      advisor: req.user._id,
+    }).sort({ createdAt: -1 });
+    if (!existing)
+      throw new ApiError(404, "You have no graduation plan for this student");
+    if (existing.status !== "Draft")
+      throw new ApiError(409, "A submitted plan cannot be updated");
+    updatingOwnDraft = true;
+  } else {
+    const inProgress = await GraduationPlan.findOne({
+      student: student._id,
+      status: { $in: ["Draft", "Submitted", "Accepted"] },
+    });
+    if (inProgress)
+      throw new ApiError(
+        409,
+        String(inProgress.advisor) === String(req.user._id) &&
+          inProgress.status === "Draft"
+          ? "You already have a draft for this student. Update it instead"
+          : "This student already has a graduation plan in progress",
+      );
+  }
 
   const attempts = await loadAttempts(student._id);
   const { declared, items } = await loadRemaining(student, attempts);
@@ -823,6 +860,10 @@ export const createGraduationPlan = asyncHandler(async (req, res) => {
   if (updatingOwnDraft) {
     existing.terms = termDocs;
     existing.exitExamCourse = exitUsed ? exitExamCode : null;
+    if (submit) {
+      existing.status = "Submitted"; // req 107: the plan is read-only from now on
+      existing.submittedAt = new Date();
+    }
     plan = await existing.save();
   } else {
     plan = await GraduationPlan.create({
@@ -845,7 +886,12 @@ export const createGraduationPlan = asyncHandler(async (req, res) => {
     },
     warnings: isDraft ? problems : [],
   });
-});
+};
+
+asyncHandler(async (req, res) => saveGraduationPlan(req, res, "create"));
+export const updateGraduationPlan = asyncHandler(async (req, res) =>
+  saveGraduationPlan(req, res, "update"),
+); // req 104
 // ---------------------------------------------------------------- GET /api/academic/:studentId/graduation-plan   (req 106: drafts are private)
 
 /**
@@ -938,4 +984,328 @@ export const setBachelorProject = asyncHandler(async (req, res) => {
     bachelorProject: schedule.bachelorProject,
     extraHoursCourses: courses.filter(isHumanities).map((c) => c.code),
   });
+});
+
+/**
+ *   DELETE /api/academic/<student _id>/graduation-plan     (the advisor who created it)
+ * Req 105: only my own plan, and only while it is a draft. 200 { deleted: true } · 404 · 409 once submitted.
+ */
+export const deleteGraduationPlan = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  const plan = await GraduationPlan.findOne({
+    student: student._id,
+    advisor: req.user._id,
+  }).sort({ createdAt: -1 });
+  if (!plan)
+    throw new ApiError(404, "You have no graduation plan for this student");
+  if (plan.status !== "Draft")
+    throw new ApiError(409, "A submitted plan cannot be deleted");
+  await plan.deleteOne();
+  res.json({ deleted: true });
+});
+// ---------------------------------------------------------------- POST /api/academic/:studentId/graduation-plan/submit   (req 107)
+
+/**
+ *   POST /api/academic/<student _id>/graduation-plan/submit     (the advisor who created the draft)
+ * Body (optional): { terms } = the advisor's latest choices, validated, saved and submitted together;
+ * without it the saved draft is submitted. Every rule of a complete plan must hold: every remaining course assigned
+ * (the single failed course with an APPROVED exit exam may stay unassigned), offering seasons, prerequisite order,
+ * credit-hour limits. The plan becomes "Submitted" and read-only (reqs 104, 105 then refuse changes).
+ * 200 { plan, summary } · 404 no plan · 409 already submitted · 422 { message, errors }
+ */
+export const submitGraduationPlan = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  const draft = await GraduationPlan.findOne({
+    student: student._id,
+    advisor: req.user._id,
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  if (!draft)
+    throw new ApiError(404, "You have no graduation plan for this student");
+  if (draft.status !== "Draft")
+    throw new ApiError(409, "This plan has already been submitted");
+
+  const sent = req.body?.terms;
+  const terms =
+    Array.isArray(sent) && sent.length
+      ? sent
+      : draft.terms.map((t) => ({
+          season: t.season,
+          year: t.year,
+          courses: t.plannedCourses,
+        }));
+  req.body = { terms, draft: false }; // submitting always needs a complete plan
+  return saveGraduationPlan(req, res, "update", { submit: true });
+});
+
+// ---------------------------------------------------------------- exit exams (reqs 108, 109)
+
+/** Remaining courses the student has failed (and not passed since). An exit exam needs exactly one. */
+async function findExitExamCandidates(student, attempts) {
+  const { declared, items } = await loadRemaining(student, attempts);
+  if (!declared) return [];
+  const failed = new Set(
+    attempts
+      .filter((a) => a.status === "failed")
+      .map((a) => normCode(a.courseCode)),
+  );
+  return items.filter(
+    (i) => i.kind === "course" && failed.has(normCode(i.courseCode)),
+  );
+}
+
+/**
+ *   GET /api/academic/<student _id>/exit-exam     (advisor: their own request; coordinator: any)
+ * 200 { request, candidate, failedRemaining }. candidate = the one failed course an exit exam could cover, or null.
+ */
+export const getExitExam = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  const filter = { student: student._id };
+  if (req.user.role === ROLES.ADVISOR) filter.advisor = req.user._id;
+  const request = await ExitExamRequest.findOne(filter)
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const attempts = await loadAttempts(student._id);
+  const candidates = await findExitExamCandidates(student, attempts);
+  res.json({
+    request: request ?? null,
+    candidate:
+      candidates.length === 1
+        ? {
+            courseCode: candidates[0].courseCode,
+            courseName: candidates[0].courseName,
+          }
+        : null,
+    failedRemaining: candidates.length,
+  });
+});
+
+/**
+ *   POST /api/academic/<student _id>/exit-exam     (the student's advisor)
+ * Req 108. Body: { courseCode, reasonType: "not_offered" | "no_valid_placement", reason }.
+ * The student must have exactly one remaining failed course and it must be the one requested.
+ * 201 { request } · 400 · 403 · 409 already asked · 422 { message, errors }
+ */
+export const createExitExamRequest = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
+    throw new ApiError(
+      403,
+      "You can only request an exit exam for your own advising students",
+    );
+
+  const { courseCode, reasonType } = req.body ?? {};
+  const reason = String(req.body?.reason ?? "").trim();
+  if (!Object.values(EXIT_EXAM_REASONS).includes(reasonType))
+    throw new ApiError(
+      400,
+      "Choose why the course cannot be placed in a next term",
+    );
+  if (reason.length < 10)
+    throw new ApiError(
+      400,
+      "Explain why the course cannot be placed in the next Winter, Spring or Summer term",
+    );
+
+  const attempts = await loadAttempts(student._id);
+  const candidates = await findExitExamCandidates(student, attempts);
+  if (candidates.length !== 1)
+    return res.status(422).json({
+      message: "An exit exam needs exactly one remaining failed course",
+      errors: [
+        `This student has ${candidates.length} remaining failed courses.`,
+      ],
+    });
+  const course = candidates[0];
+  if (normCode(courseCode) !== normCode(course.courseCode))
+    return res.status(422).json({
+      message: "That is not the student's remaining failed course",
+      errors: [`The only remaining failed course is ${course.courseCode}.`],
+    });
+
+  const earlier = (
+    await ExitExamRequest.find({ student: student._id }).lean()
+  ).find((r) => normCode(r.courseCode) === normCode(course.courseCode));
+  if (earlier)
+    throw new ApiError(
+      409,
+      earlier.status === "Pending"
+        ? "An exit-exam request for this course is already waiting for the Coordinator"
+        : earlier.status === "Approved"
+          ? "An exit exam is already approved for this course"
+          : "The Coordinator rejected an exit exam for this course. Place it in a valid term instead",
+    );
+
+  const request = await ExitExamRequest.create({
+    student: student._id,
+    advisor: req.user._id,
+    courseCode: course.courseCode,
+    reasonType,
+    reason,
+  });
+  // TODO (req 120): notify the Coordinator once Ammar's notification event names are final.
+  res.status(201).json({ request });
+});
+
+/**
+ *   PUT /api/academic/<student _id>/exit-exam/<request _id>/decision     (coordinator)
+ * Req 109. Body: { decision: "Approved" | "Rejected", note } (the response note is required).
+ * Approval lets the course stay unassigned in the student's graduation plan (reqs 103, 107);
+ * rejection means the advisor has to place the course in a valid term.
+ * 200 { request } · 400 · 404 · 409 already decided
+ */
+export const decideExitExamRequest = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  const { requestId } = req.params;
+  if (!mongoose.isValidObjectId(requestId))
+    throw new ApiError(400, "Invalid request id");
+  const decision = req.body?.decision;
+  if (!["Approved", "Rejected"].includes(decision))
+    throw new ApiError(400, "Decision must be Approved or Rejected");
+  const note = String(req.body?.note ?? "").trim();
+  if (!note) throw new ApiError(400, "Add a response note");
+
+  const request = await ExitExamRequest.findOne({
+    _id: requestId,
+    student: student._id,
+  });
+  if (!request) throw new ApiError(404, "Exit-exam request not found");
+  if (request.status !== "Pending")
+    throw new ApiError(409, "This request has already been decided");
+
+  request.status = decision;
+  request.coordinatorNotes = note;
+  request.decidedBy = req.user._id;
+  request.decidedAt = new Date();
+  await request.save();
+  // TODO (req 114-ish): tell the advisor about the decision once the notification events exist.
+  res.json({ request });
+});
+
+// ---------------------------------------------------------------- POST /api/academic/:studentId/mandatory-removal   (req 64)
+
+const REMOVAL_REASONS = [
+  "wrong_designation_makeup",
+  "deferral_over_157_hours",
+  "deferral_restricted_pair",
+];
+
+/** The problem with a removal reason, or null when it holds. The restricted-pair case cannot be verified. */
+function removalReasonProblem(student, reasonType, entry, candidateCount) {
+  if (reasonType === "deferral_over_157_hours") {
+    const hours = student.student.completedHours ?? 0;
+    return hours > 157
+      ? null
+      : `The student has completed ${hours} hours, not more than 157.`;
+  }
+  if (reasonType === "wrong_designation_makeup") {
+    const rows = entry.attempts;
+    const hasFirst = rows.some((a) => a.season === FIRST_MAKEUP);
+    const hasSecond = rows.some((a) => a.season === SECOND_MAKEUP);
+    const firstMakeup = !hasFirst && !hasSecond; // students always receive a first makeup
+    const secondMakeup = hasFirst && !hasSecond && candidateCount <= 2; // only with one or two failed courses
+    return firstMakeup || secondMakeup
+      ? null
+      : "The student is not eligible for a first or second makeup in this course.";
+  }
+  return null; // deferral_restricted_pair: the Coordinator judges it
+}
+
+/**
+ *   POST /api/academic/<student _id>/mandatory-removal     (the student's advisor)
+ * Req 64. Body: { courseCode, reasonType, reason }. The course must be a mandatory candidate.
+ * 201 { request } · 400 · 403 · 409 · 422 { message, errors }
+ */
+export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
+  const student = await resolveStudent(req);
+  if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
+    throw new ApiError(
+      403,
+      "You can only request removals for your own advising students",
+    );
+
+  const { courseCode, reasonType } = req.body ?? {};
+  const reason = String(req.body?.reason ?? "").trim();
+  if (!REMOVAL_REASONS.includes(reasonType))
+    throw new ApiError(400, "Choose a valid reason for the removal");
+  if (reason.length < 10)
+    throw new ApiError(
+      400,
+      "Explain the reason for the removal (at least 10 characters)",
+    );
+
+  const attempts = await loadAttempts(student._id);
+  const candidates = listMandatoryCandidates(attempts);
+  const entry = candidates.find(
+    (c) => normCode(c.item.courseCode) === normCode(courseCode),
+  );
+  if (!entry)
+    return res.status(422).json({
+      message: "That course is not a mandatory-course candidate",
+      errors: [
+        `${courseCode} is not a failed or unattended course of this student.`,
+      ],
+    });
+  const code = entry.item.courseCode;
+
+  if (
+    await MandatoryRemovalRequest.exists({
+      student: student._id,
+      courseCode: code,
+      status: "Approved",
+    })
+  )
+    throw new ApiError(
+      409,
+      "The removal of this course has already been approved",
+    );
+  if (
+    await MandatoryRemovalRequest.exists({
+      student: student._id,
+      courseCode: code,
+      status: "Pending",
+    })
+  )
+    throw new ApiError(
+      409,
+      "A removal request for this course is already waiting for the Coordinator",
+    );
+
+  const problem = removalReasonProblem(
+    student,
+    reasonType,
+    entry,
+    candidates.length,
+  );
+  if (problem)
+    return res.status(422).json({
+      message: "This reason does not apply to the student",
+      errors: [problem],
+    });
+
+  const term = await Term.findOne({ isCurrent: true });
+  if (!term) throw new ApiError(409, "No current academic term is set");
+
+  let request;
+  try {
+    request = await MandatoryRemovalRequest.create({
+      student: student._id,
+      advisor: req.user._id,
+      courseCode: code,
+      reasonType,
+      reason,
+      term: term._id,
+    });
+  } catch (err) {
+    if (err?.code === 11000)
+      throw new ApiError(
+        409,
+        "A removal request for this course is already waiting for the Coordinator",
+      );
+    throw err;
+  }
+  // TODO (req 120): notify the Coordinator once Ammar's notification event names are final.
+  res.status(201).json({ request });
 });
