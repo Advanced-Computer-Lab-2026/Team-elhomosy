@@ -76,6 +76,7 @@ export const NAV_BY_ROLE = {
   [ROLES.ADVISING_STUDENT]: [
     dashboard,
     { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
+    { id: "schedule-changes", label: "Schedule Changes", icon: "swap", to: "/schedule-changes" }, // Module 7, reqs 40-42
     { id: "courses", label: "Registered Courses", icon: "book", to: "/my-courses" },
     { id: "calendar-sync", label: "Calendar Sync", icon: "upDown", to: "/calendar-sync" }, // Module 2, req 116
     { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" },

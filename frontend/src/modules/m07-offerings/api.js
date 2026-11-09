@@ -138,3 +138,23 @@ export async function setCourseGroups(scheduleId, courseId, groups) {
   const { data } = await api.put(`/offerings/drafts/${scheduleId}/courses/${courseId}/groups`, groups);
   return data.schedule;
 }
+
+// ---------------------------------------------------------------- slot-change requests of an advising student (reqs 40-42)
+
+/** Req 41: the whole "Schedule changes" page. Returns { schedule: { status, term, canRequest, reason } | null, groups, requests }. */
+export async function fetchMySlotChanges() {
+  const { data } = await api.get('/offerings/my-slot-changes');
+  return data;
+}
+
+/** Req 40: ask to change one assigned group. Returns the new (pending) request. */
+export async function requestSlotChange({ courseId, slotType, note }) {
+  const { data } = await api.post('/offerings/my-slot-changes', { courseId, slotType, note });
+  return data.request;
+}
+
+/** Req 42: withdraw a pending request. Returns the updated request. */
+export async function withdrawSlotChange(requestId) {
+  const { data } = await api.patch(`/offerings/my-slot-changes/${requestId}/withdraw`);
+  return data.request;
+}

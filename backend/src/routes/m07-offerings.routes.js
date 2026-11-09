@@ -18,6 +18,7 @@ import {
   copyPreview,
   copyOfferings,
 } from '../controllers/m07-offerings.controller.js';
+import { getMySlotChanges, createSlotChangeRequest, withdrawSlotChangeRequest } from '../controllers/m07-slot-change-requests.controller.js';
 import { listDrafts, getDraft, listCourseGroups, setCourseGroups } from '../controllers/m07-draft-groups.controller.js';
 
 /**
@@ -55,6 +56,10 @@ router.get('/drafts', protect, authorize(...SCHEDULERS), listDrafts);
 router.get('/drafts/:scheduleId', protect, authorize(...SCHEDULERS), getDraft);
 router.get('/drafts/:scheduleId/courses/:courseId/groups', protect, authorize(...SCHEDULERS), listCourseGroups); // req 75
 router.put('/drafts/:scheduleId/courses/:courseId/groups', protect, authorize(...SCHEDULERS), setCourseGroups); // reqs 76-78
+// Sprint 2, reqs 40-42: an advising student's slot-change requests (view, send, withdraw). Must stay above '/:id'.
+router.get('/my-slot-changes', protect, authorize(ROLES.STUDENT), getMySlotChanges); // req 41
+router.post('/my-slot-changes', protect, authorize(ROLES.STUDENT), createSlotChangeRequest); // req 40
+router.patch('/my-slot-changes/:requestId/withdraw', protect, authorize(ROLES.STUDENT), withdrawSlotChangeRequest); // req 42
 router.get('/:id', protect, authorize(ROLES.ADMIN), getOffering);
 router.post('/validate', protect, authorize(ROLES.ADMIN), validateNewOffering); // the New offering pop-up's check
 router.post('/', protect, authorize(ROLES.ADMIN), createOffering);
