@@ -13,7 +13,10 @@ import {
   updateCourse,
   deleteCourse,
   getDraftSchedule,
-  createDraftSchedule
+  createDraftSchedule,
+  setMandatoryCourses,
+  addDraftCourse,
+  removeDraftCourse,
 } from '../controllers/m06-catalogue.controller.js';
 /**
  * MODULE 6: Terms & Course Catalogue  -  mounted at /api/catalogue
@@ -55,6 +58,30 @@ router.post(
   authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
   requireActiveAdvisor,
   createDraftSchedule
+);
+// Req 63: choose which mandatory courses go into the draft
+router.put(
+  '/advising-students/:studentId/draft-schedule/mandatory',
+  protect,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+  setMandatoryCourses
+);
+// Req 71: add an eligible non-mandatory course to the draft
+router.post(
+  '/advising-students/:studentId/draft-schedule/courses',
+  protect,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+  addDraftCourse
+);
+// Req 72: remove a non-mandatory course from the draft (gives back its seats)
+router.delete(
+  '/advising-students/:studentId/draft-schedule/courses/:courseId',
+  protect,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+  removeDraftCourse
 );
  
 export default router;

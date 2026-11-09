@@ -7,11 +7,16 @@ import {
   StudentSchedule,
   User,
   SchedulingPreference,
+  MandatoryRemovalRequest,
 } from '../models/index.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { findCurrentTerm, deadlineStatus } from '../services/termDeadlines.js';
+import { getCreditAllowance } from '../utils/advising.js';
+import { mandatoryCandidates } from '../services/m09-schedule-rules.js'; // shared rule (same as Module 10, req 61)
+import mongoose from 'mongoose';
+import { releaseSlot } from '../services/seats.js'; // Module 7's shared seat helper
 
 const TERM_FIELDS = [
   'academicYear',
@@ -257,13 +262,21 @@ export const deleteCourse = asyncHandler(async (req, res) => {
 });
 
 //helper method for the endpoint after it it takes the termid and studentid finds the student and checks that its valid then returns
-async function loadDraftContext(studentId, termId) {
+async function loadDraftContext(studentId, termId, user) {
+  // A malformed id would otherwise crash findById with a 500
+  if (!mongoose.isValidObjectId(studentId)) throw new ApiError(404, 'Student not found');
+
   const student = await User.findById(studentId);
   if (!student || student.role !== ROLES.STUDENT) {
     throw new ApiError(404, 'Student not found');
   }
   if (student.student.studentType !== STUDENT_TYPES.ADVISING) {
     throw new ApiError(400, 'Draft schedules are only for advising students');
+  }
+
+  // Advisors only work on their own advising students (same rule as Module 9); coordinators see everyone
+  if (user.role === ROLES.ADVISOR && String(student.student.assignedAdvisor) !== String(user._id)) {
+    throw new ApiError(403, 'You can only work on the drafts of your own advising students');
   }
 
   const term = termId ? await Term.findById(termId) : await findCurrentTerm();
@@ -275,13 +288,94 @@ async function loadDraftContext(studentId, termId) {
   return { student, term, preferences };
 }
 
+// Req 63: the student's mandatory courses, minus approved removals this term (req 69),
+// each with its published offering this term (offeringId null = not offered).
+async function loadMandatoryCourses(studentId, termId) {
+  const [candidates, removed] = await Promise.all([
+    mandatoryCandidates(studentId),
+    MandatoryRemovalRequest.distinct('courseCode', { student: studentId, term: termId, status: 'Approved' }),
+  ]);
+  const why = new Map(candidates.filter((c) => !removed.includes(c.courseCode)).map((c) => [c.courseCode, c]));
+
+  const courses = await Course.find({ code: { $in: [...why.keys()] } }, 'code name creditHours').lean();
+  const offerings = await CourseOffering.find(
+    { term: termId, isPublished: true, course: { $in: courses.map((c) => c._id) } },
+    'course'
+  ).lean();
+  const offeringOf = new Map(offerings.map((o) => [String(o.course), o._id]));
+
+  return courses
+    .map((c) => ({
+      courseId: c._id,
+      code: c.code,
+      name: c.name,
+      creditHours: c.creditHours,
+      reason: why.get(c.code).result === 'unattended' ? 'Unattended' : 'Failed',
+      whenLabel: why.get(c.code).whenLabel, // e.g. "Winter 2025/2026"
+      offeringId: offeringOf.get(String(c._id)) ?? null,
+    }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
+
+// Req 70: other courses the student can take this term. A course is eligible when it has a published offering
+// this term, is offered in this season, is in the student's major (any major if undeclared) at or before the
+// current semester, is not passed, and every prerequisite is passed. Mandatory courses are listed by req 63.
+async function loadEligibleCourses(student, term, schedule, mandatoryCodes) {
+  const { major, currentSemester } = student.student;
+  const [offerings, passedCodes] = await Promise.all([
+    CourseOffering.find({ term: term._id, isPublished: true })
+      .populate('course', 'code name creditHours courseType offeringSeasons prerequisites recommendedFor')
+      .lean(),
+    AcademicRecord.distinct('courseCode', { student: student._id, status: 'passed' }),
+  ]);
+  const passed = new Set(passedCodes);
+  const mandatory = new Set(mandatoryCodes);
+  const inDraft = new Set((schedule?.entries ?? []).map((e) => String(e.course?._id ?? e.course)));
+  const undeclared = major === 'UNDECLARED'; // MAJORS in constants/enums.js
+
+  const items = [];
+  for (const { _id: offeringId, course: c } of offerings) {
+    if (!c || mandatory.has(c.code) || passed.has(c.code)) continue;
+    if (!(c.offeringSeasons ?? []).includes(term.season)) continue;
+    const forMajor = (c.recommendedFor ?? []).filter((r) => undeclared || r.major === major);
+    if (!forMajor.length) continue;
+    const semester = Math.min(...forMajor.map((r) => r.semester));
+    if (semester > currentSemester) continue; // semester progression
+    if ((c.prerequisites ?? []).some((p) => !passed.has(p))) continue;
+    items.push({
+      courseId: c._id,
+      code: c.code,
+      name: c.name,
+      creditHours: c.creditHours,
+      courseType: c.courseType,
+      semester,
+      offeringId,
+      inDraft: inDraft.has(String(c._id)),
+    });
+  }
+  return items.sort((a, b) => a.semester - b.semester || a.code.localeCompare(b.code));
+}
+
+// Standard allowance only: approved extra hours aren't counted yet (same as Module 9's req 79 check)
+const allowanceOf = (student) =>
+  getCreditAllowance(student.student.currentSemester, student.student.academicStanding);
+
+const sumHours = (list) => list.reduce((total, x) => total + (x.creditHours ?? x.course?.creditHours ?? 0), 0);
+
 
 // GET /api/catalogue/advising-students/:studentId/draft-schedule?termId=  (req 62)
 export const getDraftSchedule = asyncHandler(async (req, res) => {
-  const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.query.termId);
+  const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.query.termId, req.user);
 
   const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
     .populate('entries.course', 'code name creditHours');
+
+  const mandatoryCourses = await loadMandatoryCourses(student._id, term._id);
+  const selected = new Set(
+    (schedule?.entries ?? []).filter((e) => e.isMandatory).map((e) => String(e.course._id))
+  );
+  for (const c of mandatoryCourses) c.selected = selected.has(String(c.courseId));
+  const eligibleCourses = await loadEligibleCourses(student, term, schedule, mandatoryCourses.map((c) => c.code));
 
   res.json({
     student,
@@ -289,13 +383,16 @@ export const getDraftSchedule = asyncHandler(async (req, res) => {
     schedule, // null if no draft yet
     preferences, // null if none submitted
     canCreate: !schedule && term.isBeforeDeadline('advisingDeadline'),
+    mandatoryCourses, // req 63
+    eligibleCourses, // req 70
+    credit: { allowance: allowanceOf(student), usedHours: sumHours(schedule?.entries ?? []) },
   });
 });
 
 
 // POST /api/catalogue/advising-students/:studentId/draft-schedule   body: { termId? }  (req 62)
 export const createDraftSchedule = asyncHandler(async (req, res) => {
-  const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.body?.termId);
+  const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.body?.termId, req.user);
 
   if (!term.isBeforeDeadline('advisingDeadline')) {
     throw new ApiError(400, `The advising deadline for ${term.name} has passed`);
@@ -315,5 +412,165 @@ export const createDraftSchedule = asyncHandler(async (req, res) => {
   });
 
   res.status(201).json({ schedule, preferences });
+});
+
+// PUT /api/catalogue/advising-students/:studentId/draft-schedule/mandatory   body: { courseIds, termId? }  (req 63)
+export const setMandatoryCourses = asyncHandler(async (req, res) => {
+  const { student, term } = await loadDraftContext(req.params.studentId, req.body?.termId, req.user);
+  const { courseIds } = req.body ?? {};
+  if (!Array.isArray(courseIds)) throw new ApiError(400, 'courseIds must be a list');
+  const wanted = new Set(courseIds.map(String));
+
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
+    .populate('entries.course', 'code creditHours');
+  if (!schedule) throw new ApiError(404, 'Create the draft schedule first');
+  if (schedule.status !== 'draft') throw new ApiError(400, 'Only a draft schedule can be changed');
+
+  const mandatory = await loadMandatoryCourses(student._id, term._id);
+  const chosen = mandatory.filter((c) => wanted.has(String(c.courseId)));
+  if (chosen.length !== wanted.size) {
+    throw new ApiError(400, "Only the student's mandatory courses can be selected");
+  }
+  const notOffered = chosen.filter((c) => !c.offeringId).map((c) => c.code);
+  if (notOffered.length) {
+    throw new ApiError(400, `Not offered in ${term.name}: ${notOffered.join(', ')}`);
+  }
+
+  // A deselected mandatory course with slots would keep seats taken: remove its slots first (Module 7)
+  const dropped = schedule.entries.filter((e) => e.isMandatory && !wanted.has(String(e.course._id)));
+  const withSlots = dropped.filter((e) => e.lectureGroup || e.tutorialGroup || e.labGroup);
+  if (withSlots.length) {
+    throw new ApiError(400, `Remove the assigned slots first: ${withSlots.map((e) => e.course.code).join(', ')}`);
+  }
+
+  // Mandatory courses come first and consume the hours (req 63 rule)
+  const others = schedule.entries.filter((e) => !e.isMandatory && !wanted.has(String(e.course._id)));
+  const allowance = allowanceOf(student);
+  const mandatoryHours = sumHours(chosen);
+  if (mandatoryHours > allowance) {
+    throw new ApiError(400, `Selected mandatory courses need ${mandatoryHours} hours but the allowance is ${allowance}`);
+  }
+  if (mandatoryHours + sumHours(others) > allowance) {
+    throw new ApiError(400, 'Not enough hours left: remove a non-mandatory course first');
+  }
+
+  // Keep existing slot choices for courses already in the draft
+  const existing = new Map(schedule.entries.map((e) => [String(e.course._id), e]));
+  const plain = (e, isMandatory) => ({
+    offering: e.offering,
+    course: e.course._id,
+    lectureGroup: e.lectureGroup,
+    tutorialGroup: e.tutorialGroup,
+    labGroup: e.labGroup,
+    isMandatory,
+  });
+  const entries = [
+    ...chosen.map((c) => {
+      const old = existing.get(String(c.courseId));
+      return old ? plain(old, true) : { offering: c.offeringId, course: c.courseId, isMandatory: true };
+    }),
+    ...others.map((e) => plain(e, false)),
+  ];
+
+  // Save only if nobody changed the draft meanwhile (same version check as Module 9)
+  const updated = await StudentSchedule.findOneAndUpdate(
+    { _id: schedule._id, status: 'draft', version: schedule.version },
+    { $set: { entries }, $inc: { version: 1 } },
+    { new: true }
+  ).populate('entries.course', 'code name creditHours');
+  if (!updated) throw new ApiError(409, 'This draft was changed at the same moment. Reload the page and try again');
+
+  res.json({ schedule: updated, credit: { allowance, usedHours: sumHours(updated.entries) } });
+});
+
+// POST /api/catalogue/advising-students/:studentId/draft-schedule/courses   body: { courseId, termId? }  (req 71)
+export const addDraftCourse = asyncHandler(async (req, res) => {
+  const { student, term } = await loadDraftContext(req.params.studentId, req.body?.termId, req.user);
+  const { courseId } = req.body ?? {};
+  if (!courseId) throw new ApiError(400, 'courseId is required');
+
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
+    .populate('entries.course', 'code creditHours');
+  if (!schedule) throw new ApiError(404, 'Create the draft schedule first');
+  if (schedule.status !== 'draft') throw new ApiError(400, 'Only a draft schedule can be changed');
+
+  const mandatory = await loadMandatoryCourses(student._id, term._id);
+  const isMandatory = mandatory.find((c) => String(c.courseId) === String(courseId));
+  if (isMandatory) {
+    throw new ApiError(400, `${isMandatory.code} is mandatory: select it under Mandatory courses`);
+  }
+
+  // Same rules as the list the advisor sees (req 70)
+  const eligible = await loadEligibleCourses(student, term, schedule, mandatory.map((c) => c.code));
+  const course = eligible.find((c) => String(c.courseId) === String(courseId));
+  if (!course) throw new ApiError(400, `This course is not eligible for the student in ${term.name}`);
+  if (course.inDraft) throw new ApiError(409, `${course.code} is already in the draft`);
+
+  // Mandatory courses already used their share; nothing goes over the allowance without approved extra hours
+  const allowance = allowanceOf(student);
+  const after = sumHours(schedule.entries) + course.creditHours;
+  if (after > allowance) {
+    throw new ApiError(400, `Adding ${course.code} makes ${after} credit hours, over the allowance of ${allowance}`);
+  }
+
+  // Save only if nobody changed the draft meanwhile (same version check as req 63 and Module 9)
+  const updated = await StudentSchedule.findOneAndUpdate(
+    { _id: schedule._id, status: 'draft', version: schedule.version },
+    {
+      $push: { entries: { offering: course.offeringId, course: course.courseId, isMandatory: false } },
+      $inc: { version: 1 },
+    },
+    { new: true }
+  ).populate('entries.course', 'code name creditHours');
+  if (!updated) throw new ApiError(409, 'This draft was changed at the same moment. Reload the page and try again');
+
+  res.status(201).json({ schedule: updated, credit: { allowance, usedHours: sumHours(updated.entries) } });
+});
+
+const SLOT_FIELDS = ['lectureGroup', 'tutorialGroup', 'labGroup'];
+
+// DELETE /api/catalogue/advising-students/:studentId/draft-schedule/courses/:courseId?termId=  (req 72)
+// Removes a non-mandatory course and gives back its seats, in one transaction (all or nothing).
+export const removeDraftCourse = asyncHandler(async (req, res) => {
+  const { student, term } = await loadDraftContext(req.params.studentId, req.query.termId, req.user);
+  const { courseId } = req.params;
+
+  let removedCode = null;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
+        .populate('entries.course', 'code')
+        .session(session);
+      if (!schedule) throw new ApiError(404, 'Create the draft schedule first');
+      if (schedule.status !== 'draft') throw new ApiError(400, 'Only a draft schedule can be changed');
+
+      const entry = schedule.entries.find((e) => String(e.course._id) === String(courseId));
+      if (!entry) throw new ApiError(404, 'This course is not in the draft');
+      if (entry.isMandatory) {
+        throw new ApiError(400, `${entry.course.code} is mandatory: untick it under Mandatory courses`);
+      }
+
+      // Give back every seat the course holds (Module 7's atomic helper)
+      for (const field of SLOT_FIELDS) {
+        if (entry[field]) await releaseSlot({ offeringId: entry.offering, groupId: entry[field], session });
+      }
+
+      // Remove it only if nobody changed the draft meanwhile (same version check as reqs 63, 71 and Module 9)
+      const pulled = await StudentSchedule.updateOne(
+        { _id: schedule._id, status: 'draft', version: schedule.version },
+        { $pull: { entries: { course: entry.course._id } }, $inc: { version: 1 } },
+        { session }
+      );
+      if (pulled.modifiedCount !== 1) {
+        throw new ApiError(409, 'This draft was changed at the same moment. Reload the page and try again');
+      }
+      removedCode = entry.course.code;
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  res.json({ message: `${removedCode} removed from the draft` });
 });
  

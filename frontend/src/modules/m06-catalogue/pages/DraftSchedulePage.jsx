@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardHeader,
+  ConfirmDialog,
   DataTable,
   EmptyState,
   KeyValue,
@@ -18,7 +19,15 @@ import {
 import { errorMessage } from '../../../api/client.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import PreferencesView from '../../m08-templates/components/PreferencesView';
-import { createDraftSchedule, fetchDraftSchedule } from '../draftScheduleApi.js';
+import {
+  addDraftCourse,
+  createDraftSchedule,
+  fetchDraftSchedule,
+  removeDraftCourse,
+  saveMandatoryCourses,
+} from '../draftScheduleApi.js';
+import MandatoryCoursesCard from '../components/MandatoryCoursesCard.jsx';
+import EligibleCoursesCard from '../components/EligibleCoursesCard.jsx';
 import { formatFull } from '../termUtils.js';
 
 // Database value -> label used by StatusBadge (its colours live in config/statusTones.js)
@@ -41,6 +50,9 @@ export default function DraftSchedulePage() {
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
+  const [toRemove, setToRemove] = useState(null); // req 72: the entry waiting for confirmation
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState('');
 
   const load = useCallback(() => {
     setError('');
@@ -65,6 +77,45 @@ export default function DraftSchedulePage() {
       setCreateError(errorMessage(err));
     } finally {
       setCreating(false);
+    }
+  };
+
+  // Req 63: save the chosen mandatory courses, then reload so every card stays in sync
+  const saveMandatory = async (courseIds) => {
+    try {
+      await saveMandatoryCourses(studentId, courseIds, data.term._id);
+    } catch (err) {
+      throw new Error(errorMessage(err));
+    }
+    toast('Mandatory courses saved');
+    await load();
+  };
+
+  // Req 71: add an eligible non-mandatory course, then reload
+  const addCourse = async (courseId) => {
+    try {
+      await addDraftCourse(studentId, courseId, data.term._id);
+    } catch (err) {
+      throw new Error(errorMessage(err));
+    }
+    toast('Course added to the draft');
+    await load();
+  };
+
+  // Req 72: remove a non-mandatory course after confirmation, then reload
+  const confirmRemove = async () => {
+    setRemoveError('');
+    try {
+      setRemoving(true);
+      await removeDraftCourse(studentId, toRemove.course._id, data.term._id);
+      toast(`${toRemove.course.code} removed from the draft`);
+      setToRemove(null);
+      await load();
+    } catch (err) {
+      setRemoveError(errorMessage(err));
+      setToRemove(null);
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -148,6 +199,11 @@ export default function DraftSchedulePage() {
               <KeyValue label="Credit hours" value={totalHours} />
               <KeyValue label="Last update" value={formatDateTime(schedule.updatedAt)} />
             </div>
+            {removeError && (
+              <Alert tone="danger" title="Could not remove the course">
+                {removeError}
+              </Alert>
+            )}
             <DataTable
               caption="Courses in this draft"
               rows={entries}
@@ -157,6 +213,19 @@ export default function DraftSchedulePage() {
                 { key: 'name', header: 'Course', render: (e) => e.course?.name ?? '—' },
                 { key: 'hours', header: 'Credit hours', width: 130, align: 'right', render: (e) => e.course?.creditHours ?? '—' },
                 { key: 'mandatory', header: 'Mandatory', width: 140, render: (e) => (e.isMandatory ? <Tag>Mandatory</Tag> : '—') },
+                {
+                  key: 'action',
+                  header: 'Action',
+                  width: 120,
+                  render: (e) =>
+                    !e.isMandatory && schedule.status === 'draft' ? (
+                      <Button size="sm" variant="ghost" icon="trash" onClick={() => setToRemove(e)}>
+                        Remove
+                      </Button>
+                    ) : (
+                      '—'
+                    ),
+                },
               ]}
               empty={
                 <EmptyState
@@ -170,6 +239,27 @@ export default function DraftSchedulePage() {
         )}
       </Card>
 
+      {schedule && (
+        <MandatoryCoursesCard
+          courses={data.mandatoryCourses ?? []}
+          allowance={data.credit?.allowance ?? 0}
+          otherHours={entries.filter((e) => !e.isMandatory).reduce((s, e) => s + (e.course?.creditHours || 0), 0)}
+          editable={schedule.status === 'draft'}
+          onSave={saveMandatory}
+        />
+      )}
+
+      {schedule && (
+        <EligibleCoursesCard
+          courses={data.eligibleCourses ?? []}
+          termName={term.name}
+          editable={schedule.status === 'draft'}
+          allowance={data.credit?.allowance ?? 0}
+          usedHours={data.credit?.usedHours ?? 0}
+          onAdd={addCourse}
+        />
+      )}
+
       <Card>
         <CardHeader
           title="Scheduling preferences"
@@ -179,6 +269,17 @@ export default function DraftSchedulePage() {
         <PreferencesView preferences={preferences} />
         <Note>Wishes only: mandatory courses, prerequisites, capacity and credit-hour rules always come first.</Note>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(toRemove)}
+        onClose={() => setToRemove(null)}
+        onConfirm={confirmRemove}
+        loading={removing}
+        title={`Remove ${toRemove?.course?.code ?? 'course'} from the draft?`}
+        confirmLabel="Remove course"
+      >
+        Its lecture, tutorial and lab seats (if any) are given back. You can add it again later if it is still eligible.
+      </ConfirmDialog>
     </>
   );
 }
