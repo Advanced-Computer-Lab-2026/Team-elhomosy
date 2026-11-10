@@ -7,6 +7,7 @@ import {
   FinancialRecord,
   SETTLEMENT_OPTIONS,
   SETTLEMENT_STATUSES,
+  PAYMENT_METHODS,
   FINANCIAL_STATUSES,
 } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -103,16 +104,26 @@ export const getMyExtraHoursRequests = asyncHandler(async (req, res) => {
     ExtraHoursRequest.countDocuments(filter),
   ]);
 
-  // A confirmed deferral shows its charge (req 92)
-  const charges = await FinancialRecord.find({
+  // A confirmed deferral shows its charge (req 92); a paid request shows its payment (req 91)
+  const records = await FinancialRecord.find({
     request: { $in: items.map((r) => r._id) },
-    settlementOption: SETTLEMENT_OPTIONS.NEXT_INSTALLMENT,
+    status: { $in: [FINANCIAL_STATUSES.OUTSTANDING, FINANCIAL_STATUSES.PAID] },
   })
-    .select('request reference amount installment confirmedAt status')
+    .select('request reference amount settlementOption method installment confirmedAt paidAt status')
     .lean();
-  const chargeByRequest = Object.fromEntries(charges.map((c) => [String(c.request), c]));
+  const recordFor = (r, option) =>
+    records.find((f) => String(f.request) === String(r._id) && f.settlementOption === option) ?? null;
 
-  res.json({ items: items.map((r) => ({ ...r, deferredCharge: chargeByRequest[String(r._id)] ?? null })), total, page, limit });
+  res.json({
+    items: items.map((r) => ({
+      ...r,
+      deferredCharge: recordFor(r, SETTLEMENT_OPTIONS.NEXT_INSTALLMENT),
+      payment: recordFor(r, SETTLEMENT_OPTIONS.PAY_NOW),
+    })),
+    total,
+    page,
+    limit,
+  });
 });
 
 // ---------------------------------------------------------------- GET /api/profile/my-payments  (req 97)
@@ -227,6 +238,105 @@ export const confirmNextInstallment = asyncHandler(async (req, res) => {
       confirmedAt: charge.confirmedAt,
       status: charge.status,
     },
+  });
+});
+
+// ---------------------------------------------------------------- POST /api/profile/my-extra-hours/:id/pay-wallet  (req 91)
+
+/**
+ * Pay the whole approved amount from the wallet (no split payments). The balance is checked and taken in one
+ * atomic update, and the hours are activated only after the payment succeeded.
+ */
+export const payByWallet = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
+
+  const awaitingPayNow = {
+    _id: req.params.id,
+    student: req.user._id,
+    status: 'approved',
+    settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE,
+    settlementOption: SETTLEMENT_OPTIONS.PAY_NOW,
+  };
+  const request = await ExtraHoursRequest.findOne(awaitingPayNow);
+  if (!request) throw new ApiError(409, 'Choose to pay this request now first. It may already be settled.');
+  const { amount } = request;
+
+  // 1. Take the money only if the balance covers the whole amount.
+  const user = await User.findOneAndUpdate(
+    { _id: req.user._id, 'student.walletBalance': { $gte: amount } },
+    { $inc: { 'student.walletBalance': -amount } },
+    { new: true }
+  );
+  if (!user) {
+    throw new ApiError(400, `Your wallet balance is not enough to pay EGP ${amount.toLocaleString('en-US')}. Pay by card or add it to the next installment.`);
+  }
+  const refundWallet = () => User.updateOne({ _id: req.user._id }, { $inc: { 'student.walletBalance': amount } });
+
+  // 2. Settle the request. If another tab settled it in the meantime, give the money back.
+  const now = new Date();
+  const settled = await ExtraHoursRequest.findOneAndUpdate(
+    awaitingPayNow,
+    { $set: { status: 'paid', settlementStatus: SETTLEMENT_STATUSES.PAID, activatedAt: now } },
+    { new: true }
+  );
+  if (!settled) {
+    await refundWallet();
+    throw new ApiError(409, 'This request was already settled. Your wallet was not charged.');
+  }
+
+  // 3. The payment record (req 97) and the wallet debit (req 89)
+  const recordId = new mongoose.Types.ObjectId();
+  const reference = `PAY-${String(recordId).slice(-8).toUpperCase()}`;
+  let payment;
+  try {
+    [payment] = await Promise.all([
+      FinancialRecord.create({
+        _id: recordId,
+        request: settled._id,
+        student: req.user._id,
+        amount,
+        settlementOption: SETTLEMENT_OPTIONS.PAY_NOW,
+        method: PAYMENT_METHODS.WALLET,
+        status: FINANCIAL_STATUSES.PAID,
+        reference,
+        paidAt: now,
+        history: [{ status: FINANCIAL_STATUSES.PAID, at: now, by: req.user._id }],
+      }),
+      WalletTransaction.create({
+        student: req.user._id,
+        type: 'debit',
+        amount,
+        balanceAfter: user.student.walletBalance,
+        description: 'Extra-hours payment',
+        reference: { kind: 'FinancialRecord', id: recordId, label: `Payment #${reference} for ${settled.reference ?? 'extra hours'}` },
+      }),
+    ]);
+  } catch (err) {
+    // Undo everything, so the student is never charged without a record.
+    await Promise.all([
+      refundWallet(),
+      ExtraHoursRequest.updateOne(
+        { _id: settled._id },
+        { $set: { status: 'approved', settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE, activatedAt: null } }
+      ),
+      FinancialRecord.deleteOne({ _id: recordId }),
+      WalletTransaction.deleteOne({ 'reference.id': recordId }),
+    ]);
+    throw err;
+  }
+
+  res.status(201).json({
+    request: { _id: settled._id, settlementStatus: settled.settlementStatus, activatedAt: settled.activatedAt },
+    payment: {
+      _id: payment._id,
+      reference: payment.reference,
+      amount: payment.amount,
+      settlementOption: payment.settlementOption,
+      method: payment.method,
+      paidAt: payment.paidAt,
+      status: payment.status,
+    },
+    walletBalance: user.student.walletBalance,
   });
 });
 

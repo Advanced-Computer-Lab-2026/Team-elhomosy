@@ -41,6 +41,10 @@ const WALLET_HISTORY = {
     { type: 'credit', amount: 1500, daysAgo: 30, description: 'Refund for cancelled extra hours', reference: { kind: 'ExtraHoursRequest', label: 'Extra-hours request #EH-0009' } },
     { type: 'debit', amount: 800, daysAgo: 12, description: 'Extra-hours payment', reference: { kind: 'Payment', label: 'Payment #PAY-0044' } },
   ],
+  // Req 91: enough balance to pay EH-0022 (EGP 3,000) by wallet. Malak's EGP 700 shows the "not enough balance" case.
+  'Seif Abdelrahman': [
+    { type: 'credit', amount: 4000, daysAgo: 35, description: 'Refund for cancelled extra hours', reference: { kind: 'ExtraHoursRequest', label: 'Extra-hours request #EH-0011' } },
+  ],
 };
 
 // Prices come from EXTRA_HOUR_PRICES, so the subtotals and total always follow req 83.
@@ -186,8 +190,12 @@ export async function seedExtraHoursRequests({ advisingStudents, courseByCode, c
 export default async function seed(ctx) {
   await User.updateMany({ email: { $in: DEACTIVATED } }, { $set: { isActive: false } });
   await seedExtraHoursRequests(ctx);
+  await seedWallets(ctx);
+}
 
-  const studentByName = Object.fromEntries(ctx.advisingStudents.map((s) => [s.fullName, s]));
+/** Req 89: replaces the wallet history and balance of the students listed above only. */
+export async function seedWallets({ advisingStudents }) {
+  const studentByName = Object.fromEntries(advisingStudents.map((s) => [s.fullName, s]));
 
   for (const [name, history] of Object.entries(WALLET_HISTORY)) {
     const student = studentByName[name];
