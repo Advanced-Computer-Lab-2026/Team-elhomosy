@@ -289,6 +289,7 @@ async function loadRemaining(student, attempts) {
  */
 export const getHistory = asyncHandler(async (req, res) => {
   const student = await resolveStudent(req);
+
   const attempts = await loadAttempts(student._id);
 
   // Completed: one row per course, from its passing attempt. Current: in-progress rows (never under remaining).
@@ -663,12 +664,7 @@ function projectedSemester(semester, fromIdx, toIdx) {
  * Either way the plan is saved as a PRIVATE Draft (only this advisor can see it). Saving again updates that draft.
  * 201 created / 200 updated { plan, summary, warnings }
  */
-export const createGraduationPlan = async function saveGraduationPlan(
-  req,
-  res,
-  mode,
-  { submit = false } = {},
-) {
+async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
   const student = await resolveStudent(req);
   if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
     throw new ApiError(
@@ -886,9 +882,11 @@ export const createGraduationPlan = async function saveGraduationPlan(
     },
     warnings: isDraft ? problems : [],
   });
-};
+}
 
-asyncHandler(async (req, res) => saveGraduationPlan(req, res, "create"));
+export const createGraduationPlan = asyncHandler(async (req, res) =>
+  saveGraduationPlan(req, res, "create"),
+); // reqs 103, 106
 export const updateGraduationPlan = asyncHandler(async (req, res) =>
   saveGraduationPlan(req, res, "update"),
 ); // req 104
