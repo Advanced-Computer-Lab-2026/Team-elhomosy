@@ -1,4 +1,14 @@
-import { User, WalletTransaction, ExtraHoursRequest, EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES } from '../../models/index.js';
+import {
+  User,
+  WalletTransaction,
+  ExtraHoursRequest,
+  FinancialRecord,
+  EXTRA_HOUR_PRICES,
+  SETTLEMENT_STATUSES,
+  SETTLEMENT_OPTIONS,
+  PAYMENT_METHODS,
+  FINANCIAL_STATUSES,
+} from '../../models/index.js';
 
 /**
  * Seed data for Profile, Accounts & Wallet. Only this module's owner edits this file.
@@ -14,6 +24,10 @@ import { User, WalletTransaction, ExtraHoursRequest, EXTRA_HOUR_PRICES, SETTLEME
  *
  * Reqs 88, 90, 92: extra-hours requests until Module 8's approval (req 87) creates real ones. Only non-probation
  * students, as req 83 requires. Malak Hany and Seif Abdelrahman are approved; Jana Tamer's is pending, so it stays hidden.
+ *
+ * Req 97: two requests that are already settled, so the payment history has data:
+ *  - EH-0024 Jana Tamer: deferred to the next installment (outstanding deferred charge)
+ *  - EH-0025 Rana Magdy: a failed sandbox-gateway attempt, then a successful one (paid)
  */
 
 // Student full name -> wallet history, oldest first. credit = refund, debit = payment (EGP).
@@ -55,6 +69,22 @@ const EXTRA_HOURS_REQUESTS = [
     daysAgo: 1,
     courses: [{ code: 'DMET 703', creditHours: 2, kind: 'new' }],
   },
+  {
+    reference: 'EH-0024',
+    studentName: 'Jana Tamer',
+    approved: true,
+    daysAgo: 8,
+    courses: [{ code: 'DMET 702', creditHours: 3, kind: 'repeated' }],
+    settlement: { kind: 'deferred', daysAgo: 6 },
+  },
+  {
+    reference: 'EH-0025',
+    studentName: 'Rana Magdy',
+    approved: true,
+    daysAgo: 7,
+    courses: [{ code: 'DMET 704', creditHours: 3, kind: 'new' }],
+    settlement: { kind: 'gateway', daysAgo: 5 },
+  },
 ];
 
 // Emails of the accounts that start deactivated (req 10).
@@ -74,6 +104,11 @@ export async function seedExtraHoursRequests({ advisingStudents, courseByCode, c
       return { course: courseByCode[c.code]._id, creditHours: c.creditHours, kind: c.kind, pricePerHour, subtotal: c.creditHours * pricePerHour };
     });
     const decidedAt = daysAgo(r.daysAgo);
+    const settledAt = r.settlement && daysAgo(r.settlement.daysAgo);
+    const settled = {
+      deferred: { settlementOption: SETTLEMENT_OPTIONS.NEXT_INSTALLMENT, settlementStatus: SETTLEMENT_STATUSES.DEFERRED },
+      gateway: { status: 'paid', settlementOption: SETTLEMENT_OPTIONS.PAY_NOW, settlementStatus: SETTLEMENT_STATUSES.PAID },
+    }[r.settlement?.kind];
     return {
       student: student._id,
       advisor: student.student.assignedAdvisor,
@@ -84,12 +119,68 @@ export async function seedExtraHoursRequests({ advisingStudents, courseByCode, c
       status: r.approved ? 'approved' : 'pending',
       settlementStatus: r.approved ? SETTLEMENT_STATUSES.AWAITING_CHOICE : null,
       ...(r.approved && { decision: { by: coordinator._id, at: decidedAt, note: 'Approved.' } }),
+      ...(settled && { ...settled, activatedAt: settledAt }),
       createdAt: daysAgo(r.daysAgo + 2),
     };
   });
 
-  await ExtraHoursRequest.deleteMany({ reference: { $in: EXTRA_HOURS_REQUESTS.map((r) => r.reference) } });
-  await ExtraHoursRequest.insertMany(rows);
+  // Remove the earlier copies of these requests and their financial records first.
+  const references = EXTRA_HOURS_REQUESTS.map((r) => r.reference);
+  const old = await ExtraHoursRequest.find({ reference: { $in: references } }).select('_id').lean();
+  await FinancialRecord.deleteMany({ request: { $in: old.map((r) => r._id) } });
+  await ExtraHoursRequest.deleteMany({ reference: { $in: references } });
+  const inserted = await ExtraHoursRequest.insertMany(rows);
+
+  // Req 97: the financial records of the settled requests
+  const records = [];
+  for (const r of EXTRA_HOURS_REQUESTS.filter((x) => x.settlement)) {
+    const request = inserted.find((x) => x.reference === r.reference);
+    const at = daysAgo(r.settlement.daysAgo);
+    const base = { request: request._id, student: request.student, amount: request.amount };
+    const number = r.reference.slice(3); // EH-0024 -> 0024
+
+    if (r.settlement.kind === 'deferred') {
+      records.push({
+        ...base,
+        settlementOption: SETTLEMENT_OPTIONS.NEXT_INSTALLMENT,
+        status: FINANCIAL_STATUSES.OUTSTANDING,
+        reference: `DEF-${number}`,
+        installment: { label: 'Spring 2026/2027 installment' },
+        confirmedAt: at,
+        history: [{ status: FINANCIAL_STATUSES.OUTSTANDING, at, by: request.student }],
+        createdAt: at,
+      });
+    } else {
+      const failedAt = new Date(at.getTime() - 60 * 60 * 1000); // an hour before the successful attempt
+      const gateway = { ...base, settlementOption: SETTLEMENT_OPTIONS.PAY_NOW, method: PAYMENT_METHODS.GATEWAY };
+      records.push(
+        {
+          ...gateway,
+          status: FINANCIAL_STATUSES.FAILED,
+          reference: `PAY-${number}-1`,
+          gatewayTransactionId: `test_seed_${number}_1`,
+          history: [
+            { status: FINANCIAL_STATUSES.PENDING, at: failedAt, by: request.student },
+            { status: FINANCIAL_STATUSES.FAILED, at: failedAt, note: 'Card declined (sandbox)' },
+          ],
+          createdAt: failedAt,
+        },
+        {
+          ...gateway,
+          status: FINANCIAL_STATUSES.PAID,
+          reference: `PAY-${number}-2`,
+          gatewayTransactionId: `test_seed_${number}_2`,
+          paidAt: at,
+          history: [
+            { status: FINANCIAL_STATUSES.PENDING, at, by: request.student },
+            { status: FINANCIAL_STATUSES.PAID, at },
+          ],
+          createdAt: at,
+        }
+      );
+    }
+  }
+  await FinancialRecord.insertMany(records);
 }
 
 export default async function seed(ctx) {

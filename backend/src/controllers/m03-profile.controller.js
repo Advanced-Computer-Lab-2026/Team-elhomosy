@@ -115,6 +115,30 @@ export const getMyExtraHoursRequests = asyncHandler(async (req, res) => {
   res.json({ items: items.map((r) => ({ ...r, deferredCharge: chargeByRequest[String(r._id)] ?? null })), total, page, limit });
 });
 
+// ---------------------------------------------------------------- GET /api/profile/my-payments  (req 97)
+
+/**
+ * The advising student's own payment and deferred-charge history, newest first.
+ * Each record shows its request, reference, settlement option (and method), amount, date and status.
+ */
+export const getMyPaymentHistory = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = paging(req.query);
+  const filter = { student: req.user._id };
+
+  const [items, total] = await Promise.all([
+    FinancialRecord.find(filter)
+      .select('request reference amount settlementOption method status installment paidAt confirmedAt createdAt')
+      .populate('request', 'reference')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    FinancialRecord.countDocuments(filter),
+  ]);
+
+  res.json({ items, total, page, limit });
+});
+
 // ---------------------------------------------------------------- PATCH /api/profile/my-extra-hours/:id/choice  (req 90)
 
 /**

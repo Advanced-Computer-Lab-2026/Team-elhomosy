@@ -3,6 +3,7 @@ import api, { errorMessage } from '../../../api/client';
 import {
   PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, ConfirmDialog, Pagination, EmptyState, Spinner, Alert, useToast,
 } from '../../../components/ui';
+import PaymentHistoryCard from '../components/PaymentHistoryCard';
 
 const PAGE_SIZE = 20;
 const KIND_LABELS = { repeated: 'Repeated course', new: 'New course' };
@@ -175,6 +176,7 @@ export default function MyExtraHoursPage() {
           {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
         </div>
       )}
+      <PaymentHistoryCard />
     </>
   );
 }
