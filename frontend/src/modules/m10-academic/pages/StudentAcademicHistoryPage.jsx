@@ -114,11 +114,7 @@ export default function StudentAcademicHistoryPage() {
             eligibility={eligibility}
             onChanged={() => setReloadKey((k) => k + 1)}
           />
-          <BachelorProjectControl
-            studentId={id}
-            eligibility={eligibility}
-            onChanged={() => setReloadKey((k) => k + 1)}
-          />
+
           <ExitExamCard studentId={id} />
         </div>
       )}
