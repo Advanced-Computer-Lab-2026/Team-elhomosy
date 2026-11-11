@@ -64,3 +64,15 @@ export async function fetchSlotChangeRequest(id) {
   const { data } = await api.get(`/advisors/slot-change-requests/${id}`);
   return data;
 }
+
+/** Req 47: { slotType, course, current, alternatives: [{ ...group, remainingSeats, full, clashes, canChoose }], weekSessions }. */
+export async function fetchSlotChangeAlternatives(id) {
+  const { data } = await api.get(`/advisors/slot-change-requests/${id}/alternatives`);
+  return data;
+}
+
+/** Req 48: decision 'approve' (with replacementGroupId) or 'reject', optional responseNote. Returns { request }. */
+export async function decideSlotChange(id, { decision, replacementGroupId, responseNote }) {
+  const { data } = await api.post(`/advisors/slot-change-requests/${id}/decision`, { decision, replacementGroupId, responseNote });
+  return data;
+}
