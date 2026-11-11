@@ -3,6 +3,7 @@ import StudentGroupsPage from './pages/StudentGroupsPage';
 import SwapGroupsPage from './pages/SwapGroupsPage';
 import PreferencesPage from './pages/PreferencesPage';
 import StudentPreferencesPage from './pages/StudentPreferencesPage';
+import ExtraHoursRequestsPage from './pages/ExtraHoursRequestsPage';
 
 /**
  * Module 8 pages. Only the Module 8 owner edits this file.
@@ -17,6 +18,7 @@ const routes = [
   { path: '/swap-groups', element: <SwapGroupsPage />, roles: ['normal_student'] },
   { path: '/preferences', element: <PreferencesPage />, roles: ['advising_student'] },
   { path: '/advising-students/:id/preferences', element: <StudentPreferencesPage />, roles: ['advisor', 'coordinator'] }, // req 58
+  { path: '/extra-hours-requests', element: <ExtraHoursRequestsPage />, roles: ['advisor', 'coordinator'] }, // reqs 83-87, 96
 ];
 
 export default routes;
