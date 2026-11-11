@@ -10,7 +10,13 @@ import {
   listAdvisingStudents,
   getAdvisingStudent,
 } from '../controllers/m05-advisors.controller.js';
-import { listSlotChangeRequests, slotChangeFilterOptions, getSlotChangeRequest } from '../controllers/m05-slot-changes.controller.js';
+import {
+  listSlotChangeRequests,
+  slotChangeFilterOptions,
+  getSlotChangeRequest,
+  getSlotChangeAlternatives,
+  decideSlotChangeRequest,
+} from '../controllers/m05-slot-changes.controller.js';
 
 /**
  * MODULE 5: Advisor Management  -  mounted at /api/advisors
@@ -27,6 +33,8 @@ import { listSlotChangeRequests, slotChangeFilterOptions, getSlotChangeRequest }
  *   43-45 GET /api/advisors/slot-change-requests?search=&status=&advisor=&course=&from=&to=&page=&limit=
  *   45 GET    /api/advisors/slot-change-requests/filter-options  -> { courses, advisors }
  *   46 GET    /api/advisors/slot-change-requests/:id  -> { request }
+ *   47 GET    /api/advisors/slot-change-requests/:id/alternatives -> { current, alternatives, weekSessions }
+ *   48 POST   /api/advisors/slot-change-requests/:id/decision  { decision: approve|reject, replacementGroupId?, responseNote? }
  */
 const router = Router();
 
@@ -47,6 +55,8 @@ router.patch('/students/:id/advisor', ...coordinator, assignAdvisor);
 router.get('/slot-change-requests', ...staff, listSlotChangeRequests);
 router.get('/slot-change-requests/filter-options', ...staff, slotChangeFilterOptions);
 router.get('/slot-change-requests/:id', ...staff, getSlotChangeRequest);
+router.get('/slot-change-requests/:id/alternatives', ...staff, getSlotChangeAlternatives);
+router.post('/slot-change-requests/:id/decision', ...staff, decideSlotChangeRequest);
 router.delete('/:email', ...coordinator, removeAdvisor);
 
 export default router;
