@@ -4,6 +4,7 @@ import {
   PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, ConfirmDialog, Pagination, EmptyState, Spinner, Alert, useToast,
 } from '../../../components/ui';
 import PaymentHistoryCard from '../components/PaymentHistoryCard';
+import ExtraHoursHistoryDrawer from '../components/ExtraHoursHistoryDrawer';
 
 const PAGE_SIZE = 20;
 const KIND_LABELS = { repeated: 'Repeated course', new: 'New course' };
@@ -107,12 +108,16 @@ function DeferredCharge({ charge }) {
   );
 }
 
-/** One approved request: its itemized courses, total credit hours, total cost and settlement. */
+const DECISION_LABELS = { approved: 'Approved', paid: 'Paid', rejected: 'Rejected' };
+
+/** One request: its itemized courses, total credit hours, total cost, settlement and history. */
 function ExtraHoursRequestCard({ request }) {
   const courses = request.courses ?? []; // older requests have no itemized courses
   const totalHours = courses.reduce((sum, c) => sum + c.creditHours, 0);
   const [settlementStatus, setSettlementStatus] = useState(request.settlementStatus);
   const [deferredCharge, setDeferredCharge] = useState(request.deferredCharge);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const status = settlementStatus ?? DECISION_LABELS[request.status];
 
   const onDeferred = (data) => {
     setSettlementStatus(data.request.settlementStatus);
@@ -124,8 +129,16 @@ function ExtraHoursRequestCard({ request }) {
       <CardHeader
         title={`Extra-hours request ${request.reference ?? ''}`}
         icon="file"
-        action={settlementStatus ? <StatusBadge status={settlementStatus} /> : null}
+        action={
+          <div className="ot-row">
+            {status && <StatusBadge status={status} />}
+            <Button size="sm" variant="ghost" icon="clock" onClick={() => setHistoryOpen(true)}>
+              History
+            </Button>
+          </div>
+        }
       />
+      <ExtraHoursHistoryDrawer requestId={request._id} open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <div className="ot-col">
         <DataTable columns={COLUMNS} rows={courses} rowKey={(c) => `${c.course?._id}-${c.kind}`} />
         <div className="ot-grid ot-grid--2">
@@ -139,7 +152,7 @@ function ExtraHoursRequestCard({ request }) {
   );
 }
 
-/** Reqs 88, 90, 92: the advising student's Coordinator-approved extra-hours requests, itemized, and their settlement. */
+/** Reqs 88, 90, 92, 95: the advising student's decided extra-hours requests, itemized, their settlement and history. */
 export default function MyExtraHoursPage() {
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);
@@ -160,12 +173,12 @@ export default function MyExtraHoursPage() {
 
   return (
     <>
-      <PageHeader title="My extra hours" subtitle="Extra-hours requests approved by the Coordinator." />
+      <PageHeader title="My extra hours" subtitle="Extra-hours requests the Coordinator has decided on." />
       {error && <Alert tone="danger">{error}</Alert>}
       {loading && <Spinner label="Loading your requests…" />}
       {!loading && !error && data.items.length === 0 && (
         <Card>
-          <EmptyState icon="file" title="No approved extra-hours requests" description="Requests appear here once the Coordinator approves them." />
+          <EmptyState icon="file" title="No decided extra-hours requests" description="Requests appear here once the Coordinator approves or rejects them." />
         </Card>
       )}
       {!loading && !error && data.items.length > 0 && (
