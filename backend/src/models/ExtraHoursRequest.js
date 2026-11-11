@@ -29,6 +29,7 @@ const extraHoursRequestSchema = new Schema(
   {
     student: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     advisor: { type: Schema.Types.ObjectId, ref: 'User', default: null }, // who requested it (req 83)
+    term: { type: Schema.Types.ObjectId, ref: 'Term', default: null }, // the term the hours are for (req 83)
     requestDetails: { type: String }, // e.g. "5 extra hours for CSEN 503"
 
     // The itemized cost the student sees (req 88). `amount` is the total of the subtotals.
@@ -51,10 +52,20 @@ const extraHoursRequestSchema = new Schema(
     reference: { type: String, trim: true }, // e.g. "EH-0012"
     status: {
       type: String,
-      enum: ['pending', 'approved', 'rejected', 'paid'],
+      enum: ['pending', 'approved', 'rejected', 'paid', 'withdrawn'], // withdrawn: by the Advisor before approval (req 96)
       default: 'pending',
       required: true
     },
+
+    // The eligibility checks made when the Advisor sent it (req 83), shown to the Coordinator (req 84)
+    checks: {
+      standardAllowance: { type: Number, default: null }, // hours allowed without extra hours
+      maxAllowed: { type: Number, default: null }, // the most this student may reach with extra hours
+      requestedHours: { type: Number, default: null },
+      onProbation: { type: Boolean, default: false },
+      graduatingWithinYear: { type: Boolean, default: false }, // has an Accepted graduation plan (Module 10)
+    },
+    withdrawnAt: { type: Date, default: null }, // req 96
 
     // The Coordinator's answer (req 87)
     decision: {
