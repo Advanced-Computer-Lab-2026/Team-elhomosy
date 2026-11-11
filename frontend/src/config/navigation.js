@@ -50,6 +50,7 @@ export const NAV_BY_ROLE = {
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     { id: "student-groups", label: "Student Groups", icon: "layers", to: "/student-groups" },
     { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
+    { id: "extra-hours-requests", label: "Extra-Hours Requests", icon: "clock", to: "/extra-hours-requests" }, // Module 8, reqs 84-87
     { id: "extra-hours", label: "Extra-Hours Records", icon: "file", to: "/extra-hours" },
     notifications,
     profile,
@@ -60,6 +61,7 @@ export const NAV_BY_ROLE = {
     { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
     { id: "slot-change-requests", label: "Slot-change Requests", icon: "swap", to: "/slot-change-requests" },
     { id: "advising-schedules", label: "Advising Schedules", icon: "checkCircle", to: "/advising-schedules" },
+    { id: "extra-hours-requests", label: "Extra-Hours Requests", icon: "clock", to: "/extra-hours-requests" }, // Module 8, reqs 83, 96
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     notifications,
     profile,

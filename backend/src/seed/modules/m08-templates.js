@@ -1,4 +1,5 @@
-import { Course, CourseOffering, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
+import { Course, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
+import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
 import { env } from '../../config/env.js';
 // Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
@@ -83,6 +84,22 @@ const SWAP_REQUESTS = [
   { student: 'Ziad Hisham', desired: ['7CS2', '7CS3'], status: 'Open', daysAgo: 2 },
   { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Withdrawn', daysAgo: 9, withdrawnDaysAgo: 6 },
   { student: 'Habiba Walid', desired: ['7DMET2', '7DMET3'], status: 'Open', daysAgo: 1 },
+];
+
+// Extra-hours requests (reqs 83-87, 96), on top of Module 3's EH-0021..EH-0026 (pending / approved / paid / deferred),
+// so the Coordinator's decision filter also has a Rejected and a Withdrawn one. Kinds: repeated EGP 1,000/h, new EGP 800/h.
+const EXTRA_HOURS = [
+  {
+    reference: 'EH-0027', student: 'Hamza Wael', status: 'rejected', daysAgo: 8,
+    courses: [{ code: 'CSEN 703', kind: 'new' }],
+    note: 'Hamza is on probation (GPA 3.95), so extra hours are not allowed.',
+    checks: { standardAllowance: 18, maxAllowed: 18, requestedHours: 0, onProbation: true, graduatingWithinYear: false },
+  },
+  {
+    reference: 'EH-0028', student: 'Farida Mostafa', status: 'withdrawn', daysAgo: 5,
+    courses: [{ code: 'CSEN 301', kind: 'repeated' }],
+    checks: { standardAllowance: 34, maxAllowed: 34, requestedHours: 0, onProbation: false, graduatingWithinYear: false },
+  },
 ];
 
 // Extra normal students who are NOT in any study group yet, to demo assigning (req 30) on the Student groups page.
@@ -315,6 +332,43 @@ export default async function seed(ctx) {
     if (row.status === 'Open') openIds.push(student._id);
   }
   await SwapRequest.insertMany(swapDocs, { timestamps: false });
+  // ---- Extra-hours requests (reqs 83-87, 96) ----
+  const extraDocs = [];
+  for (const row of EXTRA_HOURS) {
+    const student = advisingByName[row.student];
+    const courses = row.courses.map((c) => ({ course: ctx.courseByCode[c.code], kind: c.kind })).filter((c) => c.course);
+    if (!student || courses.length !== row.courses.length) {
+      console.warn(`  ! Module 8 seed: skipped extra-hours request ${row.reference} (student or course missing)`);
+      continue;
+    }
+    const items = courses.map((c) => ({
+      course: c.course._id,
+      creditHours: c.course.creditHours,
+      kind: c.kind,
+      pricePerHour: EXTRA_HOUR_PRICES[c.kind],
+      subtotal: c.course.creditHours * EXTRA_HOUR_PRICES[c.kind],
+    }));
+    const at = new Date(Date.now() - row.daysAgo * DAY);
+    const later = new Date(at.getTime() + DAY);
+    extraDocs.push({
+      student: student._id,
+      advisor: student.student.assignedAdvisor,
+      term: term._id,
+      reference: row.reference,
+      requestDetails: items.map((c, i) => `${c.creditHours} extra hours for ${row.courses[i].code}`).join(', '),
+      courses: items,
+      amount: items.reduce((sum, c) => sum + c.subtotal, 0),
+      status: row.status,
+      checks: { ...row.checks, requestedHours: items.reduce((sum, c) => sum + c.creditHours, 0) },
+      ...(row.status === 'rejected' && { decision: { by: ctx.coordinator._id, at: later, note: row.note } }),
+      ...(row.status === 'withdrawn' && { withdrawnAt: later }),
+      createdAt: at,
+      updatedAt: later,
+    });
+  }
+  await ExtraHoursRequest.deleteMany({ reference: { $in: EXTRA_HOURS.map((r) => r.reference) } });
+  await ExtraHoursRequest.insertMany(extraDocs, { timestamps: false });
+
   // Their workflow status comes from the open request (derived, never typed in)
   await User.updateMany(
     { _id: { $in: openIds } },
