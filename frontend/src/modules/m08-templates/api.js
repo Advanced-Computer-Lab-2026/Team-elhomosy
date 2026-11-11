@@ -49,3 +49,9 @@ export const fetchMySwapRequests = () => api.get('/templates/swap-requests/me').
 export const submitSwapRequest = (desiredGroups) => api.post('/templates/swap-requests', { desiredGroups }).then((r) => r.data.request);
 // Req 39
 export const withdrawSwapRequest = (id) => api.patch(`/templates/swap-requests/${id}/withdraw`).then((r) => r.data.request);
+
+// Req 36: open swap requests I can accept -> { term, items: [{ _id, fromGroup, desiredGroups, yourGroup, schedule, submittedAt, mutual }] }
+// (the requester's identity is never sent)
+export const fetchAvailableSwapRequests = () => api.get('/templates/swap-requests/available').then((r) => r.data);
+// Req 37: accept one; both students exchange groups -> { studyGroup, previousGroup }
+export const completeSwapRequest = (id) => api.post(`/templates/swap-requests/${id}/complete`).then((r) => r.data);
