@@ -90,11 +90,12 @@ export const getMyWallet = asyncHandler(async (req, res) => {
  */
 export const getMyExtraHoursRequests = asyncHandler(async (req, res) => {
   const { page, limit, skip } = paging(req.query);
-  const filter = { student: req.user._id, status: { $in: ['approved', 'paid'] } };
+  // Rejected requests are listed too, so the student sees the Coordinator's decision (req 95). Pending ones are not.
+  const filter = { student: req.user._id, status: { $in: ['approved', 'paid', 'rejected'] } };
 
   const [items, total] = await Promise.all([
     ExtraHoursRequest.find(filter)
-      .select('reference courses amount settlementOption settlementStatus createdAt')
+      .select('reference courses amount status settlementOption settlementStatus createdAt')
       .populate('courses.course', 'code name')
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -137,6 +138,79 @@ export const getMyPaymentHistory = asyncHandler(async (req, res) => {
   ]);
 
   res.json({ items, total, page, limit });
+});
+
+// ---------------------------------------------------------------- GET /api/profile/extra-hours-requests/:id/history  (req 95)
+
+const REQUEST_DECISION_LABELS = { approved: 'Approved', paid: 'Approved', rejected: 'Rejected' };
+const RECORD_EVENT_LABELS = {
+  [SETTLEMENT_OPTIONS.PAY_NOW]: {
+    [FINANCIAL_STATUSES.PENDING]: 'Payment started',
+    [FINANCIAL_STATUSES.PAID]: SETTLEMENT_STATUSES.PAID,
+    [FINANCIAL_STATUSES.FAILED]: SETTLEMENT_STATUSES.FAILED,
+    [FINANCIAL_STATUSES.CANCELLED]: SETTLEMENT_STATUSES.CANCELLED,
+    [FINANCIAL_STATUSES.REFUNDED]: SETTLEMENT_STATUSES.REFUNDED,
+  },
+  [SETTLEMENT_OPTIONS.NEXT_INSTALLMENT]: {
+    [FINANCIAL_STATUSES.OUTSTANDING]: SETTLEMENT_STATUSES.DEFERRED,
+    [FINANCIAL_STATUSES.CANCELLED]: SETTLEMENT_STATUSES.CANCELLED,
+  },
+};
+const personView = (p) => (p ? { fullName: p.fullName, role: p.role } : null);
+
+/**
+ * The status and decision history of one extra-hours request, oldest first: submitted, the Coordinator's decision
+ * and note, Awaiting Payment Choice, then every payment and deferred-charge change (Paid, Deferred to Next
+ * Installment, Failed, Cancelled, Refunded). Students see only their own requests, Advisors their students' requests,
+ * the Coordinator every request.
+ */
+export const getExtraHoursRequestHistory = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
+
+  const request = await ExtraHoursRequest.findById(req.params.id)
+    .populate('student', 'fullName student.studentId student.assignedAdvisor')
+    .populate('advisor', 'fullName role')
+    .populate('decision.by', 'fullName role')
+    .lean();
+
+  const me = req.user;
+  const isMe = (id) => id && String(id) === String(me._id);
+  const allowed =
+    me.role === ROLES.COORDINATOR ||
+    (me.role === ROLES.STUDENT && isMe(request?.student?._id)) ||
+    (me.role === ROLES.ADVISOR && (isMe(request?.advisor?._id) || isMe(request?.student?.student?.assignedAdvisor)));
+  if (!request || !allowed) throw new ApiError(404, 'Extra-hours request not found');
+
+  const events = [{ at: request.createdAt, label: 'Submitted', by: personView(request.advisor), note: '' }];
+
+  const decision = REQUEST_DECISION_LABELS[request.status];
+  if (decision) {
+    const decidedAt = request.decision?.at ?? request.updatedAt; // older requests have no decision date
+    events.push({ at: decidedAt, label: decision, by: personView(request.decision?.by), note: request.decision?.note ?? '' });
+    if (decision === 'Approved' && request.settlementStatus) {
+      events.push({ at: decidedAt, label: SETTLEMENT_STATUSES.AWAITING_CHOICE, by: null, note: '' });
+    }
+  }
+
+  const records = await FinancialRecord.find({ request: request._id }).populate('history.by', 'fullName role').lean();
+  for (const record of records) {
+    for (const h of record.history ?? []) {
+      const label = RECORD_EVENT_LABELS[record.settlementOption]?.[h.status];
+      if (label) events.push({ at: h.at, label, by: personView(h.by), note: h.note ?? '', reference: record.reference });
+    }
+  }
+  events.sort((a, b) => new Date(a.at) - new Date(b.at));
+
+  res.json({
+    request: {
+      _id: request._id,
+      reference: request.reference,
+      student: request.student ? { fullName: request.student.fullName, studentId: request.student.student?.studentId } : null,
+      amount: request.amount,
+      status: request.settlementStatus ?? REQUEST_DECISION_LABELS[request.status] ?? 'Pending',
+    },
+    events,
+  });
 });
 
 // ---------------------------------------------------------------- PATCH /api/profile/my-extra-hours/:id/choice  (req 90)

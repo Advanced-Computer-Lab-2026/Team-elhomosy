@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { protect, authorize, requireStudentType } from '../middleware/auth.js';
+import { protect, authorize, requireStudentType, requireActiveAdvisor } from '../middleware/auth.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
-import { getMyProfile, getMyAdvisor, getMyWallet, getMyExtraHoursRequests, getMyPaymentHistory, chooseSettlementOption, confirmNextInstallment, listUsers, setAccountStatus, listExtraHoursRecords } from '../controllers/m03-profile.controller.js';
+import { getMyProfile, getMyAdvisor, getMyWallet, getMyExtraHoursRequests, getMyPaymentHistory, getExtraHoursRequestHistory, chooseSettlementOption, confirmNextInstallment, listUsers, setAccountStatus, listExtraHoursRecords } from '../controllers/m03-profile.controller.js';
 
 /**
  * MODULE 3: Profile, Accounts & Wallet  -  mounted at /api/profile
@@ -15,6 +15,7 @@ import { getMyProfile, getMyAdvisor, getMyWallet, getMyExtraHoursRequests, getMy
  *   90 PATCH /api/profile/my-extra-hours/:id/choice { option } -> pay now or next installment   <- done
  *   92 POST  /api/profile/my-extra-hours/:id/confirm-installment -> deferred charge             <- done
  *   97 GET   /api/profile/my-payments?page=&limit= -> my payments and deferred charges          <- done
+ *   95 GET   /api/profile/extra-hours-requests/:id/history -> status + decision history         <- done
  *   10 GET   /api/profile/users?search=&role=&status=&page= -> every account (admin)            <- done
  *   10 PATCH /api/profile/users/:id/status { isActive } (admin)                                <- done
  *   98 GET   /api/profile/extra-hours?search=&status=&page=&limit= -> records (coordinator/admin) <- done
@@ -30,6 +31,15 @@ router.get('/my-extra-hours', protect, requireStudentType(STUDENT_TYPES.ADVISING
 router.get('/my-payments', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyPaymentHistory);
 router.patch('/my-extra-hours/:id/choice', protect, requireStudentType(STUDENT_TYPES.ADVISING), chooseSettlementOption);
 router.post('/my-extra-hours/:id/confirm-installment', protect, requireStudentType(STUDENT_TYPES.ADVISING), confirmNextInstallment);
+// Advising students (own), Advisors (their students) and the Coordinator. The controller checks whose request it is.
+router.get(
+  '/extra-hours-requests/:id/history',
+  protect,
+  authorize(ROLES.STUDENT, ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+  (req, res, next) => (req.user.role === ROLES.STUDENT ? requireStudentType(STUDENT_TYPES.ADVISING)(req, res, next) : next()),
+  getExtraHoursRequestHistory
+);
 router.get('/users', protect, authorize(ROLES.ADMIN), listUsers);
 router.patch('/users/:id/status', protect, authorize(ROLES.ADMIN), setAccountStatus);
 router.get('/extra-hours', protect, authorize(ROLES.COORDINATOR, ROLES.ADMIN), listExtraHoursRecords);

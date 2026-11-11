@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import { PageHeader, Card, CardHeader, DataTable, Pagination, Badge, EmptyState, Alert, SearchBar, FilterBar } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
+import ExtraHoursHistoryDrawer from '../components/ExtraHoursHistoryDrawer';
 
 const PAGE_SIZE = 20;
 
@@ -30,6 +32,8 @@ const COLUMNS = [
 ];
 
 export default function ExtraHoursRecordsPage() {
+  const { user } = useAuth();
+  const [historyFor, setHistoryFor] = useState(null); // req 95: the Coordinator opens a request's history
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -84,11 +88,13 @@ export default function ExtraHoursRecordsPage() {
             rows={data.items}
             loading={loading}
             roomy
+            onRowClick={user?.role === 'coordinator' ? (r) => setHistoryFor(r._id) : undefined}
             empty={<EmptyState icon="wallet" title="No records found" description="Extra-hours financial records will appear here." />}
           />
           {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
         </Card>
       </div>
+      <ExtraHoursHistoryDrawer requestId={historyFor} open={Boolean(historyFor)} onClose={() => setHistoryFor(null)} />
     </>
   );
 }
