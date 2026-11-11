@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { protect, authorize, requireStudentType } from '../middleware/auth.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import { getMyProfile, getMyAdvisor, getMyWallet, getMyExtraHoursRequests, getMyPaymentHistory, chooseSettlementOption, confirmNextInstallment, listUsers, setAccountStatus, listExtraHoursRecords } from '../controllers/m03-profile.controller.js';
+import { getMyPaymentDocument } from '../controllers/m03-payments.controller.js';
 
 /**
  * MODULE 3: Profile, Accounts & Wallet  -  mounted at /api/profile
@@ -28,6 +29,7 @@ router.get('/advisor', protect, requireStudentType(STUDENT_TYPES.ADVISING), getM
 router.get('/wallet', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyWallet);
 router.get('/my-extra-hours', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyExtraHoursRequests);
 router.get('/my-payments', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyPaymentHistory);
+router.get('/my-payments/:id/document', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyPaymentDocument); // req 94
 router.patch('/my-extra-hours/:id/choice', protect, requireStudentType(STUDENT_TYPES.ADVISING), chooseSettlementOption);
 router.post('/my-extra-hours/:id/confirm-installment', protect, requireStudentType(STUDENT_TYPES.ADVISING), confirmNextInstallment);
 router.get('/users', protect, authorize(ROLES.ADMIN), listUsers);
