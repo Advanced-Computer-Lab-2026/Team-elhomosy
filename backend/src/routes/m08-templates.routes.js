@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { protect, authorize, requireActiveAdvisor, requireStudentType } from '../middleware/auth.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import {
-  assignStudents, createSwapRequest, createTemplate, getMyPreferences, getMySwapRequests, getStudentPreferences, getSwapDestinations, getTemplate, getTemplateOptions, listGroupStudents, listTemplates, saveMyPreferences, updateTemplate, withdrawSwapRequest,
+  assignStudents, completeSwapRequest, createSwapRequest, createTemplate, getAvailableSwapRequests, getMyPreferences, getMySwapRequests, getStudentPreferences, getSwapDestinations, getTemplate, getTemplateOptions, listGroupStudents, listTemplates, saveMyPreferences, updateTemplate, withdrawSwapRequest,
 } from '../controllers/m08-templates.controller.js';
 
 /**
@@ -24,6 +24,8 @@ import {
  *   35 POST  /api/templates/swap-requests { desiredGroups: [templateId] }   (normal student) submit a swap request
  *   38 GET   /api/templates/swap-requests/me   my swap requests with their groups and statuses
  *   39 PATCH /api/templates/swap-requests/:id/withdraw   withdraw my open swap request
+ *   36 GET   /api/templates/swap-requests/available   open requests I can accept (requester identity hidden)
+ *   37 POST  /api/templates/swap-requests/:id/complete   accept one: both students exchange groups atomically
  */
 const router = Router();
 
@@ -36,6 +38,8 @@ router.put('/preferences/me', protect, requireStudentType(STUDENT_TYPES.ADVISING
 router.get('/preferences/:studentId', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), requireActiveAdvisor, getStudentPreferences);
 router.get('/swap-destinations', protect, requireStudentType(STUDENT_TYPES.NORMAL), getSwapDestinations);
 router.get('/swap-requests/me', protect, requireStudentType(STUDENT_TYPES.NORMAL), getMySwapRequests);
+router.get('/swap-requests/available', protect, requireStudentType(STUDENT_TYPES.NORMAL), getAvailableSwapRequests);
+router.post('/swap-requests/:id/complete', protect, requireStudentType(STUDENT_TYPES.NORMAL), completeSwapRequest);
 router.post('/swap-requests', protect, requireStudentType(STUDENT_TYPES.NORMAL), createSwapRequest);
 router.patch('/swap-requests/:id/withdraw', protect, requireStudentType(STUDENT_TYPES.NORMAL), withdrawSwapRequest);
 router.get('/options', protect, authorize(ROLES.COORDINATOR), getTemplateOptions);

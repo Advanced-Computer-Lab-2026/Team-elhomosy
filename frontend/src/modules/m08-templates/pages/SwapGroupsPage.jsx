@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, DataTable, EmptyState, KeyValue, Modal, PageHeader, Spinner, Tag, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { DAYS } from '../../../constants/enums';
-import { fetchMySwapRequests, fetchSwapDestinations, submitSwapRequest, withdrawSwapRequest } from '../api';
+import { completeSwapRequest, fetchAvailableSwapRequests, fetchMySwapRequests, fetchSwapDestinations, submitSwapRequest, withdrawSwapRequest } from '../api';
 import { shortDay, toCalendarSessions } from '../schedule';
 import WeekGrid from '../components/WeekGrid';
 import MiniWeek from '../components/MiniWeek';
@@ -43,12 +43,17 @@ function lastChange(r) {
  * Req 35: choose one or more of them and send ONE swap request; the current group and schedule are added by the server.
  * Req 38: the student's swap requests with their groups and statuses (Open, Completed, Withdrawn, Expired).
  * Req 39: withdraw the open request.
+ * Req 36: open requests from other groups that want MY group (who sent them is never shown); "mutual" ones first.
+ * Req 37: accept one: the two students exchange groups and every slot.
  * After the swap deadline the groups can still be compared, but no request can be sent.
  */
 export default function SwapGroupsPage() {
   const toast = useToast();
   const [data, setData] = useState(null); // swap destinations (req 34)
   const [requests, setRequests] = useState(null); // my swap requests (req 38)
+  const [available, setAvailable] = useState(null); // requests I can accept (req 36)
+  const [toAccept, setToAccept] = useState(null);
+  const [theirSchedule, setTheirSchedule] = useState(null); // a request whose group's week is shown
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null); // a group shown in full
   const [chosen, setChosen] = useState(() => new Set()); // desired group ids for a new request
@@ -60,10 +65,11 @@ export default function SwapGroupsPage() {
 
   const load = useCallback(
     () =>
-      Promise.all([fetchSwapDestinations(), fetchMySwapRequests()])
-        .then(([d, r]) => {
+      Promise.all([fetchSwapDestinations(), fetchMySwapRequests(), fetchAvailableSwapRequests()])
+        .then(([d, r, a]) => {
           setData(d);
           setRequests(r);
+          setAvailable(a.items);
         })
         .catch((err) => setError(errorMessage(err))),
     []
@@ -119,8 +125,26 @@ export default function SwapGroupsPage() {
     }
   };
 
+  const accept = async () => {
+    setBusy(true);
+    setActionError('');
+    try {
+      const res = await completeSwapRequest(toAccept._id);
+      toast(`Swap completed: you are now in ${res.studyGroup}`);
+      setToAccept(null);
+      setChosen(new Set());
+      await load();
+    } catch (err) {
+      setActionError(errorMessage(err));
+      await load(); // e.g. someone else accepted it first: refresh the list
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const closeDialogs = () => {
     setConfirmSend(false);
+    setToAccept(null);
     setToWithdraw(null);
     setActionError('');
   };
@@ -187,6 +211,50 @@ export default function SwapGroupsPage() {
                 A student in one of these groups can accept it. You can't send another request while this one is open.
               </span>
             </Card>
+          )}
+
+          {/* Req 36: requests from other groups that want my group */}
+          {available?.length > 0 && (
+            <>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Swap requests you can accept</h2>
+              <div className="ot-grid ot-grid--2" style={{ gap: 'var(--space-4)', alignItems: 'start' }}>
+                {available.map((a) => {
+                  const summary = weekSummary(a.schedule);
+                  return (
+                    <Card key={a._id} style={a.mutual ? { boxShadow: '0 0 0 2px var(--purple)' } : undefined}>
+                      <CardHeader
+                        title={`A student in ${a.fromGroup.studyGroup} wants your group`}
+                        icon="swap"
+                        action={a.mutual ? <Badge tone="purple">Mutual match</Badge> : null}
+                      />
+                      <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
+                        <div className="ot-grid ot-grid--3">
+                          <KeyValue label="You would move to" icon="users" value={a.fromGroup.studyGroup} />
+                          <KeyValue label="Days off there" icon="moon" value={daysOffText(summary)} />
+                          <KeyValue label="Sent" icon="calendar" value={formatDate(a.submittedAt)} />
+                        </div>
+                        {a.mutual && (
+                          <span className="ot-muted" style={{ fontSize: 13 }}>
+                            You also asked for {a.fromGroup.studyGroup}.
+                          </span>
+                        )}
+                        <MiniWeek sessions={summary.sessions} courses={courses} />
+                        <div className="ot-row" style={{ justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
+                          <Button size="sm" icon="eye" onClick={() => setTheirSchedule({ ...a, summary })}>
+                            View full schedule
+                          </Button>
+                          {!closed && (
+                            <Button size="sm" variant="primary" icon="check" onClick={() => setToAccept(a)}>
+                              Accept swap
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </>
           )}
 
           {closed && (
@@ -336,6 +404,27 @@ export default function SwapGroupsPage() {
         <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
           <span>
             Move from <strong>{current?.studyGroup}</strong> to <strong>{groupsText(chosenGroups)}</strong>.
+          </span>
+          {actionError && <Alert tone="danger">{actionError}</Alert>}
+        </div>
+      </ConfirmDialog>
+
+      {/* The week of the group a request comes from */}
+      <Modal
+        open={Boolean(theirSchedule)}
+        onClose={() => setTheirSchedule(null)}
+        icon="calendar"
+        title={theirSchedule ? `${theirSchedule.fromGroup.studyGroup} schedule` : ''}
+        description={theirSchedule ? `Days off: ${daysOffText(theirSchedule.summary)} · Earliest start ${theirSchedule.summary.earliest} · Latest end ${theirSchedule.summary.latest}` : ''}
+        width={1080}
+      >
+        {theirSchedule && <WeekGrid sessions={theirSchedule.summary.sessions} showRooms />}
+      </Modal>
+
+      <ConfirmDialog open={Boolean(toAccept)} onClose={closeDialogs} onConfirm={accept} loading={busy} tone="primary" title="Accept swap?" confirmLabel="Accept swap">
+        <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
+          <span>
+            Move from <strong>{current?.studyGroup}</strong> to <strong>{toAccept?.fromGroup.studyGroup}</strong>.
           </span>
           {actionError && <Alert tone="danger">{actionError}</Alert>}
         </div>
