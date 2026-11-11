@@ -28,6 +28,8 @@ import {
  * Req 97: two requests that are already settled, so the payment history has data:
  *  - EH-0024 Jana Tamer: deferred to the next installment (outstanding deferred charge)
  *  - EH-0025 Rana Magdy: a failed sandbox-gateway attempt, then a successful one (paid)
+ *
+ * Req 95: EH-0026 Seif Abdelrahman, rejected by the Coordinator with a note, so the decision history shows a rejection.
  */
 
 // Student full name -> wallet history, oldest first. credit = refund, debit = payment (EGP).
@@ -85,6 +87,18 @@ const EXTRA_HOURS_REQUESTS = [
     courses: [{ code: 'DMET 704', creditHours: 3, kind: 'new' }],
     settlement: { kind: 'gateway', daysAgo: 5 },
   },
+  {
+    reference: 'EH-0026',
+    studentName: 'Seif Abdelrahman',
+    approved: false,
+    rejectedNote:
+      'Rejected: Seif does not graduate within one year, so at most 3 hours above the standard allowance can be added (req 83). Please request 3 hours or fewer.',
+    daysAgo: 4,
+    courses: [
+      { code: 'CSEN 502', creditHours: 2, kind: 'new' },
+      { code: 'CSEN 403', creditHours: 3, kind: 'repeated' },
+    ],
+  },
 ];
 
 // Emails of the accounts that start deactivated (req 10).
@@ -93,11 +107,15 @@ const DEACTIVATED = ['karim.fathy@student.guc.edu.eg', 'tarek.nabil@guc.edu.eg']
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (n) => new Date(Date.now() - n * DAY);
 
-/** Only touches the requests listed above, so it is safe to run twice. */
-export async function seedExtraHoursRequests({ advisingStudents, courseByCode, coordinator }) {
+/**
+ * Only touches the requests listed above, so it is safe to run twice.
+ * `only` limits it to some references, e.g. ['EH-0026'], so the others (and their test changes) are left alone.
+ */
+export async function seedExtraHoursRequests({ advisingStudents, courseByCode, coordinator, only }) {
   const studentByName = Object.fromEntries(advisingStudents.map((s) => [s.fullName, s]));
+  const list = only ? EXTRA_HOURS_REQUESTS.filter((r) => only.includes(r.reference)) : EXTRA_HOURS_REQUESTS;
 
-  const rows = EXTRA_HOURS_REQUESTS.map((r) => {
+  const rows = list.map((r) => {
     const student = studentByName[r.studentName];
     const courses = r.courses.map((c) => {
       const pricePerHour = EXTRA_HOUR_PRICES[c.kind];
@@ -116,16 +134,18 @@ export async function seedExtraHoursRequests({ advisingStudents, courseByCode, c
       courses,
       amount: courses.reduce((sum, c) => sum + c.subtotal, 0),
       reference: r.reference,
-      status: r.approved ? 'approved' : 'pending',
+      status: r.approved ? 'approved' : r.rejectedNote ? 'rejected' : 'pending',
       settlementStatus: r.approved ? SETTLEMENT_STATUSES.AWAITING_CHOICE : null,
-      ...(r.approved && { decision: { by: coordinator._id, at: decidedAt, note: 'Approved.' } }),
+      ...((r.approved || r.rejectedNote) && {
+        decision: { by: coordinator._id, at: decidedAt, note: r.approved ? 'Approved.' : r.rejectedNote },
+      }),
       ...(settled && { ...settled, activatedAt: settledAt }),
       createdAt: daysAgo(r.daysAgo + 2),
     };
   });
 
   // Remove the earlier copies of these requests and their financial records first.
-  const references = EXTRA_HOURS_REQUESTS.map((r) => r.reference);
+  const references = list.map((r) => r.reference);
   const old = await ExtraHoursRequest.find({ reference: { $in: references } }).select('_id').lean();
   await FinancialRecord.deleteMany({ request: { $in: old.map((r) => r._id) } });
   await ExtraHoursRequest.deleteMany({ reference: { $in: references } });
@@ -133,7 +153,7 @@ export async function seedExtraHoursRequests({ advisingStudents, courseByCode, c
 
   // Req 97: the financial records of the settled requests
   const records = [];
-  for (const r of EXTRA_HOURS_REQUESTS.filter((x) => x.settlement)) {
+  for (const r of list.filter((x) => x.settlement)) {
     const request = inserted.find((x) => x.reference === r.reference);
     const at = daysAgo(r.settlement.daysAgo);
     const base = { request: request._id, student: request.student, amount: request.amount };
