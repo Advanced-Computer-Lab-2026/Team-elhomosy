@@ -6,6 +6,7 @@ import { DAYS, GUC_SLOTS, MAJORS, NORMAL_WORKFLOW_STATUSES, ROLES, SLOT_TYPES, S
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, studentSearch, toArray } from '../utils/query.js';
+import { createNotification, NOTIFICATION_TYPES } from '../utils/notify.js';
 
 /**
  * MODULE 8: Schedule Templates & Preferences.
@@ -1019,6 +1020,13 @@ export const createSwapRequest = asyncHandler(async (req, res) => {
     throw err;
   }
   await setWorkflow([req.user._id], 'Swap Request Open', 'Waiting for a student in a desired group to accept the swap');
+  await createNotification({
+    userId: req.user._id,
+    type: NOTIFICATION_TYPES.SWAP_REQUEST_OPEN,
+    title: 'Swap request sent',
+    message: `Your request to move from ${created.currentGroup.studyGroup} to ${created.desiredGroups.map((g) => g.studyGroup).join(', ')} is open.`,
+    link: '/swap-groups',
+  }).catch(() => {}); // a failed notification never undoes the request
 
   const [item] = await presentSwapRequests([created.toObject()]);
   res.status(201).json({ request: item });
@@ -1050,6 +1058,176 @@ export const withdrawSwapRequest = asyncHandler(async (req, res) => {
 
   const [item] = await presentSwapRequests([updated]);
   res.json({ request: item });
+});
+
+// ---------------------------------------------------------------- swap requests I can accept   (reqs 36, 37)
+
+const sameId = (a, b) => String(a?._id ?? a) === String(b?._id ?? b);
+
+/** The sorted course-code set of a schedule's entries ("CSEN 701,CSEN 703"). */
+async function courseCodesOf(entries, session = null) {
+  const courses = await Course.find({ _id: { $in: entries.map((e) => e.course) } }).select('code').session(session).lean();
+  return courses.map((c) => c.code).sort().join(',');
+}
+
+/** A normal student's processed standard schedule this term, with its template (null when there is none). */
+const processedScheduleOf = (studentId, term, session = null) =>
+  StudentSchedule.findOne({ student: studentId, term: term._id, kind: 'standard', template: { $ne: null }, status: 'processed' })
+    .populate('template', 'studyGroup groupNumber')
+    .session(session);
+
+/**
+ * GET /swap-requests/available (req 36): the open swap requests the logged-in normal student could accept.
+ * A request is shown only when: my current group is one of its desired groups, we have the exact same course-code set,
+ * the same term, and both schedules are processed. The requester's identity is never sent: only their group, its
+ * complete weekly schedule and their desired groups. Requests whose group I also asked for are "mutual" and come first.
+ */
+export const getAvailableSwapRequests = asyncHandler(async (req, res) => {
+  const term = await resolveTerm();
+  await expireOverdue(term);
+  const termInfo = { ...termSummary(term), swapDeadline: term.swapDeadline, swapOpen: swapOpen(term) };
+
+  const mine = await processedScheduleOf(req.user._id, term);
+  if (!mine) return res.json({ term: termInfo, items: [] });
+  const myCodes = await courseCodesOf(mine.entries);
+
+  const candidates = await SwapRequest.find({
+    term: term._id,
+    status: SWAP_STATUSES.OPEN,
+    student: { $ne: req.user._id },
+    'desiredGroups.template': mine.template._id,
+  })
+    .sort({ createdAt: 1 })
+    .lean();
+  const myOpen = await SwapRequest.findOne({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN }).lean();
+
+  const items = [];
+  for (const r of candidates) {
+    // Re-check against the requester's LIVE schedule: still in that group, still processed, same courses as mine
+    const theirs = await processedScheduleOf(r.student, term);
+    if (!theirs || !sameId(theirs.template._id, r.currentGroup.template)) continue;
+    if ((await courseCodesOf(theirs.entries)) !== myCodes) continue;
+
+    const group = await presentTemplate(theirs.template._id);
+    items.push({
+      _id: r._id,
+      fromGroup: { studyGroup: r.currentGroup.studyGroup, groupNumber: r.currentGroup.groupNumber },
+      desiredGroups: r.desiredGroups.map((g) => ({ studyGroup: g.studyGroup, groupNumber: g.groupNumber })),
+      yourGroup: { studyGroup: mine.template.studyGroup, groupNumber: mine.template.groupNumber },
+      schedule: group ? forStudent(group).entries : [], // the requester's group's complete weekly schedule
+      submittedAt: r.createdAt,
+      mutual: Boolean(myOpen?.desiredGroups.some((g) => sameId(g.template, r.currentGroup.template))),
+    });
+  }
+  items.sort((a, b) => Number(b.mutual) - Number(a.mutual));
+  res.json({ term: termInfo, items });
+});
+
+/**
+ * POST /swap-requests/:id/complete (req 37): the logged-in normal student accepts an open swap request and the two
+ * students exchange groups. Immediately before completing, everything is checked again: the deadline, the request is
+ * still Open, my group is still one of its desired groups, both schedules are processed in the same term with the exact
+ * same course-code set, and the requester is still in the group they asked from. Then, in ONE transaction, the request
+ * becomes Completed (only if it is still Open, so only the first valid completion wins) and both schedules swap their
+ * group, every lecture, tutorial and lab slot. Nothing else changes (the registered courses stay the same).
+ * Seats need no change: each group loses one student and gains one.
+ */
+export const completeSwapRequest = asyncHandler(async (req, res) => {
+  if (!isId(req.params.id)) throw new ApiError(400, 'Invalid swap request');
+  const term = await resolveTerm();
+  await expireOverdue(term);
+  if (!swapOpen(term)) throw new ApiError(403, 'The swap deadline has passed, so swaps can no longer be completed');
+
+  let result;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const request = await SwapRequest.findById(req.params.id).session(session);
+      if (!request || !sameId(request.term, term._id)) throw new ApiError(404, 'Swap request not found');
+      if (sameId(request.student, req.user._id)) throw new ApiError(400, "You can't accept your own swap request");
+      if (request.status !== SWAP_STATUSES.OPEN) throw new ApiError(409, `This request is already ${request.status.toLowerCase()}. Refresh the page`);
+
+      const mine = await processedScheduleOf(req.user._id, term, session);
+      if (!mine) throw new ApiError(400, 'Your schedule is not processed, so it cannot be swapped');
+      if (!request.desiredGroups.some((g) => sameId(g.template, mine.template._id))) {
+        throw new ApiError(403, 'Your group is not one of the groups this student asked for');
+      }
+      const theirs = await processedScheduleOf(request.student, term, session);
+      if (!theirs || !sameId(theirs.template._id, request.currentGroup.template)) {
+        throw new ApiError(409, "The other student's schedule changed since they asked, so this swap is no longer possible");
+      }
+      // (one at a time: operations inside a transaction must not run in parallel)
+      const myCodes = await courseCodesOf(mine.entries, session);
+      const theirCodes = await courseCodesOf(theirs.entries, session);
+      if (myCodes !== theirCodes || theirCodes !== request.courseCodes.join(',')) {
+        throw new ApiError(409, "Your courses and the other student's courses are no longer the same, so this swap is no longer possible");
+      }
+
+      // Only the first valid completion wins: the request must still be Open when we mark it Completed
+      const now = new Date();
+      const claimed = await SwapRequest.updateOne(
+        { _id: request._id, status: SWAP_STATUSES.OPEN },
+        { $set: { status: SWAP_STATUSES.COMPLETED, completedAt: now, completedBy: req.user._id } },
+        { session }
+      );
+      if (claimed.modifiedCount !== 1) throw new ApiError(409, 'Another student already accepted this request. Refresh the page');
+
+      // Exchange the two schedules' group and every slot. Each update only applies to the exact version we checked.
+      const plain = (s) => s.entries.map((e) => (e.toObject ? e.toObject() : e));
+      const myEntries = plain(mine);
+      const theirEntries = plain(theirs);
+      const moveTo = (schedule, template, entries) =>
+        StudentSchedule.updateOne(
+          { _id: schedule._id, version: schedule.version, template: schedule.template._id },
+          { $set: { template: template._id, groupNumber: template.groupNumber, entries, processedAt: now }, $inc: { version: 1 } },
+          { session }
+        );
+      const a = await moveTo(theirs, mine.template, myEntries);
+      const b = await moveTo(mine, theirs.template, theirEntries);
+      if (a.modifiedCount !== 1 || b.modifiedCount !== 1) throw new ApiError(409, 'One of the schedules changed meanwhile. Nothing was swapped; try again');
+
+      const done = { 'student.workflow.status': 'Swap Completed', 'student.workflow.blockingStep': null, 'student.workflow.updatedAt': now };
+      await User.updateOne({ _id: request.student }, { $set: { 'student.studyGroup': mine.template.studyGroup, ...done } }, { session });
+      await User.updateOne({ _id: req.user._id }, { $set: { 'student.studyGroup': theirs.template.studyGroup, ...done } }, { session });
+
+      // My own open request (if any) was made from my old group: it is completed by this swap when it asked for their
+      // group (a mutual match), otherwise it no longer makes sense and is withdrawn.
+      const myOpen = await SwapRequest.findOne({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN }).session(session);
+      if (myOpen) {
+        const mutual = myOpen.desiredGroups.some((g) => sameId(g.template, theirs.template._id));
+        myOpen.set(
+          mutual
+            ? { status: SWAP_STATUSES.COMPLETED, completedAt: now, completedBy: request.student }
+            : { status: SWAP_STATUSES.WITHDRAWN, withdrawnAt: now, withdrawnReason: `You moved to ${theirs.template.studyGroup} by accepting another swap` }
+        );
+        await myOpen.save({ session });
+      }
+
+      result = { requester: request.student, from: mine.template.studyGroup, to: theirs.template.studyGroup };
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  // Notifications (Module 2's types). Never undo a completed swap because a notification failed.
+  await Promise.allSettled([
+    createNotification({
+      userId: result.requester,
+      type: NOTIFICATION_TYPES.SWAP_COMPLETED,
+      title: 'Your swap request was accepted',
+      message: `You are now in ${result.from}. Your schedule was updated.`,
+      link: '/my-schedule',
+    }),
+    createNotification({
+      userId: req.user._id,
+      type: NOTIFICATION_TYPES.SWAP_COMPLETED,
+      title: 'Swap completed',
+      message: `You are now in ${result.to}. Your schedule was updated.`,
+      link: '/my-schedule',
+    }),
+  ]);
+
+  res.json({ studyGroup: result.to, previousGroup: result.from });
 });
 
 // ---------------------------------------------------------------- /api/templates/preferences/me   (req 57)
