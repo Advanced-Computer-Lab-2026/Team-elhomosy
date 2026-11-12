@@ -92,3 +92,31 @@ export async function sendProbationWarning(studentId) {
   const { data } = await api.post(`/notifications/probation-warnings/${studentId}/send`);
   return data.item;
 }
+
+// ---- Reqs 114, 115: an advising student's accepted graduation plan and exit-exam requests
+
+/** Returns the ACCEPTED plan { terms, totalCourses, totalHours, advisor, coordinatorNotes, ... } or null. */
+export async function fetchMyGraduationPlan() {
+  const { data } = await api.get('/notifications/my-graduation-plan');
+  return data.plan;
+}
+
+/** Returns my exit-exam requests, newest first: [{ course, status, reason, coordinatorNotes, decidedAt, ... }]. */
+export async function fetchMyExitExams() {
+  const { data } = await api.get('/notifications/my-exit-exams');
+  return data.items;
+}
+
+// ---- Req 121: advising deadline reminders (advisor, coordinator)
+
+/** `queryString` from useUrlFilters (search, status, page). Returns { items, total, page, limit, term, summary, lastReminder, nextReminder }. */
+export async function fetchDeadlineReminders(queryString = '') {
+  const { data } = await api.get(`/notifications/deadline-reminders?${queryString}`);
+  return data;
+}
+
+/** Coordinator: reminds every advisor with open schedules now. Returns { openSchedules, advisors, coordinators, daysLeft }. */
+export async function runDeadlineReminders() {
+  const { data } = await api.post('/notifications/deadline-reminders/run');
+  return data;
+}
