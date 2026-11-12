@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
-
+import {
+  COURSE_TYPES,
+  FACULTIES,
+  MAJORS,
+  SEASONS,
+} from "../constants/enums.js";
 const { Schema } = mongoose;
 
 /**
