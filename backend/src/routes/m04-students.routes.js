@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { protect, authorize } from '../middleware/auth.js';
 import { ROLES } from '../constants/enums.js';
 import { listStudents, filterOptions, getStudent } from '../controllers/m04-students.controller.js';
-import { listFinancialRecords } from '../controllers/m04-financial-records.controller.js';
+import { getFinancialRecord, listFinancialRecords } from '../controllers/m04-financial-records.controller.js';
 
 /**
  * MODULE 4: Student Directory  -  mounted at /api/students
@@ -23,6 +23,7 @@ const directory = [protect, authorize(ROLES.COORDINATOR, ROLES.ADMIN)];
 // Keep '/_ping' and '/filter-options' above '/:id'.
 router.get('/_ping', (_req, res) => res.json({ module: 4, ok: true }));
 router.get('/financial-records', ...directory, listFinancialRecords);
+router.get('/financial-records/:id', ...directory, getFinancialRecord);
 router.get('/', ...directory, listStudents);
 router.get('/filter-options', ...directory, filterOptions);
 router.get('/:id', ...directory, getStudent);
