@@ -89,18 +89,3 @@ export const listFinancialRecords = asyncHandler(async (req, res) => {
 
   res.json({ items, total, page, limit });
 });
-
-export const getFinancialRecord = asyncHandler(async (req, res) => {
-  if (!mongoose.isValidObjectId(req.params.id)) {
-    throw new ApiError(400, 'Invalid financial record id');
-  }
-
-  const record = await FinancialRecord.findById(req.params.id)
-    .select('request student amount settlementOption method status reference gatewayTransactionId installment paidAt confirmedAt reversal history createdAt')
-    .populate('student', 'fullName student.studentId')
-    .populate('request', 'reference requestDetails')
-    .lean();
-
-  if (!record) throw new ApiError(404, 'Financial record not found');
-  res.json({ record });
-});

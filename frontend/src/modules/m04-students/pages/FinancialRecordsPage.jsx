@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
 import { PageHeader, Card, CardHeader, DataTable, Pagination, Badge, StatusBadge, EmptyState, Alert, SearchBar, FilterBar, TextField } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
+import ExtraHoursHistoryDrawer from '../../m03-profile/components/ExtraHoursHistoryDrawer';
+import ReversalActions from '../../m03-profile/components/ReversalActions';
 import { FINANCIAL_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '../../m03-profile/labels';
 
 const PAGE_SIZE = 20;
@@ -68,7 +70,9 @@ const COLUMNS = [
 ];
 
 export default function FinancialRecordsPage() {
-  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [historyFor, setHistoryFor] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -100,6 +104,15 @@ export default function FinancialRecordsPage() {
     setPage(1);
   };
 
+  const columns = [
+    ...COLUMNS,
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (record) => <ReversalActions record={record} onReversed={() => setReloadKey((key) => key + 1)} />,
+    },
+  ];
+
   return (
     <>
       <PageHeader title="Financial Records" />
@@ -126,16 +139,17 @@ export default function FinancialRecordsPage() {
         <Card>
           <CardHeader title="Financial Records" icon="file" />
           <DataTable
-            columns={COLUMNS}
+            columns={columns}
             rows={data.items}
             loading={loading}
             roomy
-            onRowClick={(record) => navigate(`/financial-records/${record._id}`)}
+            onRowClick={user?.role === 'coordinator' ? (r) => r.request?._id && setHistoryFor(r.request._id) : undefined}
             empty={<EmptyState icon="wallet" title="No records found" description="Extra-hours financial records will appear here." />}
           />
           {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
         </Card>
       </div>
+      <ExtraHoursHistoryDrawer requestId={historyFor} open={Boolean(historyFor)} onClose={() => setHistoryFor(null)} />
     </>
   );
 }
