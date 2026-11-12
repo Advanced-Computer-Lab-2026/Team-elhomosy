@@ -19,3 +19,20 @@ export function withDayBounds(queryString) {
   if (to) p.set('to', new Date(`${to}T23:59:59.999`).toISOString());
   return p.toString();
 }
+
+/** Student type -> label (pending-work dashboard, req 122). */
+export const STUDENT_TYPE_LABELS = { normal: 'Normal', advising: 'Advising' };
+
+/** Financial records (req 127): same labels as the Financial Records page. */
+export const SETTLEMENT_LABELS = { pay_now: 'Immediate payment', next_installment: 'Deferred to next installment' };
+export const FINANCIAL_STATUS_LABELS = {
+  pending: 'Pending',
+  paid: 'Paid',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  outstanding: 'Outstanding',
+  refunded: 'Refunded',
+};
+
+/** "EGP 4,000" */
+export const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;

@@ -13,3 +13,105 @@
   line-height: 1.4;
   color: var(--text);
 }
+
+/* ---------- Pending-work dashboard (req 122) ---------- */
+.m01-pw-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.m01-pw-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+}
+.m01-pw-groups > * {
+  min-width: 0;
+}
+.m01-pw-meta {
+  margin: 0 0 var(--space-2);
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m01-pw-right {
+  margin: 0 0 0 auto;
+}
+.m01-pw-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.m01-pw-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+.m01-pw-list li:last-child {
+  border-bottom: none;
+}
+.m01-pw-link {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m01-pw-link:disabled {
+  cursor: default;
+}
+.m01-pw-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.m01-pw-name {
+  font: 500 14px var(--font-sans);
+  color: var(--text);
+}
+.m01-pw-sub {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+.m01-pw-count {
+  font: 600 13px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.m01-pw-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.m01-pw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.m01-pw-filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1100px) {
+  .m01-pw-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m01-pw-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Financial records export (req 127) ---------- */
+.m01-fx-date {
+  width: 180px;
+}
