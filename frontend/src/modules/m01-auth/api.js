@@ -10,6 +10,13 @@ export async function fetchActivityHistory(queryString) {
   return data;
 }
 
+/** "activity-history.csv" -> "activity-history-2026-11-12.csv" (local date). */
+function datedName(fileName) {
+  const d = new Date();
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return fileName.replace(/\.csv$/, `-${day}.csv`);
+}
+
 /**
  * Downloads a CSV from the API (the login cookie / dev token go with it) and saves it in the browser.
  * When the API refuses (e.g. 400 "Too many entries"), the JSON error inside the blob is turned back into a message.
@@ -18,7 +25,9 @@ async function downloadCsv(url, fallbackName) {
   try {
     const res = await api.get(url, { responseType: 'blob' });
     const disposition = res.headers?.['content-disposition'] ?? '';
-    const name = /filename="?([^"]+)"?/.exec(disposition)?.[1] ?? fallbackName;
+    // The server names the file (e.g. activity-history-2026-11-12.csv). If the browser can't read that header
+    // (API on another origin without Access-Control-Expose-Headers), use the same name with today's date.
+    const name = /filename="?([^"]+)"?/.exec(disposition)?.[1] ?? datedName(fallbackName);
     const href = URL.createObjectURL(res.data);
     const link = document.createElement('a');
     link.href = href;
