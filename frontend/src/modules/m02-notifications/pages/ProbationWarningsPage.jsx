@@ -45,7 +45,8 @@ const FILTERS = [
   },
 ];
 
-const dateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+const dateTime = (d) =>
+  d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function ProbationWarningsPage() {
   const { user } = useAuth();
@@ -158,24 +159,25 @@ export default function ProbationWarningsPage() {
           { key: 'student', header: 'Student', render: (s) => <NameCell name={s.fullName} sub={s.email} /> },
           { key: 'id', header: 'Student ID', render: (s) => <span className="ot-mono">{s.studentId}</span> },
           { key: 'gpa', header: 'GPA', align: 'right', render: (s) => (typeof s.gpa === 'number' ? s.gpa.toFixed(2) : '—') },
-          { key: 'semesters', header: 'Consecutive probation semesters', align: 'right', render: (s) => s.consecutiveProbationSemesters },
+          {
+            key: 'semesters',
+            header: 'On probation',
+            render: (s) => `${s.consecutiveProbationSemesters} ${s.consecutiveProbationSemesters === 1 ? 'semester' : 'semesters in a row'}`,
+          },
           { key: 'advisor', header: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? '—' },
           {
             key: 'warning',
             header: 'Warning email',
             render: (s) => {
               const w = WARNING[s.warning.status];
+              const sent = s.warning.sentAt && `${dateTime(s.warning.sentAt)}${s.warning.sendCount > 1 ? ` (${s.warning.sendCount}×)` : ''}`;
               return (
-                <span title={s.warning.error ?? undefined}>
+                <div className="ot-col" style={{ gap: 2, alignItems: 'flex-start' }} title={s.warning.error ?? undefined}>
                   <Badge tone={w.tone}>{w.label}</Badge>
-                </span>
+                  {sent && <span className="ot-muted" style={{ fontSize: 12 }}>{sent}</span>}
+                </div>
               );
             },
-          },
-          {
-            key: 'sentAt',
-            header: 'Sent',
-            render: (s) => (s.warning.sentAt ? `${dateTime(s.warning.sentAt)}${s.warning.sendCount > 1 ? ` (${s.warning.sendCount}×)` : ''}` : '—'),
           },
           ...(isCoordinator
             ? [
