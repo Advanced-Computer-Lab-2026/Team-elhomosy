@@ -14,7 +14,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { findCurrentTerm, deadlineStatus } from '../services/termDeadlines.js';
 import { getCreditAllowance } from '../utils/advising.js';
-import { mandatoryCandidates } from '../services/m09-schedule-rules.js'; // shared rule (same as Module 10, req 61)
+import { mandatoryCandidates, validateSchedule } from '../services/m09-schedule-rules.js'; // shared rules (Module 10's req 61, Module 9's req 79)
 import mongoose from 'mongoose';
 import { releaseSlot } from '../services/seats.js'; // Module 7's shared seat helper
 
@@ -362,6 +362,19 @@ const allowanceOf = (student) =>
 
 const sumHours = (list) => list.reduce((total, x) => total + (x.creditHours ?? x.course?.creditHours ?? 0), 0);
 
+// The student's workflow while the draft is being built (derived from actions, never picked in a form)
+async function setDraftWorkflow(studentId, blockingStep) {
+  await User.updateOne(
+    { _id: studentId },
+    { $set: { 'student.workflow.status': 'Draft', 'student.workflow.blockingStep': blockingStep, 'student.workflow.updatedAt': new Date() } }
+  );
+}
+
+const stepsLeft = (issues) =>
+  issues.length
+    ? `Advisor must finish the draft schedule (${issues.length} item${issues.length === 1 ? '' : 's'} left)`
+    : 'Advisor must mark the schedule ready';
+
 
 // GET /api/catalogue/advising-students/:studentId/draft-schedule?termId=  (req 62)
 export const getDraftSchedule = asyncHandler(async (req, res) => {
@@ -376,6 +389,7 @@ export const getDraftSchedule = asyncHandler(async (req, res) => {
   );
   for (const c of mandatoryCourses) c.selected = selected.has(String(c.courseId));
   const eligibleCourses = await loadEligibleCourses(student, term, schedule, mandatoryCourses.map((c) => c.code));
+  const issues = schedule?.status === 'draft' ? (await validateSchedule(schedule, student)).issues : [];
 
   res.json({
     student,
@@ -385,6 +399,7 @@ export const getDraftSchedule = asyncHandler(async (req, res) => {
     canCreate: !schedule && term.isBeforeDeadline('advisingDeadline'),
     mandatoryCourses, // req 63
     eligibleCourses, // req 70
+    issues, // req 74: what is still missing (Module 9's req 79 checks)
     credit: { allowance: allowanceOf(student), usedHours: sumHours(schedule?.entries ?? []) },
   });
 });
@@ -410,8 +425,32 @@ export const createDraftSchedule = asyncHandler(async (req, res) => {
     status: 'draft',
     entries: [],
   });
+  await setDraftWorkflow(student._id, 'Advisor must finish the draft schedule');
 
   res.status(201).json({ schedule, preferences });
+});
+
+// POST /api/catalogue/advising-students/:studentId/draft-schedule/save   body: { termId? }  (req 74)
+// Saves the draft as it is, even if incomplete, so it can be continued later. Nothing here blocks on validation:
+// it lists what is still missing (Module 9's req 79 checks) and records it on the student's workflow.
+export const saveDraft = asyncHandler(async (req, res) => {
+  const { student, term } = await loadDraftContext(req.params.studentId, req.body?.termId, req.user);
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id });
+  if (!schedule) throw new ApiError(404, 'Create the draft schedule first');
+  if (schedule.status !== 'draft') throw new ApiError(400, 'Only a draft schedule can be saved as a draft');
+
+  const { issues } = await validateSchedule(schedule, student);
+
+  // Record the save (updatedAt = last saved) only if nobody changed the draft meanwhile
+  const saved = await StudentSchedule.findOneAndUpdate(
+    { _id: schedule._id, status: 'draft', version: schedule.version },
+    { $inc: { version: 1 } },
+    { new: true }
+  ).populate('entries.course', 'code name creditHours');
+  if (!saved) throw new ApiError(409, 'This draft was changed at the same moment. Reload the page and try again');
+
+  await setDraftWorkflow(student._id, stepsLeft(issues));
+  res.json({ schedule: saved, savedAt: saved.updatedAt, issues });
 });
 
 // PUT /api/catalogue/advising-students/:studentId/draft-schedule/mandatory   body: { courseIds, termId? }  (req 63)

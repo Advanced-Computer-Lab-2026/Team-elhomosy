@@ -39,6 +39,15 @@ export async function addDraftCourse(studentId, courseId, termId) {
   return data;
 }
 
+/** Req 74: save the draft as it is (even if incomplete). Returns { schedule, savedAt, issues }. */
+export async function saveDraftSchedule(studentId, termId) {
+  const { data } = await api.post(
+    `/catalogue/advising-students/${studentId}/draft-schedule/save`,
+    termId ? { termId } : {}
+  );
+  return data;
+}
+
 /** Req 72: remove a non-mandatory course from the draft (its seats are given back). */
 export async function removeDraftCourse(studentId, courseId, termId) {
   const { data } = await api.delete(

@@ -24,6 +24,7 @@ import {
   createDraftSchedule,
   fetchDraftSchedule,
   removeDraftCourse,
+  saveDraftSchedule,
   saveMandatoryCourses,
 } from '../draftScheduleApi.js';
 import MandatoryCoursesCard from '../components/MandatoryCoursesCard.jsx';
@@ -119,6 +120,23 @@ export default function DraftSchedulePage() {
     }
   };
 
+  // Req 74: save the draft as it is (even if incomplete) to continue later
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const saveDraft = async () => {
+    setSaveError('');
+    try {
+      setSaving(true);
+      await saveDraftSchedule(studentId, data.term._id);
+      toast('Draft saved. You can continue it later.');
+      await load();
+    } catch (err) {
+      setSaveError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const student = data?.student;
   // Coordinators reach students through the Students page, advisors through Advising students.
   const base =
@@ -155,7 +173,18 @@ export default function DraftSchedulePage() {
         <CardHeader
           title="Draft schedule"
           icon="calendar"
-          action={schedule ? <StatusBadge status={STATUS_LABELS[schedule.status] ?? schedule.status} /> : null}
+          action={
+            schedule ? (
+              <div className="ot-row">
+                <StatusBadge status={STATUS_LABELS[schedule.status] ?? schedule.status} />
+                {schedule.status === 'draft' && (
+                  <Button size="sm" icon="check" loading={saving} onClick={saveDraft}>
+                    Save draft
+                  </Button>
+                )}
+              </div>
+            ) : null
+          }
         />
 
         {createError && (
@@ -197,8 +226,25 @@ export default function DraftSchedulePage() {
               <KeyValue label="Term" value={term.name} />
               <KeyValue label="Courses" value={entries.length} />
               <KeyValue label="Credit hours" value={totalHours} />
-              <KeyValue label="Last update" value={formatDateTime(schedule.updatedAt)} />
+              <KeyValue label="Last saved" value={formatDateTime(schedule.updatedAt)} />
             </div>
+            {saveError && (
+              <Alert tone="danger" title="Could not save the draft">
+                {saveError}
+              </Alert>
+            )}
+            {schedule.status === 'draft' &&
+              (data.issues?.length ? (
+                <Alert tone="warning" title={`Still to do (${data.issues.length})`}>
+                  <ul>
+                    {data.issues.map((i, n) => (
+                      <li key={n}>{i.message}</li>
+                    ))}
+                  </ul>
+                </Alert>
+              ) : (
+                <Note>Nothing missing: the schedule can be marked Ready for Student Review.</Note>
+              ))}
             {removeError && (
               <Alert tone="danger" title="Could not remove the course">
                 {removeError}
