@@ -4,7 +4,8 @@ import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import DateRangeFilter from '../../m05-advisors/components/DateRangeFilter'; // shared date chip (styles in slot-changes.css)
 import '../../m05-advisors/slot-changes.css';
-import { fetchActivityHistory } from '../api';
+import { fetchActivityHistory, downloadActivityHistory } from '../api';
+import ExportButton from '../components/ExportButton';
 import ActivityHistoryTable from '../components/ActivityHistoryTable';
 import { ACTION_LABELS, withDayBounds } from '../activity';
 import '../activity.css';
@@ -13,10 +14,11 @@ const FILTER_KEYS = ['action', 'from', 'to'];
 const ACTION_FILTER = { id: 'action', label: 'Action', options: Object.entries(ACTION_LABELS).map(([value, label]) => ({ value, label })), multiple: true };
 
 /**
- * MODULE 1 (Sprint 2, reqs 123, 124, 125): the global schedule activity history, for the Coordinator and the Administrator.
+ * MODULE 1 (Sprint 2, reqs 123, 124, 125, 126): the global schedule activity history, for the Coordinator and the Administrator.
  *  - 123: every advising student's automatically recorded processing / reopening actions, newest first
  *  - 124: filter by action type and by date range (filters combine and clear)
  *  - 125: search by student ID or by the staff member's name or GUC email
+ *  - 126: export what is displayed (same search and filters, every page) as a CSV file
  * Search, filters and page live in the URL (useUrlFilters), so refresh, back and shared links keep them.
  * A single student's history is shown on their details page (StudentActivityHistory).
  */
@@ -54,6 +56,7 @@ export default function ActivityHistoryPage() {
       <PageHeader
         title="Activity history"
         subtitle="Every time an advising student's schedule was processed or reopened, recorded automatically."
+        actions={<ExportButton onExport={() => downloadActivityHistory(withDayBounds(queryString))} disabled={loading || data.total === 0} />}
       />
 
       <div style={{ display: 'flex' }}>

@@ -36,11 +36,14 @@ export const NAV_BY_ROLE = {
     { id: "user-accounts", label: "User Accounts", icon: "shield", to: "/user-accounts" },
     { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
     { id: "financial-records", label: "Financial Records", icon: "file", to: "/financial-records" },
+    { id: "export-financial-records", label: "Export Records", icon: "download", to: "/exports/financial-records" }, // Module 1, req 127
+    { id: "activity-history", label: "Activity History", icon: "clock", to: "/activity-history" }, // Module 1, reqs 123-126
     notifications,
     profile,
   ],
   [ROLES.COORDINATOR]: [
     dashboard,
+    { id: "pending-work", label: "Pending Work", icon: "alert", to: "/pending-work" }, // Module 1, req 122
     { id: "students", label: "Students", icon: "users", to: "/students" },
     { id: "advisors", label: "Advisors", icon: "userPlus", to: "/advisors" },
     { id: "slot-change-requests", label: "Slot-change Requests", icon: "swap", to: "/slot-change-requests" },
@@ -53,6 +56,8 @@ export const NAV_BY_ROLE = {
     { id: "deadline-reminders", label: "Deadline Reminders", icon: "clock", to: "/deadline-reminders" }, // Module 2, req 121
     { id: "extra-hours-requests", label: "Extra-Hours Requests", icon: "clock", to: "/extra-hours-requests" }, // Module 8, reqs 84-87
     { id: "financial-records", label: "Financial Records", icon: "file", to: "/financial-records" },
+    { id: "export-financial-records", label: "Export Records", icon: "download", to: "/exports/financial-records" }, // Module 1, req 127
+    { id: "activity-history", label: "Activity History", icon: "clock", to: "/activity-history" }, // Module 1, reqs 123-126
     notifications,
     profile,
   ],
