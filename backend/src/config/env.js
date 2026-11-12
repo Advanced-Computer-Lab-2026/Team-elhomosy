@@ -36,6 +36,14 @@ export const env = {
     `http://localhost:${Number(process.env.PORT) || 5000}/api/notifications/calendar/google/callback`,
   // Module 2, req 118: hours between automatic probation-warning checks. 0 = only check when the server starts.
   PROBATION_CHECK_HOURS: Number(process.env.PROBATION_CHECK_HOURS ?? 6),
+  // Module 2, req 121: days before the advising deadline when Advisors and the Coordinator get a reminder,
+  // and hours between automatic checks (0 = only check when the server starts).
+  ADVISING_REMINDER_DAYS: (process.env.ADVISING_REMINDER_DAYS || '7,3,1')
+    .split(',')
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0)
+    .sort((a, b) => a - b),
+  DEADLINE_REMINDER_CHECK_HOURS: Number(process.env.DEADLINE_REMINDER_CHECK_HOURS ?? 6),
 };
 
 export const isProd = env.NODE_ENV === 'production';

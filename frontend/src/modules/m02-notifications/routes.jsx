@@ -2,6 +2,8 @@ import NotificationsPage from './pages/NotificationsPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import CalendarSyncPage from './pages/CalendarSyncPage';
 import ProbationWarningsPage from './pages/ProbationWarningsPage';
+import MyGraduationPlanPage from './pages/MyGraduationPlanPage';
+import DeadlineRemindersPage from './pages/DeadlineRemindersPage';
 
 /**
  * Module 2 pages. Only the Module 2 owner edits this file.
@@ -15,6 +17,8 @@ const routes = [
   { path: '/forgot-password', element: <ForgotPasswordPage />, public: true },
   { path: '/calendar-sync', element: <CalendarSyncPage />, roles: ['student'] }, // req 116
   { path: '/probation-warnings', element: <ProbationWarningsPage />, roles: ['advisor', 'coordinator', 'admin'] }, // req 118
+  { path: '/my-graduation-plan', element: <MyGraduationPlanPage />, roles: ['advising_student'] }, // reqs 114, 115
+  { path: '/deadline-reminders', element: <DeadlineRemindersPage />, roles: ['advisor', 'coordinator'] }, // req 121
 ];
 
 export default routes;
