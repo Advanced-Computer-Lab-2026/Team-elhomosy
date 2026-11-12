@@ -29,6 +29,28 @@ export async function fetchEligibility(studentId) {
   const { data } = await api.get(`/academic/${studentId}/eligibility`);
   return data;
 }
+
+/** Submitted, accepted, and legacy rejected plans; drafts remain private (reqs 110-112). */
+export async function fetchSubmittedGraduationPlans(params = {}) {
+  const { data } = await api.get("/academic/graduation-plans", { params });
+  return data;
+}
+
+/** Advisor choices for the Coordinator's graduation-plan filters (req 111). */
+export async function fetchGraduationPlanFilterOptions() {
+  const { data } = await api.get("/academic/graduation-plans/filter-options");
+  return data;
+}
+
+/** Coordinator decision; rejection returns the plan to a private draft (req 113). */
+export async function decideGraduationPlan(planId, decision, note) {
+  const { data } = await api.put(
+    `/academic/graduation-plans/${planId}/decision`,
+    { decision, note },
+  );
+  return data;
+}
+
 /** Create a graduation plan as a private draft (req 103, the student's advisor only). terms: [{ season, year, courses: [planKey] }] */
 /** The newest graduation plan this user may see for the student, or { plan: null } (reqs 103, 106). */
 export async function fetchGraduationPlan(studentId) {

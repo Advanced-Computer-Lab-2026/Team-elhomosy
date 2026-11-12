@@ -865,6 +865,7 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
     if (submit) {
       existing.status = "Submitted"; // req 107: the plan is read-only from now on
       existing.submittedAt = new Date();
+      existing.coordinatorNotes = "";
     }
     plan = await existing.save();
   } else {
