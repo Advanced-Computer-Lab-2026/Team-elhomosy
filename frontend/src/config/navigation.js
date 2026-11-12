@@ -35,7 +35,7 @@ export const NAV_BY_ROLE = {
     { id: "offerings", label: "Course Offerings", icon: "layers", to: "/offerings" },
     { id: "user-accounts", label: "User Accounts", icon: "shield", to: "/user-accounts" },
     { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
-    { id: "extra-hours", label: "Extra-Hours Records", icon: "file", to: "/extra-hours" },
+    { id: "financial-records", label: "Financial Records", icon: "file", to: "/financial-records" },
     notifications,
     profile,
   ],
@@ -51,7 +51,7 @@ export const NAV_BY_ROLE = {
     { id: "student-groups", label: "Student Groups", icon: "layers", to: "/student-groups" },
     { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
     { id: "extra-hours-requests", label: "Extra-Hours Requests", icon: "clock", to: "/extra-hours-requests" }, // Module 8, reqs 84-87
-    { id: "extra-hours", label: "Extra-Hours Records", icon: "file", to: "/extra-hours" },
+    { id: "financial-records", label: "Financial Records", icon: "file", to: "/financial-records" },
     notifications,
     profile,
   ],
