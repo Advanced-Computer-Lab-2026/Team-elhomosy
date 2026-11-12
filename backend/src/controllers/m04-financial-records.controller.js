@@ -1,13 +1,19 @@
 import mongoose from 'mongoose';
-import { ExtraHoursRequest, FinancialRecord, User, FINANCIAL_STATUSES } from '../models/index.js';
+import {
+  ExtraHoursRequest,
+  FinancialRecord,
+  User,
+  FINANCIAL_STATUSES,
+  SETTLEMENT_OPTIONS,
+} from '../models/index.js';
 import { ROLES } from '../constants/enums.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { escapeRegex, paging, studentSearch } from '../utils/query.js';
+import { escapeRegex, paging, studentSearch, toArray } from '../utils/query.js';
 
 /**
  * MODULE 4: Financial Records (Coordinator / Administrator).
- * Lists extra-hours requests and their financial details for requirements 98-99.
+ * Lists and filters extra-hours financial records for requirements 98-100.
  */
 export const listFinancialRecords = asyncHandler(async (req, res) => {
   const { page, limit, skip } = paging(req.query);
@@ -37,12 +43,39 @@ export const listFinancialRecords = asyncHandler(async (req, res) => {
     ];
   }
 
-  const status = typeof req.query.status === 'string' ? req.query.status : '';
-  if (status) {
-    if (!Object.values(FINANCIAL_STATUSES).includes(status)) {
-      throw new ApiError(400, 'Invalid financial record status');
+  const statuses = toArray(req.query.status) ?? [];
+  if (statuses.some((status) => !Object.values(FINANCIAL_STATUSES).includes(status))) {
+    throw new ApiError(400, 'Invalid financial record status');
+  }
+  if (statuses.length) filter.status = { $in: statuses };
+
+  const settlementOptions = toArray(req.query.settlementOption) ?? [];
+  if (settlementOptions.some((option) => !Object.values(SETTLEMENT_OPTIONS).includes(option))) {
+    throw new ApiError(400, 'Invalid settlement option');
+  }
+  if (settlementOptions.length) filter.settlementOption = { $in: settlementOptions };
+
+  const parseDate = (value, name) => {
+    if (value === undefined || value === '') return null;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new ApiError(400, `${name} must be a date in YYYY-MM-DD format`);
     }
-    filter.status = status;
+
+    const date = new Date(`${value}T00:00:00.000Z`);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+      throw new ApiError(400, `${name} must be a valid date`);
+    }
+    return date;
+  };
+  const dateFrom = parseDate(req.query.dateFrom, 'dateFrom');
+  const dateTo = parseDate(req.query.dateTo, 'dateTo');
+  if (dateFrom && dateTo && dateFrom > dateTo) {
+    throw new ApiError(400, 'dateFrom must be on or before dateTo');
+  }
+  if (dateFrom || dateTo) {
+    filter.createdAt = {};
+    if (dateFrom) filter.createdAt.$gte = dateFrom;
+    if (dateTo) filter.createdAt.$lt = new Date(dateTo.getTime() + 24 * 60 * 60 * 1000);
   }
 
   const [items, total] = await Promise.all([

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Card, CardHeader, DataTable, Pagination, Badge, StatusBadge, EmptyState, Alert, SearchBar, FilterBar } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, DataTable, Pagination, Badge, StatusBadge, EmptyState, Alert, SearchBar, FilterBar, TextField } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import ExtraHoursHistoryDrawer from '../../m03-profile/components/ExtraHoursHistoryDrawer';
 import ReversalActions from '../../m03-profile/components/ReversalActions';
@@ -15,6 +15,31 @@ const settlementLabel = (option) => ({
   pay_now: 'Immediate payment',
   next_installment: 'Deferred to next installment',
 }[option] ?? option);
+
+const FILTERS = [
+  {
+    id: 'settlementOption',
+    label: 'Settlement',
+    multiple: true,
+    options: [
+      { value: 'pay_now', label: 'Immediate payment' },
+      { value: 'next_installment', label: 'Deferred to next installment' },
+    ],
+  },
+  {
+    id: 'status',
+    label: 'Status',
+    multiple: true,
+    options: [
+      { value: 'pending', label: 'Pending' },
+      { value: 'paid', label: 'Paid' },
+      { value: 'failed', label: 'Failed' },
+      { value: 'cancelled', label: 'Cancelled' },
+      { value: 'outstanding', label: 'Outstanding' },
+      { value: 'refunded', label: 'Refunded' },
+    ],
+  },
+];
 
 const COLUMNS = [
   { key: 'student', header: 'Student', render: (r) => (r.student ? `${r.student.fullName} (${r.student.student?.studentId ?? '—'})` : '—') },
@@ -51,18 +76,20 @@ export default function FinancialRecordsPage() {
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
+  const [filters, setFilters] = useState({});
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setLoading(true);
-    const query = new URLSearchParams({
-      page,
-      limit: PAGE_SIZE,
-      search,
-      status,
-    });
+    const query = new URLSearchParams({ page, limit: PAGE_SIZE, search });
+    for (const [key, values] of Object.entries(filters)) {
+      if (values.length) query.set(key, values.join(','));
+    }
+    if (dateFrom) query.set('dateFrom', dateFrom);
+    if (dateTo) query.set('dateTo', dateTo);
 
     api
       .get(`/students/financial-records?${query.toString()}`)
@@ -72,7 +99,12 @@ export default function FinancialRecordsPage() {
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [page, search, status, reloadKey]);
+  }, [page, search, filters, dateFrom, dateTo, reloadKey]);
+
+  const updateFilters = (next) => {
+    setFilters(next);
+    setPage(1);
+  };
 
   const columns = [
     ...COLUMNS,
@@ -90,22 +122,33 @@ export default function FinancialRecordsPage() {
       <div className="ot-col">
         <SearchBar
           value={search}
-          onChange={setSearch}
+          onSearch={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
           placeholder="Search by student ID, request ID, transaction or deferred-charge reference..."
         />
-        <FilterBar
-          label="Status"
-          options={[
-            { label: 'Pending', value: 'pending' },
-            { label: 'Paid', value: 'paid' },
-            { label: 'Failed', value: 'failed' },
-            { label: 'Cancelled', value: 'cancelled' },
-            { label: 'Outstanding', value: 'outstanding' },
-            { label: 'Refunded', value: 'refunded' },
-          ]}
-          value={status}
-          onChange={setStatus}
-        />
+        <FilterBar filters={FILTERS} values={filters} onChange={updateFilters} />
+        <div className="ot-row">
+          <TextField
+            type="date"
+            label="From date"
+            value={dateFrom}
+            onChange={(event) => {
+              setDateFrom(event.target.value);
+              setPage(1);
+            }}
+          />
+          <TextField
+            type="date"
+            label="To date"
+            value={dateTo}
+            onChange={(event) => {
+              setDateTo(event.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
         <Card>
           <CardHeader title="Financial Records" icon="file" />
           <DataTable
