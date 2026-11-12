@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -29,6 +29,7 @@ import {
 } from '../draftScheduleApi.js';
 import MandatoryCoursesCard from '../components/MandatoryCoursesCard.jsx';
 import EligibleCoursesCard from '../components/EligibleCoursesCard.jsx';
+import CreditHoursSummary from '../components/CreditHoursSummary.jsx';
 import { formatFull } from '../termUtils.js';
 
 // Database value -> label used by StatusBadge (its colours live in config/statusTones.js)
@@ -46,6 +47,7 @@ export default function DraftSchedulePage() {
   const { studentId } = useParams();
   const { user } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
 
   const [data, setData] = useState(null); // { student, term, schedule, preferences, canCreate }
   const [error, setError] = useState('');
@@ -120,7 +122,7 @@ export default function DraftSchedulePage() {
     }
   };
 
-  // Req 74: save the draft as it is (even if incomplete) to continue later
+  // Req 74: save the draft as it is (even if incomplete), then leave; the advisor continues it later
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const saveDraft = async () => {
@@ -129,7 +131,8 @@ export default function DraftSchedulePage() {
       setSaving(true);
       await saveDraftSchedule(studentId, data.term._id);
       toast('Draft saved. You can continue it later.');
-      await load();
+      // Back to the student's page: Students for the coordinator, Advising students for an advisor
+      navigate(user?.role === 'coordinator' ? `/students/${studentId}` : `/advising-students/${studentId}`);
     } catch (err) {
       setSaveError(errorMessage(err));
     } finally {
@@ -226,8 +229,9 @@ export default function DraftSchedulePage() {
               <KeyValue label="Term" value={term.name} />
               <KeyValue label="Courses" value={entries.length} />
               <KeyValue label="Credit hours" value={totalHours} />
-              <KeyValue label="Last saved" value={formatDateTime(schedule.updatedAt)} />
+              <KeyValue label="Last saved" value={schedule.updatedAt ? formatDateTime(schedule.updatedAt) : '—'} />
             </div>
+            {data.credit && <CreditHoursSummary credit={data.credit} />}
             {saveError && (
               <Alert tone="danger" title="Could not save the draft">
                 {saveError}
@@ -288,7 +292,7 @@ export default function DraftSchedulePage() {
       {schedule && (
         <MandatoryCoursesCard
           courses={data.mandatoryCourses ?? []}
-          allowance={data.credit?.allowance ?? 0}
+          allowance={data.credit?.limit ?? 0}
           otherHours={entries.filter((e) => !e.isMandatory).reduce((s, e) => s + (e.course?.creditHours || 0), 0)}
           editable={schedule.status === 'draft'}
           onSave={saveMandatory}
@@ -300,7 +304,7 @@ export default function DraftSchedulePage() {
           courses={data.eligibleCourses ?? []}
           termName={term.name}
           editable={schedule.status === 'draft'}
-          allowance={data.credit?.allowance ?? 0}
+          allowance={data.credit?.limit ?? 0}
           usedHours={data.credit?.usedHours ?? 0}
           onAdd={addCourse}
         />
