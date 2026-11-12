@@ -1,6 +1,7 @@
 import StudentsPage from './pages/StudentsPage';
 import StudentDetailsPage from './pages/StudentDetailsPage';
 import FinancialRecordsPage from './pages/FinancialRecordsPage';
+import FinancialRecordDetailsPage from './pages/FinancialRecordDetailsPage';
 
 /**
  * Module 4 pages. Only the Module 4 owner edits this file.
@@ -14,6 +15,7 @@ const routes = [
   { path: '/students', element: <StudentsPage />, roles: ['coordinator', 'admin'] },
   { path: '/students/:id', element: <StudentDetailsPage />, roles: ['coordinator', 'admin'] },
   { path: '/financial-records', element: <FinancialRecordsPage />, roles: ['coordinator', 'admin'] },
+  { path: '/financial-records/:id', element: <FinancialRecordDetailsPage />, roles: ['coordinator', 'admin'] },
 ];
 
 export default routes;
