@@ -24,36 +24,40 @@ const scheduleEntrySchema = new Schema(
   { _id: false },
 );
 
-const studentScheduleSchema = new Schema({
-  student: { type: Schema.Types.ObjectId, ref: "User", required: true },
-  term: { type: Schema.Types.ObjectId, ref: "Term", required: true },
-  kind: { type: String, enum: ["standard", "advising"], required: true },
-  template: {
-    type: Schema.Types.ObjectId,
-    ref: "ScheduleTemplate",
-    default: null,
-  }, // standard only
-  groupNumber: { type: Number, default: null }, // standard only (used by swaps)
-  status: {
-    type: String,
-    enum: ["draft", "ready_for_review", "processed"],
-    default: "draft",
+const studentScheduleSchema = new Schema(
+  {
+    student: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    term: { type: Schema.Types.ObjectId, ref: "Term", required: true },
+    kind: { type: String, enum: ["standard", "advising"], required: true },
+    template: {
+      type: Schema.Types.ObjectId,
+      ref: "ScheduleTemplate",
+      default: null,
+    }, // standard only
+    groupNumber: { type: Number, default: null }, // standard only (used by swaps)
+    status: {
+      type: String,
+      enum: ["draft", "ready_for_review", "processed"],
+      default: "draft",
+    },
+    version: { type: Number, default: 1 },
+    entries: [scheduleEntrySchema],
+    processedAt: { type: Date, default: null },
+    // Req 60: the bachelor project is not a catalogue course, so it lives here. null = not added.
+    bachelorProject: {
+      type: new Schema(
+        {
+          season: { type: String, enum: ["Winter", "Spring"], required: true },
+          addedBy: { type: Schema.Types.ObjectId, ref: "User" },
+          addedAt: { type: Date, default: Date.now },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
   },
-  version: { type: Number, default: 1 },
-  entries: [scheduleEntrySchema],
-  processedAt: { type: Date, default: null },
-  bachelorProject: {
-    type: new Schema(
-      {
-        season: { type: String, enum: ["Winter", "Spring"], required: true },
-        addedBy: { type: Schema.Types.ObjectId, ref: "User" },
-        addedAt: { type: Date, default: Date.now },
-      },
-      { _id: false },
-    ),
-    default: null,
-  },
-});
+  { timestamps: true },
+);
 
 studentScheduleSchema.index({ student: 1, term: 1 }, { unique: true });
 

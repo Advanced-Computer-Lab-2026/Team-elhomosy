@@ -67,15 +67,12 @@ export const listFinancialRecords = asyncHandler(async (req, res) => {
     }
     return date;
   };
-  const dateFrom = parseDate(req.query.dateFrom, 'dateFrom');
-  const dateTo = parseDate(req.query.dateTo, 'dateTo');
-  if (dateFrom && dateTo && dateFrom > dateTo) {
-    throw new ApiError(400, 'dateFrom must be on or before dateTo');
-  }
-  if (dateFrom || dateTo) {
-    filter.createdAt = {};
-    if (dateFrom) filter.createdAt.$gte = dateFrom;
-    if (dateTo) filter.createdAt.$lt = new Date(dateTo.getTime() + 24 * 60 * 60 * 1000);
+  const date = parseDate(req.query.date, 'date');
+  if (date) {
+    filter.createdAt = {
+      $gte: date,
+      $lt: new Date(date.getTime() + 24 * 60 * 60 * 1000),
+    };
   }
 
   const [items, total] = await Promise.all([

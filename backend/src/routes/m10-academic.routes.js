@@ -21,6 +21,11 @@ import {
   createExitExamRequest,
   decideExitExamRequest,
 } from "../controllers/m10-academic.controller.js";
+import {
+  decideGraduationPlan,
+  getGraduationPlanFilterOptions,
+  listSubmittedGraduationPlans,
+} from "../controllers/m10-graduation-plans.controller.js";
 //import { createGraduationPlan } from "../controllers/graduationPlan.controller.js"; // wherever she really put it
 const staff = [
   authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
@@ -31,6 +36,22 @@ router.put("/:studentId/bachelor-project", ...staff, setBachelorProject);
 router.get("/_ping", (_req, res) => res.json({ module: 10, ok: true }));
 
 router.use(protect); // every other Module 10 route needs a login
+
+router.get(
+  "/graduation-plans",
+  ...staff,
+  listSubmittedGraduationPlans,
+); // reqs 110-112
+router.get(
+  "/graduation-plans/filter-options",
+  authorize(ROLES.COORDINATOR),
+  getGraduationPlanFilterOptions,
+); // req 111
+router.put(
+  "/graduation-plans/:id/decision",
+  authorize(ROLES.COORDINATOR),
+  decideGraduationPlan,
+); // req 113
 
 const viewers = [
   authorize(ROLES.STUDENT, ROLES.ADVISOR, ROLES.COORDINATOR),

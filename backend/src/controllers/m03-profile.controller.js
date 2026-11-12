@@ -11,6 +11,7 @@ import {
 } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { notifyDeferredChargeAdded } from '../services/notificationEvents.js'; // Module 2, req 117
 import { paging, studentSearch, toArray } from '../utils/query.js';
 import { ROLES, ROLE_VALUES, STUDENT_TYPES } from '../constants/enums.js';
 
@@ -291,6 +292,7 @@ export const confirmNextInstallment = asyncHandler(async (req, res) => {
     throw err;
   }
 
+  await notifyDeferredChargeAdded(charge); // never throws
   res.status(201).json({
     request: { _id: request._id, settlementStatus: request.settlementStatus, activatedAt: request.activatedAt },
     deferredCharge: {

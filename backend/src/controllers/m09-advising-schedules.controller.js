@@ -7,6 +7,7 @@ import { MAJORS, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js'
 import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, WORKFLOW, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
 import { SCHEDULE_ACTIONS } from '../models/ScheduleActivity.js';
 import { logActivity } from '../utils/activity.js';
+import { notifyScheduleReady, notifyScheduleProcessed, notifyScheduleReopened } from '../services/notificationEvents.js'; // Module 2, req 117
 
 /**
  * MODULE 9: advising students' schedules for the current term, and their lifecycle (reqs 79-82).
@@ -225,7 +226,7 @@ function setWorkflow(studentId, { status, blockingStep }, session) {
  * Runs one action inside a Mongo transaction: loads the schedule (ownership checked), calls `action(schedule, session)`,
  * then answers with the refreshed details. Anything thrown inside rolls the whole action back.
  */
-async function runAction(req, res, action) {
+async function runAction(req, res, action, after) {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -236,6 +237,7 @@ async function runAction(req, res, action) {
     await session.endSession();
   }
   const fresh = await loadSchedule(req.params.id, req.user);
+  if (after) await after(fresh); // after the commit, e.g. Module 2's notification (never throws)
   res.json({ schedule: await scheduleDetails(fresh) });
 }
 
@@ -264,7 +266,7 @@ export const markReady = asyncHandler(async (req, res) => {
     if (issues.length) throw issuesError(issues, 'marking it ready');
     await moveStatus(schedule, SCHEDULE_STATUS.DRAFT, { $set: { status: SCHEDULE_STATUS.READY } }, session);
     await setWorkflow(schedule.student._id, WORKFLOW.READY, session);
-  });
+  }, (fresh) => notifyScheduleReady(fresh.student._id, req.user)); // Module 2, req 117
 });
 
 // ---------------------------------------------------------------- POST /api/schedules/advising-schedules/:id/process   (req 81)
@@ -288,7 +290,7 @@ export const processSchedule = asyncHandler(async (req, res) => {
     await moveStatus(schedule, SCHEDULE_STATUS.READY, { $set: { status: SCHEDULE_STATUS.PROCESSED, processedAt: new Date() } }, session);
     await setWorkflow(schedule.student._id, WORKFLOW.PROCESSED, session);
     await logActivity({ student: schedule.student, action: SCHEDULE_ACTIONS.PROCESSED, scheduleVersion: schedule.version, performedBy: req.user, session });
-  });
+  }, (fresh) => notifyScheduleProcessed(fresh.student._id, req.user)); // Module 2, req 117
 });
 
 // ---------------------------------------------------------------- POST /api/schedules/advising-schedules/:id/reopen   (req 82)
@@ -314,5 +316,5 @@ export const reopenSchedule = asyncHandler(async (req, res) => {
     await moveStatus(schedule, SCHEDULE_STATUS.PROCESSED, { $set: { status: SCHEDULE_STATUS.DRAFT, version, processedAt: null } }, session);
     await setWorkflow(schedule.student._id, WORKFLOW.REOPENED, session);
     await logActivity({ student: schedule.student, action: SCHEDULE_ACTIONS.REOPENED, scheduleVersion: version, performedBy: req.user, reason, session });
-  });
+  }, (fresh) => notifyScheduleReopened(fresh.student._id, reason, req.user)); // Module 2, reqs 117, 120
 });
