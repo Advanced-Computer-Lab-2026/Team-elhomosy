@@ -18,6 +18,12 @@ import { getCreditAllowance } from "../utils/advising.js";
 import { MandatoryRemovalRequest } from "../models/MandatoryRemovalRequest.js";
 import { StudentSchedule } from "../models/StudentSchedule.js";
 import {
+  notifyGraduationPlanSubmitted,
+  notifyExitExamRequested,
+  notifyExitExamDecided,
+  notifyMandatoryRemovalRequested,
+} from "../services/notificationEvents.js"; // Module 2, reqs 117 and 120 (never throw)
+import {
   BACHELOR_PROJECT_SEASONS,
   checkBachelorCourseLimits,
   isHumanities,
@@ -870,6 +876,7 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
       terms: termDocs,
     });
   }
+  if (submit) await notifyGraduationPlanSubmitted(plan, req.user); // req 120
 
   res.status(updatingOwnDraft ? 200 : 201).json({
     plan,
@@ -1143,7 +1150,7 @@ export const createExitExamRequest = asyncHandler(async (req, res) => {
     reasonType,
     reason,
   });
-  // TODO (req 120): notify the Coordinator once Ammar's notification event names are final.
+  await notifyExitExamRequested(request, req.user); // req 120
   res.status(201).json({ request });
 });
 
@@ -1178,7 +1185,7 @@ export const decideExitExamRequest = asyncHandler(async (req, res) => {
   request.decidedBy = req.user._id;
   request.decidedAt = new Date();
   await request.save();
-  // TODO (req 114-ish): tell the advisor about the decision once the notification events exist.
+  await notifyExitExamDecided(request, req.user); // req 117: the student (and the advisor who asked)
   res.json({ request });
 });
 
@@ -1304,6 +1311,6 @@ export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
       );
     throw err;
   }
-  // TODO (req 120): notify the Coordinator once Ammar's notification event names are final.
+  await notifyMandatoryRemovalRequested(request, req.user); // req 120
   res.status(201).json({ request });
 });

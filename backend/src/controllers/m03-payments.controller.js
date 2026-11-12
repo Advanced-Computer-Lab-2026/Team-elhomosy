@@ -10,6 +10,7 @@ import {
 } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { notifyReversal } from '../services/notificationEvents.js'; // Module 2, req 117
 import { toArray } from '../utils/query.js';
 
 /**
@@ -190,6 +191,7 @@ export const refundPayment = asyncHandler(async (req, res) => {
     FinancialRecord.updateOne({ _id: record._id }, { $set: { 'reversal.walletTransaction': credit._id } }),
     revokeRequest(record.request, SETTLEMENT_STATUSES.REFUNDED),
   ]);
+  await notifyReversal(record, req.user); // never throws
 
   res.json({ record: { ...recordView(record), reversal: { ...record.reversal.toObject(), walletTransaction: credit._id } }, walletBalance: student.student.walletBalance });
 });
@@ -208,6 +210,7 @@ export const cancelDeferredCharge = asyncHandler(async (req, res) => {
     at: new Date(),
   });
   await revokeRequest(record.request, SETTLEMENT_STATUSES.CANCELLED);
+  await notifyReversal(record, req.user); // never throws
 
   res.json({ record: recordView(record) });
 });
