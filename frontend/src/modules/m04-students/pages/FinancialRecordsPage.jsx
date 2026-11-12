@@ -77,8 +77,7 @@ export default function FinancialRecordsPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({});
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [date, setDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -88,8 +87,7 @@ export default function FinancialRecordsPage() {
     for (const [key, values] of Object.entries(filters)) {
       if (values.length) query.set(key, values.join(','));
     }
-    if (dateFrom) query.set('dateFrom', dateFrom);
-    if (dateTo) query.set('dateTo', dateTo);
+    if (date) query.set('date', date);
 
     api
       .get(`/students/financial-records?${query.toString()}`)
@@ -99,7 +97,7 @@ export default function FinancialRecordsPage() {
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [page, search, filters, dateFrom, dateTo, reloadKey]);
+  }, [page, search, filters, date, reloadKey]);
 
   const updateFilters = (next) => {
     setFilters(next);
@@ -129,26 +127,15 @@ export default function FinancialRecordsPage() {
           placeholder="Search by student ID, request ID, transaction or deferred-charge reference..."
         />
         <FilterBar filters={FILTERS} values={filters} onChange={updateFilters} />
-        <div className="ot-row">
-          <TextField
-            type="date"
-            label="From date"
-            value={dateFrom}
-            onChange={(event) => {
-              setDateFrom(event.target.value);
-              setPage(1);
-            }}
-          />
-          <TextField
-            type="date"
-            label="To date"
-            value={dateTo}
-            onChange={(event) => {
-              setDateTo(event.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
+        <TextField
+          type="date"
+          label="Date"
+          value={date}
+          onChange={(event) => {
+            setDate(event.target.value);
+            setPage(1);
+          }}
+        />
         <Card>
           <CardHeader title="Financial Records" icon="file" />
           <DataTable
