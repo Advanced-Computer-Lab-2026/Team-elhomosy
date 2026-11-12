@@ -49,3 +49,24 @@ export const fetchMySwapRequests = () => api.get('/templates/swap-requests/me').
 export const submitSwapRequest = (desiredGroups) => api.post('/templates/swap-requests', { desiredGroups }).then((r) => r.data.request);
 // Req 39
 export const withdrawSwapRequest = (id) => api.patch(`/templates/swap-requests/${id}/withdraw`).then((r) => r.data.request);
+
+// Req 36: open swap requests I can accept -> { term, items: [{ _id, fromGroup, desiredGroups, yourGroup, schedule, submittedAt, mutual }] }
+// (the requester's identity is never sent)
+export const fetchAvailableSwapRequests = () => api.get('/templates/swap-requests/available').then((r) => r.data);
+// Req 37: accept one; both students exchange groups -> { studyGroup, previousGroup }
+export const completeSwapRequest = (id) => api.post(`/templates/swap-requests/${id}/complete`).then((r) => r.data);
+
+// ---------------------------------------------------------------- extra-hours requests (reqs 83-87, 96)
+// Advisor: my advising students -> { items: [{ _id, fullName, studentId, semester, major }] }
+export const fetchExtraHoursStudents = () => api.get('/templates/extra-hours/students').then((r) => r.data.items);
+// Req 83: limits + courses for one student -> { student, term, limits, courses, prices, hasPending }
+export const fetchExtraHoursOptions = (studentId) => api.get(`/templates/extra-hours/options/${studentId}`).then((r) => r.data);
+// Req 83: courses = [courseId]; hours, prices and totals are calculated by the server
+export const createExtraHoursRequest = (studentId, courses) => api.post('/templates/extra-hours', { studentId, courses }).then((r) => r.data.request);
+// Reqs 84-86 (coordinator: all; advisor: own) -> { items, total, page, limit, advisors, settlementOptions, settlementStatuses }
+export const fetchExtraHoursRequests = (query) => api.get(`/templates/extra-hours?${query}`).then((r) => r.data);
+export const fetchExtraHoursRequest = (id) => api.get(`/templates/extra-hours/${id}`).then((r) => r.data.request);
+// Req 96
+export const withdrawExtraHoursRequest = (id) => api.patch(`/templates/extra-hours/${id}/withdraw`).then((r) => r.data.request);
+// Req 87: decision = 'approve' | 'reject'
+export const decideExtraHoursRequest = (id, decision, note) => api.patch(`/templates/extra-hours/${id}/decision`, { decision, note }).then((r) => r.data.request);

@@ -17,6 +17,7 @@ import {
   setMandatoryCourses,
   addDraftCourse,
   removeDraftCourse,
+  saveDraft,
 } from '../controllers/m06-catalogue.controller.js';
 /**
  * MODULE 6: Terms & Course Catalogue  -  mounted at /api/catalogue
@@ -82,6 +83,14 @@ router.delete(
   authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
   requireActiveAdvisor,
   removeDraftCourse
+);
+// Req 74: save an incomplete draft and continue later
+router.post(
+  '/advising-students/:studentId/draft-schedule/save',
+  protect,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+  saveDraft
 );
  
 export default router;

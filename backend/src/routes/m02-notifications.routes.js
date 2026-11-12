@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js';
-import { ROLES } from '../constants/enums.js';
+import { protect, authorize, requireActiveAdvisor, requireStudentType } from '../middleware/auth.js';
+import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import {
   forgotPassword,
   verifyOtp,
@@ -18,6 +18,8 @@ import {
   disconnectMyCalendar,
 } from '../controllers/m02-calendar.controller.js';
 import { listProbationWarnings, runProbationWarnings, sendProbationWarning } from '../controllers/m02-probation.controller.js';
+import { getMyGraduationPlan, getMyExitExams } from '../controllers/m02-student-requests.controller.js';
+import { listDeadlineReminders, runDeadlineReminders } from '../controllers/m02-deadline-reminders.controller.js';
 
 /**
  * MODULE 2: Email, OTP & Notifications  -  mounted at /api/notifications
@@ -41,6 +43,12 @@ import { listProbationWarnings, runProbationWarnings, sendProbationWarning } fro
  *   118 POST   /api/notifications/probation-warnings/run                           coordinator
  *   118 POST   /api/notifications/probation-warnings/:id/send                      coordinator
  *       (the warning emails themselves are sent automatically: services/probationWarnings.js)
+ *   114 GET    /api/notifications/my-graduation-plan                               advising student (own, accepted only)
+ *   115 GET    /api/notifications/my-exit-exams                                    advising student (own)
+ *   117 119 120 the events are sent by each module through services/notificationEvents.js
+ *   121 GET    /api/notifications/deadline-reminders?search=&status=not_started,draft,ready_for_review   advisor (own), coordinator
+ *   121 POST   /api/notifications/deadline-reminders/run                           coordinator (send reminders now)
+ *       (the reminders themselves are sent automatically: services/deadlineReminders.js)
  */
 const router = Router();
 
@@ -69,6 +77,15 @@ router.get(
 );
 router.post('/probation-warnings/run', protect, authorize(ROLES.COORDINATOR), runProbationWarnings);
 router.post('/probation-warnings/:id/send', protect, authorize(ROLES.COORDINATOR), sendProbationWarning);
+
+// Reqs 114, 115: an advising student's accepted graduation plan and exit-exam requests (read-only, own only)
+const advisingStudent = [protect, requireStudentType(STUDENT_TYPES.ADVISING)];
+router.get('/my-graduation-plan', ...advisingStudent, getMyGraduationPlan);
+router.get('/my-exit-exams', ...advisingStudent, getMyExitExams);
+
+// Req 121: reminders before the advising deadline
+router.get('/deadline-reminders', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), requireActiveAdvisor, listDeadlineReminders);
+router.post('/deadline-reminders/run', protect, authorize(ROLES.COORDINATOR), runDeadlineReminders);
 
 // Notifications: every role has them, each user sees only their own
 router.get('/', protect, listMyNotifications);

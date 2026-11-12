@@ -1,6 +1,6 @@
 # Module 2: Notifications, Emails & Calendar Sync
 
-Owner: Ammar. Sprint 2 requirements: 116, 118 (by 5 Nov), then 114, 115, 117, 119, 120, 121.
+Owner: Ammar. Sprint 2 requirements: 114, 115, 116, 117, 118, 119, 120, 121.
 
 ## 1. Notification event names (final list, use these)
 
@@ -65,6 +65,30 @@ Need a new event? Ask Ammar to add it to `NOTIFICATION_TYPES` (backend `constant
 `frontend/src/constants/enums.js`). In development, `createNotification` warns in the terminal when a `type` is not in
 the list.
 
+### One-line helpers (reqs 117, 119, 120): `services/notificationEvents.js`
+
+For the workflow events below, call the helper instead of writing the notification yourself. Each one builds the full
+title/message/details/link, applies req 117 (advising-only events never reach a normal student), sends coordinator
+events to every active coordinator, and **never throws** (a failed notification is only logged).
+
+| Helper | Event | Called from |
+| --- | --- | --- |
+| `notifyScheduleReady(studentId, req.user)` | `SCHEDULE_READY_FOR_REVIEW` | M9 req 80 (wired) |
+| `notifyScheduleProcessed(studentId, req.user)` | `SCHEDULE_PROCESSED` (+ re-syncs a connected calendar) | M9 req 81 (wired) |
+| `notifyScheduleReopened(studentId, reason, req.user)` | `SCHEDULE_REOPENED` (+ `FINANCIAL_REVERSAL_REQUESTED` to coordinators when the student has paid/deferred extra hours) | M9 req 82 (wired) |
+| `notifyDeferredChargeAdded(charge)` | `DEFERRED_CHARGE_ADDED` | M3 req 92 (wired) |
+| `notifyReversal(record, req.user)` | `REFUND_ISSUED` (refund or cancelled deferred charge) | M3/M4 req 102 (wired) |
+| `notifyExitExamRequested(request, req.user)` | `EXIT_EXAM_REQUESTED` | M10 req 108 (wired) |
+| `notifyExitExamDecided(request, req.user)` | `EXIT_EXAM_DECIDED` (student + advisor) | M10 req 109 (wired) |
+| `notifyMandatoryRemovalRequested(request, req.user)` | `MANDATORY_REMOVAL_REQUESTED` | M10 req 64 (wired) |
+| `notifyGraduationPlanSubmitted(plan, req.user)` | `GRADUATION_PLAN_SUBMITTED` | M10 req 107 (wired) |
+| `notifyPaymentCompleted(record)` | `PAYMENT_COMPLETED` | **M3 req 91: add after a successful wallet/gateway payment** |
+| `notifyGraduationPlanDecided(plan, req.user)` | `GRADUATION_PLAN_DECIDED` (student only when accepted, + advisor) | **M4 req 113: add after accept/reject** |
+
+Already sent by their modules with `createNotification`: `ADVISOR_ASSIGNED` (M5), `SLOT_CHANGE_SUBMITTED` /
+`SLOT_CHANGE_WITHDRAWN` (M7), `SLOT_CHANGE_DECIDED` (M5), `SWAP_REQUEST_OPEN` / `SWAP_COMPLETED` (M8),
+`EXTRA_HOURS_REQUESTED` / `EXTRA_HOURS_DECIDED` (M8).
+
 ## 2. Calendar sync (req 116)
 
 Normal and Advising Students connect Google Calendar on **Calendar Sync** (`/calendar-sync`) and sync their
@@ -117,3 +141,26 @@ termination from the university.
 
 To receive the email in a real inbox for the demo, set `SMTP_*` and `EMAIL_REDIRECT_TO` in `backend/.env`
 (see `.env.example`). Without SMTP the email is printed in the API terminal.
+
+## 4. Graduation plan page (reqs 114, 115)
+
+Advising students have **Graduation Plan** (`/my-graduation-plan`):
+- Req 114: `GET /api/notifications/my-graduation-plan` returns only the student's **Accepted** plan (drafts, submitted
+  and rejected plans are never returned), with course names and credit hours per term.
+- Req 115: `GET /api/notifications/my-exit-exams` returns the student's exit-exam requests with status and the
+  Coordinator's response note (the note is hidden while the request is Pending).
+- Seed (section 4 of `seed/modules/m02-notifications.js`): Rana Magdy (55-31940) has an accepted plan and an approved
+  exit exam; Malak Hany (58-11420) has a plan under review (so her page correctly shows no plan) and a pending exit exam.
+
+## 5. Advising deadline reminders (req 121)
+
+Before the current term's `advisingDeadline` (Module 6, req 16), every Advisor gets an in-app reminder listing their
+advising students whose schedule is still open (not started, draft or ready for student review), and every
+Coordinator gets the totals.
+- Automatic: `ADVISING_REMINDER_DAYS` (default `7,3,1`) days before the deadline, checked at start-up and every
+  `DEADLINE_REMINDER_CHECK_HOURS` (default 6). Once per person per reminder (`deadlinereminders` collection, unique on
+  recipient + term + reminder), so restarts and several servers never repeat it.
+- **Deadline Reminders** page (`/deadline-reminders`, advisor: own students, coordinator: everyone): the open schedules
+  (search + status filter), the deadline, the last reminder you got and the next automatic one. The Coordinator can
+  **Remind advisors now** (`POST /api/notifications/deadline-reminders/run`), which is how to demo it before the
+  7-day window opens.

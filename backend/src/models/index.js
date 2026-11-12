@@ -45,3 +45,4 @@ export {
   PROBATION_WARNING_STATUSES,
 } from "./ProbationWarning.js";
 export { ExitExamRequest } from "./ExitExamRequest.js";
+export { DeadlineReminder } from "./DeadlineReminder.js"; // Module 2 (req 121)

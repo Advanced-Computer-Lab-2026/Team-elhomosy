@@ -125,12 +125,19 @@ export default function GraduationPlanBuilder({ history, studentId }) {
   }
   if (!remaining.declared) {
     return (
-      <Card>
-        <Note>
-          A graduation plan can be created once the student has declared a
-          major.
-        </Note>
-      </Card>
+      <div className="ot-col">
+        {existing?.status === "Draft" && existing.coordinatorNotes && (
+          <Alert tone="warning" title="Coordinator feedback">
+            {existing.coordinatorNotes}
+          </Alert>
+        )}
+        <Card>
+          <Note>
+            A graduation plan can be created once the student has declared a
+            major.
+          </Note>
+        </Card>
+      </div>
     );
   }
   if (existing && existing.status !== "Draft") {
@@ -157,12 +164,19 @@ export default function GraduationPlanBuilder({ history, studentId }) {
   }
   if (terms.length === 0) {
     return (
-      <Card>
-        <Note>
-          No term on record for this student yet, so there is no "next term" to
-          plan.
-        </Note>
-      </Card>
+      <div className="ot-col">
+        {existing?.status === "Draft" && existing.coordinatorNotes && (
+          <Alert tone="warning" title="Coordinator feedback">
+            {existing.coordinatorNotes}
+          </Alert>
+        )}
+        <Card>
+          <Note>
+            No term on record for this student yet, so there is no "next term" to
+            plan.
+          </Note>
+        </Card>
+      </div>
     );
   }
 
@@ -273,6 +287,11 @@ export default function GraduationPlanBuilder({ history, studentId }) {
 
   return (
     <div className="ot-col">
+      {existing?.status === "Draft" && existing.coordinatorNotes && (
+        <Alert tone="warning" title="Coordinator feedback">
+          {existing.coordinatorNotes}
+        </Alert>
+      )}
       <Card>
         <Note>
           Assign every remaining course to a future term. Only terms in which

@@ -5,8 +5,17 @@ import {
   MAJORS,
   SEASONS,
 } from "../constants/enums.js";
-
 const { Schema } = mongoose;
+
+/**
+ * Module 6 (reqs 18-21, 128): course catalogue.
+ * - `code` is the business key ("CSEN 704"). Prerequisites are stored as codes so the
+ *   CSV import can reference courses by code.
+ * - A course can sit in a different semester per major (e.g. DMET 502 is semester 5 for DMET
+ *   and semester 7 for CS), hence `recommendedFor` is a list.
+ * - creditHours = lecture + tutorial + lab hours from the curriculum sheet (this matches the
+ *   34/30/28/24 hour allowances in req 59).
+ */
 
 const courseSchema = new Schema(
   {

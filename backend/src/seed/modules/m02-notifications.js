@@ -1,4 +1,4 @@
-import { User, Notification } from '../../models/index.js';
+import { User, Notification, Course, GraduationPlan, ExitExamRequest } from '../../models/index.js';
 import { env } from '../../config/env.js';
 
 /**
@@ -14,6 +14,9 @@ import { env } from '../../config/env.js';
  *    `details` that the notifications page shows in a pop-up when the user opens it.
  * 3. PROBATION_HISTORY (req 118): two probation students reach 2+ consecutive probation semesters, so the
  *    server sends them the probation warning email when it starts.
+ * 4. GRADUATION_DEMO (reqs 114, 115): an ACCEPTED graduation plan + an approved exit exam (Rana Magdy) and a plan
+ *    still under review + a pending exit exam (Malak Hany), so the student's Graduation Plan page shows both cases.
+ *    Skipped when another module's seed already created graduation plans / exit exams for those students.
  *
  * Runs LAST in seed/index.js so the notifications cover every account, including the real-email ones.
  */
@@ -108,11 +111,88 @@ export default async function seed(ctx) {
     if (modifiedCount) updated.push(`${studentId} (${semesters})`);
   }
 
+  // ---- 4. Graduation plan + exit exam demo (reqs 114, 115) ----
+  const graduation = await seedGraduationDemo(ctx).catch((err) => `skipped (${err.message})`); // never breaks the seed
+
   console.log(
     `    ${rows.length} notifications (${rows.filter((r) => !r.isRead).length} unread) for every seeded account\n` +
       `    Real-email accounts for the password-reset demo (password: ${env.SEED_PASSWORD}): ${realStudents.map((s) => s.email).join(', ')}\n` +
-      `    Consecutive probation semesters (warning email due at 2+): ${updated.join(', ') || 'none'}`
+      `    Consecutive probation semesters (warning email due at 2+): ${updated.join(', ') || 'none'}
+` +
+      `    Graduation plan page (reqs 114, 115): ${graduation}`
   );
+}
+
+// studentId of the demo students (seed/data/users.js)
+const GRADUATION_DEMO = { accepted: '55-31940', underReview: '58-11420' }; // Rana Magdy, Malak Hany
+
+/** The major's courses recommended for these semesters (real catalogue codes), at most `max`. */
+async function coursesFor(major, semesters, max) {
+  const courses = await Course.find({ recommendedFor: { $elemMatch: { major, semester: { $in: semesters } } } }, 'code offeringSeasons')
+    .sort({ code: 1 })
+    .lean();
+  return courses.slice(0, max).map((c) => c.code);
+}
+
+/** Req 114: one ACCEPTED plan (visible to the student) and one SUBMITTED plan (hidden). Req 115: approved + pending exit exams. */
+async function seedGraduationDemo(ctx) {
+  const accepted = await User.findOne({ 'student.studentId': GRADUATION_DEMO.accepted });
+  const underReview = await User.findOne({ 'student.studentId': GRADUATION_DEMO.underReview });
+  if (!accepted || !underReview) return 'skipped (demo students not found)';
+  const ids = [accepted._id, underReview._id];
+  if ((await GraduationPlan.exists({ student: { $in: ids } })) || (await ExitExamRequest.exists({ student: { $in: ids } }))) {
+    return 'skipped (another seed already added plans / exit exams)';
+  }
+
+  const year = ctx.currentTerm?.academicYear ? ctx.currentTerm.academicYear.replace(/^(\d{4})\/\d{2}(\d{2})$/, '$1/$2') : '2026/27';
+  const spring = await coursesFor(accepted.student.major, [10], 4);
+  const failed = (await coursesFor(accepted.student.major, [7, 8], 10)).find((c) => !spring.includes(c)); // the one failed course
+  const later = await coursesFor(underReview.student.major, [9, 10], 3);
+  const coordinator = ctx.coordinator?._id ?? (await User.findOne({ role: 'coordinator' }))?._id ?? null;
+  const decidedAt = new Date(Date.now() - 3 * DAY);
+  const anyAdvisor = (await User.findOne({ role: 'advisor' }))?._id;
+  const advisorOf = (u) => u.student.assignedAdvisor ?? anyAdvisor;
+
+  await ExitExamRequest.create([
+    {
+      student: accepted._id,
+      advisor: advisorOf(accepted),
+      courseCode: failed ?? 'DMET 802',
+      reasonType: 'not_offered',
+      reason: 'The only remaining failed course is not offered again before the student graduates.',
+      status: 'Approved',
+      coordinatorNotes: 'Approved: this is the only remaining failed course. Book the exit exam with the examinations office.',
+      decidedBy: coordinator,
+      decidedAt,
+    },
+    {
+      student: underReview._id,
+      advisor: advisorOf(underReview),
+      courseCode: later[0] ?? 'CSEN 901',
+      reasonType: 'no_valid_placement',
+      reason: 'Its prerequisite is only offered in the same term, so it cannot be placed before graduation.',
+    },
+  ]);
+
+  await GraduationPlan.create([
+    {
+      student: accepted._id,
+      advisor: advisorOf(accepted),
+      status: 'Accepted',
+      submittedAt: new Date(Date.now() - 6 * DAY),
+      exitExamCourse: failed ?? null,
+      coordinatorNotes: 'Accepted. Follow the plan to graduate by the end of the year.',
+      terms: [{ season: 'Spring', year, plannedCourses: spring }],
+    },
+    {
+      student: underReview._id,
+      advisor: advisorOf(underReview),
+      status: 'Submitted', // still waiting for the Coordinator: the student must NOT see it yet
+      submittedAt: new Date(Date.now() - DAY),
+      terms: [{ season: 'Spring', year, plannedCourses: later }],
+    },
+  ]);
+  return `${accepted.fullName} has an accepted plan + approved exit exam; ${underReview.fullName} has a plan under review + pending exit exam`;
 }
 
 /**

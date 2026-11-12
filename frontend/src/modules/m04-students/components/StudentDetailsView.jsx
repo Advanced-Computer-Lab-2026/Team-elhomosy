@@ -84,6 +84,15 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
   const historyLink = isCoordinator
     ? `/students/${student._id}/academic-history`
     : `/advising-students/${student._id}/academic-history?from=advising-students`;
+  // Draft schedule (Module 6, reqs 62-72): the Coordinator for any advising student, an Advisor only for their own
+  // (the draft API answers 403 to other advisors, so the button is hidden for them). Admins have no draft page.
+  const draftLink = !isAdvising
+    ? null
+    : isCoordinator
+      ? `/students/${student._id}/draft-schedule`
+      : role === 'advisor' && student.advisor?._id === user?._id
+        ? `/advising-students/${student._id}/draft-schedule`
+        : null;
 
   return (
     <>
@@ -101,6 +110,11 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
             {advisingLinks && (
               <Button icon="sliders" as={Link} to={`/advising-students/${student._id}/preferences`}>
                 Preferences
+              </Button>
+            )}
+            {draftLink && (
+              <Button icon="calendar" as={Link} to={draftLink}>
+                Draft schedule
               </Button>
             )}
             {advisingLinks && (

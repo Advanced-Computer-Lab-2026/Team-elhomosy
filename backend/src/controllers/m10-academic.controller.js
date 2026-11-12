@@ -18,6 +18,12 @@ import { getCreditAllowance } from "../utils/advising.js";
 import { MandatoryRemovalRequest } from "../models/MandatoryRemovalRequest.js";
 import { StudentSchedule } from "../models/StudentSchedule.js";
 import {
+  notifyGraduationPlanSubmitted,
+  notifyExitExamRequested,
+  notifyExitExamDecided,
+  notifyMandatoryRemovalRequested,
+} from "../services/notificationEvents.js"; // Module 2, reqs 117 and 120 (never throw)
+import {
   BACHELOR_PROJECT_SEASONS,
   checkBachelorCourseLimits,
   isHumanities,
@@ -289,6 +295,7 @@ async function loadRemaining(student, attempts) {
  */
 export const getHistory = asyncHandler(async (req, res) => {
   const student = await resolveStudent(req);
+
   const attempts = await loadAttempts(student._id);
 
   // Completed: one row per course, from its passing attempt. Current: in-progress rows (never under remaining).
@@ -663,12 +670,7 @@ function projectedSemester(semester, fromIdx, toIdx) {
  * Either way the plan is saved as a PRIVATE Draft (only this advisor can see it). Saving again updates that draft.
  * 201 created / 200 updated { plan, summary, warnings }
  */
-export const createGraduationPlan = async function saveGraduationPlan(
-  req,
-  res,
-  mode,
-  { submit = false } = {},
-) {
+async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
   const student = await resolveStudent(req);
   if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
     throw new ApiError(
@@ -863,6 +865,7 @@ export const createGraduationPlan = async function saveGraduationPlan(
     if (submit) {
       existing.status = "Submitted"; // req 107: the plan is read-only from now on
       existing.submittedAt = new Date();
+      existing.coordinatorNotes = "";
     }
     plan = await existing.save();
   } else {
@@ -874,6 +877,7 @@ export const createGraduationPlan = async function saveGraduationPlan(
       terms: termDocs,
     });
   }
+  if (submit) await notifyGraduationPlanSubmitted(plan, req.user); // req 120
 
   res.status(updatingOwnDraft ? 200 : 201).json({
     plan,
@@ -886,9 +890,11 @@ export const createGraduationPlan = async function saveGraduationPlan(
     },
     warnings: isDraft ? problems : [],
   });
-};
+}
 
-asyncHandler(async (req, res) => saveGraduationPlan(req, res, "create"));
+export const createGraduationPlan = asyncHandler(async (req, res) =>
+  saveGraduationPlan(req, res, "create"),
+); // reqs 103, 106
 export const updateGraduationPlan = asyncHandler(async (req, res) =>
   saveGraduationPlan(req, res, "update"),
 ); // req 104
@@ -1145,7 +1151,7 @@ export const createExitExamRequest = asyncHandler(async (req, res) => {
     reasonType,
     reason,
   });
-  // TODO (req 120): notify the Coordinator once Ammar's notification event names are final.
+  await notifyExitExamRequested(request, req.user); // req 120
   res.status(201).json({ request });
 });
 
@@ -1180,7 +1186,7 @@ export const decideExitExamRequest = asyncHandler(async (req, res) => {
   request.decidedBy = req.user._id;
   request.decidedAt = new Date();
   await request.save();
-  // TODO (req 114-ish): tell the advisor about the decision once the notification events exist.
+  await notifyExitExamDecided(request, req.user); // req 117: the student (and the advisor who asked)
   res.json({ request });
 });
 
@@ -1306,6 +1312,6 @@ export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
       );
     throw err;
   }
-  // TODO (req 120): notify the Coordinator once Ammar's notification event names are final.
+  await notifyMandatoryRemovalRequested(request, req.user); // req 120
   res.status(201).json({ request });
 });

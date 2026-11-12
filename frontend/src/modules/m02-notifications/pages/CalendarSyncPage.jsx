@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -37,9 +37,11 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function useOAuthResult(toast) {
   const [params, setParams] = useSearchParams();
   const [notice, setNotice] = useState(null);
+  const handled = useRef(''); // React StrictMode runs effects twice in development: show each result once
   useEffect(() => {
     const result = params.get('calendar');
-    if (!result) return;
+    if (!result || handled.current === params.toString()) return;
+    handled.current = params.toString();
     const message = params.get('message');
     if (result === 'synced') toast(`Google Calendar connected. ${plural(Number(params.get('events')) || 0, 'event')} added.`);
     if (result === 'connected') {
