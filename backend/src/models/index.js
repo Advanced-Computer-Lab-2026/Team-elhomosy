@@ -31,9 +31,17 @@ export {
   PAYMENT_METHODS,
   FINANCIAL_STATUSES,
 } from "./FinancialRecord.js"; // Module 3 (reqs 90-94, 97, 102), read by Module 4
-export { SwapRequest, SWAP_STATUSES, SWAP_STATUS_VALUES } from "./SwapRequest.js"; // Module 8 (reqs 35-39)
+export {
+  SwapRequest,
+  SWAP_STATUSES,
+  SWAP_STATUS_VALUES,
+} from "./SwapRequest.js"; // Module 8 (reqs 35-39)
 export { MandatoryRemovalRequest } from "./MandatoryRemovalRequest.js";
 
 export { GraduationPlan } from "./GraduationPlan.js";
 export { CalendarConnection } from "./CalendarConnection.js";
-export { ProbationWarning, PROBATION_WARNING_STATUSES } from "./ProbationWarning.js";
+export {
+  ProbationWarning,
+  PROBATION_WARNING_STATUSES,
+} from "./ProbationWarning.js";
+export { ExitExamRequest } from "./ExitExamRequest.js";

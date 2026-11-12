@@ -26,6 +26,10 @@ export const STATUS_TONES = {
   "Awaiting Payment Choice": "warning",
   "Deferred to Next Installment": "warning",
   Pending: "warning",
+  Outstanding: "warning", // Module 3: a deferred charge still owed
+  Paid: "success", // Module 3
+  Cancelled: "neutral", // Module 3
+  Refunded: "info", // Module 3
   // purple: an open request
   "Swap Request Open": "purple",
   Reopened: "purple",

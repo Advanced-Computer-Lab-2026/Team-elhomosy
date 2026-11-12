@@ -31,6 +31,7 @@ const graduationPlanSchema = new mongoose.Schema(
       default: "Draft",
     },
     coordinatorNotes: { type: String, default: "" },
+    submittedAt: { type: Date, default: null },
     exitExamCourse: { type: String, default: null },
     terms: [termSchema],
   },

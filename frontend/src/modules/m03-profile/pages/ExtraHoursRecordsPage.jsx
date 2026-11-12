@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Card, CardHeader, DataTable, Pagination, Badge, EmptyState, Alert, SearchBar, FilterBar } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, DataTable, Pagination, Badge, StatusBadge, EmptyState, Alert, SearchBar, FilterBar } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
+import ExtraHoursHistoryDrawer from '../components/ExtraHoursHistoryDrawer';
+import ReversalActions from '../components/ReversalActions';
+import { FINANCIAL_STATUS_LABELS } from '../labels';
+
+/** Req 102: the request's settlement record (latest first, ignoring failed and pending attempts). */
+const settlementOf = (records, requestId) =>
+  records.find((f) => String(f.request) === String(requestId) && !['failed', 'pending'].includes(f.status)) ?? null;
 
 const PAGE_SIZE = 20;
 
@@ -30,6 +38,10 @@ const COLUMNS = [
 ];
 
 export default function ExtraHoursRecordsPage() {
+  const { user } = useAuth();
+  const [historyFor, setHistoryFor] = useState(null); // req 95: the Coordinator opens a request's history
+  const [records, setRecords] = useState([]); // req 102: the financial records of the rows on this page
+  const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -48,13 +60,36 @@ export default function ExtraHoursRecordsPage() {
 
     api
       .get(`/profile/extra-hours?${query.toString()}`)
-      .then(({ data }) => {
+      .then(async ({ data }) => {
         setData(data);
         setError('');
+        const ids = data.items.map((r) => r._id).join(',');
+        const res = ids ? await api.get(`/profile/financial-records?request=${ids}`) : { data: { items: [] } };
+        setRecords(res.data.items);
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [page, search, status]);
+  }, [page, search, status, reloadKey]);
+
+  // Req 102: the settlement record with its Refund / Cancel button
+  const columns = [
+    ...COLUMNS,
+    {
+      key: 'settlementRecord',
+      header: 'Payment / deferred charge',
+      render: (r) => {
+        const record = settlementOf(records, r._id);
+        if (!record) return '—';
+        return (
+          <div className="ot-row">
+            <span className="ot-mono">{record.reference}</span>
+            <StatusBadge status={FINANCIAL_STATUS_LABELS[record.status]} />
+            <ReversalActions record={record} onReversed={() => setReloadKey((k) => k + 1)} />
+          </div>
+        );
+      },
+    },
+  ];
 
   return (
     <>
@@ -80,15 +115,17 @@ export default function ExtraHoursRecordsPage() {
         <Card>
           <CardHeader title="Financial Records" icon="file" />
           <DataTable
-            columns={COLUMNS}
+            columns={columns}
             rows={data.items}
             loading={loading}
             roomy
+            onRowClick={user?.role === 'coordinator' ? (r) => setHistoryFor(r._id) : undefined}
             empty={<EmptyState icon="wallet" title="No records found" description="Extra-hours financial records will appear here." />}
           />
           {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
         </Card>
       </div>
+      <ExtraHoursHistoryDrawer requestId={historyFor} open={Boolean(historyFor)} onClose={() => setHistoryFor(null)} />
     </>
   );
 }

@@ -48,3 +48,65 @@ export async function createGraduationPlan(
   });
   return data;
 }
+/** Add the bachelor project to the student's draft schedule, or change its season (req 60). season: 'Winter' | 'Spring' */
+export async function setBachelorProject(studentId, season) {
+  const { data } = await api.put(`/academic/${studentId}/bachelor-project`, {
+    season,
+  });
+  return data;
+}
+/** Update my graduation plan while it is a draft (req 104). */
+export async function updateGraduationPlan(
+  studentId,
+  terms,
+  { draft = false } = {},
+) {
+  const { data } = await api.put(`/academic/${studentId}/graduation-plan`, {
+    terms,
+    draft,
+  });
+  return data;
+}
+
+/** Delete my graduation plan while it is a draft (req 105). */
+export async function deleteGraduationPlan(studentId) {
+  const { data } = await api.delete(`/academic/${studentId}/graduation-plan`);
+  return data;
+}
+/** Submit my graduation plan (req 107). terms = my latest choices, saved and submitted together. */
+export async function submitGraduationPlan(studentId, terms) {
+  const { data } = await api.post(
+    `/academic/${studentId}/graduation-plan/submit`,
+    { terms },
+  );
+  return data;
+}
+
+/** The newest exit-exam request I may see, and the one failed course an exit exam could cover (reqs 108, 109). */
+export async function fetchExitExam(studentId) {
+  const { data } = await api.get(`/academic/${studentId}/exit-exam`);
+  return data;
+}
+
+/** Request an exit exam (req 108). body: { courseCode, reasonType: 'not_offered' | 'no_valid_placement', reason } */
+export async function requestExitExam(studentId, body) {
+  const { data } = await api.post(`/academic/${studentId}/exit-exam`, body);
+  return data;
+}
+
+/** The Coordinator approves or rejects an exit-exam request with a response note (req 109). decision: 'Approved' | 'Rejected' */
+export async function decideExitExam(studentId, requestId, decision, note) {
+  const { data } = await api.put(
+    `/academic/${studentId}/exit-exam/${requestId}/decision`,
+    { decision, note },
+  );
+  return data;
+}
+/** Request the removal of a mandatory course (req 64). body: { courseCode, reasonType, reason } */
+export async function requestMandatoryRemoval(studentId, body) {
+  const { data } = await api.post(
+    `/academic/${studentId}/mandatory-removal`,
+    body,
+  );
+  return data;
+}

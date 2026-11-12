@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  ConfirmDialog,
   DataTable,
   EmptyState,
   Note,
@@ -11,12 +12,19 @@ import {
   useToast,
 } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
-import { createGraduationPlan, fetchGraduationPlan } from "../api";
+import {
+  createGraduationPlan,
+  deleteGraduationPlan,
+  fetchGraduationPlan,
+  submitGraduationPlan,
+  updateGraduationPlan,
+} from "../api";
 
 /**
- * MODULE 10, reqs 103 + 106: the advisor assigns remaining courses to future Winter, Spring or Summer terms.
- * "Save draft" keeps an unfinished plan; "Create plan" needs every rule to hold. Both are saved as a PRIVATE draft
- * that only this advisor can see. The server re-checks every rule; this page only collects the choices.
+ * MODULE 10, reqs 103-107: the advisor assigns remaining courses to future Winter, Spring or Summer terms.
+ * "Save draft" keeps an unfinished plan; "Create/Update plan" needs every rule to hold; both stay a PRIVATE draft
+ * that only this advisor can see, can update (104) and delete (105). "Submit plan" (107) re-checks every rule,
+ * and the plan becomes read-only. The server re-checks every rule; this page only collects the choices.
  */
 
 const SEASON_SEQ = ["Winter", "Spring", "Summer"];
@@ -63,6 +71,10 @@ export default function GraduationPlanBuilder({ history, studentId }) {
   const [errors, setErrors] = useState([]);
   const [warnings, setWarnings] = useState([]);
   const [savedNote, setSavedNote] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [submitOpen, setSubmitOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,8 +137,8 @@ export default function GraduationPlanBuilder({ history, studentId }) {
     return (
       <Card>
         <Note>
-          This student's graduation plan is {existing.status.toLowerCase()} and
-          can no longer be edited here.
+          This student's graduation plan is {existing.status.toLowerCase()}. A
+          submitted plan is read-only: it cannot be updated or deleted.
         </Note>
         <div className="ot-col" style={{ marginTop: 12 }}>
           {existing.terms.map((t) => (
@@ -134,6 +146,11 @@ export default function GraduationPlanBuilder({ history, studentId }) {
               <strong>{termLabel(t)}:</strong> {t.plannedCourses.join(", ")}
             </div>
           ))}
+          {existing.exitExamCourse && (
+            <div>
+              <strong>Exit exam:</strong> {existing.exitExamCourse}
+            </div>
+          )}
         </div>
       </Card>
     );
@@ -151,6 +168,7 @@ export default function GraduationPlanBuilder({ history, studentId }) {
 
   const items = remaining.items;
   const unassigned = items.filter((r) => !assignment[r.planKey]).length;
+  const hasDraft = existing?.status === "Draft";
 
   const hoursPerTerm = terms
     .map((t) => ({
@@ -166,8 +184,8 @@ export default function GraduationPlanBuilder({ history, studentId }) {
     setSavedNote("");
   };
 
-  const save = async (draft) => {
-    const payload = terms
+  const buildPayload = () =>
+    terms
       .map((t) => ({
         season: t.season,
         year: t.year,
@@ -176,6 +194,18 @@ export default function GraduationPlanBuilder({ history, studentId }) {
           .map((r) => r.planKey),
       }))
       .filter((t) => t.courses.length > 0);
+
+  const showError = (err) => {
+    const data = err?.response?.data;
+    setErrors(
+      err?.response?.status === 422 && Array.isArray(data?.errors)
+        ? data.errors
+        : [errorMessage(err)],
+    );
+  };
+
+  const save = async (draft) => {
+    const payload = buildPayload();
     if (payload.length === 0) {
       setErrors(["Assign at least one course to a term."]);
       return;
@@ -185,7 +215,8 @@ export default function GraduationPlanBuilder({ history, studentId }) {
     setWarnings([]);
     setSavedNote("");
     try {
-      const result = await createGraduationPlan(studentId, payload, { draft });
+      const call = hasDraft ? updateGraduationPlan : createGraduationPlan; // req 104 updates, req 103/106 creates
+      const result = await call(studentId, payload, { draft });
       setExisting(result.plan);
       setWarnings(result.warnings ?? []);
       const s = result.summary;
@@ -196,16 +227,49 @@ export default function GraduationPlanBuilder({ history, studentId }) {
       );
       toast(draft ? "Draft saved" : "Graduation plan saved as a draft");
     } catch (err) {
-      const data = err?.response?.data;
-      setErrors(
-        err?.response?.status === 422 && Array.isArray(data?.errors)
-          ? data.errors
-          : [errorMessage(err)],
-      );
+      showError(err);
     } finally {
       setSaving(null);
     }
   };
+
+  const submitPlan = async () => {
+    const payload = buildPayload();
+    setSubmitting(true);
+    setErrors([]);
+    setWarnings([]);
+    setSavedNote("");
+    try {
+      const result = await submitGraduationPlan(studentId, payload);
+      setExisting(result.plan); // status is now Submitted, so the page switches to the read-only view
+      toast("Graduation plan submitted");
+    } catch (err) {
+      showError(err);
+    } finally {
+      setSubmitting(false);
+      setSubmitOpen(false);
+    }
+  };
+
+  const removeDraft = async () => {
+    setDeleting(true);
+    try {
+      await deleteGraduationPlan(studentId);
+      setExisting(null);
+      setAssignment({});
+      setErrors([]);
+      setWarnings([]);
+      setSavedNote("");
+      toast("Draft deleted");
+    } catch (err) {
+      setErrors([errorMessage(err)]);
+    } finally {
+      setDeleting(false);
+      setConfirmOpen(false);
+    }
+  };
+
+  const busy = saving !== null || submitting;
 
   return (
     <div className="ot-col">
@@ -214,9 +278,10 @@ export default function GraduationPlanBuilder({ history, studentId }) {
           Assign every remaining course to a future term. Only terms in which
           the course is offered can be chosen. Use <strong>Save draft</strong>{" "}
           to keep an unfinished plan. A draft is visible only to you until it is
-          submitted.
+          submitted, and you can update or delete it until then. If a course has
+          an approved exit exam, it may stay unassigned.
         </Note>
-        {existing?.status === "Draft" && (
+        {hasDraft && (
           <div style={{ marginTop: 8 }}>
             <Tag>Private draft, only you can see it</Tag>
           </div>
@@ -331,27 +396,75 @@ export default function GraduationPlanBuilder({ history, studentId }) {
               </Tag>
             ))}
           </div>
-          <div className="ot-row" style={{ gap: "var(--space-2)" }}>
+          <div
+            className="ot-row"
+            style={{ gap: "var(--space-2)", flexWrap: "wrap" }}
+          >
+            {hasDraft && (
+              <Button
+                variant="danger"
+                icon="trash"
+                disabled={busy}
+                onClick={() => setConfirmOpen(true)}
+              >
+                Delete draft
+              </Button>
+            )}
             <Button
               icon="file"
               loading={saving === "draft"}
-              disabled={saving === "full"}
+              disabled={busy && saving !== "draft"}
               onClick={() => save(true)}
             >
               Save draft
             </Button>
             <Button
-              variant="primary"
+              variant={hasDraft ? "secondary" : "primary"}
               icon="check"
               loading={saving === "full"}
-              disabled={saving === "draft"}
+              disabled={busy && saving !== "full"}
               onClick={() => save(false)}
             >
-              Create plan
+              {hasDraft ? "Update plan" : "Create plan"}
             </Button>
+            {hasDraft && (
+              <Button
+                variant="primary"
+                icon="check"
+                disabled={busy}
+                onClick={() => setSubmitOpen(true)}
+              >
+                Submit plan
+              </Button>
+            )}
           </div>
         </div>
       </Card>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={removeDraft}
+        title="Delete this draft?"
+        confirmLabel="Delete draft"
+        loading={deleting}
+      >
+        The draft graduation plan will be removed. This cannot be undone.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={submitOpen}
+        onClose={() => setSubmitOpen(false)}
+        onConfirm={submitPlan}
+        title="Submit this graduation plan?"
+        confirmLabel="Submit plan"
+        tone="primary"
+        loading={submitting}
+      >
+        Every rule is checked again. Once submitted, the plan becomes read-only
+        while it waits for the Coordinator's decision, so you can no longer
+        update or delete it.
+      </ConfirmDialog>
     </div>
   );
 }

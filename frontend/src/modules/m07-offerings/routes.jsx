@@ -1,5 +1,6 @@
 import OfferingsPage from './pages/OfferingsPage';
 import AssignGroupsPage from './pages/AssignGroupsPage';
+import ScheduleChangesPage from './pages/ScheduleChangesPage';
 
 /**
  * Module 7 pages. Only the Module 7 owner edits this file.
@@ -11,6 +12,7 @@ import AssignGroupsPage from './pages/AssignGroupsPage';
 const routes = [
   { path: '/offerings', element: <OfferingsPage />, roles: ['admin'] },
   { path: '/assign-groups', element: <AssignGroupsPage />, roles: ['advisor', 'coordinator'] }, // reqs 75-78
+  { path: '/schedule-changes', element: <ScheduleChangesPage />, roles: ['advising_student'] }, // reqs 40-42
 ];
 
 export default routes;

@@ -4,6 +4,7 @@ import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Alert, Spin
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { fetchSlotChangeRequest } from '../api';
+import SlotChangeReview from '../components/SlotChangeReview';
 import { formatDateTime, majorLabel, slotStatusLabel, slotTypeLabel } from '../utils';
 import '../slot-changes.css';
 
@@ -201,6 +202,10 @@ export default function SlotChangeRequestDetailsPage() {
           </ol>
         </Card>
       </div>
+
+      {/* Reqs 47-48: only a pending request can be compared and answered. After the decision the page shows the
+          answer in the cards above (Response + Timeline) and this panel goes away. */}
+      {r.status === 'pending' && <SlotChangeReview request={r} onDecided={setRequest} />}
     </>
   );
 }

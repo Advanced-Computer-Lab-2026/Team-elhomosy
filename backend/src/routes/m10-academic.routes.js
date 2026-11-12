@@ -9,24 +9,31 @@ import {
   getHistory,
   getTranscript,
   getMandatoryCandidates,
+  createMandatoryRemovalRequest,
   getAdvisingEligibility,
   createGraduationPlan,
   getGraduationPlan,
+  setBachelorProject,
+  updateGraduationPlan,
+  deleteGraduationPlan,
+  submitGraduationPlan,
+  getExitExam,
+  createExitExamRequest,
+  decideExitExamRequest,
 } from "../controllers/m10-academic.controller.js";
 //import { createGraduationPlan } from "../controllers/graduationPlan.controller.js"; // wherever she really put it
-
+const staff = [
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+];
 const router = Router();
-
+router.put("/:studentId/bachelor-project", ...staff, setBachelorProject);
 router.get("/_ping", (_req, res) => res.json({ module: 10, ok: true }));
 
 router.use(protect); // every other Module 10 route needs a login
 
 const viewers = [
   authorize(ROLES.STUDENT, ROLES.ADVISOR, ROLES.COORDINATOR),
-  requireActiveAdvisor,
-];
-const staff = [
-  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
   requireActiveAdvisor,
 ];
 
@@ -49,7 +56,41 @@ router.post(
   requireActiveAdvisor,
   createGraduationPlan,
 ); // req 103
-
-router.get("/:studentId/graduation-plan", ...staff, getGraduationPlan); // reqs 103, 106 (drafts are private)
-
+router.post(
+  "/:studentId/mandatory-removal",
+  authorize(ROLES.ADVISOR),
+  requireActiveAdvisor,
+  createMandatoryRemovalRequest,
+); // req 64
+router.put(
+  "/:studentId/graduation-plan",
+  authorize(ROLES.ADVISOR),
+  requireActiveAdvisor,
+  updateGraduationPlan,
+); // req 104
+router.delete(
+  "/:studentId/graduation-plan",
+  authorize(ROLES.ADVISOR),
+  requireActiveAdvisor,
+  deleteGraduationPlan,
+); // req 105
+router.get("/:studentId/graduation-plan", getGraduationPlan);
+router.post(
+  "/:studentId/graduation-plan/submit",
+  authorize(ROLES.ADVISOR),
+  requireActiveAdvisor,
+  submitGraduationPlan,
+); // req 107
+router.get("/:studentId/exit-exam", ...staff, getExitExam); // reqs 108, 109
+router.post(
+  "/:studentId/exit-exam",
+  authorize(ROLES.ADVISOR),
+  requireActiveAdvisor,
+  createExitExamRequest,
+); // req 108
+router.put(
+  "/:studentId/exit-exam/:requestId/decision",
+  authorize(ROLES.COORDINATOR),
+  decideExitExamRequest,
+); // req 109
 export default router;

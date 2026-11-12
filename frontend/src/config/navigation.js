@@ -50,6 +50,7 @@ export const NAV_BY_ROLE = {
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     { id: "student-groups", label: "Student Groups", icon: "layers", to: "/student-groups" },
     { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
+    { id: "extra-hours-requests", label: "Extra-Hours Requests", icon: "clock", to: "/extra-hours-requests" }, // Module 8, reqs 84-87
     { id: "extra-hours", label: "Extra-Hours Records", icon: "file", to: "/extra-hours" },
     notifications,
     profile,
@@ -60,6 +61,7 @@ export const NAV_BY_ROLE = {
     { id: "probation-warnings", label: "Probation Warnings", icon: "alert", to: "/probation-warnings" }, // Module 2, req 118
     { id: "slot-change-requests", label: "Slot-change Requests", icon: "swap", to: "/slot-change-requests" },
     { id: "advising-schedules", label: "Advising Schedules", icon: "checkCircle", to: "/advising-schedules" },
+    { id: "extra-hours-requests", label: "Extra-Hours Requests", icon: "clock", to: "/extra-hours-requests" }, // Module 8, reqs 83, 96
     { id: "assign-groups", label: "Assign Groups", icon: "calendar", to: "/assign-groups" }, // NEW (Module 7)
     notifications,
     profile,
@@ -76,6 +78,7 @@ export const NAV_BY_ROLE = {
   [ROLES.ADVISING_STUDENT]: [
     dashboard,
     { id: "schedule", label: "My Schedule", icon: "calendar", to: "/my-schedule" },
+    { id: "schedule-changes", label: "Schedule Changes", icon: "swap", to: "/schedule-changes" }, // Module 7, reqs 40-42
     { id: "courses", label: "Registered Courses", icon: "book", to: "/my-courses" },
     { id: "calendar-sync", label: "Calendar Sync", icon: "upDown", to: "/calendar-sync" }, // Module 2, req 116
     { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" },
