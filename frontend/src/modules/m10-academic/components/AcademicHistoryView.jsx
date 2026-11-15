@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Tabs, Alert, Spinner, Card } from "../../../components/ui";
+import { Tabs, Alert, Spinner, Section } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import { useAuth } from "../../../context/AuthContext";
 import { fetchHistory } from "../api";
@@ -96,9 +96,9 @@ export default function AcademicHistoryView({
 
   if (loading) {
     return (
-      <Card>
+      <Section>
         <Spinner />
-      </Card>
+      </Section>
     );
   }
   if (error) return <Alert tone="danger">{error}</Alert>;

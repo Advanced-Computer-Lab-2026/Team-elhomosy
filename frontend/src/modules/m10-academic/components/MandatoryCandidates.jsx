@@ -1,17 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Card,
-  DataTable,
-  Badge,
-  Note,
-  Alert,
-  EmptyState,
-  Button,
-  Modal,
-  Select,
-  Tag,
-  useToast,
-} from "../../../components/ui";
+import { DataTable, Badge, Note, Alert, EmptyState, Button, Modal, Select, Tag, useToast, Section } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import { useAuth } from "../../../context/AuthContext";
 import { fetchMandatoryCandidates, requestMandatoryRemoval } from "../api";
@@ -45,8 +33,8 @@ const textareaStyle = {
   minHeight: 90,
   padding: "8px 10px",
   borderRadius: 8,
-  border: "1px solid var(--border, #d6dad9)",
-  background: "var(--surface, #fff)",
+  border: "1px solid var(--border)",
+  background: "var(--surface)",
   font: "inherit",
   boxSizing: "border-box",
 };
@@ -147,8 +135,8 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
         if (r.removal?.status === "Pending") return <Tag>Removal pending</Tag>;
         return (
           <div
-            className="ot-row"
-            style={{ gap: "var(--space-2)", flexWrap: "wrap" }}
+            className="ot-row ot-gap-2"
+           
           >
             {r.removal?.status === "Rejected" && <Tag>Removal rejected</Tag>}
             {isAdvisor && (
@@ -163,7 +151,7 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
   ];
 
   return (
-    <Card>
+    <Section>
       <div className="ot-col">
         {error && <Alert tone="danger">{error}</Alert>}
         {!error && (
@@ -215,7 +203,7 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
         <div className="ot-col">
           {errors.length > 0 && (
             <Alert tone="danger">
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <ul className="ot-m0 ot-bullets-pad">
                 {errors.map((e) => (
                   <li key={e}>{e}</li>
                 ))}
@@ -229,7 +217,7 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
             onChange={setReasonType}
           />
           <textarea
-            style={textareaStyle}
+            className="ot-textarea ot-textarea--full"
             aria-label="Explanation"
             placeholder="Explain why this course should not be mandatory…"
             value={text}
@@ -241,6 +229,6 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
           </Note>
         </div>
       </Modal>
-    </Card>
+    </Section>
   );
 }

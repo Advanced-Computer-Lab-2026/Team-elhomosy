@@ -1,4 +1,4 @@
-import { Card, DataTable, EmptyState, Note, Tag } from "../../../components/ui";
+import { DataTable, EmptyState, Note, Tag, Section } from "../../../components/ui";
 
 /**
  * MODULE 10, req 54: curriculum courses of the student's major that are neither passed nor in progress,
@@ -11,7 +11,7 @@ function prerequisitesCell(row) {
   if (row.prerequisites.length === 0)
     return <span className="ot-muted">None</span>;
   return (
-    <div className="ot-row" style={{ gap: "var(--space-1)" }}>
+    <div className="ot-row ot-gap-1">
       {row.prerequisites.map((code) => (
         <Tag key={code}>{code}</Tag>
       ))}
@@ -22,14 +22,14 @@ function prerequisitesCell(row) {
 export default function RemainingCourses({ remaining }) {
   if (!remaining.declared) {
     return (
-      <Card>
+      <Section>
         <Note>Remaining courses will appear once a major is declared.</Note>
-      </Card>
+      </Section>
     );
   }
 
   return (
-    <Card>
+    <Section>
       <DataTable
         caption="Remaining courses"
         rows={remaining.items}
@@ -62,6 +62,6 @@ export default function RemainingCourses({ remaining }) {
         ]}
         empty={<EmptyState icon="checkCircle" title="No remaining courses" />}
       />
-    </Card>
+    </Section>
   );
 }

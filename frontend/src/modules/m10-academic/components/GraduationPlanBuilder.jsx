@@ -1,16 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  ConfirmDialog,
-  DataTable,
-  EmptyState,
-  Note,
-  Spinner,
-  Tag,
-  useToast,
-} from "../../../components/ui";
+import { Alert, Button, ConfirmDialog, DataTable, EmptyState, Note, Spinner, Tag, useToast, Section } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import {
   createGraduationPlan,
@@ -52,14 +41,6 @@ function nextTerms(history) {
   );
 }
 
-const selectStyle = {
-  padding: "6px 8px",
-  borderRadius: 8,
-  border: "1px solid var(--border, #d6dad9)",
-  background: "var(--surface, #fff)",
-  font: "inherit",
-  minWidth: 190,
-};
 
 export default function GraduationPlanBuilder({ history, studentId }) {
   const toast = useToast();
@@ -118,9 +99,9 @@ export default function GraduationPlanBuilder({ history, studentId }) {
 
   if (loadingPlan) {
     return (
-      <Card>
+      <Section>
         <Spinner />
-      </Card>
+      </Section>
     );
   }
   if (!remaining.declared) {
@@ -131,23 +112,23 @@ export default function GraduationPlanBuilder({ history, studentId }) {
             {existing.coordinatorNotes}
           </Alert>
         )}
-        <Card>
+        <Section>
           <Note>
             A graduation plan can be created once the student has declared a
             major.
           </Note>
-        </Card>
+        </Section>
       </div>
     );
   }
   if (existing && existing.status !== "Draft") {
     return (
-      <Card>
+      <Section>
         <Note>
           This student's graduation plan is {existing.status.toLowerCase()}. A
           submitted plan is read-only: it cannot be updated or deleted.
         </Note>
-        <div className="ot-col" style={{ marginTop: 12 }}>
+        <div className="ot-col">
           {existing.terms.map((t) => (
             <div key={termValue(t)}>
               <strong>{termLabel(t)}:</strong> {t.plannedCourses.join(", ")}
@@ -159,7 +140,7 @@ export default function GraduationPlanBuilder({ history, studentId }) {
             </div>
           )}
         </div>
-      </Card>
+      </Section>
     );
   }
   if (terms.length === 0) {
@@ -170,12 +151,12 @@ export default function GraduationPlanBuilder({ history, studentId }) {
             {existing.coordinatorNotes}
           </Alert>
         )}
-        <Card>
+        <Section>
           <Note>
             No term on record for this student yet, so there is no "next term" to
             plan.
           </Note>
-        </Card>
+        </Section>
       </div>
     );
   }
@@ -292,7 +273,7 @@ export default function GraduationPlanBuilder({ history, studentId }) {
           {existing.coordinatorNotes}
         </Alert>
       )}
-      <Card>
+      <Section>
         <Note>
           Assign every remaining course to a future term. Only terms in which
           the course is offered can be chosen. Use <strong>Save draft</strong>{" "}
@@ -301,16 +282,16 @@ export default function GraduationPlanBuilder({ history, studentId }) {
           an approved exit exam, it may stay unassigned.
         </Note>
         {hasDraft && (
-          <div style={{ marginTop: 8 }}>
+          <div>
             <Tag>Private draft, only you can see it</Tag>
           </div>
         )}
-      </Card>
+      </Section>
 
       {errors.length > 0 && (
         <Alert tone="danger">
           <strong>The plan is not valid yet:</strong>
-          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+          <ul className="ot-bullets">
             {errors.map((e) => (
               <li key={e}>{e}</li>
             ))}
@@ -318,24 +299,24 @@ export default function GraduationPlanBuilder({ history, studentId }) {
         </Alert>
       )}
       {savedNote && (
-        <Card>
+        <Section>
           <Note>{savedNote}</Note>
-        </Card>
+        </Section>
       )}
       {warnings.length > 0 && (
-        <Card>
+        <Section>
           <Note>
             <strong>Fix these before submitting:</strong>
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            <ul className="ot-bullets">
               {warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
             </ul>
           </Note>
-        </Card>
+        </Section>
       )}
 
-      <Card>
+      <Section>
         <DataTable
           caption="Assign remaining courses to terms"
           rows={items}
@@ -362,7 +343,7 @@ export default function GraduationPlanBuilder({ history, studentId }) {
                 r.prerequisites.length === 0 ? (
                   <span className="ot-muted">None</span>
                 ) : (
-                  <div className="ot-row" style={{ gap: "var(--space-1)" }}>
+                  <div className="ot-row ot-gap-1">
                     {r.prerequisites.map((code) => (
                       <Tag key={code}>{code}</Tag>
                     ))}
@@ -374,7 +355,7 @@ export default function GraduationPlanBuilder({ history, studentId }) {
               header: "Term",
               render: (r) => (
                 <select
-                  style={selectStyle}
+                  className="ot-nativeselect"
                   aria-label={`Term for ${r.courseName}`}
                   value={assignment[r.planKey] ?? ""}
                   onChange={(e) => assign(r.planKey, e.target.value)}
@@ -393,20 +374,16 @@ export default function GraduationPlanBuilder({ history, studentId }) {
           ]}
           empty={<EmptyState icon="checkCircle" title="No remaining courses" />}
         />
-      </Card>
+      </Section>
 
-      <Card>
+      <Section>
         <div
-          className="ot-row"
-          style={{
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "var(--space-3)",
-          }}
+          className="ot-row ot-between ot-gap-3"
+         
         >
           <div
-            className="ot-row"
-            style={{ gap: "var(--space-2)", flexWrap: "wrap" }}
+            className="ot-row ot-gap-2"
+           
           >
             <Tag>{unassigned} not assigned</Tag>
             {hoursPerTerm.map(({ term, hours }) => (
@@ -416,8 +393,8 @@ export default function GraduationPlanBuilder({ history, studentId }) {
             ))}
           </div>
           <div
-            className="ot-row"
-            style={{ gap: "var(--space-2)", flexWrap: "wrap" }}
+            className="ot-row ot-gap-2"
+           
           >
             {hasDraft && (
               <Button
@@ -458,7 +435,7 @@ export default function GraduationPlanBuilder({ history, studentId }) {
             )}
           </div>
         </div>
-      </Card>
+      </Section>
 
       <ConfirmDialog
         open={confirmOpen}
