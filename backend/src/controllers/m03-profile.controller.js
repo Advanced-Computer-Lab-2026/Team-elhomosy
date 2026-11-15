@@ -12,7 +12,7 @@ import {
 } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { notifyDeferredChargeAdded } from '../services/notificationEvents.js'; // Module 2, req 117
+import { notifyDeferredChargeAdded, notifyPaymentCompleted } from '../services/notificationEvents.js'; // Module 2, req 117
 import { paging, studentSearch, toArray } from '../utils/query.js';
 import { ROLES, ROLE_VALUES, STUDENT_TYPES } from '../constants/enums.js';
 
@@ -116,11 +116,26 @@ export const getMyExtraHoursRequests = asyncHandler(async (req, res) => {
   const recordFor = (r, option) =>
     records.find((f) => String(f.request) === String(r._id) && f.settlementOption === option) ?? null;
 
+  // Req 93: the latest card attempt that did not succeed, so the student can retry it
+  const attempts = await FinancialRecord.find({
+    request: { $in: items.map((r) => r._id) },
+    method: PAYMENT_METHODS.GATEWAY,
+    status: { $in: [FINANCIAL_STATUSES.FAILED, FINANCIAL_STATUSES.CANCELLED] },
+  })
+    .select('request reference status history createdAt')
+    .sort({ createdAt: -1 })
+    .lean();
+  const lastFailedAttempt = (r) => {
+    const a = attempts.find((f) => String(f.request) === String(r._id));
+    return a ? { _id: a._id, reference: a.reference, status: a.status, reason: a.history?.at(-1)?.note ?? '' } : null;
+  };
+
   res.json({
     items: items.map((r) => ({
       ...r,
       deferredCharge: recordFor(r, SETTLEMENT_OPTIONS.NEXT_INSTALLMENT),
       payment: recordFor(r, SETTLEMENT_OPTIONS.PAY_NOW),
+      lastFailedAttempt: lastFailedAttempt(r),
     })),
     total,
     page,
@@ -400,6 +415,8 @@ export const payByWallet = asyncHandler(async (req, res) => {
     ]);
     throw err;
   }
+
+  await notifyPaymentCompleted(payment); // never throws
 
   res.status(201).json({
     request: { _id: settled._id, settlementStatus: settled.settlementStatus, activatedAt: settled.activatedAt },

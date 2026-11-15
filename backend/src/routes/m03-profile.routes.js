@@ -2,7 +2,14 @@ import { Router } from 'express';
 import { protect, authorize, requireStudentType, requireActiveAdvisor } from '../middleware/auth.js';
 import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import { getMyProfile, getMyAdvisor, getMyWallet, getMyExtraHoursRequests, getMyPaymentHistory, getExtraHoursRequestHistory, chooseSettlementOption, confirmNextInstallment, payByWallet, listUsers, setAccountStatus } from '../controllers/m03-profile.controller.js';
-import { getMyPaymentDocument, listFinancialRecords, refundPayment, cancelDeferredCharge } from '../controllers/m03-payments.controller.js';
+import {
+  getMyPaymentDocument,
+  listFinancialRecords,
+  refundPayment,
+  cancelDeferredCharge,
+  startGatewayPayment,
+  completeGatewayPayment,
+} from '../controllers/m03-payments.controller.js';
 
 /**
  * MODULE 3: Profile, Accounts & Wallet  -  mounted at /api/profile
@@ -15,7 +22,9 @@ import { getMyPaymentDocument, listFinancialRecords, refundPayment, cancelDeferr
  *   88 GET   /api/profile/my-extra-hours?page=&limit= -> my approved requests, itemized         <- done
  *   90 PATCH /api/profile/my-extra-hours/:id/choice { option } -> pay now or next installment   <- done
  *   92 POST  /api/profile/my-extra-hours/:id/confirm-installment -> deferred charge             <- done
- *   91 POST  /api/profile/my-extra-hours/:id/pay-wallet -> pay now from the wallet             <- wallet done, gateway next
+ *   91 POST  /api/profile/my-extra-hours/:id/pay-wallet -> pay now from the wallet             <- done
+ * 91/93 POST /api/profile/my-extra-hours/:id/pay-gateway -> start (or retry) a PayPal sandbox payment <- done
+ * 91/93 POST /api/profile/my-payments/:id/complete-gateway { cancelled? } -> back from PayPal    <- done
  *   97 GET   /api/profile/my-payments?page=&limit= -> my payments and deferred charges          <- done
  *   95 GET   /api/profile/extra-hours-requests/:id/history -> status + decision history         <- done
  *   10 GET   /api/profile/users?search=&role=&status=&page= -> every account (admin)            <- done
@@ -37,6 +46,8 @@ router.get('/my-payments/:id/document', protect, requireStudentType(STUDENT_TYPE
 router.patch('/my-extra-hours/:id/choice', protect, requireStudentType(STUDENT_TYPES.ADVISING), chooseSettlementOption);
 router.post('/my-extra-hours/:id/confirm-installment', protect, requireStudentType(STUDENT_TYPES.ADVISING), confirmNextInstallment);
 router.post('/my-extra-hours/:id/pay-wallet', protect, requireStudentType(STUDENT_TYPES.ADVISING), payByWallet);
+router.post('/my-extra-hours/:id/pay-gateway', protect, requireStudentType(STUDENT_TYPES.ADVISING), startGatewayPayment); // reqs 91, 93
+router.post('/my-payments/:id/complete-gateway', protect, requireStudentType(STUDENT_TYPES.ADVISING), completeGatewayPayment); // reqs 91, 93
 // Advising students (own), Advisors (their students) and the Coordinator. The controller checks whose request it is.
 router.get(
   '/extra-hours-requests/:id/history',

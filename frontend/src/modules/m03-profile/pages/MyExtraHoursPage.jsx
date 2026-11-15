@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
 import {
   PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, ConfirmDialog, Pagination, EmptyState, Spinner, Alert, useToast,
@@ -47,12 +48,32 @@ const CONFIRMATIONS = {
   },
 };
 
+/**
+ * Reqs 91, 93: start (or retry) a PayPal sandbox payment and send the student to PayPal's page.
+ * PayPal sends them back to /my-extra-hours?record=…&paypal=return|cancel, where the page finishes it.
+ */
+async function startCardPayment(requestId) {
+  const { data } = await api.post(`/profile/my-extra-hours/${requestId}/pay-gateway`);
+  window.location.assign(data.approveUrl);
+}
+
 function SettlementChoice({ request, onSettled }) {
   const toast = useToast();
   const [chosen, setChosen] = useState(request.settlementOption);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(null); // 'installment' | 'wallet' | null
   const [error, setError] = useState('');
+
+  const payByCard = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      await startCardPayment(request._id); // leaves the page on success
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  };
 
   const confirm = async () => {
     const action = CONFIRMATIONS[confirming];
@@ -98,11 +119,19 @@ function SettlementChoice({ request, onSettled }) {
           </Button>
         )}
         {chosen === 'pay_now' && (
-          <Button size="sm" variant="primary" icon="wallet" disabled={saving} onClick={() => setConfirming('wallet')}>
-            Pay by wallet
-          </Button>
+          <>
+            <Button size="sm" variant="primary" icon="wallet" disabled={saving} onClick={() => setConfirming('wallet')}>
+              Pay by wallet
+            </Button>
+            <Button size="sm" icon="send" loading={saving && !confirming} disabled={saving} onClick={payByCard}>
+              Pay by card (PayPal)
+            </Button>
+          </>
         )}
       </div>
+      {chosen === 'pay_now' && (
+        <Note>Card payments open the PayPal sandbox (test mode, no real money). It charges in USD at a demo rate.</Note>
+      )}
       <Note>You can change your choice. This request stays {AWAITING_CHOICE} until you confirm an option.</Note>
       <ConfirmDialog
         open={Boolean(confirming)}
@@ -127,6 +156,39 @@ function Payment({ payment }) {
       <KeyValue label="Paid by" value={PAYMENT_METHOD_LABELS[payment.method]} />
       <KeyValue label="Amount paid" value={money(payment.amount)} />
       <KeyValue label="Paid on" value={date(payment.paidAt)} />
+    </div>
+  );
+}
+
+/** Req 93: the last card attempt failed or was cancelled; the student can retry it. */
+function FailedAttempt({ attempt, requestId }) {
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState('');
+  const what = attempt.status === 'failed' ? 'failed' : 'was cancelled';
+  const reason = attempt.status === 'failed' ? attempt.reason : 'Nothing was charged. Retry, or choose another option below.';
+
+  const retry = async () => {
+    setRetrying(true);
+    setError('');
+    try {
+      await startCardPayment(requestId); // leaves the page on success
+    } catch (err) {
+      setError(errorMessage(err));
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <div className="ot-col">
+      <Alert tone="warning" title={`Your last card payment (${attempt.reference}) ${what}.`}>
+        {reason}
+      </Alert>
+      {error && <Alert tone="danger">{error}</Alert>}
+      <div className="ot-row">
+        <Button size="sm" variant="primary" icon="send" loading={retrying} onClick={retry}>
+          Retry card payment
+        </Button>
+      </div>
     </div>
   );
 }
@@ -182,6 +244,9 @@ function ExtraHoursRequestCard({ request }) {
           <KeyValue label="Total credit hours" value={totalHours} />
           <KeyValue label="Total cost" value={money(request.amount)} />
         </div>
+        {settlementStatus === AWAITING_CHOICE && request.lastFailedAttempt && (
+          <FailedAttempt attempt={request.lastFailedAttempt} requestId={request._id} />
+        )}
         {settlementStatus === AWAITING_CHOICE && <SettlementChoice request={request} onSettled={onSettled} />}
         {deferredCharge && <DeferredCharge charge={deferredCharge} />}
         {payment && <Payment payment={payment} />}
@@ -196,6 +261,31 @@ export default function MyExtraHoursPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [paypalResult, setPaypalResult] = useState(null); // { tone, title, text } after coming back from PayPal
+  const paypalHandled = useRef(false);
+
+  // Reqs 91, 93: back from PayPal (?record=…&paypal=return|cancel): finish the attempt once, then show the result.
+  useEffect(() => {
+    const recordId = searchParams.get('record');
+    const paypal = searchParams.get('paypal');
+    if (!recordId || !paypal || paypalHandled.current) return;
+    paypalHandled.current = true;
+
+    api
+      .post(`/profile/my-payments/${recordId}/complete-gateway`, { cancelled: paypal === 'cancel' })
+      .then(({ data }) => {
+        const { status, reference } = data.payment;
+        // A failed or cancelled attempt is shown once, inside its request card, next to "Retry card payment" (req 93).
+        if (status === 'paid') setPaypalResult({ tone: 'success', title: `Payment received (${reference})`, text: 'Your extra hours are now active. The receipt is in the history below.' });
+      })
+      .catch((err) => setPaypalResult({ tone: 'danger', title: 'Could not finish the card payment', text: errorMessage(err) }))
+      .finally(() => {
+        setSearchParams({}, { replace: true });
+        setReloadKey((k) => k + 1);
+      });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     setLoading(true);
@@ -207,11 +297,16 @@ export default function MyExtraHoursPage() {
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [page]);
+  }, [page, reloadKey]);
 
   return (
     <>
       <PageHeader title="My extra hours" subtitle="Extra-hours requests the Coordinator has decided on." />
+      {paypalResult && (
+        <Alert tone={paypalResult.tone} title={paypalResult.title}>
+          {paypalResult.text}
+        </Alert>
+      )}
       {error && <Alert tone="danger">{error}</Alert>}
       {loading && <Spinner label="Loading your requests…" />}
       {!loading && !error && data.items.length === 0 && (
@@ -227,7 +322,7 @@ export default function MyExtraHoursPage() {
           {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
         </div>
       )}
-      <PaymentHistoryCard />
+      <PaymentHistoryCard key={reloadKey} />
     </>
   );
 }

@@ -54,7 +54,12 @@ const financialRecordSchema = new Schema(
 
     // Transaction or deferred-charge reference: searched by Module 4 (req 99), printed on receipts (req 94)
     reference: { type: String, required: true, unique: true, trim: true }, // e.g. PAY-0001, DEF-0001
-    gatewayTransactionId: { type: String, default: null },
+    gatewayTransactionId: { type: String, default: null }, // the gateway's payment id once paid (req 94 receipt)
+    gatewayOrderId: { type: String, default: null }, // the gateway's checkout order, used to finish the payment (req 91)
+    gatewayAmount: {
+      currency: { type: String, default: null }, // PayPal has no EGP, so the sandbox charge is in USD
+      value: { type: String, default: null },
+    },
 
     // Deferred charge only (reqs 92, 94)
     installment: {
