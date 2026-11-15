@@ -136,4 +136,7 @@ button.ot-tri-option:focus-visible { outline: 2px solid var(--primary); outline-
   .ot-tri-decide__actions > * { flex: 1; }
 }
 
-.ot-triage__searchrow .ot-fbtn-wrap .ot-fmenu { left: auto; right: 0; }
+/* The Filters dropdown opens inside the list column (the column's width), so the card's edge never cuts it off */
+.ot-triage__tools { position: relative; }
+.ot-triage__searchrow .ot-fbtn-wrap { position: static; }
+.ot-triage__searchrow .ot-fmenu { top: calc(100% - 6px); left: var(--space-3); right: var(--space-3); width: auto; max-height: min(480px, 62vh); }
