@@ -171,8 +171,8 @@ export const getMyPaymentHistory = asyncHandler(async (req, res) => {
 
 const REQUEST_DECISION_LABELS = { approved: 'Approved', paid: 'Approved', rejected: 'Rejected' };
 const RECORD_EVENT_LABELS = {
+  // Only outcomes (the statuses req 95 lists); "payment started" steps are left out of the history.
   [SETTLEMENT_OPTIONS.PAY_NOW]: {
-    [FINANCIAL_STATUSES.PENDING]: 'Payment started',
     [FINANCIAL_STATUSES.PAID]: SETTLEMENT_STATUSES.PAID,
     [FINANCIAL_STATUSES.FAILED]: SETTLEMENT_STATUSES.FAILED,
     [FINANCIAL_STATUSES.CANCELLED]: SETTLEMENT_STATUSES.CANCELLED,
@@ -359,7 +359,7 @@ export const payByWallet = asyncHandler(async (req, res) => {
     { new: true }
   );
   if (!user) {
-    throw new ApiError(400, `Your wallet balance is not enough to pay EGP ${amount.toLocaleString('en-US')}. Pay by card or add it to the next installment.`);
+    throw new ApiError(400, `Your wallet balance is not enough to pay EGP ${amount.toLocaleString('en-US')}. Pay with PayPal or add it to the next installment.`);
   }
   const refundWallet = () => User.updateOne({ _id: req.user._id }, { $inc: { 'student.walletBalance': amount } });
 

@@ -124,13 +124,13 @@ function SettlementChoice({ request, onSettled }) {
               Pay by wallet
             </Button>
             <Button size="sm" icon="send" loading={saving && !confirming} disabled={saving} onClick={payByCard}>
-              Pay by card (PayPal)
+              Pay with PayPal
             </Button>
           </>
         )}
       </div>
       {chosen === 'pay_now' && (
-        <Note>Card payments open the PayPal sandbox (test mode, no real money). It charges in USD at a demo rate.</Note>
+        <Note>PayPal opens in its sandbox (test mode, no real money) and charges in USD at a demo rate.</Note>
       )}
       <Note>You can change your choice. This request stays {AWAITING_CHOICE} until you confirm an option.</Note>
       <ConfirmDialog
@@ -160,7 +160,7 @@ function Payment({ payment }) {
   );
 }
 
-/** Req 93: the last card attempt failed or was cancelled; the student can retry it. */
+/** Req 93: the last PayPal attempt failed or was cancelled; the student can retry it. */
 function FailedAttempt({ attempt, requestId }) {
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState('');
@@ -180,13 +180,13 @@ function FailedAttempt({ attempt, requestId }) {
 
   return (
     <div className="ot-col">
-      <Alert tone="warning" title={`Your last card payment (${attempt.reference}) ${what}.`}>
+      <Alert tone="warning" title={`Your last PayPal payment (${attempt.reference}) ${what}.`}>
         {reason}
       </Alert>
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="ot-row">
         <Button size="sm" variant="primary" icon="send" loading={retrying} onClick={retry}>
-          Retry card payment
+          Retry PayPal payment
         </Button>
       </div>
     </div>
@@ -277,10 +277,10 @@ export default function MyExtraHoursPage() {
       .post(`/profile/my-payments/${recordId}/complete-gateway`, { cancelled: paypal === 'cancel' })
       .then(({ data }) => {
         const { status, reference } = data.payment;
-        // A failed or cancelled attempt is shown once, inside its request card, next to "Retry card payment" (req 93).
+        // A failed or cancelled attempt is shown once, inside its request card, next to "Retry PayPal payment" (req 93).
         if (status === 'paid') setPaypalResult({ tone: 'success', title: `Payment received (${reference})`, text: 'Your extra hours are now active. The receipt is in the history below.' });
       })
-      .catch((err) => setPaypalResult({ tone: 'danger', title: 'Could not finish the card payment', text: errorMessage(err) }))
+      .catch((err) => setPaypalResult({ tone: 'danger', title: 'Could not finish the PayPal payment', text: errorMessage(err) }))
       .finally(() => {
         setSearchParams({}, { replace: true });
         setReloadKey((k) => k + 1);
