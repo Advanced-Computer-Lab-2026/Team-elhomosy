@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  Card,
-  CardHeader,
-  DataTable,
-  EmptyState,
-  KeyValue,
-  Note,
-  PageHeader,
-  Spinner,
-  StatusBadge,
-  Tag,
-} from '../../../components/ui';
+import { Alert, DataTable, EmptyState, KeyValue, Note, PageHeader, Spinner, StatusBadge, Tag, Section } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchMyExitExams, fetchMyGraduationPlan } from '../api';
 
@@ -28,52 +16,45 @@ const hoursText = (h) => (h ? `${h} credit hour${h === 1 ? '' : 's'}` : '');
 function PlanSection({ plan }) {
   if (!plan) {
     return (
-      <Card>
-        <CardHeader title="Accepted graduation plan" icon="grad" />
+      <Section title="Accepted graduation plan">
         <EmptyState
           icon="grad"
           title="No accepted graduation plan yet"
           description="Your advisor prepares your graduation plan and the Coordinator reviews it. It appears here once the Coordinator accepts it."
         />
-      </Card>
+      </Section>
     );
   }
 
   return (
     <div className="ot-col">
-      <Card>
-        <CardHeader title="Accepted graduation plan" icon="grad" action={<StatusBadge status="Accepted" />} />
+      <Section title="Accepted graduation plan" action={<StatusBadge status="Accepted" />}>
         <div className="ot-grid ot-grid--4">
           <KeyValue label="Accepted on" value={date(plan.acceptedAt)} icon="checkCircle" />
           <KeyValue label="Prepared by" value={plan.advisor?.fullName} icon="user" />
           <KeyValue label="Remaining courses" value={plan.totalCourses} icon="book" />
           <KeyValue label="Terms" value={plan.terms.length} icon="calendar" />
         </div>
-        <div style={{ marginTop: 'var(--space-3)' }}>
+        <div className="ot-mt-3">
           <Note>The Coordinator accepted this plan: you are expected to graduate within one year if you follow it.</Note>
         </div>
         {plan.coordinatorNotes && (
-          <div style={{ marginTop: 'var(--space-3)' }}>
+          <div className="ot-mt-3">
             <KeyValue label="Note from the Coordinator" value={plan.coordinatorNotes} icon="mail" />
           </div>
         )}
         {plan.exitExamCourse && (
-          <div style={{ marginTop: 'var(--space-3)' }}>
+          <div className="ot-mt-3">
             <Note>
               {plan.exitExamCourse.code}
               {plan.exitExamCourse.name ? ` (${plan.exitExamCourse.name})` : ''} is covered by an approved exit exam, so it is not placed in a term.
             </Note>
           </div>
         )}
-      </Card>
+      </Section>
 
       {plan.terms.map((term) => (
-        <Card key={`${term.season}-${term.year}`}>
-          <CardHeader
-            title={`${term.season} ${term.year}`}
-            icon="calendar"
-            action={<Tag>{[`${term.courses.length} course${term.courses.length === 1 ? '' : 's'}`, hoursText(term.hours)].filter(Boolean).join(' · ')}</Tag>}
-          />
+        <Section title={`${term.season} ${term.year}`} action={<Tag>{[`${term.courses.length} course${term.courses.length === 1 ? '' : 's'}`, hoursText(term.hours)].filter(Boolean).join(' · ')}</Tag>} key={`${term.season}-${term.year}`}>
           <DataTable
             caption={`Courses planned for ${term.season} ${term.year}`}
             rowKey="code"
@@ -85,7 +66,7 @@ function PlanSection({ plan }) {
             ]}
             empty={<EmptyState icon="book" title="No courses in this term" />}
           />
-        </Card>
+        </Section>
       ))}
     </div>
   );
@@ -93,8 +74,7 @@ function PlanSection({ plan }) {
 
 function ExitExamSection({ items }) {
   return (
-    <Card>
-      <CardHeader title="Exit-exam requests" icon="file" />
+    <Section title="Exit-exam requests">
       <DataTable
         caption="My exit-exam requests"
         rows={items}
@@ -103,9 +83,9 @@ function ExitExamSection({ items }) {
             key: 'course',
             header: 'Course',
             render: (r) => (
-              <div className="ot-col" style={{ gap: 2 }}>
+              <div className="ot-col ot-gap-1">
                 <span className="ot-mono">{r.course.code}</span>
-                {r.course.name && <span className="ot-muted" style={{ fontSize: 12 }}>{r.course.name}</span>}
+                {r.course.name && <span className="ot-muted ot-text-xs">{r.course.name}</span>}
               </div>
             ),
           },
@@ -118,9 +98,9 @@ function ExitExamSection({ items }) {
               r.status === 'Pending' ? (
                 <span className="ot-muted">Waiting for the Coordinator</span>
               ) : (
-                <div className="ot-col" style={{ gap: 2 }}>
+                <div className="ot-col ot-gap-1">
                   <span>{r.coordinatorNotes || 'No note'}</span>
-                  <span className="ot-muted" style={{ fontSize: 12 }}>
+                  <span className="ot-muted ot-text-xs">
                     {date(r.decidedAt)}
                     {r.decidedBy ? ` · ${r.decidedBy}` : ''}
                   </span>
@@ -146,7 +126,7 @@ function ExitExamSection({ items }) {
           />
         }
       />
-    </Card>
+    </Section>
   );
 }
 

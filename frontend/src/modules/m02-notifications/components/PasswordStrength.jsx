@@ -16,14 +16,14 @@ const LABELS = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong'];
 export default function PasswordStrength({ password }) {
   const score = password ? passwordScore(password) : 0;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+    <div className="ot-flex ot-flexcol ot-gap-1">
       <div className="ot-strength" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => (
           <span key={i} className={`ot-strength__bar${i < score ? ' ot-strength__bar--on' : ''}`} />
         ))}
       </div>
       {password && (
-        <span style={{ font: '400 12px var(--font-sans)', color: 'var(--muted)' }} aria-live="polite">
+        <span className="ot-text-xs ot-regular ot-muted" aria-live="polite">
           Strength: {LABELS[score]}
         </span>
       )}

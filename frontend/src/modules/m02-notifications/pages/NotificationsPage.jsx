@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  EmptyState,
-  Icon,
-  IconButton,
-  PageHeader,
-  Pagination,
-  SegmentedControl,
-  Spinner,
-  useToast,
-} from '../../../components/ui';
+import { Alert, Button, EmptyState, Icon, IconButton, PageHeader, Pagination, SegmentedControl, Spinner, useToast, Section } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../api';
@@ -157,7 +145,7 @@ export default function NotificationsPage() {
         }
       />
 
-      <Card style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+      <Section className="ot-flex ot-flexcol ot-gap-3">
         <div>
           <SegmentedControl
             label="Show"
@@ -216,7 +204,7 @@ export default function NotificationsPage() {
                   </span>
                   <span className="ot-listitem__sub">{n.message}</span>
                 </button>
-                <time className="ot-listitem__sub" dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString()} style={{ whiteSpace: 'nowrap' }}>
+                <time className="ot-listitem__sub ot-nowrap" dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString()}>
                   {timeAgo(n.createdAt)}
                 </time>
                 {n.isRead ? (
@@ -235,7 +223,7 @@ export default function NotificationsPage() {
         {data && data.total > pageSize && (
           <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
         )}
-      </Card>
+      </Section>
 
       <NotificationModal
         notification={opened}
