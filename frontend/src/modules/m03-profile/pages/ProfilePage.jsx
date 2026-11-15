@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Alert, Spinner } from '../../../components/ui';
+import { PageHeader, KeyValue, StatusBadge, Alert, Spinner, Section } from '../../../components/ui';
 import AssignedAdvisorCard from '../components/AssignedAdvisorCard';
 import { ROLE_LABELS } from '../labels';
 
@@ -29,18 +29,16 @@ export default function ProfilePage() {
       {!profile && !error && <Spinner label="Loading your profile…" />}
       {profile && (
         <div className="ot-col">
-          <Card>
-            <CardHeader title="Account" icon="user" />
+          <Section title="Account">
             <div className="ot-grid ot-grid--2">
               <KeyValue label="Full name" value={profile.fullName} icon="user" />
               <KeyValue label="GUC email" value={profile.email} icon="mail" />
               <KeyValue label="Role" value={ROLE_LABELS[profile.role]} icon="shield" />
             </div>
-          </Card>
+          </Section>
 
           {student && (
-            <Card>
-              <CardHeader title="Student details" icon="grad" />
+            <Section title="Student details">
               <div className="ot-grid ot-grid--4">
                 <KeyValue label="Student ID" value={student.studentId} />
                 <KeyValue label="Student type" value={STUDENT_TYPE_LABELS[student.studentType]} />
@@ -52,7 +50,7 @@ export default function ProfilePage() {
                   value={student.scheduleStatus ? <StatusBadge status={student.scheduleStatus} /> : 'Not assigned yet'}
                 />
               </div>
-            </Card>
+            </Section>
           )}
 
           {isAdvising && <AssignedAdvisorCard />}
