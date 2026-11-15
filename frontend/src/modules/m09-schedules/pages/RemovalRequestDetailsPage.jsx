@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { PageHeader, KeyValue, StatusBadge, Badge, Note, Alert, Spinner, Button, Modal, TextField, useToast, Section } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Note, Alert, Spinner, Button, Modal, TextField, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import {
   fetchRemovalRequest,
@@ -20,7 +20,7 @@ const RESULT_TONE = { failed: 'danger', unattended: 'warning' }; // same tones a
 /** A block of free text with a label; shows `emptyText` in muted italics when there is none. */
 function TextBlock({ label, text, emptyText }) {
   return (
-    <div className="ot-col ot-gap-2">
+    <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
       <span className="m09-rr-label">{label}</span>
       <p className={`m09-rr-text${text ? '' : ' m09-rr-text--empty'}`}>{text || emptyText}</p>
     </div>
@@ -115,8 +115,9 @@ export default function RemovalRequestDetailsPage() {
       />
 
       <div className="m09-rr-grid">
-        <Section title="Request" className="m09-rr-wide">
-          <div className="ot-col ot-gap-4">
+        <Card className="m09-rr-wide">
+          <CardHeader title="Request" icon="file" />
+          <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
             <div className="ot-grid ot-grid--2">
               <KeyValue label="Reason type" value={reasonTypeLabel(r.reasonType)} />
               <KeyValue label="Term" value={r.term?.name ?? '—'} />
@@ -125,9 +126,10 @@ export default function RemovalRequestDetailsPage() {
             </div>
             <TextBlock label="Advisor's reason" text={r.reason} emptyText="The Advisor did not give a reason." />
           </div>
-        </Section>
+        </Card>
 
-        <Section title="Student">
+        <Card>
+          <CardHeader title="Student" icon="user" />
           <div className="ot-grid ot-grid--2">
             <KeyValue label="Name" value={s?.fullName ?? '—'} />
             <KeyValue label="Student ID" value={s ? <span className="ot-mono">{s.studentId}</span> : '—'} />
@@ -135,24 +137,38 @@ export default function RemovalRequestDetailsPage() {
             <KeyValue label="Semester" value={s?.currentSemester ?? '—'} />
             <KeyValue label="Completed hours" value={s?.completedHours ?? '—'} />
           </div>
-        </Section>
+        </Card>
 
-        <Section title="Course">
+        <Card>
+          <CardHeader title="Course" icon="book" />
           <div className="ot-grid ot-grid--2">
             <KeyValue label="Code" value={<span className="ot-mono">{r.course.code}</span>} />
             <KeyValue label="Credit hours" value={r.course.creditHours ?? '—'} />
             <KeyValue label="Name" value={r.course.name ?? 'Not in the catalogue'} />
           </div>
-        </Section>
+        </Card>
 
-        <Section title="Advisor">
+        <Card>
+          <CardHeader title="Advisor" icon="users" />
           <div className="ot-grid ot-grid--2">
             <KeyValue label="Name" value={r.advisor?.fullName ?? '—'} />
             <KeyValue label="Email" value={r.advisor?.email ?? '—'} />
           </div>
-        </Section>
+        </Card>
 
-        <Section title="Why it's mandatory">
+        <Card>
+          <CardHeader
+            title="Why it's mandatory"
+            icon="info"
+            // Req 69: once approved the course is no longer mandatory this term; the record below still explains why it was.
+            action={
+              r.status === 'Approved' ? (
+                <Badge tone="success" dot={false}>
+                  Removed (approved)
+                </Badge>
+              ) : null
+            }
+          />
           {!m ? (
             <Note>The student's academic record could not be read.</Note>
           ) : m.isCandidate ? (
@@ -182,11 +198,12 @@ export default function RemovalRequestDetailsPage() {
               {m.explanation}
             </Alert>
           )}
-        </Section>
+        </Card>
 
-        <Section title="Decision" className="m09-rr-wide">
+        <Card className="m09-rr-wide">
+          <CardHeader title="Decision" icon="checkCircle" />
           {decided ? (
-            <div className="ot-col ot-gap-4">
+            <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
               <div className="ot-grid ot-grid--2">
                 <KeyValue
                   label="Reviewed by"
@@ -209,7 +226,7 @@ export default function RemovalRequestDetailsPage() {
                 </Alert>
               )}
               {/* Req 69: one primary action per card (Approve); Reject is the secondary one. */}
-              <div className="ot-row ot-gap-2">
+              <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
                 <Button variant="primary" icon="check" onClick={() => openDecision('Approved')}>
                   Approve removal
                 </Button>
@@ -219,7 +236,7 @@ export default function RemovalRequestDetailsPage() {
               </div>
             </div>
           )}
-        </Section>
+        </Card>
       </div>
 
       <Modal

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { Alert, Badge, KeyValue, PageHeader, Spinner, StatusBadge, Section } from '../../../components/ui';
+import { Alert, Badge, Card, CardHeader, KeyValue, PageHeader, Spinner, StatusBadge } from '../../../components/ui';
 import ReversalActions from '../../m03-profile/components/ReversalActions';
 import { FINANCIAL_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '../../m03-profile/labels';
 
@@ -43,7 +43,7 @@ export default function FinancialRecordDetailsPage() {
   return (
     <>
       <PageHeader
-        title="Financial record"
+        title="Financial Record"
         breadcrumbs={[
           { label: 'Financial Records', to: '/financial-records' },
           { label: record?.reference ?? 'Details' },
@@ -53,7 +53,8 @@ export default function FinancialRecordDetailsPage() {
       {loading && <Spinner />}
       {!loading && record && (
         <div className="ot-col">
-          <Section title="Record details">
+          <Card>
+            <CardHeader title="Record details" icon="file" />
             <div className="ot-grid ot-grid--2">
               <KeyValue label="Student" value={record.student ? `${record.student.fullName} (${record.student.student?.studentId ?? '—'})` : '—'} />
               <KeyValue label="Request" value={record.request?.reference ?? '—'} />
@@ -74,11 +75,12 @@ export default function FinancialRecordDetailsPage() {
                 </>
               )}
             </div>
-          </Section>
+          </Card>
           {canReverse && (
-            <Section title="Actions">
+            <Card>
+              <CardHeader title="Actions" icon="checkCircle" />
               <ReversalActions record={record} onReversed={() => setReloadKey((key) => key + 1)} />
-            </Section>
+            </Card>
           )}
         </div>
       )}

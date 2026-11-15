@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Card,
   Icon,
   IconButton,
   Switch,
@@ -8,6 +9,7 @@ import {
   SegmentedControl,
   DataTable,
   Tag,
+  Note,
   Alert,
   Spinner,
   EmptyState,
@@ -86,20 +88,20 @@ function ReadyToPublish({ offering, onEditDetails, onAddGroups, onPublish, busy 
   ];
   const allGood = items.every((i) => i.ok);
   return (
-    <section aria-label="Ready to publish?" className="ot-col">
-      <div className="ot-row ot-between">
-        <h3 className="ot-subtitle">{allGood ? 'Ready to publish' : 'Ready to publish?'}</h3>
+    <section aria-label="Ready to publish?" className="ot-col" style={{ gap: 10, padding: '14px 16px', border: '1px solid var(--border)', borderRadius: 'var(--radius-list)' }}>
+      <div className="ot-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <strong>{allGood ? 'Ready to publish' : 'Ready to publish?'}</strong>
         <Button size="sm" variant={allGood ? 'primary' : 'secondary'} icon="check" disabled={busy || offering.groups.length === 0} onClick={() => onPublish(true)}>
           {allGood ? 'Publish' : 'Publish anyway'}
         </Button>
       </div>
-      <ul className="ot-col ot-gap-2 ot-list-reset">
+      <ul className="ot-col" style={{ gap: 8, listStyle: 'none', margin: 0, padding: 0 }}>
         {items.map((i) => (
-          <li key={i.text} className="ot-row">
-            <span className={`ot-checkdot${i.ok ? ' ot-checkdot--ok' : ''}`}>
+          <li key={i.text} className="ot-row" style={{ gap: 10 }}>
+            <span style={{ flex: 'none', width: 22, height: 22, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', ...(i.ok ? { background: 'var(--success-bg)', color: 'var(--success)' } : { background: 'var(--warning-bg)', color: 'var(--warning)' }) }}>
               <Icon name={i.ok ? 'check' : 'alert'} size={12} />
             </span>
-            <span className="ot-grow">{i.text}</span>
+            <span style={{ flex: 1 }}>{i.text}</span>
             {i.fix && (
               <Button size="sm" variant="ghost" onClick={i.fix[1]}>
                 {i.fix[0]}
@@ -202,10 +204,26 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
   };
 
   if (!offeringId) {
-    return <EmptyState icon="layers" title="Select an offering" description="Pick one from the list to see its groups, times and seats." />;
+    return (
+      <Card>
+        <EmptyState icon="layers" title="Select an offering" description="Pick one from the list to see its groups, times and seats." />
+      </Card>
+    );
   }
-  if (loading) return <Spinner />;
-  if (error) return <Alert tone="danger" title="Could not load this offering">{error}</Alert>;
+  if (loading) {
+    return (
+      <Card>
+        <Spinner />
+      </Card>
+    );
+  }
+  if (error) {
+    return (
+      <Card>
+        <Alert tone="danger">{error}</Alert>
+      </Card>
+    );
+  }
   if (!offering) return null;
 
   const { course, term, seats } = offering;
@@ -229,12 +247,15 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
   }
 
   return (
-    <section className="ot-col ot-gap-5" aria-label={`${course.code} offering`}>
+    <Card>
+      <div className="ot-col">
         {/* header: code + status on the left, Published switch + edit + delete on the right (wireframe) */}
-        <div className="ot-row ot-between ot-start">
-          <div className="ot-stack">
+        <div className="ot-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <div className="ot-col" style={{ gap: 4 }}>
             <div className="ot-row">
-              <h2 className="ot-section__title">{course.code}</h2>
+              <h2 className="ot-mono" style={{ margin: 0 }}>
+                {course.code}
+              </h2>
               <StatusBadge status={offering.isPublished ? 'Published' : 'Draft'} />
             </div>
             <span className="ot-muted">
@@ -253,7 +274,7 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
         {offering.conflictCount > 0 && (
           // e.g. after copying from another term: tell the admin exactly what to fix before publishing
           <Alert tone="warning" title={`${offering.conflictCount === 1 ? '1 group clashes' : `${offering.conflictCount} groups clash`} with other classes in ${term.name}`}>
-            <ul className="ot-bullets">
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
               {offering.groups
                 .filter((g) => g.conflicts?.length)
                 .flatMap((g) =>
@@ -270,20 +291,20 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
           </Alert>
         )}
 
-        <div className="ot-grid ot-grid--4">
-          <KeyValue label="Year / term" value={`${term.academicYear} · ${term.season}`} />
-          <KeyValue label="Instructors" value={offering.instructors.join(', ') || null} />
-          <KeyValue label="Eligible groups" value={eligibleText(offering.eligibleGroups)} />
-          <KeyValue label="Capacity" value={`${seats.assigned} / ${seats.total} seats`} />
+        <div className="ot-grid ot-grid--4" style={{ background: 'var(--surface-alt)', borderRadius: 'var(--radius-list)', padding: 'var(--space-4)' }}>
+          <KeyValue icon="calendar" label="Year / term" value={`${term.academicYear} · ${term.season}`} />
+          <KeyValue icon="user" label="Instructors" value={offering.instructors.join(', ') || null} />
+          <KeyValue icon="users" label="Eligible groups" value={eligibleText(offering.eligibleGroups)} />
+          <KeyValue icon="layers" label="Capacity" value={`${seats.assigned} / ${seats.total} seats`} />
         </div>
 
         {!offering.isPublished && (
           <ReadyToPublish offering={offering} onEditDetails={() => setEditOpen(true)} onAddGroups={() => setAddOpen(true)} onPublish={togglePublished} busy={busy} />
         )}
 
-        <div className="ot-row ot-between">
+        <div className="ot-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <div className="ot-row">
-            <h3 className="ot-subtitle">Groups</h3>
+            <strong>Groups</strong>
             <SegmentedControl label="Group type" options={TYPE_TABS} value={typeFilter} onChange={setTypeFilter} />
           </div>
           <Button size="sm" icon="plus" onClick={() => setAddOpen(true)}>
@@ -303,8 +324,8 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
                   <strong>{groupName(g)}</strong>
                   {g.usedBy?.length > 0 && <div className="ot-muted" title="Schedule templates (Module 8) that use this group">In {g.usedBy.join(', ')}</div>}
                   {g.conflicts?.length > 0 && (
-                    <div className="ot-danger-text ot-row ot-gap-1" title={g.conflicts.join('\n')}>
-                      <Icon name="alert" size={13} /> Clash
+                    <div style={{ color: 'var(--danger)' }} title={g.conflicts.join('\n')}>
+                      ⚠ Clash
                     </div>
                   )}
                 </div>
@@ -340,6 +361,10 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
           }
         />
 
+        <Note>
+          Remaining seats are calculated. Edits that clash or drop capacity below assigned are blocked; groups with students, or used by a schedule template, cannot be deleted.
+        </Note>
+      </div>
 
       <GroupFormModal
         open={groupForm.open}
@@ -361,6 +386,6 @@ export default function OfferingDetail({ offeringId, refreshKey = 0, onChanged, 
       >
         {dialog?.text}
       </ConfirmDialog>
-    </section>
+    </Card>
   );
 }

@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader, Button, KeyValue, Tag, Badge, StatusBadge, DataTable, EmptyState, Alert, Spinner, Note, Section } from '../../../components/ui';
+import {
+  PageHeader,
+  Button,
+  Card,
+  CardHeader,
+  KeyValue,
+  Tag,
+  Badge,
+  StatusBadge,
+  DataTable,
+  EmptyState,
+  Alert,
+  Spinner,
+  Note,
+} from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { ASSIGNMENT_ACTION_LABELS, formatDate, formatDateTime, majorLabel, pendingTypeLabel, reasonLabel } from '../../m05-advisors/utils';
@@ -112,7 +126,8 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
         }
       />
 
-      <Section title={isAdvising ? 'Advising' : 'Scheduling'}>
+      <Card>
+        <CardHeader title={isAdvising ? 'Advising' : 'Scheduling'} icon={isAdvising ? 'users' : 'layers'} />
         <div className="ot-grid ot-grid--4">
           <KeyValue label="Student type" value={<Tag>{studentTypeLabel(student.studentType)}</Tag>} />
           <KeyValue label="Workflow status" value={wf.status ? <StatusBadge status={wf.status} /> : '—'} />
@@ -130,7 +145,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
               <KeyValue
                 label="Advising reason"
                 value={
-                  <div className="ot-row ot-gap-1">
+                  <div className="ot-row" style={{ gap: 4 }}>
                     {student.advisingReasons.length ? student.advisingReasons.map((r) => <Tag key={r}>{reasonLabel(r)}</Tag>) : '—'}
                   </div>
                 }
@@ -144,9 +159,10 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
             <KeyValue label="Study group" value={student.studyGroup} />
           )}
         </div>
-      </Section>
+      </Card>
 
-      <Section title="Student">
+      <Card>
+        <CardHeader title="Student" icon="user" />
         <div className="ot-grid ot-grid--4">
           <KeyValue label="Student ID" value={<span className="ot-mono">{student.studentId}</span>} />
           <KeyValue label="GUC email" value={<Email value={student.email} />} />
@@ -164,12 +180,13 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
           <KeyValue label="Account status" value={student.isActive ? <Badge tone="success">Active</Badge> : <Badge tone="neutral">Deactivated</Badge>} />
         </div>
         <Note>GUC GPA scale: 0.7 is the best and 5.0 the worst. A GPA of 3.70 or above means probation.</Note>
-      </Section>
+      </Card>
 
       <StudentScheduleCard student={student} />
 
       {isAdvising && (
-        <Section title="Advisor history">
+        <Card>
+          <CardHeader title="Advisor history" icon="clock" />
           <DataTable
             caption="Advisor history"
             rows={data.advisorHistory}
@@ -183,7 +200,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
             ]}
             empty={<EmptyState icon="clock" title="No advisor yet" description="Assignments and reassignments will appear here." />}
           />
-        </Section>
+        </Card>
       )}
 
       {isCoordinator && isAdvising && <AssignAdvisorModal student={student} open={assigning} onClose={() => setAssigning(false)} onDone={load} />}

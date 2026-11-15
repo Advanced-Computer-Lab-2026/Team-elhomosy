@@ -3,7 +3,7 @@ import api, { errorMessage } from '../../../api/client';
 import PageHeader from '../../../components/ui/PageHeader';
 import { useToast } from '../../../components/ui/Toast';
 import { Link } from 'react-router-dom';
-import { Alert, Button, EmptyState, Spinner, Section } from '../../../components/ui';
+import { Alert, Button, Card, EmptyState, Spinner } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { toWeekSessions } from '../schedule';
@@ -61,7 +61,7 @@ export default function MySchedulePage() {
   if (error) {
     return (
       <>
-        <PageHeader title="My weekly schedule" subtitle="Your courses and time slots for the current term" />
+        <PageHeader title="My Weekly Schedule" subtitle="Your courses and time slots for the current term" />
         <Alert tone="danger" title="Could not load your schedule">{error}</Alert>
       </>
     );
@@ -70,14 +70,14 @@ export default function MySchedulePage() {
     const empty = updating ? NO_SCHEDULE.updating : (NO_SCHEDULE[user?.student?.studentType] ?? NO_SCHEDULE.normal);
     return (
       <>
-        <PageHeader title="My weekly schedule" subtitle="Your courses and time slots for the current term" />
-        <Section>
+        <PageHeader title="My Weekly Schedule" subtitle="Your courses and time slots for the current term" />
+        <Card>
           <EmptyState
             icon="calendar"
             title={empty.title}
             description={empty.description}
             action={
-              <div className="ot-row ot-gap-2 ot-center">
+              <div className="ot-row" style={{ gap: 'var(--space-2)', justifyContent: 'center' }}>
                 {empty.links.map((l) => (
                   <Button key={l.to} as={Link} to={l.to} icon={l.icon} size="sm">
                     {l.label}
@@ -86,7 +86,7 @@ export default function MySchedulePage() {
               </div>
             }
           />
-        </Section>
+        </Card>
       </>
     );
   }
@@ -143,10 +143,10 @@ export default function MySchedulePage() {
   };
 
   return (
-    <div className="ot-page ot-flex ot-flexcol ot-gap-3">
+    <div className="ot-page" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Print / Download sit in the header, on the same line as the notification bell */}
       <PageHeader
-        title="My weekly schedule"
+        title="My Weekly Schedule"
         subtitle="Your courses and time slots for the current term"
         actions={
           schedule.status === 'processed' && (

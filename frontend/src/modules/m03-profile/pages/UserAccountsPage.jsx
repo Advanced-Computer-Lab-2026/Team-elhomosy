@@ -70,10 +70,10 @@ export default function UserAccountsPage() {
 
   return (
     <>
-      <PageHeader title="User accounts" subtitle="Deactivated users cannot log in; their history is kept." />
+      <PageHeader title="User accounts" subtitle="Activate or deactivate any account. Deactivated users cannot log in; their history is kept." />
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="ot-flex">
+      <div style={{ display: 'flex' }}>
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by full name, GUC email or student ID" />
       </div>
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { PageHeader, KeyValue, StatusBadge, Badge, Alert, Spinner, Button, Icon, Section } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Alert, Spinner, Button, Icon } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { fetchSlotChangeRequest } from '../api';
@@ -26,7 +26,7 @@ function SlotCard({ label, group, slotType, tone = 'current' }) {
             <span key={`${s.day}-${s.startTime}`} className="m05-scr-slot__session">
               <span className="m05-scr-slot__day">{s.day.slice(0, 3)}</span>
               {s.startTime} – {s.endTime}
-              <span className="ot-muted ot-inline-flex ot-align-center ot-gap-1">
+              <span className="ot-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                 <Icon name="pin" size={12} /> {s.room}
               </span>
             </span>
@@ -100,8 +100,9 @@ export default function SlotChangeRequestDetailsPage() {
       {/* Two aligned rows: Requested change | Student, then Response | Timeline (the left card spans both rows
           when there is no response yet, so both columns always end at the same line). */}
       <div className={`m05-scr-grid${reviewed ? '' : ' m05-scr-grid--no-response'}`}>
-        <Section title="Requested change" className="m05-scr-area-change">
-          <div className="ot-col ot-gap-4">
+        <Card className="m05-scr-area-change">
+          <CardHeader title="Requested change" icon="swap" />
+          <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
             {approved ? (
               <div className="m05-scr-change">
                 <SlotCard label="Previous slot" group={r.currentGroup} slotType={r.slotType} />
@@ -116,20 +117,25 @@ export default function SlotChangeRequestDetailsPage() {
 
             {r.instructors?.length > 0 && <KeyValue label="Instructors" value={r.instructors.join(', ')} />}
 
-            <div className="ot-col ot-gap-2">
+            <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
               <span className="m05-scr-slot__label">Student's note</span>
               <p className={`m05-scr-note${r.note ? '' : ' m05-scr-note--empty'}`}>{r.note || 'The student did not add a note.'}</p>
             </div>
           </div>
-        </Section>
+        </Card>
 
-        <Section title="Student" action={
+        <Card className="m05-scr-area-student">
+          <CardHeader
+            title="Student"
+            icon="user"
+            action={
               studentLink && (
                 <Button size="sm" as={Link} to={studentLink} iconRight="arrowRight">
                   View
                 </Button>
               )
-            } className="m05-scr-area-student">
+            }
+          />
           <div className="ot-grid ot-grid--2">
             <KeyValue label="Name" value={s?.fullName} />
             <KeyValue label="Student ID" value={<span className="ot-mono">{s?.studentId}</span>} />
@@ -140,15 +146,17 @@ export default function SlotChangeRequestDetailsPage() {
             />
           </div>
           <KeyValue label="Workflow status" value={r.studentWorkflow?.status ? <StatusBadge status={r.studentWorkflow.status} /> : '—'} />
-        </Section>
+        </Card>
 
         {reviewed && (
-          <Section title="Response" className="m05-scr-area-response">
+          <Card className="m05-scr-area-response">
+            <CardHeader title="Response" icon="checkCircle" />
             <p className={`m05-scr-note${r.responseNote ? '' : ' m05-scr-note--empty'}`}>{r.responseNote || 'No response note.'}</p>
-          </Section>
+          </Card>
         )}
 
-        <Section title="Timeline" className="m05-scr-area-timeline">
+        <Card className="m05-scr-area-timeline">
+          <CardHeader title="Timeline" icon="clock" />
           <ol className="m05-scr-timeline">
             <li>
               <span className="m05-scr-timeline__dot m05-scr-timeline__dot--done" />
@@ -192,7 +200,7 @@ export default function SlotChangeRequestDetailsPage() {
               </li>
             )}
           </ol>
-        </Section>
+        </Card>
       </div>
 
       {/* Reqs 47-48: only a pending request can be compared and answered. After the decision the page shows the

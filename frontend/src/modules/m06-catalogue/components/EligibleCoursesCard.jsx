@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, DataTable, EmptyState, Note, Tag, Section } from '../../../components/ui';
+import { Alert, Button, Card, CardHeader, DataTable, EmptyState, Note, Tag } from '../../../components/ui';
 
 const TYPE_LABELS = { core: 'Core', elective: 'Elective', huma: 'Humanities' };
 
@@ -35,7 +35,8 @@ export default function EligibleCoursesCard({ courses, termName, editable, allow
   };
 
   return (
-    <Section title="Other eligible courses">
+    <Card>
+      <CardHeader title="Other eligible courses" icon="book" />
       {error && (
         <Alert tone="danger" title="Could not add the course">
           {error}
@@ -84,6 +85,6 @@ export default function EligibleCoursesCard({ courses, termName, editable, allow
         Only published {termName} offerings in the student's curriculum up to their current semester, not yet passed,
         with every prerequisite passed. Mandatory courses are listed above.
       </Note>
-    </Section>
+    </Card>
   );
 }

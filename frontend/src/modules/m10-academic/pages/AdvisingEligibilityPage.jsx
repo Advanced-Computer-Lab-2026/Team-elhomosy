@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Alert, Spinner, Stat, StatusBadge } from "../../../components/ui";
+import { StatusBadge } from "../../../components/ui";
 
 // TODO: swap this for the same helper AcademicHistoryView uses to call the backend.
 // It must send the login token, otherwise the endpoint answers 401.
@@ -8,11 +8,28 @@ async function loadEligibility(studentId) {
     credentials: "include",
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || "Could not load advising eligibility");
+  if (!res.ok)
+    throw new Error(body.message || "Could not load advising eligibility");
   return body;
 }
 
-/** A student's advising eligibility as one flat row of figures, with the reasons under each one. */
+const labelStyle = {
+  fontSize: "11px",
+  fontWeight: 700,
+  textTransform: "uppercase",
+  color: "var(--muted)",
+};
+const listStyle = { margin: "6px 0 0", paddingLeft: "18px", fontSize: "13px" };
+
+function InfoCard({ label, children }) {
+  return (
+    <div className="ot-card" style={{ padding: "16px" }}>
+      <div style={labelStyle}>{label}</div>
+      <div style={{ marginTop: "8px" }}>{children}</div>
+    </div>
+  );
+}
+
 export default function AdvisingEligibilityPanel({ studentId }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -31,50 +48,82 @@ export default function AdvisingEligibilityPanel({ studentId }) {
     };
   }, [studentId]);
 
-  if (loading) return <Spinner label="Loading advising eligibility…" />;
-  if (error) return <Alert tone="danger" title="Could not load the advising eligibility">{error}</Alert>;
+  if (loading)
+    return (
+      <div className="ot-card" style={{ padding: "16px" }}>
+        Loading advising eligibility…
+      </div>
+    );
+  if (error)
+    return (
+      <div
+        className="ot-card"
+        style={{ padding: "16px", color: "var(--danger)" }}
+      >
+        {error}
+      </div>
+    );
 
-  const { advisingReasons, creditAllowance, workflowStatus, bachelorProject } = data;
+  const { advisingReasons, creditAllowance, workflowStatus, bachelorProject } =
+    data;
 
   return (
-    <div className="ot-stats">
-      <Stat label="Workflow status" value={<StatusBadge status={workflowStatus} />} />
-      <Stat
-        label="Advising reason"
-        value={
-          advisingReasons.length === 0 ? (
-            <span className="ot-text-lg">None</span>
-          ) : (
-            <ul className="ot-bullets ot-text-sm ot-semibold">
-              {advisingReasons.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          )
-        }
-      />
-      <Stat
-        label="Credit-hour allowance"
-        value={`${creditAllowance.hours} h`}
-        hint={
-          creditAllowance.onProbation
-            ? `Standard ${creditAllowance.standardHours} h, reduced by 25% for probation. No increase allowed.`
-            : "Standard allowance for this semester."
-        }
-      />
-      <Stat
-        label="Bachelor project"
-        value={<span className={`ot-text-lg ${bachelorProject.eligible ? "ot-success-text" : "ot-danger-text"}`}>{bachelorProject.status}</span>}
-        hint={
-          bachelorProject.reasons.length > 0 && (
-            <ul className="ot-bullets">
-              {bachelorProject.reasons.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          )
-        }
-      />
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+        gap: "14px",
+      }}
+    >
+      <InfoCard label="Workflow status">
+        <StatusBadge status={workflowStatus} />
+      </InfoCard>
+
+      <InfoCard label="Advising reason">
+        {advisingReasons.length === 0 ? (
+          <div style={{ fontSize: "16px", fontWeight: 700 }}>None</div>
+        ) : (
+          <ul style={{ ...listStyle, marginTop: 0, fontWeight: 600 }}>
+            {advisingReasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        )}
+      </InfoCard>
+
+      <InfoCard label="Credit-hour allowance">
+        <div style={{ fontSize: "16px", fontWeight: 700 }}>
+          {creditAllowance.hours} hrs
+        </div>
+        <div
+          style={{ fontSize: "13px", color: "var(--muted)", marginTop: "4px" }}
+        >
+          {creditAllowance.onProbation
+            ? `Standard ${creditAllowance.standardHours} hrs, reduced by 25% for probation. No increase allowed.`
+            : "Standard allowance for this semester."}
+        </div>
+      </InfoCard>
+
+      <InfoCard label="Bachelor project">
+        <div
+          style={{
+            fontSize: "14px",
+            fontWeight: 700,
+            color: bachelorProject.eligible
+              ? "var(--success)"
+              : "var(--danger)",
+          }}
+        >
+          {bachelorProject.status}
+        </div>
+        {bachelorProject.reasons.length > 0 && (
+          <ul style={listStyle}>
+            {bachelorProject.reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        )}
+      </InfoCard>
     </div>
   );
 }

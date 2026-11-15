@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Stat, Button, Badge, EmptyState, Icon, Section } from '../../components/ui';
+import { Card, CardHeader, Stat, Button, Badge, EmptyState, Icon } from '../../components/ui';
 import api from '../../api/client';
 import useLoad from './useLoad';
 import { CardState, DashboardHeader, TermCard } from './widgets';
@@ -29,13 +29,18 @@ export default function AdminDashboard({ user }) {
       </div>
 
       <div className="dash-row">
-          <Section title="Draft offerings to publish" action={
+          <Card>
+            <CardHeader
+              title="Draft offerings to publish"
+              icon="layers"
+              action={
                 draftItems.length > 0 && (
                   <Button as={Link} to="/offerings" size="sm" icon="layers">
                     Review offerings
                   </Button>
                 )
-              }>
+              }
+            />
             <CardState loading={drafts.loading} error={drafts.error}>
               {draftItems.length === 0 ? (
                 <EmptyState icon="checkCircle" title="Every offering is published" description="Only published offerings can be used for scheduling." />
@@ -56,14 +61,14 @@ export default function AdminDashboard({ user }) {
                     </Link>
                   ))}
                   {drafts.data.total > draftItems.length && (
-                    <Link to="/offerings" className="dash-meta dash-more">
+                    <span className="dash-meta" style={{ padding: '8px 10px' }}>
                       +{drafts.data.total - draftItems.length} more drafts
-                    </Link>
+                    </span>
                   )}
                 </div>
               )}
             </CardState>
-          </Section>
+          </Card>
           <TermCard show={['teaching', 'advising', 'swap']} />
       </div>
     </>

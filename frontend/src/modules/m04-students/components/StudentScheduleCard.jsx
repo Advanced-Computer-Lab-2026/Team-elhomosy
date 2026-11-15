@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Badge, EmptyState, Alert, Spinner, Section } from '../../../components/ui';
+import { Card, CardHeader, Badge, EmptyState, Alert, Spinner } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { toWeekSessions } from '../../m09-schedules/schedule';
@@ -47,14 +47,19 @@ export default function StudentScheduleCard({ student }) {
   const empty = EMPTY[student.studentType] ?? EMPTY.normal;
 
   return (
-    <Section title="Weekly schedule" action={hasSchedule && status ? <Badge tone={STATUS_TONES[status] ?? 'info'}>{STATUS_LABELS[status] ?? status}</Badge> : null}>
+    <Card>
+      <CardHeader
+        title="Weekly schedule"
+        icon="calendar"
+        action={hasSchedule && status ? <Badge tone={STATUS_TONES[status] ?? 'info'}>{STATUS_LABELS[status] ?? status}</Badge> : null}
+      />
       {error && <Alert tone="danger" title="Could not load the schedule">{error}</Alert>}
       {!error && schedule === undefined && <Spinner />}
       {!error && schedule !== undefined && !hasSchedule && <EmptyState icon="calendar" title={empty.title} description={empty.description} />}
       {!error && hasSchedule && (
-        <div className="ot-col ot-gap-3">
+        <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
           <WeekGrid sessions={sessions} showRooms />
-          <div className="ot-row ot-muted ot-gap-5 ot-text-sm">
+          <div className="ot-row ot-muted" style={{ gap: 'var(--space-5)', fontSize: 13, flexWrap: 'wrap' }}>
             <span>
               {schedule.courses.length} course{schedule.courses.length === 1 ? '' : 's'} · {credits} credit hours
             </span>
@@ -62,6 +67,6 @@ export default function StudentScheduleCard({ student }) {
           </div>
         </div>
       )}
-    </Section>
+    </Card>
   );
 }

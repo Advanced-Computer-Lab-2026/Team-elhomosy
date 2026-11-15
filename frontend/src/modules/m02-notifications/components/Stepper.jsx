@@ -7,7 +7,7 @@ import { Icon } from '../../../components/ui';
  */
 export default function Stepper({ steps, current }) {
   return (
-    <ol className="ot-stepper ot-list-reset ot-m0 ot-p0" aria-label="Progress">
+    <ol className="ot-stepper" style={{ listStyle: 'none', margin: 0, padding: 0 }} aria-label="Progress">
       {steps.map((label, i) => {
         const done = i < current;
         const state = done ? 'ot-step--done' : i === current ? 'ot-step--current' : '';

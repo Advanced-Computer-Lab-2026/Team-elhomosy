@@ -13,6 +13,7 @@ import {
   RowActions,
   SearchBar,
   Spinner,
+  Tag,
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
@@ -168,7 +169,7 @@ export default function CoursesPage() {
   const columns = [
     { key: 'code', header: 'Code', render: (c) => <span className="ot-mono">{c.code}</span> },
     { key: 'name', header: 'Name', render: (c) => <Wrap width={170}>{c.name}</Wrap> },
-    { key: 'creditHours', header: 'Credit hours', align: 'right', render: (c) => c.creditHours },
+    { key: 'creditHours', header: 'CH', render: (c) => c.creditHours },
     {
       key: 'courseType',
       header: 'Type',
@@ -179,8 +180,22 @@ export default function CoursesPage() {
       ),
     },
     { key: 'major', header: 'Major', render: (c) => majorLabel(c) },
-    { key: 'sem', header: 'Semester', render: (c) => <Wrap width={60}>{semesterLabel(c)}</Wrap> },
-    // Season and prerequisites are in the course details (click a row): the table keeps the key columns.
+    { key: 'sem', header: 'Sem', render: (c) => <Wrap width={60}>{semesterLabel(c)}</Wrap> },
+    { key: 'season', header: 'Season', render: (c) => <Wrap width={90}>{c.offeringSeasons?.join(', ') || '–'}</Wrap> },
+    {
+      key: 'prerequisites',
+      header: 'Prerequisites',
+      render: (c) =>
+        c.prerequisites?.length ? (
+          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', minWidth: 90, maxWidth: 190 }}>
+            {c.prerequisites.map((code) => (
+              <Tag key={code}>{code}</Tag>
+            ))}
+          </span>
+        ) : (
+          <span style={{ opacity: 0.6 }}>None</span>
+        ),
+    },
     {
       key: 'actions',
       header: '',
@@ -195,7 +210,7 @@ export default function CoursesPage() {
   return (
     <>
       <PageHeader
-  title="Course catalogue"
+  title="Course Catalogue"
   actions={
     <>
       <Button variant="secondary" icon="upload" onClick={() => setImportOpen(true)}>
@@ -208,7 +223,7 @@ export default function CoursesPage() {
   }
 />
 
-      <div className="ot-flex ot-flexcol ot-gap-4">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <SearchBar
           placeholder="Search by course code or name"
           value={search}
@@ -258,7 +273,7 @@ export default function CoursesPage() {
           </>
         )}
 
-        <div className="ot-text-sm ot-muted">
+        <div style={{ fontSize: 13, opacity: 0.75 }}>
           Click a row to see the full course details. The pencil opens the edit form; the bin deletes after confirmation.
         </div>
       </div>

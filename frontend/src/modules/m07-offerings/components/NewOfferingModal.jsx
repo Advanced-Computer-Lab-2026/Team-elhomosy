@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, DataTable, Facts, TextField, Alert, Spinner, Icon, useToast } from '../../../components/ui';
+import { Button, TextField, Alert, Note, Spinner, Icon, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchAvailableCourses, createOffering, validateNewOffering } from '../api';
 import { TYPE_LABEL } from '../groupText';
@@ -22,13 +22,39 @@ import GroupCardsEditor, { makeRow, validateRows, rowsToGroups, problemsToErrors
 const STEPS = ['Course', 'Groups', 'Review & publish'];
 const PLURAL = { lecture: 'lectures', tutorial: 'tutorials', lab: 'labs' };
 
+function Stepper({ step }) {
+  return (
+    <ol aria-label="Steps" className="ot-row" style={{ listStyle: 'none', margin: 0, padding: '0 0 14px', gap: 10, flexWrap: 'wrap', borderBottom: '1px solid var(--border)' }}>
+      {STEPS.map((label, i) => {
+        const n = i + 1;
+        const state = n < step ? 'done' : n === step ? 'current' : 'todo';
+        return (
+          <li
+            key={label}
+            aria-current={state === 'current' ? 'step' : undefined}
+            className="ot-row"
+            style={{ gap: 8, padding: '6px 12px', borderRadius: 999, background: state === 'current' ? 'var(--accent-soft)' : 'transparent', color: state === 'todo' ? 'var(--muted)' : 'var(--primary)', fontWeight: state === 'current' ? 600 : 400 }}
+          >
+            <span
+              style={{ width: 22, height: 22, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, ...(state === 'todo' ? { border: '1px solid var(--border-strong)' } : { background: 'var(--primary)', color: 'var(--on-primary)' }) }}
+            >
+              {state === 'done' ? <Icon name="check" size={12} /> : n}
+            </span>
+            {label}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function CheckItem({ ok, children, action }) {
   return (
-    <li className="ot-row">
-      <span className={`ot-checkdot${ok ? ' ot-checkdot--ok' : ''}`}>
+    <li className="ot-row" style={{ gap: 10, alignItems: 'center' }}>
+      <span style={{ flex: 'none', width: 22, height: 22, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', ...(ok ? { background: 'var(--success-bg)', color: 'var(--success)' } : { background: 'var(--warning-bg)', color: 'var(--warning)' }) }}>
         <Icon name={ok ? 'check' : 'alert'} size={12} />
       </span>
-      <span className="ot-grow">{children}</span>
+      <span style={{ flex: 1 }}>{children}</span>
       {action}
     </li>
   );
@@ -159,6 +185,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
   const footer =
     step === 1 ? (
       <>
+        <span className="ot-muted" style={{ marginRight: 'auto' }}>Step 1 of 3</span>
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
@@ -168,7 +195,9 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       </>
     ) : step === 2 ? (
       <>
-        <span className="ot-muted ot-text-sm">{`${rows.length} group${rows.length === 1 ? '' : 's'}`}</span>
+        <span className="ot-muted" style={{ marginRight: 'auto' }}>
+          {`Step 2 of 3 · ${rows.length} group${rows.length === 1 ? '' : 's'}`}
+        </span>
         <Button variant="ghost" onClick={() => setStep(1)}>
           Back
         </Button>
@@ -178,9 +207,11 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       </>
     ) : (
       <>
-        <Button variant="ghost" onClick={() => setStep(2)}>
-          Back
-        </Button>
+        <span style={{ marginRight: 'auto' }}>
+          <Button variant="ghost" onClick={() => setStep(2)}>
+            Back
+          </Button>
+        </span>
         <Button variant="secondary" loading={busy === 'draft'} disabled={Boolean(busy)} onClick={() => save(false)}>
           Save as draft
         </Button>
@@ -196,23 +227,23 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
     <M7Modal
       open={open}
       onClose={onClose}
+      width={880}
       title={course && step > 1 ? `New offering · ${course.code}` : 'New offering'}
-      description={termName ? `${termName}. It stays a draft until you publish it, and you can edit it afterwards.` : undefined}
-      steps={STEPS}
-      step={step - 1}
+      description={termName ? `${termName} · It stays a draft until you publish it.` : undefined}
       footer={footer}
     >
+      <Stepper step={step} />
       {error && <Alert tone="danger">{error}</Alert>}
       {loading && <Spinner />}
 
       {step === 1 && !loading && (
-        <div className="ot-col ot-gap-5 ot-narrow">
-          <div className="ot-col ot-gap-2">
+        <div className="ot-col" style={{ gap: 18 }}>
+          <div className="ot-col" style={{ gap: 8 }}>
             {course ? (
               <>
-                <h2 className="ot-subtitle">Course</h2>
-                <div className="ot-option ot-option--selected">
-                  <span className="ot-stack ot-grow">
+                <strong>Course</strong>
+                <div className="ot-row" style={{ gap: 12, padding: '14px 16px', border: '2px solid var(--primary)', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)' }}>
+                  <span className="ot-col" style={{ gap: 2, flex: 1 }}>
                     <strong className="ot-mono">{course.code}</strong>
                     <span className="ot-muted">{`${course.name} · ${course.creditHours} credit hours`}</span>
                   </span>
@@ -233,12 +264,12 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
                 />
                 {typed &&
                   (matches.length === 0 ? (
-                    <span className="ot-muted ot-text-sm">No course matches. Courses that already have an offering this term are not listed.</span>
+                    <Note>No course matches. Courses that already have an offering this term are not listed.</Note>
                   ) : (
-                    <ul className="ot-col ot-gap-2 ot-list-reset" aria-label="Matching courses">
+                    <ul className="ot-col" style={{ gap: 6, listStyle: 'none', margin: 0, padding: 0 }} aria-label="Matching courses">
                       {matches.slice(0, 6).map((c) => (
                         <li key={c._id}>
-                          <button type="button" className="ot-option" onClick={() => pickCourse(c)}>
+                          <button type="button" className="ot-listitem ot-listitem--bordered" onClick={() => pickCourse(c)} style={{ width: '100%', textAlign: 'left', background: 'none', color: 'inherit', cursor: 'pointer' }}>
                             <span className="ot-listitem__body">
                               <span className="ot-listitem__title ot-mono">{c.code}</span>
                               <span className="ot-listitem__sub">{c.name}</span>
@@ -246,7 +277,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
                           </button>
                         </li>
                       ))}
-                      {matches.length > 6 && <li className="ot-muted ot-text-sm">{`Showing 6 of ${matches.length}. Keep typing to narrow it down.`}</li>}
+                      {matches.length > 6 && <Note>{`Showing 6 of ${matches.length}. Keep typing to narrow it down.`}</Note>}
                     </ul>
                   ))}
               </>
@@ -264,19 +295,25 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       {step === 2 && <GroupCardsEditor offering={draftOffering} rows={rows} onChange={setRows} errors={rowErrors} />}
 
       {step === 3 && (
-        <div className="ot-col ot-gap-5">
-          <Facts
-            className="ot-narrow"
-            rows={[
-              { label: 'Course', value: `${course.code} · ${course.name}` },
-              { label: 'Instructors', value: withDraft(instructors, instructorDraft).join(', ') || '—' },
-              { label: 'Who can take it', value: eligible.map((g) => `${g.major} · Sem ${g.semester}`).join(', ') || '—' },
-            ]}
-          />
+        <div className="ot-col" style={{ gap: 18 }}>
+          <div className="ot-grid ot-grid--3" style={{ padding: '14px 16px', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)' }}>
+            <span className="ot-col" style={{ gap: 4 }}>
+              <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>COURSE</span>
+              {`${course.code} · ${course.name}`}
+            </span>
+            <span className="ot-col" style={{ gap: 4 }}>
+              <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>INSTRUCTORS</span>
+              {withDraft(instructors, instructorDraft).join(', ') || '—'}
+            </span>
+            <span className="ot-col" style={{ gap: 4 }}>
+              <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>WHO CAN TAKE IT</span>
+              {eligible.map((g) => `${g.major} · Sem ${g.semester}`).join(', ') || '—'}
+            </span>
+          </div>
 
-          <div className="ot-col ot-gap-2">
-            <h2 className="ot-subtitle">Ready to publish?</h2>
-            <ul className="ot-col ot-gap-2 ot-list-reset">
+          <div className="ot-col" style={{ gap: 8 }}>
+            <strong>Ready to publish?</strong>
+            <ul className="ot-col" style={{ gap: 8, listStyle: 'none', margin: 0, padding: 0 }}>
               <CheckItem ok={withDraft(instructors, instructorDraft).length > 0} action={!withDraft(instructors, instructorDraft).length && <Button size="sm" variant="ghost" onClick={() => setStep(1)}>Add one</Button>}>
                 {withDraft(instructors, instructorDraft).length ? 'An instructor is set' : 'No instructor yet'}
               </CheckItem>
@@ -292,17 +329,33 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
           </div>
 
           {rows.length > 0 && (
-            <DataTable
-              caption="Groups"
-              rows={rowsToGroups(rows)}
-              rowKey={(g) => `${g.type}-${g.groupNumber}`}
-              columns={[
-                { key: 'group', header: 'Group', render: (g) => <strong>{`${TYPE_LABEL[g.type]} ${g.groupNumber}`}</strong> },
-                { key: 'when', header: 'When and where', render: (g) => <GroupWhen sessions={g.sessions} /> },
-                { key: 'seats', header: 'Seats', align: 'right', render: (g) => g.maxCapacity },
-              ]}
-            />
+            <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-card)', overflowX: 'auto' }}>
+              <table className="ot-table" style={{ width: '100%' }}>
+                <caption style={{ textAlign: 'left', padding: '10px 16px', fontWeight: 600 }}>Groups</caption>
+                <thead>
+                  <tr>
+                    <th>Group</th>
+                    <th>When and where</th>
+                    <th>Seats</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rowsToGroups(rows).map((g, i) => (
+                    <tr key={i}>
+                      <td>
+                        <strong>{`${TYPE_LABEL[g.type]} ${g.groupNumber}`}</strong>
+                      </td>
+                      <td>
+                        <GroupWhen sessions={g.sessions} />
+                      </td>
+                      <td>{g.maxCapacity}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
+          <Note>Publishing makes it available for building schedules. You can still edit it afterwards.</Note>
         </div>
       )}
     </M7Modal>

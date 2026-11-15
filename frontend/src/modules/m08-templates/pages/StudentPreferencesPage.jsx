@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Alert, PageHeader, Section, Spinner } from '../../../components/ui';
-import { formatDateTime } from '../../../utils/format';
+import { Alert, Card, CardHeader, PageHeader, Spinner, Tag } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { fetchStudentPreferences } from '../api';
 import PreferencesView from '../components/PreferencesView';
+
+const formatDateTime = (d) =>
+  new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /**
  * An advising student's scheduling preferences (Module 8, req 58, advisors + coordinator), read-only: the latest
@@ -40,21 +42,30 @@ export default function StudentPreferencesPage() {
     <>
       <PageHeader
         title={student ? `${student.fullName}'s preferences` : 'Scheduling preferences'}
-        subtitle={student ? `${student.studentId} · ${data.term.name}. Wishes only: the scheduling rules come first.` : undefined}
+        subtitle={student ? `${student.studentId} · ${data.term.name}. Wishes only: academic and scheduling rules come first.` : undefined}
         breadcrumbs={crumbs}
       />
 
-      {error && <Alert tone="danger" title="Could not load the preferences">{error}</Alert>}
+      {error && (
+        <>
+          <Alert tone="danger" title="Could not load the preferences">{error}</Alert>
+        </>
+      )}
       {!data && !error && <Spinner />}
 
       {data && (
-        <Section
-          title="Ranked preferences"
-          description={data.preferences?.updatedAt ? `Updated ${formatDateTime(data.preferences.updatedAt)}` : undefined}
-          className="ot-narrow"
-        >
+        <Card>
+          <CardHeader
+            title="Ranked preferences"
+            icon="sliders"
+            action={
+              data.preferences?.updatedAt && (
+                <Tag>Updated {formatDateTime(data.preferences.updatedAt)}</Tag>
+              )
+            }
+          />
           <PreferencesView preferences={data.preferences} />
-        </Section>
+        </Card>
       )}
     </>
   );

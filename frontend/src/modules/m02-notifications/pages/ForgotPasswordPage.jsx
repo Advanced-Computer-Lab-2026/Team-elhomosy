@@ -102,15 +102,15 @@ export default function ForgotPasswordPage() {
   return (
     <main style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-4)' }}>
       <Card style={{ width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', padding: 'var(--space-8)' }}>
-        <div className="ot-row ot-gap-2 ot-align-center">
+        <div className="ot-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
           <span className="ot-sidebar__logo" aria-hidden="true">
             <Icon name="calendar" size={18} strokeWidth={2.2} />
           </span>
-          <strong className="ot-text-lg ot-strong">GUC Scheduling</strong>
+          <strong style={{ font: '700 15px var(--font-sans)' }}>GUC Scheduling</strong>
         </div>
 
-        <div className="ot-flex ot-flexcol ot-gap-1">
-          <div className="ot-row ot-gap-2 ot-align-center">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+          <div className="ot-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
             <h1 className="ot-pagehead__title">Reset password</h1>
             <ReqChip req="2" />
           </div>
@@ -127,7 +127,7 @@ export default function ForgotPasswordPage() {
         {error && <Alert tone="danger">{error}</Alert>}
 
         {step === 0 && (
-          <form className="ot-flex ot-flexcol ot-gap-4" onSubmit={sendCode} noValidate>
+          <form onSubmit={sendCode} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <TextField
               label="GUC email"
               icon="mail"
@@ -146,7 +146,7 @@ export default function ForgotPasswordPage() {
         )}
 
         {step === 1 && (
-          <form className="ot-flex ot-flexcol ot-gap-4" onSubmit={checkCode}>
+          <form onSubmit={checkCode} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <Alert tone="info" title={`Code sent to ${email.trim()}`}>
               If an active account uses this email, the code arrives within a minute and expires in{' '}
               {info?.expiresInMinutes ?? 10} minutes. Check your spam folder too.
@@ -155,7 +155,7 @@ export default function ForgotPasswordPage() {
             <Button type="submit" variant="primary" block loading={loading} disabled={otp.length !== 6}>
               Verify code
             </Button>
-            <div className="ot-row ot-between">
+            <div className="ot-row" style={{ justifyContent: 'space-between' }}>
               <Button variant="ghost" size="sm" icon="arrowLeft" onClick={startOver}>
                 Use a different email
               </Button>
@@ -167,7 +167,7 @@ export default function ForgotPasswordPage() {
         )}
 
         {step === 2 && (
-          <form className="ot-flex ot-flexcol ot-gap-3" onSubmit={savePassword} noValidate>
+          <form onSubmit={savePassword} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <PasswordField
               label="New password"
               autoComplete="new-password"
@@ -208,7 +208,7 @@ export default function ForgotPasswordPage() {
         )}
 
         {step < 3 && (
-          <Link className="ot-text-sm ot-medium ot-primary-text ot-center-text" to="/login">
+          <Link to="/login" style={{ font: '500 13px var(--font-sans)', color: 'var(--primary)', textAlign: 'center' }}>
             Back to log in
           </Link>
         )}

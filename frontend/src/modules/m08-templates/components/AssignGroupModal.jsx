@@ -65,9 +65,10 @@ export default function AssignGroupModal({ open, onClose, picked, termId, onDone
     <Modal
       open={open}
       onClose={onClose}
+      icon="users"
       title={`Assign ${students(picked.length)} to a group`}
-      description="Their schedule becomes the group's timetable."
-      width={520}
+      description="Each student's schedule becomes the group's timetable, and their seats move with them."
+      width={560}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -79,7 +80,7 @@ export default function AssignGroupModal({ open, onClose, picked, termId, onDone
         </>
       }
     >
-      <div className="ot-col">
+      <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
         {mixed ? (
           <Alert tone="danger" title="Pick students of one major and semester">
             The selection mixes {kinds.join(' and ')}. A study group is for one major and semester, so assign them separately.
@@ -106,7 +107,7 @@ export default function AssignGroupModal({ open, onClose, picked, termId, onDone
           </Alert>
         )}
         {target && already.length > 0 && (
-          <span className="ot-muted ot-text-sm">
+          <span className="ot-muted" style={{ fontSize: 13 }}>
             {already.map((s) => s.fullName).join(', ')} {already.length === 1 ? 'is' : 'are'} already in {target.studyGroup} and will be skipped.
           </span>
         )}

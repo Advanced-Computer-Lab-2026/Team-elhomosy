@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, ConfirmDialog, DataTable, EmptyState, KeyValue, Note, PageHeader, Spinner, StatusBadge, Tag, useToast, Section } from '../../../components/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  DataTable,
+  EmptyState,
+  KeyValue,
+  Note,
+  PageHeader,
+  Spinner,
+  StatusBadge,
+  Tag,
+  useToast,
+} from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import PreferencesView from '../../m08-templates/components/PreferencesView';
@@ -157,7 +172,11 @@ export default function DraftSchedulePage() {
         breadcrumbs={crumbs}
       />
 
-      <Section title="Draft schedule" action={
+      <Card>
+        <CardHeader
+          title="Draft schedule"
+          icon="calendar"
+          action={
             schedule ? (
               <div className="ot-row">
                 <StatusBadge status={STATUS_LABELS[schedule.status] ?? schedule.status} />
@@ -168,7 +187,8 @@ export default function DraftSchedulePage() {
                 )}
               </div>
             ) : null
-          }>
+          }
+        />
 
         {createError && (
           <Alert tone="danger" title="Could not create the draft">
@@ -204,7 +224,7 @@ export default function DraftSchedulePage() {
         )}
 
         {schedule && (
-          <div className="ot-col ot-gap-4">
+          <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
             <div className="ot-grid ot-grid--4">
               <KeyValue label="Term" value={term.name} />
               <KeyValue label="Courses" value={entries.length} />
@@ -267,7 +287,7 @@ export default function DraftSchedulePage() {
             />
           </div>
         )}
-      </Section>
+      </Card>
 
       {schedule && (
         <MandatoryCoursesCard
@@ -290,10 +310,15 @@ export default function DraftSchedulePage() {
         />
       )}
 
-      <Section title="Scheduling preferences" action={preferences?.updatedAt ? <Tag>Updated {formatDateTime(preferences.updatedAt)}</Tag> : null}>
+      <Card>
+        <CardHeader
+          title="Scheduling preferences"
+          icon="sliders"
+          action={preferences?.updatedAt ? <Tag>Updated {formatDateTime(preferences.updatedAt)}</Tag> : null}
+        />
         <PreferencesView preferences={preferences} />
         <Note>Wishes only: mandatory courses, prerequisites, capacity and credit-hour rules always come first.</Note>
-      </Section>
+      </Card>
 
       <ConfirmDialog
         open={Boolean(toRemove)}

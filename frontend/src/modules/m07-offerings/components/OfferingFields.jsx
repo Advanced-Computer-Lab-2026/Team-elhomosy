@@ -29,7 +29,7 @@ export function InstructorsField({ value, onChange, draft, onDraftChange }) {
 
   return (
     <>
-      <div className="ot-row ot-align-end">
+      <div className="ot-row" style={{ alignItems: 'flex-end' }}>
         <TextField
           label="Instructors"
           placeholder="e.g. Dr. Amr Talaat"
@@ -47,7 +47,7 @@ export function InstructorsField({ value, onChange, draft, onDraftChange }) {
         </Button>
       </div>
       {value.length > 0 && (
-        <div className="ot-row">
+        <div className="ot-row" style={{ flexWrap: 'wrap' }}>
           {value.map((name) => (
             <Tag key={name} onRemove={() => onChange(value.filter((n) => n !== name))}>
               {name}
@@ -82,7 +82,7 @@ export function EligibleGroupsField({ value, onChange, emptyHint = 'None yet.' }
       <div className="ot-field">
         <span>Eligible groups</span>
         {value.length > 0 ? (
-          <div className="ot-row">
+          <div className="ot-row" style={{ flexWrap: 'wrap' }}>
             {value.map((g) => (
               <Tag key={`${g.major}-${g.semester}`} onRemove={() => onChange(value.filter((x) => !sameEligible(x, g)))}>
                 {eligibleLabel(g)}
@@ -93,7 +93,7 @@ export function EligibleGroupsField({ value, onChange, emptyHint = 'None yet.' }
           <Note>{emptyHint}</Note>
         )}
       </div>
-      <div className="ot-row ot-start">
+      <div className="ot-row" style={{ alignItems: 'flex-start' }}>
         <Select label="Major" options={MAJORS.map((m) => ({ value: m, label: MAJOR_LABEL[m] ?? m }))} value={major} onChange={setMajor} width={150} />
         <TextField
           label="Semester"

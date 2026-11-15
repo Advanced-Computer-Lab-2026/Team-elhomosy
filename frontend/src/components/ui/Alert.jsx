@@ -18,11 +18,12 @@ export default function Alert({ tone = "info", title, icon, children }) {
   );
 }
 
-/**
- * A quiet one-line hint in muted text, right under what it explains (no box, no icon).
- * Only when it prevents a mistake or explains why something is blocked; most pages need none
- * (see .claude/skills/guc-ui). Something the user MUST notice is an <Alert>, not a Note.
- */
+/** Quiet grey hint for business rules shown in place. One per card at most. */
 export function Note({ children }) {
-  return <div className="ot-note">{children}</div>;
+  return (
+    <div className="ot-note">
+      <Icon name="info" size={14} />
+      <span>{children}</span>
+    </div>
+  );
 }

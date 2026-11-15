@@ -37,7 +37,7 @@ function CopyResult({ result }) {
       {conflicts.length > 0 && (
         <div className="ot-field">
           <span>Clashes to fix (also marked on each offering)</span>
-          <ul className="ot-col ot-gap-1 ot-m0 ot-bullets-pad">
+          <ul className="ot-col" style={{ gap: 4, margin: 0, paddingLeft: 18 }}>
             {conflicts.map((c, i) => (
               <li key={i}>
                 <strong className="ot-mono">{c.course}</strong> · {c.message}
@@ -50,7 +50,7 @@ function CopyResult({ result }) {
       {skipped.length > 0 && (
         <div className="ot-field">
           <span>Skipped (already in {target.name})</span>
-          <div className="ot-row">
+          <div className="ot-row" style={{ flexWrap: 'wrap' }}>
             {skipped.map((s) => (
               <Tag key={s.course}>{s.course}</Tag>
             ))}
@@ -178,7 +178,7 @@ export default function CopyOfferingsModal({ open, onClose, terms = [], target, 
         <Note>There is no earlier term to copy from.</Note>
       ) : (
         <>
-          <div className="ot-row ot-start">
+          <div className="ot-row" style={{ alignItems: 'flex-start' }}>
             <Select label="Copy from academic year" options={years.map((y) => ({ value: y, label: y }))} value={year} onChange={changeYear} width={200} />
             <Select label="Season" options={seasonsFor(year).map((s) => ({ value: s, label: s }))} value={season} onChange={setSeason} width={160} />
           </div>
@@ -190,13 +190,13 @@ export default function CopyOfferingsModal({ open, onClose, terms = [], target, 
           ) : (
             preview && (
               <>
-                <div className="ot-row ot-between">
+                <div className="ot-row" style={{ justifyContent: 'space-between' }}>
                   <Checkbox label="Select all" checked={allChecked} disabled={!copyable.length} onChange={() => setChecked(allChecked ? [] : copyable.map((i) => i._id))} />
                   <span className="ot-muted">
                     {checked.length} of {copyable.length} selected
                   </span>
                 </div>
-                <ul className="ot-col ot-gap-1 ot-list-reset ot-m0 ot-p0" aria-label="Offerings to copy">
+                <ul className="ot-col" style={{ gap: 6, listStyle: 'none', margin: 0, padding: 0 }} aria-label="Offerings to copy">
                   {preview.items.map((i) => (
                     <li key={i._id} className="ot-listitem ot-listitem--bordered" style={i.alreadyInTarget ? { opacity: 0.6 } : undefined}>
                       <Checkbox aria-label={`Copy ${i.course.code}`} checked={checked.includes(i._id)} disabled={i.alreadyInTarget} onChange={() => toggle(i._id)} />
@@ -210,12 +210,12 @@ export default function CopyOfferingsModal({ open, onClose, terms = [], target, 
                           <span className="ot-listitem__sub">Still a draft in {preview.source.name} (it was never published)</span>
                         )}
                         {i.seasonHint && (
-                          <span className="ot-listitem__sub ot-warning-text">
+                          <span className="ot-listitem__sub" style={{ color: 'var(--warning)' }}>
                             {i.seasonHint}
                           </span>
                         )}
                         {i.conflicts.map((m, k) => (
-                          <span key={k} className="ot-listitem__sub ot-danger-text">
+                          <span key={k} className="ot-listitem__sub" style={{ color: 'var(--danger)' }}>
                             ⚠ {m}
                           </span>
                         ))}

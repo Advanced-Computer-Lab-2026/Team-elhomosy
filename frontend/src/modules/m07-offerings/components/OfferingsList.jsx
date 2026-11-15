@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Icon, Pagination, StatusBadge, EmptyState, Alert, Checkbox, Spinner } from '../../../components/ui';
+import { Card, Pagination, StatusBadge, EmptyState, Alert, Checkbox, Spinner } from '../../../components/ui';
 import useUrlFilters from '../../../hooks/useUrlFilters';
 import { errorMessage } from '../../../api/client';
 import { fetchOfferings } from '../api';
 
 /**
  * MODULE 7, req 23: the LEFT panel of the Course offerings page: the offerings of the chosen term
- * as a compact list. The term picker, search and tabs live in the toolbar at the
+ * as compact cards (from the wireframe). The term picker, search and tabs live in the toolbar at the
  * top of the page; they are stored in the URL, so this panel simply reads them from there.
  *
  *   <OfferingsList selectedId={id} onSelect={setId} refreshKey={listKey} checked={ids} onCheckedChange={setIds} emptyAction={<buttons/>} />
@@ -63,8 +63,9 @@ export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, ch
   const toggleAll = () => onCheckedChange?.(allChecked ? [] : visibleIds);
 
   return (
-    <section className="ot-col" aria-label="Offerings">
-        <div className="ot-row ot-between">
+    <Card>
+      <div className="ot-col">
+        <div className="ot-row" style={{ justifyContent: 'space-between' }}>
           <strong>
             {data.total} offering{data.total === 1 ? '' : 's'}
           </strong>
@@ -83,7 +84,7 @@ export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, ch
             action={hasFilters ? undefined : emptyAction}
           />
         ) : (
-          <ul className="ot-col ot-gap-1 ot-list-reset" aria-label="Course offerings">
+          <ul className="ot-col" style={{ gap: 6, listStyle: 'none', margin: 0, padding: 0 }} aria-label="Course offerings">
             {data.items.map((o) => {
               const selected = o._id === selectedId;
               return (
@@ -91,19 +92,19 @@ export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, ch
                   <Checkbox aria-label={`Select ${o.course.code}`} checked={checked.includes(o._id)} onChange={() => toggle(o._id)} />
                   <button
                     type="button"
-                    className="ot-listitem__body ot-listitem__btn"
+                    className="ot-listitem__body"
                     aria-current={selected ? 'true' : undefined}
                     onClick={() => onSelect(o._id)}
+                    style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit' }}
                   >
                     <span className="ot-listitem__title ot-mono">{o.course.code}</span>
-                    <span className="ot-listitem__sub ot-ellipsis">
+                    <span className="ot-listitem__sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {o.course.name}
                     </span>
                     <span className="ot-listitem__sub">{groupSummary(o.groupCounts)}</span>
                     {o.conflictCount > 0 && (
-                      <span className="ot-listitem__sub ot-danger-text ot-row ot-gap-1">
-                        <Icon name="alert" size={13} />
-                        {o.conflictCount === 1 ? '1 group clashes' : `${o.conflictCount} groups clash`}
+                      <span className="ot-listitem__sub" style={{ color: 'var(--danger)' }}>
+                        ⚠ {o.conflictCount === 1 ? '1 group clashes' : `${o.conflictCount} groups clash`}
                       </span>
                     )}
                   </button>
@@ -115,6 +116,7 @@ export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, ch
         )}
 
         <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
-    </section>
+      </div>
+    </Card>
   );
 }

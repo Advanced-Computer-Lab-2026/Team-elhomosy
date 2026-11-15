@@ -11,18 +11,22 @@ export default function MiniWeek({ sessions = [], courses = [] }) {
   const cell = (day, col) => sessions.find((s) => s.day === day && slotIndexOf(s) === col);
 
   return (
-    <div className="ot-col ot-gap-2">
-      <div role="table" aria-label="Week at a glance" className="ot-miniweek">
+    <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
+      <div
+        role="table"
+        aria-label="Week at a glance"
+        style={{ display: 'grid', gridTemplateColumns: '36px repeat(5, minmax(0, 1fr))', gap: 3, fontSize: 11, fontVariantNumeric: 'tabular-nums' }}
+      >
         <span />
         {GUC_SLOTS.map((s) => (
-          <span key={s.slot} className="ot-miniweek__head" title={`${s.start} – ${s.end}`}>
+          <span key={s.slot} className="ot-muted" style={{ textAlign: 'center', fontWeight: 600 }} title={`${s.start} – ${s.end}`}>
             {s.slot}
           </span>
         ))}
         {DAYS.map((day) => {
           const off = !sessions.some((s) => s.day === day);
           return [
-            <span key={`${day}-label`} className="ot-miniweek__day">
+            <span key={`${day}-label`} className="ot-muted" style={{ fontWeight: 600, alignSelf: 'center' }}>
               {shortDay(day)}
             </span>,
             ...GUC_SLOTS.map((slot, col) => {
@@ -33,15 +37,19 @@ export default function MiniWeek({ sessions = [], courses = [] }) {
                   role="cell"
                   title={s ? `${s.code} ${TYPE_SHORT[s.type]} · ${s.day} ${s.startTime}–${s.endTime} · ${s.room}` : `${day} slot ${slot.slot}: free`}
                   aria-label={s ? `${s.code} ${TYPE_SHORT[s.type]}, ${s.day} slot ${slot.slot}` : `${day} slot ${slot.slot}, free`}
-                  className={`ot-miniweek__cell${off ? ' ot-miniweek__cell--off' : ''}`}
-                  style={s ? { background: `var(--course-${s.color + 1}-bg)`, borderColor: `var(--course-${s.color + 1}-fg)` } : undefined}
+                  style={{
+                    height: 18,
+                    borderRadius: 4,
+                    background: s ? `var(--course-${s.color + 1}-bg)` : off ? 'transparent' : 'var(--surface-alt)',
+                    border: s ? `1px solid var(--course-${s.color + 1}-fg)` : off ? '1px dashed var(--border)' : '1px solid var(--border)',
+                  }}
                 />
               );
             }),
           ];
         })}
       </div>
-      <div className="ot-legend ot-text-xs">
+      <div className="ot-legend" style={{ fontSize: 12 }}>
         {courses.map((c, i) => (
           <span key={c.code} className="ot-legend__item">
             <span className="ot-legend__swatch" style={{ background: `var(--course-${(i % 5) + 1}-bg)`, borderColor: `var(--course-${(i % 5) + 1}-fg)` }} />
@@ -49,7 +57,7 @@ export default function MiniWeek({ sessions = [], courses = [] }) {
           </span>
         ))}
         <span className="ot-legend__item ot-muted">
-          <span className="ot-legend__swatch ot-legend__swatch--off" />
+          <span className="ot-legend__swatch" style={{ background: 'transparent', borderStyle: 'dashed' }} />
           Day off
         </span>
       </div>

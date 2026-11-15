@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Stat, Badge, EmptyState, Alert, Spinner, Icon, Section } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, Stat, Badge, EmptyState, Alert, Spinner, Icon } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import '../courses.css';
@@ -78,7 +78,7 @@ export default function CourseDetailPage() {
       )}
 
       {groups.length === 0 ? (
-        <Section>
+        <Card>
           <EmptyState
             icon="calendar"
             title="Schedule not uploaded yet"
@@ -88,16 +88,21 @@ export default function CourseDetailPage() {
                 : 'You have no groups for this course yet. Its lecture, tutorial and lab times will appear here once you are assigned to a study group.'
             }
           />
-        </Section>
+        </Card>
       ) : (
         <>
           <div className="m09-detail-grid">
             {groups.map((g) => (
-              <Section title={TYPE_LABELS[g.type] ?? g.type} action={
+              <Card key={g._id ?? `${g.type}-${g.groupNumber}`} className="m09-group">
+                <CardHeader
+                  title={TYPE_LABELS[g.type] ?? g.type}
+                  icon={TYPE_ICONS[g.type] ?? 'calendar'}
+                  action={
                     <Badge tone="info" dot={false}>
                       Group {g.groupNumber}
                     </Badge>
-                  } key={g._id ?? `${g.type}-${g.groupNumber}`} className="m09-group">
+                  }
+                />
                 {g.sessions.map((s) => (
                   <div key={`${s.day}-${s.startTime}`} className="m09-session">
                     <span className="m09-session__day">{s.day.slice(0, 3)}</span>
@@ -109,13 +114,14 @@ export default function CourseDetailPage() {
                     </span>
                   </div>
                 ))}
-              </Section>
+              </Card>
             ))}
           </div>
 
-          <Section title="This course in my week">
+          <Card>
+            <CardHeader title="This course in my week" icon="calendar" />
             <WeekGrid sessions={sessions} showRooms />
-          </Section>
+          </Card>
         </>
       )}
     </>

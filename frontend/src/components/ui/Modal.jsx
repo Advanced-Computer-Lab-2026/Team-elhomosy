@@ -7,9 +7,8 @@ import Button from "./Button";
 import useOverlay from "./useOverlay";
 
 /**
- * Centred dialog for SHORT confirmations and tiny edits (one or two fields) only.
- * A dialog that needs to scroll is wrong: anything that collects new information gets its own page
- * (with <Stepper> steps if it has several parts). See .claude/skills/guc-ui.
+ * Centred dialog for short tasks (CSV import) and confirmations.
+ * Longer forms (more than ~4 fields) go in a <Drawer>.
  * Closes on Escape, backdrop click and the x.
  */
 export default function Modal({ open, onClose, title, description, icon, req, footer, width, children }) {
@@ -30,11 +29,11 @@ export default function Modal({ open, onClose, title, description, icon, req, fo
       >
         <div className="ot-modal__head">
           {icon && (
-            <span className="ot-cardhead__icon ot-modal__icon">
+            <span className="ot-cardhead__icon" style={{ width: 38, height: 38, borderRadius: 11 }}>
               <Icon name={icon} size={18} />
             </span>
           )}
-          <div className="ot-grow">
+          <div style={{ flex: 1 }}>
             <h2 className="ot-modal__title" id={titleId}>
               {title}
             </h2>
@@ -74,7 +73,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, children, confi
         </>
       }
     >
-      {children && <div className="ot-modal__body">{children}</div>}
+      {children && <div style={{ fontSize: 14, color: "var(--muted)" }}>{children}</div>}
     </Modal>
   );
 }

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Modal, Note, Select, Tag, useToast, Section } from "../../../components/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Modal,
+  Note,
+  Select,
+  Tag,
+  useToast,
+} from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import { useAuth } from "../../../context/AuthContext";
 import { decideExitExam, fetchExitExam, requestExitExam } from "../api";
@@ -27,8 +36,8 @@ const textareaStyle = {
   minHeight: 90,
   padding: "8px 10px",
   borderRadius: 8,
-  border: "1px solid var(--border)",
-  background: "var(--surface)",
+  border: "1px solid var(--border, #d6dad9)",
+  background: "var(--surface, #fff)",
   font: "inherit",
   boxSizing: "border-box",
 };
@@ -102,8 +111,12 @@ export default function ExitExamCard({ studentId }) {
   if (!request) {
     body = (
       <div
-        className="ot-row ot-between ot-gap-3"
-       
+        className="ot-row"
+        style={{
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "var(--space-3)",
+        }}
       >
         <Note>
           {candidate.courseCode} ({candidate.courseName}) is the student's only
@@ -119,8 +132,8 @@ export default function ExitExamCard({ studentId }) {
     body = (
       <div className="ot-col">
         <div
-          className="ot-row ot-gap-2"
-         
+          className="ot-row"
+          style={{ gap: "var(--space-2)", flexWrap: "wrap" }}
         >
           <Tag>{request.courseCode}</Tag>
           <Tag>{request.status}</Tag>
@@ -152,7 +165,7 @@ export default function ExitExamCard({ studentId }) {
           </Note>
         )}
         {request.status === "Pending" && isCoordinator && (
-          <div className="ot-row ot-gap-2">
+          <div className="ot-row" style={{ gap: "var(--space-2)" }}>
             <Button
               variant="primary"
               icon="check"
@@ -171,10 +184,10 @@ export default function ExitExamCard({ studentId }) {
 
   return (
     <>
-      <Section>
-        <h3 className="ot-subtitle">Exit exam</h3>
+      <Card>
+        <div style={{ fontWeight: 700, marginBottom: 8 }}>Exit exam</div>
         {body}
-      </Section>
+      </Card>
 
       <Modal
         open={modal !== null}
@@ -215,7 +228,7 @@ export default function ExitExamCard({ studentId }) {
         <div className="ot-col">
           {errors.length > 0 && (
             <Alert tone="danger">
-              <ul className="ot-m0 ot-bullets-pad">
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {errors.map((e) => (
                   <li key={e}>{e}</li>
                 ))}
@@ -231,7 +244,7 @@ export default function ExitExamCard({ studentId }) {
             />
           )}
           <textarea
-            className="ot-textarea ot-textarea--full"
+            style={textareaStyle}
             aria-label={modal === "request" ? "Explanation" : "Response note"}
             placeholder={
               modal === "request" ? "Explain the situation…" : "Response note…"

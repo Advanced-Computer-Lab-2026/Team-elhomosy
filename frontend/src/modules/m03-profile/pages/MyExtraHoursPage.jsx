@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, ConfirmDialog, Pagination, EmptyState, Spinner, Alert, useToast, Section } from '../../../components/ui';
+import {
+  PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, ConfirmDialog, Pagination, EmptyState, Spinner, Alert, useToast,
+} from '../../../components/ui';
 import PaymentHistoryCard from '../components/PaymentHistoryCard';
 import ExtraHoursHistoryDrawer from '../components/ExtraHoursHistoryDrawer';
 
@@ -123,14 +125,19 @@ function ExtraHoursRequestCard({ request }) {
   };
 
   return (
-    <Section title={`Extra-hours request ${request.reference ?? ''}`} action={
+    <Card>
+      <CardHeader
+        title={`Extra-hours request ${request.reference ?? ''}`}
+        icon="file"
+        action={
           <div className="ot-row">
             {status && <StatusBadge status={status} />}
             <Button size="sm" variant="ghost" icon="clock" onClick={() => setHistoryOpen(true)}>
               History
             </Button>
           </div>
-        }>
+        }
+      />
       <ExtraHoursHistoryDrawer requestId={request._id} open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <div className="ot-col">
         <DataTable columns={COLUMNS} rows={courses} rowKey={(c) => `${c.course?._id}-${c.kind}`} />
@@ -141,7 +148,7 @@ function ExtraHoursRequestCard({ request }) {
         {settlementStatus === AWAITING_CHOICE && <SettlementChoice request={request} onDeferred={onDeferred} />}
         {deferredCharge && <DeferredCharge charge={deferredCharge} />}
       </div>
-    </Section>
+    </Card>
   );
 }
 
@@ -170,9 +177,9 @@ export default function MyExtraHoursPage() {
       {error && <Alert tone="danger">{error}</Alert>}
       {loading && <Spinner label="Loading your requests…" />}
       {!loading && !error && data.items.length === 0 && (
-        <Section>
+        <Card>
           <EmptyState icon="file" title="No decided extra-hours requests" description="Requests appear here once the Coordinator approves or rejects them." />
-        </Section>
+        </Card>
       )}
       {!loading && !error && data.items.length > 0 && (
         <div className="ot-col">

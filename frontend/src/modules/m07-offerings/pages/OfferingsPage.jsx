@@ -91,11 +91,14 @@ export default function OfferingsPage() {
     <>
       <PageHeader
         title="Course offerings"
-        subtitle="Courses with their groups, times, rooms and seats for a term."
+        subtitle="Turn catalogue courses into real classes for a term: groups, times, rooms and seats."
         actions={
           <div className="ot-row">
             {checked.length > 0 && (
-              <div className="ot-bulkbar">
+              <div
+                className="ot-row"
+                style={{ gap: 2, padding: '2px 2px 2px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-control)', background: 'var(--surface)' }}
+              >
                 <span className="ot-muted">{checked.length} selected</span>
                 <Button size="sm" variant="ghost" icon="eye" loading={busy === 'publish'} disabled={Boolean(busy)} onClick={() => bulk(true)}>
                   Publish
@@ -118,7 +121,7 @@ export default function OfferingsPage() {
         }
       />
 
-      <div className="ot-toolbar">
+      <div className="ot-row" style={{ flexWrap: 'wrap', marginBottom: 'var(--space-4)' }}>
         <Select
           icon="calendar"
           options={terms.map((t) => ({ value: t._id, label: t.isCurrent ? `${t.name} (current)` : t.name }))}
@@ -127,13 +130,15 @@ export default function OfferingsPage() {
           placeholder="Current term"
           width={240}
         />
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search offerings by code or name" />
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <SearchBar value={search} onSearch={setSearch} placeholder="Search offerings by code or name" />
+        </div>
         <SegmentedControl label="Show offerings" options={TABS} value={status} onChange={setStatus} />
       </div>
 
       {bulkError && <Alert tone="danger">{bulkError}</Alert>}
 
-      <div className="ot-split">
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(0, 2.2fr)', gap: 'var(--space-4)', alignItems: 'start' }}>
         <OfferingsList
           selectedId={selectedId}
           onSelect={setSelectedId}
@@ -142,7 +147,7 @@ export default function OfferingsPage() {
           onCheckedChange={setChecked}
           emptyAction={
             // an empty term: the two ways to fill it
-            <div className="ot-row ot-end">
+            <div className="ot-row" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
               <Button variant="primary" icon="download" disabled={!targetTerm} onClick={() => setCopyOpen(true)}>
                 Copy from another term
               </Button>

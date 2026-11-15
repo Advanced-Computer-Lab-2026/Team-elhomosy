@@ -78,7 +78,7 @@ export default function TermTimeline({ term }) {
 
       {todayAt !== null && (
         <div style={{ position: 'absolute', left: `${todayAt}%`, top: -14, transform: 'translateX(-50%)' }}>
-          <div className="ot-text-xs ot-strong ot-primary-text ot-center-text">TODAY</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)', textAlign: 'center' }}>TODAY</div>
           <div
             style={{
               width: 2,
@@ -113,8 +113,8 @@ export default function TermTimeline({ term }) {
             }}
           />
           <div style={{ marginTop: 10 + m.level * 38 }}>
-            <div className="ot-text-xs ot-semibold">{m.label}</div>
-            <div className="ot-text-xs ot-muted">{formatDay(m.date)}</div>
+            <div style={{ fontSize: 12, fontWeight: 600 }}>{m.label}</div>
+            <div style={{ fontSize: 12, opacity: 0.7 }}>{formatDay(m.date)}</div>
           </div>
         </div>
       ))}

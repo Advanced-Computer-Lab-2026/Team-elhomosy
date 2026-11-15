@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, EmptyState, Icon, IconButton, PageHeader, Section, Select, Spinner, Tag, TextField, useToast } from '../../../components/ui';
+import { Alert, Button, Card, CardHeader, EmptyState, Icon, IconButton, PageHeader, Select, Spinner, Tag, TextField, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
 import { fetchMyPreferences, saveMyPreferences } from '../api';
@@ -54,6 +54,7 @@ export default function PreferencesPage() {
   const [group, setGroup] = useState('');
   const [dragging, setDragging] = useState(null);
   const [dragOver, setDragOver] = useState(null);
+  const [noteFocus, setNoteFocus] = useState(false);
 
   useEffect(() => {
     fetchMyPreferences()
@@ -151,8 +152,8 @@ export default function PreferencesPage() {
           !data
             ? 'Tell your advisor how you would like your timetable.'
             : open
-              ? `You can change them until ${deadline}. They are wishes, not guarantees.`
-              : `The advising deadline (${deadline}) has passed, so they can no longer be changed.`
+              ? `Editable until the advising deadline, ${deadline}. Preferences are wishes, not guarantees.`
+              : `The advising deadline (${deadline}) has passed, so your preferences can no longer be changed.`
         }
       />
 
@@ -160,9 +161,10 @@ export default function PreferencesPage() {
       {!data && !loadError && <Spinner />}
 
       {data && (
-        <div className={open ? 'ot-grid ot-grid--2 ot-gap-8 ot-start' : 'ot-col'}>
+        <div className={open ? 'ot-grid ot-grid--2' : 'ot-col'} style={{ gap: 'var(--space-4)', alignItems: 'start' }}>
           {open && (
-            <Section title="Add a preference">
+            <Card>
+              <CardHeader title="Add a preference" icon="plus" />
 
               <div className="ot-grid ot-grid--3" role="radiogroup" aria-label="Preference type">
                 {PREFERENCE_KINDS.map((k) => (
@@ -171,7 +173,8 @@ export default function PreferencesPage() {
                     type="button"
                     role="radio"
                     aria-checked={kind === k.key}
-                    className={`ot-listitem ot-listitem--bordered ot-listitem--option${kind === k.key ? ' ot-listitem--selected' : ''}`}
+                    className={`ot-listitem ot-listitem--bordered${kind === k.key ? ' ot-listitem--selected' : ''}`}
+                    style={{ cursor: 'pointer', alignItems: 'flex-start' }}
                     onClick={() => pickKind(k.key)}
                   >
                     <span className="ot-listitem__body">
@@ -185,7 +188,7 @@ export default function PreferencesPage() {
               {KIND[kind].input === 'days' && (
                 <div className="ot-field">
                   <span>Which day?</span>
-                  <div className="ot-row ot-gap-2">
+                  <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
                     {DAYS.map((day) => {
                       const blocked = dayBlocked(day);
                       const on = days.includes(day);
@@ -193,7 +196,8 @@ export default function PreferencesPage() {
                         <button
                           key={day}
                           type="button"
-                          className="ot-filteropt"
+                          className={`ot-chip${on ? ' ot-chip--active' : ''}`}
+                          style={{ borderStyle: on ? undefined : 'solid', padding: '0 12px', opacity: blocked ? 0.45 : 1, cursor: blocked ? 'not-allowed' : 'pointer' }}
                           aria-pressed={on}
                           disabled={Boolean(blocked)}
                           title={blocked || day}
@@ -208,7 +212,7 @@ export default function PreferencesPage() {
               )}
 
               {KIND[kind].input === 'range' && (
-                <div className="ot-row ot-start">
+                <div className="ot-row" style={{ alignItems: 'flex-start' }}>
                   <Select label="Day" options={RANGE_DAYS} value={range.day} onChange={(day) => setRange((r) => ({ ...r, day }))} />
                   <Select
                     label="From"
@@ -233,21 +237,29 @@ export default function PreferencesPage() {
                 />
               )}
 
-              <div className="ot-row ot-between">
-                <span className="ot-muted ot-text-xs" aria-live="polite">
+              <div className="ot-row" style={{ justifyContent: 'space-between' }}>
+                <span className="ot-muted" style={{ fontSize: 12 }} aria-live="polite">
                   {addProblem}
                 </span>
                 <Button icon="plus" onClick={add} disabled={Boolean(addProblem)}>
                   Add to list
                 </Button>
               </div>
-            </Section>
+            </Card>
           )}
 
-          <Section
-            title="My ranked preferences"
-            description={data.preferences?.updatedAt ? `Updated ${formatDateTime(data.preferences.updatedAt)}` : undefined}
-          >
+          <Card>
+            <CardHeader
+              title="My ranked preferences"
+              icon="sliders"
+              action={
+                data.preferences?.updatedAt && (
+                  <span className="ot-muted" style={{ fontSize: 12 }}>
+                    Updated {formatDateTime(data.preferences.updatedAt)}
+                  </span>
+                )
+              }
+            />
 
             {ranked.length === 0 ? (
               <EmptyState
@@ -257,12 +269,13 @@ export default function PreferencesPage() {
               />
             ) : (
               <>
-                {open && <span className="ot-muted ot-text-xs">Most important first. Drag a row or use the arrows to reorder.</span>}
-                <ol className="ot-col ot-gap-2 ot-list-reset" aria-label="Preferences, most important first">
+                {open && <span className="ot-muted" style={{ fontSize: 12 }}>Most important first. Drag a row or use the arrows to reorder.</span>}
+                <ol className="ot-col" style={{ gap: 'var(--space-2)', listStyle: 'none', margin: 0, padding: 0 }} aria-label="Preferences, most important first">
                   {ranked.map((key, i) => (
                     <li
                       key={key}
-                      className={`ot-listitem ot-listitem--bordered${dragOver === key && dragging !== key ? ' ot-listitem--selected' : ''}${dragging === key ? ' ot-dragging' : ''}`}
+                      className={`ot-listitem ot-listitem--bordered${dragOver === key && dragging !== key ? ' ot-listitem--selected' : ''}`}
+                      style={{ opacity: dragging === key ? 0.5 : 1 }}
                       draggable={open}
                       onDragStart={() => setDragging(key)}
                       onDragEnd={() => {
@@ -277,14 +290,14 @@ export default function PreferencesPage() {
                       onDrop={() => onDrop(key)}
                     >
                       {open && (
-                        <span className="ot-listitem__grip" aria-hidden>
+                        <span className="ot-listitem__grip" style={{ cursor: 'grab' }} aria-hidden>
                           <Icon name="grip" size={16} />
                         </span>
                       )}
                       <span className={`ot-listitem__rank${i === 0 ? ' ot-listitem__rank--first' : ''}`}>{i + 1}</span>
                       <span className="ot-listitem__body">
                         <span className="ot-listitem__title">{KIND_TITLE[key]}</span>
-                        <span className="ot-row ot-gap-1">
+                        <span className="ot-row" style={{ gap: 6 }}>
                           {draft[key].map((item, idx) => (
                             <Tag key={itemText(key, item)} onRemove={open ? () => removeItem(key, idx) : undefined}>
                               {itemText(key, item)}
@@ -293,8 +306,8 @@ export default function PreferencesPage() {
                         </span>
                       </span>
                       {open && (
-                        <span className="ot-row ot-gap-1 ot-nowrap-row">
-                          <IconButton icon="chevDown" label="Move up" className="ot-rotate-180" disabled={i === 0} onClick={() => moveTo(key, i - 1)} />
+                        <span className="ot-row" style={{ gap: 2, flexWrap: 'nowrap' }}>
+                          <IconButton icon="chevDown" label="Move up" style={{ transform: 'rotate(180deg)' }} disabled={i === 0} onClick={() => moveTo(key, i - 1)} />
                           <IconButton icon="chevDown" label="Move down" disabled={i === ranked.length - 1} onClick={() => moveTo(key, i + 1)} />
                         </span>
                       )}
@@ -311,20 +324,34 @@ export default function PreferencesPage() {
                   id="pref-note"
                   rows={3}
                   maxLength={NOTE_MAX}
-                  className="ot-textarea"
+                  onFocus={() => setNoteFocus(true)}
+                  onBlur={() => setNoteFocus(false)}
                   value={draft.note}
                   onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
+                  onFocus={() => setNoteFocus(true)}
+                  onBlur={() => setNoteFocus(false)}
                   placeholder="Anything your advisor should know, e.g. you work on Thursday afternoons."
+                  style={{
+                    resize: 'vertical',
+                    padding: '10px 12px',
+                    border: `1px solid ${noteFocus ? 'var(--primary)' : 'var(--border)'}`,
+                    boxShadow: noteFocus ? '0 0 0 3px var(--accent-soft)' : 'none',
+                    outline: 'none',
+                    borderRadius: 'var(--radius-control)',
+                    background: 'var(--surface)',
+                    color: 'var(--text)',
+                    font: '400 14px/1.45 var(--font-sans)',
+                  }}
                 />
-                <span className="ot-field__hint ot-field__count">
+                <span className="ot-field__hint" style={{ alignSelf: 'flex-end', fontWeight: 400 }}>
                   {draft.note.length}/{NOTE_MAX}
                 </span>
               </div>
             ) : (
               draft.note && (
-                <div className="ot-stack">
-                  <span className="ot-muted ot-text-xs ot-semibold">Note to advisor</span>
-                  <span className="ot-prewrap">{draft.note}</span>
+                <div className="ot-col" style={{ gap: 4 }}>
+                  <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>Note to advisor</span>
+                  <span style={{ fontSize: 14, whiteSpace: 'pre-wrap' }}>{draft.note}</span>
                 </div>
               )
             )}
@@ -332,14 +359,14 @@ export default function PreferencesPage() {
             {saveError && <Alert tone="danger" title="Could not save your preferences">{saveError}</Alert>}
 
             {open && (
-              <div className="ot-row ot-end">
-                {dirty && <span className="ot-muted ot-text-xs">Unsaved changes</span>}
+              <div className="ot-row" style={{ justifyContent: 'flex-end' }}>
+                {dirty && <span className="ot-muted" style={{ fontSize: 12 }}>Unsaved changes</span>}
                 <Button variant="primary" icon="check" onClick={save} loading={saving} disabled={!dirty || saving}>
                   Save preferences
                 </Button>
               </div>
             )}
-          </Section>
+          </Card>
         </div>
       )}
     </>

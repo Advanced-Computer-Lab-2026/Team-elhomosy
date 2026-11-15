@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { PageHeader, EmptyState, KeyValue, StatusBadge, Badge, Note, Alert, Spinner, DataTable, Button, ConfirmDialog, Modal, TextField, useToast, Section } from '../../../components/ui';
+import {
+  PageHeader,
+  Card,
+  CardHeader,
+  KeyValue,
+  StatusBadge,
+  Badge,
+  Note,
+  Alert,
+  Spinner,
+  DataTable,
+  Button,
+  ConfirmDialog,
+  Modal,
+  TextField,
+  useToast,
+} from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's weekly grid, reused as is (like MySchedulePage)
 import {
@@ -262,7 +278,8 @@ export default function AdvisingScheduleDetailsPage() {
       </Modal>
 
       <div className="m09-as-grid">
-        <Section title="Student">
+        <Card>
+          <CardHeader title="Student" icon="user" />
           <div className="ot-grid ot-grid--2">
             <KeyValue label="Name" value={st?.fullName ?? '—'} />
             <KeyValue label="Student ID" value={st ? <span className="ot-mono">{st.studentId}</span> : '—'} />
@@ -272,9 +289,10 @@ export default function AdvisingScheduleDetailsPage() {
             <KeyValue label="Workflow status" value={st?.workflow?.status ? <StatusBadge status={st.workflow.status} /> : '—'} />
           </div>
           {st?.workflow?.blockingStep && <KeyValue label="Blocking step" value={st.workflow.blockingStep} />}
-        </Section>
+        </Card>
 
-        <Section title="Validation">
+        <Card>
+          <CardHeader title="Validation" icon="checkCircle" />
           <div className="ot-col">
             {v.issues.length === 0 ? (
               <Alert tone="success" title="No validation issues">
@@ -301,9 +319,10 @@ export default function AdvisingScheduleDetailsPage() {
               <Note key={n}>{n}</Note>
             ))}
           </div>
-        </Section>
+        </Card>
 
-        <Section title="Weekly view" className="m09-as-wide">
+        <Card className="m09-as-wide">
+          <CardHeader title="Weekly view" icon="calendar" />
           {weekSessions.length === 0 ? (
             <Note>No groups are chosen yet, so there is nothing to draw.</Note>
           ) : (
@@ -312,9 +331,10 @@ export default function AdvisingScheduleDetailsPage() {
               {hasClash && <Note>Classes outlined in red share a time slot. The Validation card lists each clash.</Note>}
             </div>
           )}
-        </Section>
+        </Card>
 
-        <Section title={`Courses · ${s.totals.creditHours} of ${s.totals.allowance} credit hours`} className="m09-as-wide">
+        <Card className="m09-as-wide">
+          <CardHeader title={`Courses · ${s.totals.creditHours} of ${s.totals.allowance} credit hours`} icon="book" />
           <DataTable
             caption="Courses and groups"
             rows={s.entries}
@@ -339,9 +359,9 @@ export default function AdvisingScheduleDetailsPage() {
                 render: (e) => <SlotCell slot={slotOf(e, type)} />,
               })),
             ]}
-            empty={<EmptyState icon="book" title="No courses in this schedule yet" />}
+            empty={<Note>No courses in this schedule yet.</Note>}
           />
-        </Section>
+        </Card>
       </div>
     </>
   );

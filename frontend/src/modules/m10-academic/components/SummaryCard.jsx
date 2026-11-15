@@ -1,9 +1,10 @@
-import { KeyValue, Section } from '../../../components/ui';
+import { Card, CardHeader, KeyValue } from '../../../components/ui';
 
 /** MODULE 10, req 54: advisor, major, GPA, completed hours and current semester (the stored values). */
 export default function SummaryCard({ student }) {
   return (
-    <Section title="Student summary">
+    <Card>
+      <CardHeader title="Student summary" icon="grad" />
       <div className="ot-grid ot-grid--4">
         <KeyValue label="Advisor" icon="user" value={student.advisor?.fullName ?? 'Not assigned'} />
         <KeyValue label="Major" value={student.major} />
@@ -12,6 +13,6 @@ export default function SummaryCard({ student }) {
         <KeyValue label="Current semester" value={student.currentSemester} />
         <KeyValue label="Student ID" value={<span className="ot-mono">{student.studentId}</span>} />
       </div>
-    </Section>
+    </Card>
   );
 }

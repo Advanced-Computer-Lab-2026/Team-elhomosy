@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Alert, Badge, Button, ConfirmDialog, DataTable, EmptyState, KeyValue, Note, PageHeader, Spinner, Tag, useToast, Section } from '../../../components/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  DataTable,
+  EmptyState,
+  KeyValue,
+  Note,
+  PageHeader,
+  Spinner,
+  Tag,
+  useToast,
+} from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { disconnectCalendar, fetchCalendarStatus, getGoogleConnectUrl, syncCalendar } from '../api';
 
@@ -131,7 +146,7 @@ export default function CalendarSyncPage() {
     <>
       {header}
 
-      <div className="ot-col ot-gap-4">
+      <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
         {notice && (
           <Alert tone={notice.tone} title={notice.title}>
             {notice.text}
@@ -143,7 +158,12 @@ export default function CalendarSyncPage() {
           </Alert>
         )}
 
-        <Section title="Google Calendar" action={connection ? <Badge tone="success">Connected</Badge> : <Badge tone="neutral">Not connected</Badge>}>
+        <Card>
+          <CardHeader
+            title="Google Calendar"
+            icon="calendar"
+            action={connection ? <Badge tone="success">Connected</Badge> : <Badge tone="neutral">Not connected</Badge>}
+          />
           {connection ? (
             <div className="ot-col">
               <div className="ot-grid ot-grid--4">
@@ -179,7 +199,7 @@ export default function CalendarSyncPage() {
             </div>
           ) : (
             <div className="ot-col">
-              <p className="ot-m0 ot-muted ot-text-md">
+              <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>
                 Connect your Google account once. Your processed schedule is then added as weekly repeating events for the whole
                 teaching period, and you can sync again whenever it changes.
               </p>
@@ -190,15 +210,16 @@ export default function CalendarSyncPage() {
               </div>
             </div>
           )}
-          <div className="ot-mt-3">
+          <div style={{ marginTop: 'var(--space-3)' }}>
             <Note>
               You sign in on Google’s own page. GUC Scheduling never asks for or stores your Google password, and you can remove
               its access at any time by disconnecting here or from your Google account settings.
             </Note>
           </div>
-        </Section>
+        </Card>
 
-        <Section title="What gets added to your calendar">
+        <Card>
+          <CardHeader title="What gets added to your calendar" icon="layers" />
           {processed ? (
             <div className="ot-col">
               <div className="ot-grid ot-grid--4">
@@ -241,7 +262,7 @@ export default function CalendarSyncPage() {
               description="Only a processed schedule can be synced. You can connect your calendar now and sync as soon as your schedule is processed."
             />
           )}
-        </Section>
+        </Card>
       </div>
 
       <ConfirmDialog

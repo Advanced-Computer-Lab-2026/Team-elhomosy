@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Stat, DataTable, Pagination, Badge, EmptyState, Alert, Section } from '../../../components/ui';
+import { PageHeader, Card, CardHeader, Stat, DataTable, Pagination, Badge, EmptyState, Alert } from '../../../components/ui';
 
 const PAGE_SIZE = 20;
 
@@ -51,7 +51,8 @@ export default function WalletPage() {
         <div className="ot-row">
           <Stat label="Wallet balance" value={loading ? '…' : money(data.balance)} icon="wallet" />
         </div>
-        <Section title="Transaction history">
+        <Card>
+          <CardHeader title="Transaction history" icon="file" />
           <DataTable
             columns={COLUMNS}
             rows={data.items}
@@ -60,7 +61,7 @@ export default function WalletPage() {
             empty={<EmptyState icon="wallet" title="No transactions yet" description="Refunds and payments will appear here." />}
           />
           {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
-        </Section>
+        </Card>
       </div>
     </>
   );

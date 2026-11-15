@@ -69,7 +69,7 @@ export default function StudentGroupsPage() {
     <>
       <PageHeader
         title="Student groups"
-        subtitle={`Normal students and their study group${data.term ? ` in ${data.term.name}` : ''}.`}
+        subtitle={`Normal students and the study group they follow${data.term ? ` in ${data.term.name}` : ''}. A student's schedule is their group's timetable.`}
         actions={
           <Button variant="primary" icon="userPlus" onClick={() => setAssignOpen(true)} disabled={picked.size === 0}>
             {picked.size ? `Assign ${picked.size} to a group…` : 'Assign to a group…'}
@@ -77,13 +77,15 @@ export default function StudentGroupsPage() {
         }
       />
 
-      <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
+      <div style={{ display: 'flex' }}>
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
+      </div>
 
       <FilterBar filters={filterDefs} values={filters} onChange={setFilters} resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`} />
 
       {picked.size > 0 && (
-        <div className="ot-row ot-between">
-          <span>
+        <div className="ot-row" style={{ justifyContent: 'space-between' }}>
+          <span style={{ fontSize: 14 }}>
             <strong>{picked.size}</strong> selected: {pickedList.slice(0, 4).map((s) => s.fullName).join(', ')}
             {picked.size > 4 ? ` and ${picked.size - 4} more` : ''}
           </span>
@@ -114,9 +116,9 @@ export default function StudentGroupsPage() {
         ]}
         empty={
           <EmptyState
-            title={hasFilters ? 'No students match' : 'No normal students yet'}
-            description={hasFilters ? 'Try another search or clear the filters.' : 'Normal students appear here once their accounts exist.'}
-            action={hasFilters ? <Button size="sm" variant="ghost" onClick={() => { setSearch(''); setFilters({}); }}>Clear filters</Button> : null}
+            title="No students match"
+            description={hasFilters ? 'Try another search or clear a filter.' : 'Normal students will appear here.'}
+            action={hasFilters ? <Button size="sm" onClick={() => { setSearch(''); setFilters({}); }}>Clear filters</Button> : null}
           />
         }
       />

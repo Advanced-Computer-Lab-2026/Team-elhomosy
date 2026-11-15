@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Pagination, Alert, Button, Section } from '../../../components/ui';
+import { Card, CardHeader, Pagination, Alert, Button } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchActivityHistory, downloadActivityHistory } from '../api';
 import ExportButton from './ExportButton';
@@ -36,8 +36,12 @@ export default function StudentActivityHistory({ studentId }) {
   }, [studentId, page]);
 
   return (
-    <Section title="Schedule activity history" action={
-          <div className="ot-flex ot-gap-2">
+    <Card>
+      <CardHeader
+        title="Schedule activity history"
+        icon="clock"
+        action={
+          <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
             <ExportButton
               size="sm"
               onExport={() => downloadActivityHistory(new URLSearchParams({ student: studentId }).toString())}
@@ -47,10 +51,11 @@ export default function StudentActivityHistory({ studentId }) {
               All activity
             </Button>
           </div>
-        }>
+        }
+      />
       {error && <Alert tone="danger">{error}</Alert>}
       <ActivityHistoryTable rows={data.items} loading={loading} showStudent={false} />
       {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
-    </Section>
+    </Card>
   );
 }

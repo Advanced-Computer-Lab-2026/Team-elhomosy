@@ -9,7 +9,7 @@
   --on-primary: #FFFFFF; /* Text and icons placed on primary. */
   --accent: #0F766E; /* Small brand accents: logo tile, notification dot, sidebar count badge. */
   --accent-soft: #D5F0EC; /* Icon tiles in card headers and stats, focus glow around fields, selected schedule course 1. */
-  --bg: #F5F8F8; /* Page background. Sections sit directly on it; only tables, fields and comparison cards are white. */
+  --bg: #EEF4F3; /* Page background behind cards and tables. */
   --surface: #FFFFFF; /* Cards, tables, fields, popovers, modals. */
   --surface-alt: #F3F7F6; /* Table header row, hover rows, notes, segmented control track, unread notifications. */
   --border: #E5E6EC; /* Default 1px border on cards, fields, tables and dividers. */
@@ -58,22 +58,14 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* Text sizes: the only sizes a page may use (through the ot-text-* classes or the components). */
-  --text-xs: 12px; /* Captions, metadata, table sub-lines. */
-  --text-sm: 13px; /* Secondary text, table cells, helper text. */
-  --text-md: 14px; /* Body text (the default). */
-  --text-lg: 16px; /* Section titles. */
-  --text-xl: 18px; /* Dialog titles, key figures. */
-  --text-2xl: 24px; /* Page titles only. */
-
-  /* Corner radius: restrained on purpose (no "rounded everything"). Pills only for badges, filter chips, switches. */
-  --radius-xs: 4px; /* Tags, keyboard hints, mini req labels. */
-  --radius-sm: 6px; /* Icon buttons, menu items, segmented items. */
-  --radius-button: 8px; /* Buttons and pagination pages. */
-  --radius-control: 8px; /* Text fields, selects, row-action group, notes, sidebar items. */
-  --radius-list: 8px; /* Search bar, dropdown menus, list items, alerts, OTP cells. */
-  --radius-card: 10px; /* Cards, tables, schedule grid. */
-  --radius-modal: 12px; /* Modals and the auth card. */
+  /* Corner radius */
+  --radius-xs: 6px; /* Tags, keyboard hints, mini req labels. */
+  --radius-sm: 8px; /* Icon buttons, menu items, segmented items. */
+  --radius-button: 9px; /* Buttons and pagination pages. */
+  --radius-control: 10px; /* Text fields, selects, row-action group, notes, sidebar items. */
+  --radius-list: 12px; /* Search bar, dropdown menus, list items, alerts, OTP cells. */
+  --radius-card: 16px; /* Cards, tables, schedule grid. */
+  --radius-modal: 20px; /* Modals and the auth card. */
   --radius-pill: 999px; /* Badges, filter chips, switches, req chips. */
 
   /* Shadows (only floating things) */
