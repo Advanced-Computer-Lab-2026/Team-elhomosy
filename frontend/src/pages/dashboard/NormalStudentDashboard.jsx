@@ -1,4 +1,4 @@
-import { Card, CardHeader, Stat, StatusBadge, EmptyState, Tag, Badge } from '../../components/ui';
+import { Stat, StatusBadge, EmptyState, Tag, Badge, Section } from '../../components/ui';
 import api from '../../api/client';
 import { GUC_SLOTS } from '../../constants/enums';
 import useLoad from './useLoad';
@@ -34,19 +34,18 @@ export default function NormalStudentDashboard({ user }) {
       </div>
 
       <div className="dash-row">
-          <Card>
-            <CardHeader title={`Today · ${today}`} icon="clock" action={todays.length ? <Badge tone="info">{todays.length} classes</Badge> : null} />
+          <Section title={`Today · ${today}`} action={todays.length ? <Badge tone="info">{todays.length} classes</Badge> : null}>
             <CardState loading={schedule.loading} error={schedule.error}>
               {today === 'Friday' ? (
                 <EmptyState icon="moon" title="It's Friday" description="No classes today. Enjoy your weekend." />
               ) : todays.length === 0 ? (
                 <EmptyState icon="checkCircle" title="No classes today" description="Today is one of your days off." />
               ) : (
-                <div className="ot-col" style={{ gap: 8 }}>
+                <div className="ot-col ot-gap-2">
                   {todays.map((x, i) => (
                     <div key={i} className="dash-class">
                       <span className="dash-class__time">{slotTime(x.slot)}</span>
-                      <span className="ot-col" style={{ gap: 2, minWidth: 0 }}>
+                      <span className="ot-col ot-gap-1 ot-minw0">
                         <span className="dash-class__name">
                           {x.courseCode} · {x.courseName}
                         </span>
@@ -58,7 +57,7 @@ export default function NormalStudentDashboard({ user }) {
                 </div>
               )}
             </CardState>
-          </Card>
+          </Section>
           <TermCard show={['swap']} />
       </div>
     </>
