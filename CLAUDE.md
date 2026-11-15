@@ -66,6 +66,8 @@ frontend/src/ api/client.js (axios) · context/AuthContext · components/ui/ (SH
   Deletes via `<ConfirmDialog>`, success via `useToast()`, errors via `<Alert>` + `errorMessage(err)`.
 - Pages are registered in the module's `routes.jsx` (`path`, `element`, `roles`, `public`); sidebar links live in
   `config/navigation.js` and must match those paths. Roles in routes: `student|advisor|coordinator|admin|normal_student|advising_student`.
+- UI rulebook: before creating, changing or reviewing any frontend page or component, follow the `guc-ui` skill
+  (`.claude/skills/guc-ui/SKILL.md`): no AI-slop tells, the four states, copy rules, the design-brief template.
 
 ## Database rules (ONE shared database)
 - One Atlas cluster `acl-cluster`, one login `acl_team`, one database `acl_team` for the whole team. Everyone uses the
