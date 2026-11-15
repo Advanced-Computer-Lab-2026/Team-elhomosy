@@ -1,6 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader, SearchBar, FilterBar, TextField, DataTable, NameCell, Pagination, StatusBadge, Badge, EmptyState, Button, Alert, Section } from '../../../components/ui';
+import {
+  PageHeader,
+  SearchBar,
+  FilterBar,
+  TextField,
+  DataTable,
+  NameCell,
+  Pagination,
+  StatusBadge,
+  Badge,
+  Card,
+  CardHeader,
+  EmptyState,
+  Button,
+  Alert,
+} from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { fetchFinancialExportPreview, downloadFinancialRecords } from '../api';
@@ -62,12 +77,12 @@ export default function FinancialRecordsExportPage() {
     <>
       <PageHeader
         title="Export financial records"
-        subtitle="Download extra-hours financial records as a CSV file."
+        subtitle="Choose the extra-hours financial records to export, then download them as a CSV file (opens in Excel)."
         breadcrumbs={[{ label: 'Financial Records', to: '/financial-records' }, { label: 'Export' }]}
         actions={<ExportButton onExport={() => downloadFinancialRecords(queryString)} disabled={loading || data.total === 0} />}
       />
 
-      <div className="ot-flex">
+      <div style={{ display: 'flex' }}>
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, request ID, transaction or deferred-charge reference" />
       </div>
       <div className="m01-pw-filters">
@@ -82,11 +97,16 @@ export default function FinancialRecordsExportPage() {
 
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <Section title="Records in the export" action={
+      <Card>
+        <CardHeader
+          title="Records in the export"
+          icon="file"
+          action={
             <Button size="sm" variant="ghost" as={Link} to="/financial-records">
               Financial Records
             </Button>
-          }>
+          }
+        />
         <DataTable
           caption="Financial records that will be exported"
           loading={loading}
@@ -126,7 +146,7 @@ export default function FinancialRecordsExportPage() {
           }
         />
         <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
-      </Section>
+      </Card>
     </>
   );
 }

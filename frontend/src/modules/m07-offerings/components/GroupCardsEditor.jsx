@@ -77,8 +77,9 @@ export default function GroupCardsEditor({ offering, rows, onChange, errors = {}
   const setSession = (key, index, changes) => onChange(rows.map((r) => (r.key === key ? { ...r, sessions: r.sessions.map((s, i) => (i === index ? { ...s, ...changes } : s)) } : r)));
 
   return (
-    <div className="ot-col ot-gap-3">
-      <div className="ot-note">
+    <div className="ot-col" style={{ gap: 12 }}>
+      <div className="ot-row" style={{ gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)', color: 'var(--muted)' }}>
+        <Icon name="info" size={16} />
         <span>Each group gets as many weekly sessions as the course needs (2 hours = 1 session), so every card already has the right number of rows.</span>
       </div>
 
@@ -89,28 +90,28 @@ export default function GroupCardsEditor({ offering, rows, onChange, errors = {}
           <section
             key={r.key}
             aria-label={name}
-            className="ot-col ot-formbox"
-            data-error={error ? 'true' : undefined}
+            className="ot-col"
+            style={{ gap: 10, padding: '14px 16px', border: error ? '1px solid var(--danger)' : '1px solid var(--border)', borderRadius: 'var(--radius-list)' }}
           >
-            <div className="ot-row ot-between">
+            <div className="ot-row" style={{ justifyContent: 'space-between' }}>
               <strong>{name}</strong>
               <Button size="sm" variant="ghost" onClick={() => onChange(rows.filter((x) => x.key !== r.key))} aria-label={`Remove ${name.toLowerCase()}`}>
                 Remove
               </Button>
             </div>
-            <div className="ot-row ot-start">
+            <div className="ot-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <TextField label="Group number" type="number" min={1} value={r.groupNumber} onChange={(e) => setRow(r.key, { groupNumber: e.target.value })} width={130} />
               <TextField label="Maximum capacity" type="number" min={1} value={r.maxCapacity} onChange={(e) => setRow(r.key, { maxCapacity: e.target.value })} width={150} />
             </div>
             {r.sessions.map((s, i) => (
-              <div key={i} className="ot-row ot-align-end">
+              <div key={i} className="ot-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
                 <Select label={r.sessions.length > 1 ? `Day ${i + 1}` : 'Day'} options={DAY_OPTIONS} value={s.day} onChange={(day) => setSession(r.key, i, { day })} placeholder="Day" width={150} />
                 <Select label="Time" options={SLOT_OPTIONS} value={s.time} onChange={(time) => setSession(r.key, i, { time })} placeholder="Time" />
                 <TextField label="Room" placeholder="C7.201" value={s.room} onChange={(e) => setSession(r.key, i, { room: e.target.value })} width={120} />
               </div>
             ))}
             {error && (
-              <div role="alert" className="ot-row ot-gap-2 ot-danger-text ot-medium ot-start">
+              <div role="alert" className="ot-row" style={{ gap: 8, color: 'var(--danger)', fontWeight: 500, alignItems: 'flex-start' }}>
                 <Icon name="alert" size={16} />
                 <span>{error}</span>
               </div>
@@ -119,7 +120,7 @@ export default function GroupCardsEditor({ offering, rows, onChange, errors = {}
         );
       })}
 
-      <div className="ot-row ot-gap-2">
+      <div className="ot-row" style={{ flexWrap: 'wrap', gap: 8 }}>
         <span className="ot-muted">{rows.length ? 'Add another:' : 'Add a group:'}</span>
         {['lecture', 'tutorial', 'lab'].map((type) => (
           <Button key={type} size="sm" variant="secondary" icon="plus" onClick={() => onChange([...rows, makeRow(offering, type, rows)])}>

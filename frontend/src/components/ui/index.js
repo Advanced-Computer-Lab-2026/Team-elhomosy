@@ -21,8 +21,6 @@ export { default as SearchBar } from "./SearchBar";
 export { default as FilterBar, FilterChip } from "./FilterBar";
 
 export { default as Card, CardHeader } from "./Card";
-export { default as Section, Facts } from "./Section";
-export { default as Stepper } from "./Stepper";
 export { default as Stat } from "./Stat";
 export { default as KeyValue } from "./KeyValue";
 export { default as Alert, Note } from "./Alert";
@@ -38,6 +36,5 @@ export { default as AppShell } from "./AppShell";
 
 export { default as Modal, ConfirmDialog } from "./Modal";
 export { default as Drawer } from "./Drawer";
-export { default as FullPage } from "./FullPage";
 export { default as Toast, ToastProvider, useToast } from "./Toast";
 export { default as FileDropzone } from "./FileDropzone";

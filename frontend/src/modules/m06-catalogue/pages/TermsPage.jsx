@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, EmptyState, PageHeader, Select, Spinner, Switch, TextField, useToast, Section } from '../../../components/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  PageHeader,
+  Select,
+  Spinner,
+  Switch,
+  TextField,
+  useToast,
+} from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { createTerm, fetchTerms, updateTerm } from '../termsApi.js';
 import TermCard from '../components/TermCard.jsx';
@@ -105,7 +117,7 @@ export default function TermsPage() {
   return (
     <>
       <PageHeader
-        title="Academic terms"
+        title="Academic Terms"
         actions={
           <Button icon="plus" onClick={startNew}>
             New term
@@ -122,11 +134,12 @@ export default function TermsPage() {
       )}
 
       {!loading && !loadError && (
-        <div className="ot-flex ot-flexcol ot-gap-5">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
           {selectedTerm ? (
-            <Section title={`${selectedTerm.name} timeline`}>
+            <Card>
+              <CardHeader title={`${selectedTerm.name} timeline`} icon="clock" />
               <TermTimeline term={selectedTerm} />
-            </Section>
+            </Card>
           ) : (
             terms.length === 0 && (
               <EmptyState
@@ -140,7 +153,7 @@ export default function TermsPage() {
           {terms.length > 0 && (
             <section>
               <h2 style={{ fontSize: 16, margin: '0 0 var(--space-3)' }}>
-                All terms <span className="ot-regular ot-muted ot-text-sm">Select a term to edit it below</span>
+                All terms <span style={{ fontWeight: 400, opacity: 0.7, fontSize: 13 }}>Select a term to edit it below</span>
               </h2>
               <div
                 style={{
@@ -156,7 +169,8 @@ export default function TermsPage() {
             </section>
           )}
 
-          <Section title={title}>
+          <Card>
+            <CardHeader title={title} icon="pencil" req={isNew ? 'Req 16' : 'Req 17'} />
 
             {formError && (
               <Alert tone="danger">{formError}</Alert>
@@ -229,20 +243,26 @@ export default function TermsPage() {
               />
             </div>
 
-            <div className="ot-flex ot-align-center ot-between ot-gap-3 ot-flexwrap"
-             
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 'var(--space-3)',
+                flexWrap: 'wrap',
+              }}
             >
               <Switch label="Current term" checked={form.isCurrent} onChange={setField('isCurrent')} />
-              <div className="ot-flex ot-gap-3">
+              <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
                 <Button variant="ghost" onClick={cancel} disabled={saving}>
                   Cancel
                 </Button>
-                <Button variant="primary" icon="check" onClick={save} loading={saving}>
+                <Button icon="check" onClick={save} loading={saving}>
                   Save term
                 </Button>
               </div>
             </div>
-          </Section>
+          </Card>
         </div>
       )}
     </>

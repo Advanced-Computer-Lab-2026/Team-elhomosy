@@ -56,9 +56,9 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
                 return (
                   <div
                     key={slot.slot}
-                    className="ot-sched__cell ot-sched__cell--stack"
+                    className="ot-sched__cell"
                     role="cell"
-                    style={{ minHeight, ...firstRow }}
+                    style={{ height: 'auto', minHeight, ...firstRow, display: 'flex', flexDirection: 'column', gap: 3 }}
                   >
                     {here.map((s, k) => (
                       <Block key={k} s={s} clash={!s.variant && chosenHere > 1} stacked={here.length > 1} rooms={rooms} compact={compact} hoverKey={hoverKey} onHover={onHover} />
@@ -96,11 +96,12 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover }) {
     style = { ...style, outline: '2px solid var(--danger)' };
   }
   if (hovered && s.variant !== 'blocked') style = { ...style, boxShadow: '0 0 0 2px var(--primary)' };
+  if (stacked) style = { ...style, height: 'auto', flex: '1 1 auto', padding: '3px 6px' };
 
   const label = s.variant ? `${TYPE_SHORT[s.type]} ${s.groupNumber}` : TYPE_SHORT[s.type];
   const content = (
     <>
-      <div className="ot-sched__head">
+      <div className="ot-row" style={{ gap: 4, justifyContent: 'space-between', flexWrap: 'nowrap' }}>
         <span className="ot-sched__code">{s.variant ? label : s.code}</span>
         {!s.variant && <span className="ot-sched__type">{label}</span>}
         {s.variant === 'blocked' && <Icon name="alert" size={12} />}
@@ -108,11 +109,11 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover }) {
       </div>
       {/* course name: up to 2 lines, 1 line in compact grids (pop-ups) */}
       {s.name && !stacked && (
-        <span className={`ot-sched__name${compact ? ' ot-sched__name--1' : ''}`}>
+        <span className="ot-sched__name" style={{ font: '500 11px/1.25 var(--font-sans)', display: '-webkit-box', WebkitLineClamp: compact ? 1 : 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', opacity: 0.9 }}>
           {s.name}
         </span>
       )}
-      {s.variant === 'swap' && <span className="ot-sched__owner">{s.owner}</span>}
+      {s.variant === 'swap' && <span style={{ fontSize: 11, fontWeight: 600 }}>{s.owner}</span>}
       {rooms && !stacked && (
         <span className="ot-sched__room">
           <Icon name="pin" size={11} />
@@ -126,13 +127,13 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover }) {
 
   if (s.variant === 'option' || s.variant === 'swap') {
     return (
-      <button type="button" className={`ot-sched__block${stacked ? ' ot-sched__block--stacked' : ''}`} data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
+      <button type="button" className="ot-sched__block" data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
         {content}
       </button>
     );
   }
   return (
-    <div className={`ot-sched__block${stacked ? ' ot-sched__block--stacked' : ''}`} style={style} title={title} aria-label={title} {...hoverProps}>
+    <div className="ot-sched__block" style={style} title={title} aria-label={title} {...hoverProps}>
       {content}
     </div>
   );

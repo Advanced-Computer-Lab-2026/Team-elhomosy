@@ -1,23 +1,64 @@
 import React from "react";
-import { Stat, StatusBadge } from "../../../components/ui";
+import { StatusBadge } from "../../../components/ui";
 
-/**
- * The student's advising eligibility at a glance: workflow status, advising reason, credit-hour allowance and
- * bachelor-project eligibility, as one flat row of figures (no boxes).
- */
+const labelStyle = {
+  fontSize: "11px",
+  fontWeight: 700,
+  textTransform: "uppercase",
+  color: "var(--muted)",
+};
+
+function Card({ label, children }) {
+  return (
+    <div className="ot-card" style={{ padding: "16px" }}>
+      <div style={labelStyle}>{label}</div>
+      <div style={{ marginTop: "8px" }}>{children}</div>
+    </div>
+  );
+}
+
 export default function EligibilityCards({ eligibility }) {
   if (!eligibility) return null;
-  const { workflowStatus, advisingReason, creditAllowance, bachelorEligibility, bachelorEligible } = eligibility;
+  const {
+    workflowStatus,
+    advisingReason,
+    creditAllowance,
+    bachelorEligibility,
+    bachelorEligible,
+  } = eligibility;
 
   return (
-    <div className="ot-stats">
-      <Stat label="Workflow status" value={<StatusBadge status={workflowStatus} />} />
-      <Stat label="Advising reason" value={<span className="ot-text-lg">{advisingReason}</span>} />
-      <Stat label="Credit-hour allowance" value={`${creditAllowance} h`} />
-      <Stat
-        label="Bachelor project"
-        value={<span className={`ot-text-lg ${bachelorEligible || bachelorEligibility === "Eligible" ? "ot-success-text" : "ot-danger-text"}`}>{bachelorEligibility}</span>}
-      />
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+        gap: "14px",
+      }}
+    >
+      <Card label="Workflow status">
+        <StatusBadge status={workflowStatus} />
+      </Card>
+      <Card label="Advising reason">
+        <div style={{ fontSize: "16px", fontWeight: 700 }}>
+          {advisingReason}
+        </div>
+      </Card>
+      <Card label="Credit-hour allowance">
+        <div style={{ fontSize: "16px", fontWeight: 700 }}>
+          {creditAllowance} hrs
+        </div>
+      </Card>
+      <Card label="Bachelor project">
+        <div
+          style={{
+            fontSize: "14px",
+            fontWeight: 700,
+            color: bachelorEligible ? "var(--success)" : "var(--danger)",
+          }}
+        >
+          {bachelorEligibility}
+        </div>
+      </Card>
     </div>
   );
 }

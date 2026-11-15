@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Select, Button, DataTable, Badge, Alert, Spinner, EmptyState, Section } from '../../../components/ui';
+import { Card, CardHeader, Select, Button, DataTable, Badge, Alert, Spinner, EmptyState } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchTranscript } from '../api';
 
@@ -56,9 +56,10 @@ export default function TranscriptPanel({ studentId, years }) {
 
   if (years.length === 0) {
     return (
-      <Section title="Transcript">
+      <Card>
+        <CardHeader title="Transcript" icon="file" />
         <EmptyState icon="file" title="No final results yet" description="The transcript shows years with at least one final result." />
-      </Section>
+      </Card>
     );
   }
 
@@ -68,12 +69,16 @@ export default function TranscriptPanel({ studentId, years }) {
   else if (transcript) {
     body = transcript.sections.map((s) => (
       <div key={s.key} className="ot-col">
-        <div className="ot-row ot-between">
-          <h3 className="ot-subtitle">{s.label}</h3>
-          <span className="ot-muted ot-text-sm">
-            Section GPA {s.gpa.toFixed(2)} · {s.creditHours} credit hours
-          </span>
-        </div>
+        <CardHeader
+          as="h4"
+          title={s.label}
+          icon="calendar"
+          action={
+            <span className="ot-muted">
+              Section GPA {s.gpa.toFixed(2)} · {s.creditHours} credit hours
+            </span>
+          }
+        />
         <DataTable
           caption={`${s.label} ${transcript.academicYear}`}
           rows={s.rows}
@@ -102,10 +107,13 @@ export default function TranscriptPanel({ studentId, years }) {
   }
 
   return (
-    <Section
-      title="Transcript"
-      action={
-            <div className="ot-row ot-align-end">
+    <Card>
+      <div className="ot-col">
+        <CardHeader
+          title="Transcript"
+          icon="file"
+          action={
+            <div className="ot-row" style={{ alignItems: 'flex-end' }}>
               <Select label="Academic year" options={years} value={year} onChange={setYear} width={180} />
               <Button
                 variant="primary"
@@ -118,9 +126,10 @@ export default function TranscriptPanel({ studentId, years }) {
               </Button>
             </div>
           }
-    >
+        />
         {pdfError && <Alert tone="danger">{pdfError}</Alert>}
         {body}
-    </Section>
+      </div>
+    </Card>
   );
 }

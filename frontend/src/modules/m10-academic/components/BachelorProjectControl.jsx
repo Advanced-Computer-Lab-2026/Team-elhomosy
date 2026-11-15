@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Alert, Button, Modal, Note, Select, Tag, useToast, Section } from "../../../components/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Modal,
+  Note,
+  Select,
+  Tag,
+  useToast,
+} from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import { setBachelorProject } from "../api";
 
@@ -61,7 +70,7 @@ export default function BachelorProjectControl({
     body = (
       <Note>
         Not eligible for the bachelor project yet:
-        <ul className="ot-bullets">
+        <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
           {bachelorReasons.map((r) => (
             <li key={r}>{r}</li>
           ))}
@@ -78,10 +87,14 @@ export default function BachelorProjectControl({
   } else {
     body = (
       <div
-        className="ot-row ot-between ot-gap-3"
-       
+        className="ot-row"
+        style={{
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "var(--space-3)",
+        }}
       >
-        <div className="ot-row ot-gap-2">
+        <div className="ot-row" style={{ gap: "var(--space-2)" }}>
           {bachelorProjectSeason ? (
             <Tag>Taken in {bachelorProjectSeason}</Tag>
           ) : (
@@ -97,12 +110,12 @@ export default function BachelorProjectControl({
 
   return (
     <>
-      <Section>
-        <div className="ot-strong">
+      <Card>
+        <div style={{ fontWeight: 700, marginBottom: 8 }}>
           Bachelor project in the schedule
         </div>
         {body}
-      </Section>
+      </Card>
 
       <Modal
         open={open}
@@ -129,7 +142,7 @@ export default function BachelorProjectControl({
         <div className="ot-col">
           {errors.length > 0 && (
             <Alert tone="danger">
-              <ul className="ot-m0 ot-bullets-pad">
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {errors.map((e) => (
                   <li key={e}>{e}</li>
                 ))}

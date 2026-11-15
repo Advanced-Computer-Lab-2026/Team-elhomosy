@@ -1,6 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PageHeader, SearchBar, FilterBar, DataTable, NameCell, Pagination, StatusBadge, Badge, Stat, EmptyState, Button, Alert, Section } from '../../../components/ui';
+import {
+  PageHeader,
+  SearchBar,
+  FilterBar,
+  DataTable,
+  NameCell,
+  Pagination,
+  StatusBadge,
+  Badge,
+  Card,
+  CardHeader,
+  Stat,
+  EmptyState,
+  Button,
+  Alert,
+} from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { fetchPendingWork } from '../api';
@@ -95,7 +110,7 @@ export default function PendingWorkPage() {
     <>
       <PageHeader
         title="Pending work"
-        subtitle="Where each student is in the workflow and what is waiting."
+        subtitle="Every student's workflow status, what is blocking them and which requests are waiting for someone. Statuses come from completed actions and cannot be edited here."
       />
 
       {error && <Alert tone="danger">{error}</Alert>}
@@ -109,11 +124,16 @@ export default function PendingWorkPage() {
 
       <div className="m01-pw-groups">
         {(summary?.byStudentType ?? []).map((g) => (
-          <Section title={`${STUDENT_TYPE_LABELS[g.studentType]} students`} action={
+          <Card key={g.studentType}>
+            <CardHeader
+              title={`${STUDENT_TYPE_LABELS[g.studentType]} students`}
+              icon={g.studentType === 'advising' ? 'grad' : 'users'}
+              action={
                 <Button size="sm" variant="ghost" onClick={() => only('studentType', g.studentType)}>
                   Show only
                 </Button>
-              } key={g.studentType}>
+              }
+            />
             <p className="m01-pw-meta">
               {g.students} student{g.students === 1 ? '' : 's'} · {g.blocked} blocked · {g.withPending} with open requests
             </p>
@@ -135,10 +155,11 @@ export default function PendingWorkPage() {
                 ))}
               </ul>
             )}
-          </Section>
+          </Card>
         ))}
 
-        <Section title="Requests awaiting action">
+        <Card>
+          <CardHeader title="Requests awaiting action" icon="clock" />
           <ul className="m01-pw-list">
             {(summary?.byRequestType ?? []).map((t) => (
               <li key={t.type}>
@@ -154,10 +175,11 @@ export default function PendingWorkPage() {
               </li>
             ))}
           </ul>
-        </Section>
+        </Card>
       </div>
 
-      <Section title="Advising students by Advisor">
+      <Card>
+        <CardHeader title="Advising students by Advisor" icon="userPlus" />
         <DataTable
           caption="Advising students grouped by Advisor"
           loading={loading && !summary}
@@ -189,9 +211,9 @@ export default function PendingWorkPage() {
           ]}
           empty={<EmptyState icon="users" title="No advising students match" />}
         />
-      </Section>
+      </Card>
 
-      <div className="ot-flex">
+      <div style={{ display: 'flex' }}>
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, name or email" />
       </div>
       <div className="m01-pw-filters">

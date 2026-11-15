@@ -37,7 +37,7 @@ export default function PageHeader({ title, subtitle, req, breadcrumbs, actions,
   const unread = useUnreadCount(unreadProp, showBell);
   return (
     <header className="ot-pagehead">
-      <div className="ot-pagehead__text">
+      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
         {breadcrumbs?.length > 0 && (
           <nav className="ot-crumbs" aria-label="Breadcrumb">
             {breadcrumbs.map((b, i) => (
@@ -48,7 +48,7 @@ export default function PageHeader({ title, subtitle, req, breadcrumbs, actions,
             ))}
           </nav>
         )}
-        <div className="ot-pagehead__titlerow">
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <h1 className="ot-pagehead__title">{title}</h1>
           {req && <ReqChip req={req} />}
         </div>

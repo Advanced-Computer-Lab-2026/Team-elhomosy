@@ -55,11 +55,11 @@ export default function ActivityHistoryPage() {
     <>
       <PageHeader
         title="Activity history"
-        subtitle="Every time an advising schedule was processed or reopened."
+        subtitle="Every time an advising student's schedule was processed or reopened, recorded automatically."
         actions={<ExportButton onExport={() => downloadActivityHistory(withDayBounds(queryString))} disabled={loading || data.total === 0} />}
       />
 
-      <div className="ot-flex">
+      <div style={{ display: 'flex' }}>
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 58-10231), staff name or GUC email" />
       </div>
 

@@ -1,4 +1,4 @@
-﻿import { PageHeader, Badge, Spinner, Alert, EmptyState, Section } from '../../components/ui';
+﻿import { PageHeader, Card, CardHeader, Badge, Spinner, Alert, EmptyState } from '../../components/ui';
 import api from '../../api/client';
 import useLoad from './useLoad';
 
@@ -88,7 +88,8 @@ export function TermCard({ show = ['advising'] }) {
   const { data, loading, error } = useLoad(() => api.get('/catalogue/terms/current').then((r) => r.data), []);
   const term = data?.term;
   return (
-    <Section title={term ? `${term.season} ${term.academicYear}` : 'Current term'}>
+    <Card>
+      <CardHeader title={term ? `${term.season} ${term.academicYear}` : 'Current term'} icon="calendar" />
       <CardState loading={loading} error={error}>
         {term ? (
           <div>
@@ -111,6 +112,6 @@ export function TermCard({ show = ['advising'] }) {
           <EmptyState icon="calendar" title="No current term" description="An administrator needs to set the current term." />
         )}
       </CardState>
-    </Section>
+    </Card>
   );
 }

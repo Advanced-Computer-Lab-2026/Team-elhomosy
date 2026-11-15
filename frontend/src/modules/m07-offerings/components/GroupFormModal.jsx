@@ -167,7 +167,7 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
 
       <SegmentedControl label="Group type" options={TYPES} value={type} onChange={changeType} />
 
-      <div className="ot-row ot-start">
+      <div className="ot-row" style={{ alignItems: 'flex-start' }}>
         <TextField
           label="Group number"
           type="number"
@@ -188,8 +188,8 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
       </div>
 
       {sessions.map((s, i) => (
-        <div key={i} className="ot-col ot-gap-1">
-          <div className="ot-row ot-align-end">
+        <div key={i} className="ot-col" style={{ gap: 4 }}>
+          <div className="ot-row" style={{ alignItems: 'flex-end' }}>
             <Select label={`Day (session ${i + 1})`} options={DAY_OPTIONS} value={s.day} onChange={(day) => setSession(i, { day })} placeholder="Day" width={140} />
             <Select label="Time" options={timeOptions} value={s.time} onChange={(time) => setSession(i, { time })} placeholder="Time" />
             <TextField label="Room" placeholder="C7.201" value={s.room} onChange={(e) => setSession(i, { room: e.target.value })} width={110} />

@@ -96,7 +96,7 @@ export default function SlotChangeRequestsPage() {
         }
       />
 
-      <div className="ot-flex">
+      <div style={{ display: 'flex' }}>
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), student name or course code" />
       </div>
 

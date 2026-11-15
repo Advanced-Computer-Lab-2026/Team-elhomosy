@@ -1,13 +1,17 @@
-/**
- * One key figure: a small label over a value, with an optional hint. No box and no icon tile: figures sit in a row
- * separated by thin lines (put them in a .dash-stats / .ot-stats row). Only show figures that help the user decide
- * what to do next (see .claude/skills/guc-ui). `icon` is accepted for older callers but not shown.
- */
-// eslint-disable-next-line no-unused-vars
+import Icon from "./Icon";
+
+/** Small card with a label, an icon tile and one big value. Use 3–5 in a row. */
 export default function Stat({ label, value, icon, hint }) {
   return (
-    <div className="ot-stat">
-      <div className="ot-stat__top">{label}</div>
+    <div className="ot-card ot-stat">
+      <div className="ot-stat__top">
+        <span>{label}</span>
+        {icon && (
+          <span className="ot-stat__icon">
+            <Icon name={icon} size={15} />
+          </span>
+        )}
+      </div>
       <div className="ot-stat__value">{value}</div>
       {hint && <div className="ot-stat__hint">{hint}</div>}
     </div>

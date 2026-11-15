@@ -58,8 +58,8 @@ Every component file starts with a comment explaining when to use it.
 3. **One primary button per card.** Delete buttons use `variant="danger"`, and every delete goes through `<ConfirmDialog>`.
 4. **Statuses always use `<StatusBadge status="…" />`.** New statuses go in `config/statusTones.js`.
 5. **Filters are chips, never dropdowns above a table.** Use `Select` for picking a value inside forms.
-6. **Forms:** labels above fields and fields in an `ot-grid` (2–4 columns), not one long column. Pop-ups (`Modal`) are for short
-   confirmations and tiny edits only. Anything that collects new information opens its own page, with steps if it has several parts.
+6. **Forms:** labels above fields and fields in an `ot-grid` (2–4 columns), not one long column. Longer create/edit forms go in a
+   `Drawer`; short tasks go in a `Modal`.
 7. **Feedback:** `useToast()` confirms a finished action ("Term saved"). `<Alert>` shows errors next to the thing that failed
    (use `errorMessage(err)` from `api/client.js` for the text).
 8. **Sidebar items** come from `config/navigation.js` only. A page's URL and who may open it come from your module's
@@ -108,21 +108,3 @@ The URL and API request look like this:
   `components/ui/index.js`.
 - Add it to `examples/ComponentGallery.jsx`.
 - Open a **separate PR** (e.g. `chore/ui-add-timeline`) and ask one teammate to review. Shared components affect every page.
-
-## 6. Avoiding AI slop
-
-The full rulebook is `.claude/skills/guc-ui/SKILL.md` (Claude Code loads it automatically for UI work). The short version:
-
-- **Cards only for comparing items side by side.** Profiles and details pages use headings, spacing and dividers.
-- **Less text.** Subtitle of one short line or none, no `Note` unless it prevents a mistake, stat tiles only when the
-  numbers drive a decision.
-- **No decoration:** no gradients, glows, orbs, glassmorphism, coloured side borders, floating animations or emoji.
-- **Tokens only** for colour, spacing, radius, shadow and font. No inline `fontSize`, raw `gap`/`padding` numbers or hex.
-- **Every action has four states:** default, loading, success (toast), error (Alert saying what to do next).
-- **Filters:** search that filters as you type + the 2–3 most important chips; the rest in one "All filters" window.
-- **Tables:** the key columns only, a "View" action for the rest, no sideways scroll. Row actions are always visible.
-- **Pop-ups only for short confirmations.** New information goes on its own page, step by step if long.
-- **Loading is always visible** (slow internet): a spinner in place of the content, never a blank page.
-- **Check at 400 px wide** and click through the role's journey before opening a PR.
-- **Working with AI:** write a design brief (user + goal, keep, use, remove, "two options, no code yet", verify), never
-  "make it look better". Reject or modify at least one AI suggestion per feature and note why in your log.

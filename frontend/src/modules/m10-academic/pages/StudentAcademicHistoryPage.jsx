@@ -5,7 +5,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { Alert, PageHeader } from "../../../components/ui";
+import { PageHeader } from "../../../components/ui";
 import { useAuth } from "../../../context/AuthContext";
 import AcademicHistoryView from "../components/AcademicHistoryView";
 import EligibilityCards from "../components/EligibilityCards";
@@ -95,12 +95,19 @@ export default function StudentAcademicHistoryPage() {
         ]}
       />
       {eligibilityError && (
-        <Alert tone="danger" title="Could not load the advising eligibility">
+        <div
+          className="ot-card"
+          style={{
+            padding: "16px",
+            color: "var(--danger)",
+            marginBottom: "16px",
+          }}
+        >
           {eligibilityError}
-        </Alert>
+        </div>
       )}
       {eligibility && (
-        <div className="ot-col ot-gap-5">
+        <div className="ot-col" style={{ marginBottom: "16px" }}>
           <EligibilityCards eligibility={eligibility} />
           <BachelorProjectControl
             studentId={id}

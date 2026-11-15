@@ -1,9 +1,9 @@
-import { DataTable, EmptyState, Section } from '../../../components/ui';
+import { Card, DataTable, EmptyState } from '../../../components/ui';
 
 /** MODULE 10, req 54: courses the student has passed, with the grade and term of the passing attempt. */
 export default function CompletedCourses({ rows }) {
   return (
-    <Section>
+    <Card>
       <DataTable
         caption="Completed courses"
         rows={rows}
@@ -17,6 +17,6 @@ export default function CompletedCourses({ rows }) {
         ]}
         empty={<EmptyState icon="book" title="No completed courses yet" />}
       />
-    </Section>
+    </Card>
   );
 }

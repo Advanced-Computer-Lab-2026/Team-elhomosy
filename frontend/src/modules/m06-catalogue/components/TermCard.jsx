@@ -40,12 +40,12 @@ export default function TermCard({ term, selected, onSelect }) {
         <Icon name="calendar" size={20} />
       </span>
 
-      <span className="ot-grow ot-minw0">
-        <span className="ot-block ot-semibold">{term.name}</span>
-        <span className="ot-block ot-text-sm ot-muted">
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontWeight: 600 }}>{term.name}</span>
+        <span style={{ display: 'block', fontSize: 13, opacity: 0.75 }}>
           {formatFull(term.termStart)} – {formatFull(term.termEnd)}
         </span>
-           <span className="ot-block ot-text-sm ot-muted">
+           <span style={{ display: 'block', fontSize: 13, opacity: 0.75 }}>
      Advising {isDeadlinePassed(term.advisingDeadline) ? 'closed' : 'closes'} {formatDay(term.advisingDeadline)}
      {' · '}
      Swap {isDeadlinePassed(term.swapDeadline) ? 'closed' : 'closes'} {formatDay(term.swapDeadline)}

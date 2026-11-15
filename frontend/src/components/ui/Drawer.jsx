@@ -5,8 +5,7 @@ import ReqChip from "./ReqChip";
 import useOverlay from "./useOverlay";
 
 /**
- * Slides in from the right: the "All filters" window and short edit forms that keep the list visible behind.
- * Creating something new with several parts gets its own page instead (see .claude/skills/guc-ui).
+ * Slides in from the right for create/edit forms, keeping the list visible behind.
  * Same drawer for create and edit; only the title changes.
  * Footer: destructive action left, Cancel + Save right.
  */
@@ -19,8 +18,8 @@ export default function Drawer({ open, onClose, title, description, req, footer,
     <div className="ot-overlay ot-drawerwrap" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <aside ref={panelRef} className="ot-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="ot-modal__head">
-          <div className="ot-grow">
-            <h2 className="ot-modal__title" id={titleId}>
+          <div style={{ flex: 1 }}>
+            <h2 className="ot-modal__title" id={titleId} style={{ fontSize: 20 }}>
               {title}
             </h2>
             {description && <div className="ot-modal__desc">{description}</div>}

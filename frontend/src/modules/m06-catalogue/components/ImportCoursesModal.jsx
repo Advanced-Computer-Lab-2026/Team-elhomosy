@@ -114,7 +114,7 @@ export default function ImportCoursesModal({ open, onClose, onImported }) {
         </>
       }
     >
-      <div className="ot-flex ot-flexcol ot-gap-4">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <FileDropzone
           accept=".csv,text/csv"
           fileName={fileName}
@@ -144,7 +144,7 @@ export default function ImportCoursesModal({ open, onClose, onImported }) {
             </Alert>
             <DataTable columns={errorColumns} rows={rowErrors} rowKey="id" />
             {preview.errorCount > rowErrors.length && (
-              <div className="ot-text-sm ot-muted">
+              <div style={{ fontSize: 13, opacity: 0.75 }}>
                 Showing the first {rowErrors.length} of {preview.errorCount} problems. Row numbers match your spreadsheet
                 (the header is row 1).
               </div>

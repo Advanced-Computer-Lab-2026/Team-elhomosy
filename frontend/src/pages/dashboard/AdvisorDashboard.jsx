@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Stat, StatusBadge, EmptyState, Avatar, Alert, Section } from '../../components/ui';
+import { Card, CardHeader, Stat, StatusBadge, EmptyState, Avatar, Alert } from '../../components/ui';
 import api from '../../api/client';
 import useLoad from './useLoad';
 import { CardState, DashboardHeader, TermCard } from './widgets';
@@ -7,6 +7,7 @@ import { CardState, DashboardHeader, TermCard } from './widgets';
 /** Advisor: my assigned students and where each one is in the workflow. */
 export default function AdvisorDashboard({ user }) {
   const mine = useLoad(() => api.get('/advisors/students', { params: { advisor: 'me', limit: 100 } }).then((r) => r.data), []);
+  const all = useLoad(() => api.get('/advisors/students', { params: { limit: 1 } }).then((r) => r.data), []);
 
   const items = mine.data?.items ?? [];
   const notStarted = items.filter((s) => !s.workflow.status || s.workflow.status === 'Not Started').length;
@@ -19,14 +20,16 @@ export default function AdvisorDashboard({ user }) {
       {/* A removed advisor keeps the account but loses advisor features (req 12). */}
       {mine.error && <Alert tone="warning">{mine.error}</Alert>}
 
-      <div className="dash-stats dash-stats--3">
+      <div className="dash-stats">
         <Stat label="My students" value={mine.data?.total ?? '—'} icon="users" />
         <Stat label="Schedule not started" value={mine.data ? notStarted : '—'} icon="clock" hint="Among my students" />
         <Stat label="Pending requests" value={mine.data ? withRequests : '—'} icon="file" hint="Students waiting on me" />
+        <Stat label="All advising students" value={all.data?.total ?? '—'} icon="grad" />
       </div>
 
       <div className="dash-row">
-          <Section title="My students">
+          <Card>
+            <CardHeader title="My students" icon="users" />
             {/* The error (if any) is already shown once above the stats. */}
             <CardState loading={mine.loading}>
               {mine.error ? (
@@ -50,7 +53,7 @@ export default function AdvisorDashboard({ user }) {
                 </div>
               )}
             </CardState>
-          </Section>
+          </Card>
           <TermCard show={['advising']} />
       </div>
     </>

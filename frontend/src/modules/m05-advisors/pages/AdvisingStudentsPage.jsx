@@ -61,10 +61,10 @@ function AdvisingStudentsList() {
 
   const filterDefs = [
     { id: 'advisor', label: 'Advisor', options: advisorOptions, multiple: true },
-    { id: 'status', label: 'Schedule status', options: ADVISING_WORKFLOW_STATUSES, multiple: true },
-    { id: 'pendingType', label: 'Pending request', options: toOptions(PENDING_REQUEST_TYPE_LABELS), multiple: true },
     { id: 'major', label: 'Major', options: MAJORS.map((m) => ({ value: m, label: majorLabel(m) })), multiple: true },
     { id: 'reason', label: 'Advising reason', options: toOptions(ADVISING_REASON_LABELS), multiple: true },
+    { id: 'status', label: 'Schedule status', options: ADVISING_WORKFLOW_STATUSES, multiple: true },
+    { id: 'pendingType', label: 'Pending request', options: toOptions(PENDING_REQUEST_TYPE_LABELS), multiple: true },
   ];
   const hasFilters = Boolean(search) || Object.keys(filters).length > 0;
 
@@ -72,10 +72,10 @@ function AdvisingStudentsList() {
     <>
       <PageHeader
         title="Advising students"
-        subtitle="Every advising student and their step in the advising workflow."
+        subtitle="Every advising student and where they are in the advising workflow. Choose Advisor → Me to see your own students."
       />
 
-      <div className="ot-flex">
+      <div style={{ display: 'flex' }}>
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), full name or GUC email" />
       </div>
       <FilterBar
@@ -110,11 +110,11 @@ function AdvisingStudentsList() {
             key: 'status',
             header: 'Workflow status',
             render: (s) => (
-              <div className="ot-col ot-gap-1 ot-start">
+              <div className="ot-col" style={{ gap: 3, alignItems: 'flex-start' }}>
                 {s.workflow.status ? <StatusBadge status={s.workflow.status} /> : '—'}
                 <span
-                  className="ot-muted ot-text-xs ot-inline-flex ot-align-center ot-gap-1"
-                 
+                  className="ot-muted"
+                  style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                   title={`Last update: ${formatDateTime(s.workflow.updatedAt)}`}
                 >
                   <Icon name="clock" size={12} aria-label="Last update" />

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Stat, Button, Badge, EmptyState, Avatar, Section } from '../../components/ui';
+import { Card, CardHeader, Stat, Button, Badge, EmptyState, Avatar } from '../../components/ui';
 import api from '../../api/client';
 import useLoad from './useLoad';
 import { CardState, DashboardHeader, TermCard } from './widgets';
@@ -32,13 +32,18 @@ export default function CoordinatorDashboard({ user }) {
       </div>
 
       <div className="dash-row">
-          <Section title="Students without an advisor" action={
+          <Card>
+            <CardHeader
+              title="Students without an advisor"
+              icon="alert"
+              action={
                 unassigned.length > 0 && (
                   <Button as={Link} to="/students?type=advising&advisor=none" size="sm" variant="primary" icon="userPlus">
                     Assign advisors
                   </Button>
                 )
-              }>
+              }
+            />
             <CardState loading={students.loading} error={students.error}>
               {unassigned.length === 0 ? (
                 <EmptyState icon="checkCircle" title="Every advising student has an advisor" />
@@ -59,12 +64,13 @@ export default function CoordinatorDashboard({ user }) {
                 </div>
               )}
             </CardState>
-          </Section>
+          </Card>
           <TermCard show={['advising', 'swap']} />
       </div>
 
       <div className="dash-row dash-row--full">
-          <Section title="Advisor workload">
+          <Card>
+            <CardHeader title="Advisor workload" icon="users" />
             <CardState loading={advisors.loading} error={advisors.error}>
               {advisorList.length === 0 ? (
                 <EmptyState icon="userPlus" title="No advisors in the advising system yet" />
@@ -88,7 +94,7 @@ export default function CoordinatorDashboard({ user }) {
                 </div>
               )}
             </CardState>
-          </Section>
+          </Card>
       </div>
     </>
   );
