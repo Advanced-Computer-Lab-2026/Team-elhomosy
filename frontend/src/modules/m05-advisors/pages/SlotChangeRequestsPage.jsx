@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { PageHeader, SearchBar, FilterBar, DataTable, NameCell, StatusBadge, Pagination, EmptyState, Button, Alert, Tag } from '../../../components/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { SearchBar, EmptyState, Button, TriageLayout, useTriageSelection, timeAgo, fitPageSize } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { fetchSlotChangeRequests, fetchSlotChangeFilterOptions } from '../api';
-import DateRangeFilter from '../components/DateRangeFilter';
-import { SLOT_CHANGE_STATUS_LABELS, formatDate, formatDateTime, slotStatusLabel, slotTypeLabel } from '../utils';
+import SlotChangeTriage from '../components/SlotChangeTriage';
+import { SLOT_CHANGE_STATUS_LABELS, slotTypeLabel } from '../utils';
 import '../slot-changes.css';
 
+const dayLabel = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const FILTER_KEYS = ['status', 'advisor', 'course', 'from', 'to'];
 const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
+const isPending = (r) => r.status === 'pending';
 
 /** The URL keeps plain dates (YYYY-MM-DD); the API gets the start / end of those LOCAL days, so "to" is inclusive. */
 function apiQuery(queryString) {
@@ -23,24 +24,24 @@ function apiQuery(queryString) {
 }
 
 /**
- * MODULE 5 (reqs 43, 44, 45): advising students' slot-change requests, for Advisors and the Coordinator.
- *  - 43: an Advisor sees the requests of their CURRENT advising students; the Coordinator sees all of them
+ * MODULE 5 (reqs 43-48): advising students' slot-change requests as a split triage view.
+ *  - 43: an Advisor sees their CURRENT advising students' requests; the Coordinator sees all of them
  *  - 44: search by student ID, student name or course code
- *  - 45: filter by status, Advisor (Coordinator only: an Advisor only has their own students), course and
- *        submission date range. Filters combine and clear.
- *  - 46: a row opens the request's details
- * Search, filters and page live in the URL (useUrlFilters), so refresh / back / shared links keep them.
+ *  - 45: filter by status, Advisor (Coordinator only), course and submission date range
+ *  - 46-48: the open request on the right (SlotChangeTriage), with the alternatives and the decision
+ * Search, filters, page and the open request (?open=) live in the URL.
  */
 export default function SlotChangeRequestsPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
+  const [fitSize, setFitSize] = useState(fitPageSize);
+  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize });
   const [data, setData] = useState({ items: [], total: 0 });
   const [options, setOptions] = useState({ courses: [], advisors: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const triage = useTriageSelection(data.items, { isPending });
 
   useEffect(() => {
     let cancelled = false;
@@ -63,7 +64,7 @@ export default function SlotChangeRequestsPage() {
     return () => {
       cancelled = true;
     };
-  }, [queryString]);
+  }, [queryString, reloadKey]);
 
   const filterDefs = useMemo(
     () => [
@@ -85,87 +86,72 @@ export default function SlotChangeRequestsPage() {
     setFilters({});
   };
 
+  // After a decision: refresh the list and open the next request still waiting.
+  const onDecided = useCallback(() => {
+    const next = triage.nextAfter();
+    setReloadKey((k) => k + 1);
+    if (next) triage.select(next, { replace: true });
+  }, [triage]);
+
   return (
-    <>
-      <PageHeader
-        title="Slot-change requests"
-        subtitle={
-          isCoordinator
-            ? "Every advising student's requests to change a lecture, tutorial or lab group."
-            : "Your advising students' requests to change a lecture, tutorial or lab group."
-        }
-      />
-
-      <div style={{ display: 'flex' }}>
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), student name or course code" />
-      </div>
-
-      {/* The option chips, the Submitted date chip and the result count share one row */}
-      <div className="m05-scr-filters">
-        <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
-        <DateRangeFilter label="Submitted" value={{ from, to }} onChange={setDates} />
-        <span className="m05-scr-count" aria-live="polite">
-          {loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-        </span>
-      </div>
-
-      {error && <Alert tone="danger">{error}</Alert>}
-
-      <DataTable
-        caption="Slot-change requests"
-        loading={loading}
-        rows={data.items}
-        // pass the list's search / filters along, so the details page's breadcrumb comes back to the same results
-        onRowClick={(r) => navigate(`/slot-change-requests/${r._id}`, { state: { listSearch: location.search } })}
-        columns={[
-          { key: 'student', header: 'Student', render: (r) => <NameCell name={r.student?.fullName ?? 'Unknown student'} sub={r.student?.studentId} /> },
+    <TriageLayout
+      title="Slot changes"
+      search={<SearchBar value={search} onSearch={setSearch} placeholder="Search" />}
+      filters={{
+        defs: filterDefs,
+        values: filters,
+        onChange: setFilters,
+        extra: [
           {
-            key: 'course',
-            header: 'Course',
-            render: (r) => (
-              <span className="m05-scr-course">
-                <span className="ot-mono">{r.course?.code}</span>
-                <span className="ot-muted">{r.course?.name}</span>
-              </span>
+            id: 'dates',
+            label: 'Submitted between',
+            onClear: () => setDates({ from: '', to: '' }),
+            summary: from || to ? `${from ? dayLabel(from) : '…'} – ${to ? dayLabel(to) : '…'}` : '',
+            content: (
+              <div className="ot-filterdlg__dates">
+                <label>
+                  From
+                  <input type="date" value={from} max={to || undefined} onChange={(e) => setDates({ from: e.target.value, to })} />
+                </label>
+                <label>
+                  To
+                  <input type="date" value={to} min={from || undefined} onChange={(e) => setDates({ from, to: e.target.value })} />
+                </label>
+              </div>
             ),
           },
-          {
-            key: 'slot',
-            header: 'Slot to change',
-            render: (r) => (
-              <Tag>
-                {slotTypeLabel(r.slotType)}
-                {r.currentGroup?.groupNumber ? ` ${r.currentGroup.groupNumber}` : ''}
-              </Tag>
-            ),
-          },
-          ...(isCoordinator ? [{ key: 'advisor', header: 'Advisor', render: (r) => r.advisor?.fullName ?? <span className="ot-muted">Unassigned</span> }] : []),
-          { key: 'status', header: 'Status', render: (r) => <StatusBadge status={slotStatusLabel(r.status)} /> },
-          { key: 'createdAt', header: 'Submitted', render: (r) => <span title={formatDateTime(r.createdAt)}>{formatDate(r.createdAt)}</span> },
-        ]}
-        empty={
-          <EmptyState
-            icon="swap"
-            title={hasFilters ? 'No requests match' : 'No slot-change requests yet'}
-            description={
-              hasFilters
-                ? 'Try another search or clear a filter.'
-                : isCoordinator
-                  ? 'Requests appear here when advising students ask to change a lecture, tutorial or lab group.'
-                  : 'Requests from your advising students appear here.'
-            }
-            action={
-              hasFilters ? (
-                <Button size="sm" onClick={clearAll}>
-                  Clear filters
-                </Button>
-              ) : null
-            }
-          />
-        }
-      />
-
-      <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
-    </>
+        ],
+      }}
+      activeFilters={new Set(Object.keys(filters).map((k) => (k === "to" ? "from" : k))).size}
+      items={data.items}
+      loading={loading}
+      error={error}
+      openId={triage.openId}
+      onOpen={triage.select}
+      renderRow={(r) => ({
+        title: r.student?.fullName ?? 'Unknown student',
+        meta: timeAgo(r.createdAt),
+        sub: `${r.course?.code ?? ''} ${slotTypeLabel(r.slotType).toLowerCase()} ${r.currentGroup?.groupNumber ?? ''}${r.note ? ` · "${r.note}"` : ''}`,
+        pending: isPending(r),
+      })}
+      onPageSizeChange={setFitSize}
+      pager={{ page, total: data.total, pageSize, onChange: setPage }}
+      empty={
+        <EmptyState
+          icon="swap"
+          title={hasFilters ? 'No requests match' : 'No slot-change requests yet'}
+          description={hasFilters ? 'Try another search or clear a filter.' : 'Requests appear here when advising students ask to change a lecture, tutorial or lab group.'}
+          action={
+            hasFilters ? (
+              <Button size="sm" onClick={clearAll}>
+                Clear filters
+              </Button>
+            ) : null
+          }
+        />
+      }
+    >
+      {triage.openId && <SlotChangeTriage key={`${triage.openId}-${reloadKey}`} id={triage.openId} onDecided={onDecided} />}
+    </TriageLayout>
   );
 }

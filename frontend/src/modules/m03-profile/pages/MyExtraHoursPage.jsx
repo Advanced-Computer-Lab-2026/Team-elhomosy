@@ -319,7 +319,7 @@ export default function MyExtraHoursPage() {
           {data.items.map((request) => (
             <ExtraHoursRequestCard key={request._id} request={request} />
           ))}
-          {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
+          {<Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
         </div>
       )}
       <PaymentHistoryCard key={reloadKey} />

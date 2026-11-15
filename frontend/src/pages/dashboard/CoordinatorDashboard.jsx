@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Card, CardHeader, Stat, Button, Badge, EmptyState, Avatar } from '../../components/ui';
 import api from '../../api/client';
 import useLoad from './useLoad';
-import { CardState, DashboardHeader, TermCard } from './widgets';
+import { CardState, DashboardHeader, DeadlineReminderCard, TermCard } from './widgets';
 import PendingWorkPage from '../../modules/m01-auth/pages/PendingWorkPage';
 import { NAV_BY_ROLE, ROLES } from '../../config/navigation';
 
@@ -89,6 +89,11 @@ export default function CoordinatorDashboard({ user }) {
             </CardState>
           </Card>
           <TermCard show={['advising', 'swap']} />
+      </div>
+
+      {/* Req 121: every advising schedule still open before the deadline, and the automatic reminders */}
+      <div className="dash-row dash-row--full">
+        <DeadlineReminderCard showAdvisor />
       </div>
 
       <div className="dash-row dash-row--full">

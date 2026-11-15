@@ -223,9 +223,6 @@ export default function PendingWorkPage({ embedded = false } = {}) {
       </div>
       <div className="m01-pw-filters">
         <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
-        <span className="m01-pw-meta m01-pw-right" aria-live="polite">
-          {loading ? 'Loading…' : `Showing ${data?.items.length ?? 0} of ${data?.total ?? 0}`}
-        </span>
       </div>
 
       <DataTable

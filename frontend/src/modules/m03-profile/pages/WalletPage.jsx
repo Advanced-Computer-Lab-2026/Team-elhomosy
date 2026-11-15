@@ -60,7 +60,7 @@ export default function WalletPage() {
             roomy
             empty={<EmptyState icon="wallet" title="No transactions yet" description="Refunds and payments will appear here." />}
           />
-          {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
+          {<Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
         </Card>
       </div>
     </>

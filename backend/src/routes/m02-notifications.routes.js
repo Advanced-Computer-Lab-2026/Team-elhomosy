@@ -19,7 +19,7 @@ import {
 } from '../controllers/m02-calendar.controller.js';
 import { listProbationWarnings, runProbationWarnings, sendProbationWarning } from '../controllers/m02-probation.controller.js';
 import { getMyGraduationPlan, getMyExitExams } from '../controllers/m02-student-requests.controller.js';
-import { listDeadlineReminders, runDeadlineReminders } from '../controllers/m02-deadline-reminders.controller.js';
+import { listDeadlineReminders } from '../controllers/m02-deadline-reminders.controller.js';
 
 /**
  * MODULE 2: Email, OTP & Notifications  -  mounted at /api/notifications
@@ -47,7 +47,6 @@ import { listDeadlineReminders, runDeadlineReminders } from '../controllers/m02-
  *   115 GET    /api/notifications/my-exit-exams                                    advising student (own)
  *   117 119 120 the events are sent by each module through services/notificationEvents.js
  *   121 GET    /api/notifications/deadline-reminders?search=&status=not_started,draft,ready_for_review   advisor (own), coordinator
- *   121 POST   /api/notifications/deadline-reminders/run                           coordinator (send reminders now)
  *       (the reminders themselves are sent automatically: services/deadlineReminders.js)
  */
 const router = Router();
@@ -85,7 +84,6 @@ router.get('/my-exit-exams', ...advisingStudent, getMyExitExams);
 
 // Req 121: reminders before the advising deadline
 router.get('/deadline-reminders', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), requireActiveAdvisor, listDeadlineReminders);
-router.post('/deadline-reminders/run', protect, authorize(ROLES.COORDINATOR), runDeadlineReminders);
 
 // Notifications: every role has them, each user sees only their own
 router.get('/', protect, listMyNotifications);

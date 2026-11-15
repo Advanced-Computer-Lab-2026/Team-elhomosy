@@ -11,11 +11,11 @@ import { isDeadlinePassed } from './termDeadlines.js';
  *   not_started (no draft yet), draft, or ready_for_review (Module 9's statuses).
  * Each Advisor gets one notification listing their own open schedules; every Coordinator gets one with the totals.
  *
- * Automatic: ADVISING_REMINDER_DAYS (default 7, 3 and 1) days before the deadline (term.advisingDeadline, Module 6
+ * Automatic: ADVISING_REMINDER_DAYS (default 30, 14, 7, 3 and 1) days before the deadline (term.advisingDeadline, Module 6
  * req 16; it stays open for the whole deadline day). The check runs when the server starts and every
  * DEADLINE_REMINDER_CHECK_HOURS. Each automatic reminder goes out once per person per term (DeadlineReminder's unique
  * index), so restarts or several servers on the shared database never repeat it.
- * Manual: a Coordinator can send the reminders now (sendDeadlineReminders({ force: true, sentBy })).
+ * The notifications open Advising Schedules; the dashboards show the open schedules (GET /deadline-reminders).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -145,7 +145,7 @@ export async function sendDeadlineReminders({ force = false, sentBy = null, now 
       type: NOTIFICATION_TYPES.ADVISING_DEADLINE_REMINDER,
       ...advisorMessage(own, term, left),
       sender,
-      link: '/deadline-reminders',
+      link: '/advising-schedules',
     });
     result.advisors += 1;
   }
@@ -161,7 +161,7 @@ export async function sendDeadlineReminders({ force = false, sentBy = null, now 
       type: NOTIFICATION_TYPES.ADVISING_DEADLINE_REMINDER,
       ...coordinatorMessage(rows, term, left, byAdvisor.size),
       sender,
-      link: '/deadline-reminders',
+      link: '/advising-schedules',
     });
     result.coordinators += 1;
   }

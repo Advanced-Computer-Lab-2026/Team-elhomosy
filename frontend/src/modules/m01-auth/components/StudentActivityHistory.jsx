@@ -55,7 +55,7 @@ export default function StudentActivityHistory({ studentId }) {
       />
       {error && <Alert tone="danger">{error}</Alert>}
       <ActivityHistoryTable rows={data.items} loading={loading} showStudent={false} />
-      {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
+      {<Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
     </Card>
   );
 }

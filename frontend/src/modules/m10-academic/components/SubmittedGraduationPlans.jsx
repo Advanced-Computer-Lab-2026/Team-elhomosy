@@ -262,20 +262,28 @@ export default function SubmittedGraduationPlans() {
           <FilterBar
             filters={filtersForCoordinator}
             values={filters}
-            onChange={(next) =>
-              setFilters({ ...next, date: filters.date ?? [] })
-            }
-          />
-          <TextField
-            type="date"
-            label="Submission date"
-            value={filters.date?.[0] ?? ""}
-            onChange={(event) =>
-              setFilters({
-                ...filters,
-                date: event.target.value ? [event.target.value] : [],
-              })
-            }
+            onChange={setFilters}
+            extra={[
+              {
+                id: "date",
+                label: "Submission date",
+                summary: filters.date?.[0]
+                  ? new Date(`${filters.date[0]}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+                  : "",
+                content: (
+                  <div className="ot-filterdlg__dates">
+                    <label>
+                      Date
+                      <input
+                        type="date"
+                        value={filters.date?.[0] ?? ""}
+                        onChange={(event) => setFilters({ ...filters, date: event.target.value ? [event.target.value] : [] })}
+                      />
+                    </label>
+                  </div>
+                ),
+              },
+            ]}
           />
         </>
       )}
@@ -292,7 +300,7 @@ export default function SubmittedGraduationPlans() {
           />
         }
       />
-      {data.total > PAGE_SIZE && (
+      {(
         <Pagination
           page={page}
           total={data.total}

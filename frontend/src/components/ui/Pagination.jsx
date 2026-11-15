@@ -12,15 +12,20 @@ function pageList(page, pages) {
   return out;
 }
 
-/** "Showing x–y of n" + pages. Always under a DataTable. Page size 20 by default. */
+/**
+ * Under every DataTable: "Showing x–y of n" on the left, the page buttons on the right. This is the only place a
+ * list shows its record count. Nothing is shown when there are no records (the table shows its empty state).
+ * Page size 20 by default.
+ */
 export default function Pagination({ page = 1, total = 0, pageSize = 20, onChange }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total ? (page - 1) * pageSize + 1 : 0;
   const to = Math.min(page * pageSize, total);
 
+  if (!total) return null;
   return (
     <nav className="ot-pager" aria-label="Pagination">
-      <span>{total ? `Showing ${from}–${to} of ${total}` : "No results"}</span>
+      <span aria-live="polite">{`Showing ${from}–${to} of ${total}`}</span>
       <div className="ot-pager__pages">
         <Button size="sm" icon="chevLeft" aria-label="Previous page" disabled={page <= 1} onClick={() => onChange?.(page - 1)} />
         {pageList(page, pages).map((n, i) =>

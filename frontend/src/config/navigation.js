@@ -39,12 +39,11 @@ const STUDENT_PAGES = ["/students", "/advising-students"]; // a student's detail
 const slotChanges = { id: "slot-changes", label: "Slot changes", icon: "swap", to: "/slot-change-requests", count: total("/advisors/slot-change-requests", { status: "pending" }) }; // reqs 43-48
 const removals = { id: "removals", label: "Removals", icon: "outArrow", to: "/removal-requests", count: total("/schedules/removal-requests", { status: "Pending" }) }; // reqs 64-69
 const extraHours = { id: "extra-hours", label: "Extra hours", icon: "clock", to: "/extra-hours-requests", count: total("/templates/extra-hours", { decision: "pending" }) }; // reqs 83-87, 95, 96
-const deadlines = { id: "deadlines", label: "Deadline reminders", icon: "calendar", to: "/deadline-reminders" }; // req 121
+// Req 121 (advising deadline reminders) has no page: automatic notifications + a dashboard card.
 const probation = { id: "probation", label: "Probation warnings", icon: "alert", to: "/probation-warnings" }; // req 118
 const records = [
   section("Records"),
-  { id: "financial-records", label: "Financial records", icon: "file", to: "/financial-records" }, // reqs 98-102
-  { id: "export", label: "Export records", icon: "download", to: "/exports/financial-records" }, // req 127
+  { id: "financial-records", label: "Financial records", icon: "file", to: "/financial-records", match: ["/exports/financial-records"] }, // reqs 98-102, 127 (export is on the same page)
   { id: "activity-history", label: "Activity history", icon: "clock", to: "/activity-history" }, // reqs 123-126
 ];
 
@@ -80,7 +79,6 @@ export const NAV_BY_ROLE = {
     { id: "templates", label: "Templates", icon: "grid", to: "/templates" }, // reqs 28-29
     { id: "student-groups", label: "Study groups", icon: "users", to: "/student-groups" }, // req 30
     section("Reminders"),
-    deadlines,
     probation,
     ...records,
   ],
@@ -96,7 +94,6 @@ export const NAV_BY_ROLE = {
     removals,
     extraHours,
     section("Reminders"),
-    deadlines,
     probation,
   ],
   [ROLES.NORMAL_STUDENT]: [

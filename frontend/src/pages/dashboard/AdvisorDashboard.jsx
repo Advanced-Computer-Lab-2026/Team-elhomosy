@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Card, CardHeader, Stat, StatusBadge, EmptyState, Avatar, Alert } from '../../components/ui';
 import api from '../../api/client';
 import useLoad from './useLoad';
-import { CardState, DashboardHeader, TermCard } from './widgets';
+import { CardState, DashboardHeader, DeadlineReminderCard, TermCard } from './widgets';
 
 const BUILD_STATUSES = ['Not Started', 'Draft', 'Reopened'];
 /** How much a student needs their advisor now: 3 = a request waits, 2 = blocked on the advisor, 1 = to build, 0 = waiting on others. */
@@ -68,6 +68,13 @@ export default function AdvisorDashboard({ user }) {
           </Card>
           <TermCard show={['advising']} />
       </div>
+
+      {/* Req 121: the open schedules before the advising deadline and the automatic reminders */}
+      {!mine.error && (
+        <div className="dash-row dash-row--full">
+          <DeadlineReminderCard />
+        </div>
+      )}
     </>
   );
 }
