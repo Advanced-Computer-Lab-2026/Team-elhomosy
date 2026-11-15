@@ -3,11 +3,23 @@ import { Card, CardHeader, Stat, Button, Badge, EmptyState, Avatar } from '../..
 import api from '../../api/client';
 import useLoad from './useLoad';
 import { CardState, DashboardHeader, TermCard } from './widgets';
+import PendingWorkPage from '../../modules/m01-auth/pages/PendingWorkPage';
+import { NAV_BY_ROLE, ROLES } from '../../config/navigation';
 
-/** Coordinator: who still needs an advisor, how the advisors' workload is spread, and the term's deadlines. */
+// The Requests inbox queues and their pending counts (the same counts as the inbox tabs)
+const REQUEST_TABS = NAV_BY_ROLE[ROLES.COORDINATOR].filter((i) => i.count);
+
+/**
+ * Coordinator Home (journey 13 "What's waiting on me?"): the requests waiting in each queue (each count opens it),
+ * who still needs an advisor, the term's deadlines, the pending-work dashboard (req 122) and the advisors' workload.
+ */
 export default function CoordinatorDashboard({ user }) {
   const students = useLoad(() => api.get('/advisors/students', { params: { limit: 100 } }).then((r) => r.data), []);
   const advisors = useLoad(() => api.get('/advisors', { params: { inSystem: 'true', limit: 100 } }).then((r) => r.data), []);
+  const inbox = useLoad(
+    () => Promise.all(REQUEST_TABS.map((t) => t.count().catch(() => null))),
+    []
+  );
   const templates = useLoad(() => api.get('/templates', { params: { limit: 1 } }).then((r) => r.data), []);
 
   const all = students.data?.items ?? [];
@@ -30,6 +42,17 @@ export default function CoordinatorDashboard({ user }) {
         <Stat label="Advisors in the system" value={advisors.data?.total ?? '—'} icon="userPlus" />
         <Stat label="Schedule templates" value={templates.data?.total ?? '—'} icon="grid" hint={templates.data?.term?.name} />
       </div>
+
+      <Card>
+        <CardHeader title="Waiting on you" icon="inArrow" />
+        <div className="ot-row" style={{ flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+          {REQUEST_TABS.map((t, i) => (
+            <Button key={t.to} as={Link} to={t.to} size="sm" variant={inbox.data?.[i] ? 'primary' : 'secondary'}>
+              {`${t.label}: ${inbox.data?.[i] ?? '—'}`}
+            </Button>
+          ))}
+        </div>
+      </Card>
 
       <div className="dash-row">
           <Card>
@@ -66,6 +89,12 @@ export default function CoordinatorDashboard({ user }) {
             </CardState>
           </Card>
           <TermCard show={['advising', 'swap']} />
+      </div>
+
+      <div className="dash-row dash-row--full">
+        <Card>
+          <PendingWorkPage embedded />
+        </Card>
       </div>
 
       <div className="dash-row dash-row--full">

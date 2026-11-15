@@ -118,7 +118,11 @@ export default function CalendarSyncPage() {
     }
   };
 
-  const header = <PageHeader title="Calendar sync" subtitle="Add your final weekly schedule to Google Calendar as repeating events." />;
+  const header = <PageHeader
+      title="Calendar sync"
+      subtitle="Add your final weekly schedule to Google Calendar as repeating events."
+      breadcrumbs={[{ label: 'My schedule', to: '/my-schedule' }, { label: 'Calendar sync' }]}
+    />;
 
   if (loading) {
     return (

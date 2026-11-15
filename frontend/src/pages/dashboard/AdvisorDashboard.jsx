@@ -4,12 +4,24 @@ import api from '../../api/client';
 import useLoad from './useLoad';
 import { CardState, DashboardHeader, TermCard } from './widgets';
 
-/** Advisor: my assigned students and where each one is in the workflow. */
+const BUILD_STATUSES = ['Not Started', 'Draft', 'Reopened'];
+/** How much a student needs their advisor now: 3 = a request waits, 2 = blocked on the advisor, 1 = to build, 0 = waiting on others. */
+function needsMe(s) {
+  const wf = s.workflow ?? {};
+  if (wf.pendingRequestTypes?.includes('slot_change')) return 3;
+  if (/advisor/i.test(wf.blockingStep ?? '')) return 2;
+  if (!wf.status || BUILD_STATUSES.includes(wf.status)) return 1;
+  return 0;
+}
+
+/** Advisor Home: my assigned students, sorted by what needs my action, and where each one is in the workflow. */
 export default function AdvisorDashboard({ user }) {
   const mine = useLoad(() => api.get('/advisors/students', { params: { advisor: 'me', limit: 100 } }).then((r) => r.data), []);
   const all = useLoad(() => api.get('/advisors/students', { params: { limit: 1 } }).then((r) => r.data), []);
 
-  const items = mine.data?.items ?? [];
+  // Sorted by "needs my action" (journey 08): open requests first, then schedules I still have to build or that are
+  // blocked on the advisor, then the rest; ties by oldest update first.
+  const items = [...(mine.data?.items ?? [])].sort((a, b) => needsMe(b) - needsMe(a) || new Date(a.workflow.updatedAt ?? 0) - new Date(b.workflow.updatedAt ?? 0));
   const notStarted = items.filter((s) => !s.workflow.status || s.workflow.status === 'Not Started').length;
   const withRequests = items.filter((s) => s.workflow.pendingRequestTypes?.length).length;
 
@@ -29,7 +41,7 @@ export default function AdvisorDashboard({ user }) {
 
       <div className="dash-row">
           <Card>
-            <CardHeader title="My students" icon="users" />
+            <CardHeader title="My students · needs your action first" icon="users" />
             {/* The error (if any) is already shown once above the stats. */}
             <CardState loading={mine.loading}>
               {mine.error ? (

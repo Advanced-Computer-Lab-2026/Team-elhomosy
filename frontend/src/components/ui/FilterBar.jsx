@@ -3,6 +3,8 @@ import Icon from "./Icon";
 import useControllable from "../../hooks/useControllable";
 import useDismiss from "../../hooks/useDismiss";
 import cx from "./cx";
+import Drawer from "./Drawer";
+import Button from "./Button";
 
 const normalize = (o) => (typeof o === "string" ? { value: o, label: o } : o);
 
@@ -49,8 +51,12 @@ export function FilterChip({ label, active, valueLabel, onClick, onClear, expand
  * - different chips combine with AND, values inside one chip with OR (the backend does this)
  * - resultLabel: "Showing 8 of 412"
  * Pair with useUrlFilters: <FilterBar values={filters} onChange={setFilters} />
+ *
+ * More than 3 filters: the bar shows the first filter as a quick chip, every other active filter as a removable
+ * chip, and an "All filters" button that opens a drawer with every filter as toggle pills (changes apply at once;
+ * "Show results" closes it). compactAfter changes the threshold.
  */
-export default function FilterBar({ filters = [], values, defaultValues = {}, onChange, resultLabel }) {
+export default function FilterBar({ filters = [], values, defaultValues = {}, onChange, resultLabel, compactAfter = 3 }) {
   const [current, setCurrent] = useControllable(values, defaultValues, onChange);
   const vals = current ?? {};
   const [openId, setOpenId] = useState(null);
@@ -67,6 +73,11 @@ export default function FilterBar({ filters = [], values, defaultValues = {}, on
     setCurrent(next);
   };
   const anyActive = filters.some((f) => (vals[f.id] ?? []).length > 0);
+  const compact = filters.length > compactAfter;
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const activeCount = filters.filter((f) => (vals[f.id] ?? []).length > 0).length;
+  // In compact mode only the first filter keeps its menu; the others are chips when active, and live in the drawer.
+  const chipFilters = compact ? filters.filter((f, i) => i === 0 || (vals[f.id] ?? []).length > 0) : filters;
 
   return (
     <div className="ot-filterbar">
@@ -75,7 +86,7 @@ export default function FilterBar({ filters = [], values, defaultValues = {}, on
         Filters
       </span>
 
-      {filters.map((f) => {
+      {chipFilters.map((f, i) => {
         const selected = vals[f.id] ?? [];
         const opts = (f.options ?? []).map(normalize);
         const labelOf = (v) => opts.find((o) => o.value === v)?.label ?? v;
@@ -98,7 +109,7 @@ export default function FilterBar({ filters = [], values, defaultValues = {}, on
               active={selected.length > 0}
               valueLabel={valueLabel}
               expanded={isOpen}
-              onClick={() => setOpenId(isOpen ? null : f.id)}
+              onClick={() => (compact && i > 0 ? setDrawerOpen(true) : setOpenId(isOpen ? null : f.id))}
               onClear={() => setFilter(f.id, [])}
             />
             {isOpen && (
@@ -143,6 +154,56 @@ export default function FilterBar({ filters = [], values, defaultValues = {}, on
           </div>
         );
       })}
+
+      {compact && (
+        <button type="button" className={cx("ot-chip", activeCount > 0 && "ot-chip--active")} onClick={() => setDrawerOpen(true)} aria-haspopup="dialog">
+          <Icon name="sliders" size={13} />
+          {activeCount > 0 ? `All filters · ${activeCount}` : "All filters"}
+        </button>
+      )}
+
+      {compact && (
+        <Drawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          title="All filters"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setCurrent({})} disabled={!anyActive}>
+                Clear all
+              </Button>
+              <Button variant="primary" onClick={() => setDrawerOpen(false)}>
+                Show results
+              </Button>
+            </>
+          }
+        >
+          <div className="ot-col" style={{ gap: 18 }}>
+            {filters.map((f) => {
+              const selected = vals[f.id] ?? [];
+              const opts = (f.options ?? []).map(normalize);
+              const toggle = (o) => {
+                const on = selected.includes(o.value);
+                if (f.multiple) setFilter(f.id, on ? selected.filter((x) => x !== o.value) : [...selected, o.value]);
+                else setFilter(f.id, on ? [] : [o.value]);
+              };
+              return (
+                <fieldset key={f.id} className="ot-filtergroup">
+                  <legend>{f.label}</legend>
+                  <div className="ot-filtergroup__pills">
+                    {opts.length === 0 && <span className="ot-muted">No choices yet</span>}
+                    {opts.map((o) => (
+                      <button key={o.value} type="button" className="ot-pill" aria-pressed={selected.includes(o.value)} onClick={() => toggle(o)}>
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              );
+            })}
+          </div>
+        </Drawer>
+      )}
 
       {anyActive && (
         <button type="button" className="ot-filterbar__clear" onClick={() => setCurrent({})}>

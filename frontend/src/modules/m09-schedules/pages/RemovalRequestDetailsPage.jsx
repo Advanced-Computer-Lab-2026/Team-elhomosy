@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Badge, Note, Alert, Spinner, Button, Modal, TextField, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
+import { useAuth } from '../../../context/AuthContext';
 import {
   fetchRemovalRequest,
   decideRemovalRequest,
@@ -34,6 +35,7 @@ function TextBlock({ label, text, emptyText }) {
  * Coordinator approves or rejects it with a required response note (req 69).
  */
 export default function RemovalRequestDetailsPage() {
+  const canDecide = useAuth().user?.role === 'coordinator';
   const { id } = useParams();
   const location = useLocation();
   const toast = useToast();
@@ -225,15 +227,15 @@ export default function RemovalRequestDetailsPage() {
                   {actionError}
                 </Alert>
               )}
-              {/* Req 69: one primary action per card (Approve); Reject is the secondary one. */}
-              <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
+              {/* Req 69: one primary action per card (Approve); Reject is the secondary one. Coordinator only. */}
+              {canDecide && <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
                 <Button variant="primary" icon="check" onClick={() => openDecision('Approved')}>
                   Approve removal
                 </Button>
                 <Button icon="x" onClick={() => openDecision('Rejected')}>
                   Reject
                 </Button>
-              </div>
+              </div>}
             </div>
           )}
         </Card>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
 import { PageHeader, Card, CardHeader, DataTable, Pagination, Badge, StatusBadge, EmptyState, Alert, SearchBar, FilterBar, TextField } from '../../../components/ui';
 import { FINANCIAL_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '../../m03-profile/labels';
@@ -69,9 +69,11 @@ const COLUMNS = [
 
 export default function FinancialRecordsPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  // A notification can open this page already searched, e.g. /financial-records?search=64-12345 (req 120)
+  const [search, setSearch] = useState(() => params.get('search') ?? '');
   const [filters, setFilters] = useState({});
   const [date, setDate] = useState('');
   const [loading, setLoading] = useState(true);

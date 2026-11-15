@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { PageHeader, SearchBar, FilterBar, DataTable, NameCell, StatusBadge, Pagination, EmptyState, Alert, Button } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
+import { useAuth } from '../../../context/AuthContext';
 // Module 5's "Submitted" date-range chip, reused as is (its .m05-drp styles live in slot-changes.css).
 import DateRangeFilter from '../../m05-advisors/components/DateRangeFilter';
 import '../../m05-advisors/slot-changes.css';
@@ -39,6 +40,8 @@ function apiQuery(queryString) {
  */
 export default function RemovalRequestsPage() {
   const navigate = useNavigate();
+  // An Advisor sees the removal requests they made (their Requests inbox); the Coordinator sees and decides all.
+  const isAdvisor = useAuth().user?.role === 'advisor';
   const location = useLocation();
   const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0, term: null });
@@ -48,13 +51,14 @@ export default function RemovalRequestsPage() {
 
   useEffect(() => {
     let cancelled = false;
+    if (isAdvisor) return undefined; // the Advisor filter is the Coordinator's
     fetchRemovalFilterOptions()
       .then((res) => !cancelled && setAdvisors(res.advisors))
       .catch(() => {}); // search and the other filters still work
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdvisor]);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,11 +80,11 @@ export default function RemovalRequestsPage() {
       : 'No academic term is set as current.';
   const filterDefs = useMemo(
     () => [
-      { id: 'advisor', label: 'Advisor', options: advisors.map((a) => ({ value: a._id, label: a.fullName })), multiple: true },
+      ...(isAdvisor ? [] : [{ id: 'advisor', label: 'Advisor', options: advisors.map((a) => ({ value: a._id, label: a.fullName })), multiple: true }]),
       { id: 'status', label: 'Status', options: REMOVAL_STATUSES, multiple: true },
       { id: 'reasonType', label: 'Reason type', options: Object.entries(REASON_TYPE_LABELS).map(([value, label]) => ({ value, label })), multiple: true },
     ],
-    [advisors]
+    [advisors, isAdvisor]
   );
 
   const from = filters.from?.[0] ?? '';

@@ -151,6 +151,10 @@ export default function MySchedulePage() {
         actions={
           schedule.status === 'processed' && (
             <>
+              {/* Req 116: syncing is an action on the schedule, not a place of its own */}
+              <Button as={Link} to="/calendar-sync" variant="secondary" icon="upDown">
+                Sync to Google Calendar
+              </Button>
               <Button onClick={handlePrint} variant="secondary" icon="printer">
                 Print schedule
               </Button>

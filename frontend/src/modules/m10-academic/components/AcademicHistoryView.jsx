@@ -30,6 +30,7 @@ export default function AcademicHistoryView({
   studentId,
   staff = false,
   onLoaded,
+  hideTranscript = false, // the student's Academics hub shows the transcript as its own tab
 }) {
   const [history, setHistory] = useState(null);
   const [mandatoryCount, setMandatoryCount] = useState(null); // known once the tab has been opened
@@ -68,7 +69,9 @@ export default function AcademicHistoryView({
     ? canViewPlans
       ? [...STAFF_TAB_IDS, "plan"]
       : STAFF_TAB_IDS
-    : TAB_IDS;
+    : hideTranscript
+      ? TAB_IDS.filter((t) => t !== "transcript")
+      : TAB_IDS;
   const tab = tabIds.includes(tabParam) ? tabParam : tabIds[0];
   const setTab = (id) =>
     setSearchParams(
@@ -119,7 +122,7 @@ export default function AcademicHistoryView({
       icon: "book",
       count: remaining.declared ? remaining.items.length : undefined,
     },
-    { id: "transcript", label: "Transcript", icon: "file" },
+    ...(hideTranscript ? [] : [{ id: "transcript", label: "Transcript", icon: "file" }]),
   ];
   if (staff)
     tabs.push({

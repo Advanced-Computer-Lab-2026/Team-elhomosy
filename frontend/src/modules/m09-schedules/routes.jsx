@@ -17,8 +17,8 @@ const routes = [
   { path: '/my-schedule', element: <MySchedulePage />, roles: ['normal_student', 'advising_student'] },
   { path: '/my-courses', element: <RegisteredCoursesPage />, roles: ['normal_student', 'advising_student'] },
   { path: '/my-courses/:courseId', element: <CourseDetailPage />, roles: ['normal_student', 'advising_student'] },
-  { path: '/removal-requests', element: <RemovalRequestsPage />, roles: ['coordinator'] }, // reqs 65-67
-  { path: '/removal-requests/:id', element: <RemovalRequestDetailsPage />, roles: ['coordinator'] }, // req 68
+  { path: '/removal-requests', element: <RemovalRequestsPage />, roles: ['advisor', 'coordinator'] }, // reqs 65-67
+  { path: '/removal-requests/:id', element: <RemovalRequestDetailsPage />, roles: ['advisor', 'coordinator'] }, // req 68
   { path: '/advising-schedules', element: <AdvisingSchedulesPage />, roles: ['advisor', 'coordinator'] }, // reqs 79-82
   { path: '/advising-schedules/:id', element: <AdvisingScheduleDetailsPage />, roles: ['advisor', 'coordinator'] }, // reqs 79-82
 ];

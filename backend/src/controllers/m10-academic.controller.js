@@ -618,7 +618,7 @@ export const getAdvisingEligibility = asyncHandler(async (req, res) => {
 
   res.json({
     // The four fields the page reads (names and types must not change):
-    workflowStatus: student.student.workflowStatus || "Not Started",
+    workflowStatus: student.student.workflow?.status || "Not Started", // derived status (req 6)
     advisingReason: reasons.length ? reasons.join("; ") : "None",
     creditAllowance: getCreditAllowance(currentSemester, academicStanding), // NUMBER
     bachelorEligibility: bachelor.status,

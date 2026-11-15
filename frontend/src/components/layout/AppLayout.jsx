@@ -22,7 +22,7 @@ export default function AppLayout() {
         <Sidebar
           brand="GUC Scheduling"
           role={navRoleOf(user)}
-          user={user ? { name: user.fullName } : undefined}
+          user={user ? { name: user.fullName, email: user.email } : undefined}
           onLogout={onLogout}
         />
       }

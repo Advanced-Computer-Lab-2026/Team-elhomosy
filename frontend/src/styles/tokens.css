@@ -22,6 +22,14 @@
   --sidebar-active-text: #FFFFFF; /* Text of the current sidebar item. */
   --sidebar-muted: #7FA39E; /* Role label and user role in the sidebar. */
   --sidebar-border: #1A4643; /* Sidebar outline, toggle and logout button borders. */
+  --nav-bg: #F7F8F8; /* The light sidebar (navigation) background. */
+  --nav-text: #3B4554; /* Sidebar links and icons. */
+  --nav-section: #7A8494; /* Sidebar section headings (OVERVIEW, PEOPLE...). */
+  --nav-hover: #EDF0F0; /* Sidebar item hover. */
+  --nav-active: #DDEFEB; /* Current sidebar item background. */
+  --nav-active-text: #0B4F49; /* Current sidebar item text. */
+  --nav-border: #E3E6E8; /* Sidebar edge, term card and user divider. */
+  --nav-badge: #E6E9EC; /* Count bubble next to a sidebar item. */
   --success: #15803D; /* Positive states: Processed, Schedule Assigned, Published, Active. */
   --success-bg: #DCFCE7; /* Background behind success text. */
   --info: #1D4ED8; /* Review states: Ready for Review, Ready to Process, Upcoming. */

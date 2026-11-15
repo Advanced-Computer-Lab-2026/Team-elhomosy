@@ -20,6 +20,7 @@ import { errorMessage } from '../../../api/client';
 import { ASSIGNMENT_ACTION_LABELS, formatDate, formatDateTime, majorLabel, pendingTypeLabel, reasonLabel } from '../../m05-advisors/utils';
 import AssignAdvisorModal from '../../m05-advisors/components/AssignAdvisorModal';
 import StudentScheduleCard from './StudentScheduleCard';
+import StudentActivityHistory from '../../m01-auth/components/StudentActivityHistory';
 import { studentTypeLabel } from '../utils';
 
 const ACTION_TONES = { assigned: 'success', reassigned: 'info', unassigned: 'warning' };
@@ -202,6 +203,9 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
           />
         </Card>
       )}
+
+      {/* Req 123: this student's processing and reopening history (Coordinator and Administrator only) */}
+      {['coordinator', 'admin'].includes(role) && isAdvising && <StudentActivityHistory studentId={student._id} />}
 
       {isCoordinator && isAdvising && <AssignAdvisorModal student={student} open={assigning} onClose={() => setAssigning(false)} onDone={load} />}
     </>

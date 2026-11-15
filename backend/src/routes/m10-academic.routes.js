@@ -25,6 +25,7 @@ import {
   decideGraduationPlan,
   getGraduationPlanFilterOptions,
   listSubmittedGraduationPlans,
+  listExitExamRequests,
 } from "../controllers/m10-graduation-plans.controller.js";
 //import { createGraduationPlan } from "../controllers/graduationPlan.controller.js"; // wherever she really put it
 const staff = [
@@ -52,6 +53,7 @@ router.put(
   authorize(ROLES.COORDINATOR),
   decideGraduationPlan,
 ); // req 113
+router.get("/exit-exams", ...staff, listExitExamRequests); // reqs 108-109: the list, before any /:studentId route
 
 const viewers = [
   authorize(ROLES.STUDENT, ROLES.ADVISOR, ROLES.COORDINATOR),

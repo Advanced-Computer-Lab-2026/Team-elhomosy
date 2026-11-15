@@ -126,6 +126,8 @@ export const listRemovalRequests = asyncHandler(async (req, res) => {
   const search = await searchCondition(q.search);
   if (search) and.push(search);
   if (advisorValues) and.push({ advisor: { $in: advisorValues.map((v) => new mongoose.Types.ObjectId(v)) } });
+  // An Advisor follows the removal requests they made (Requests inbox); only the Coordinator sees everyone's.
+  if (req.user.role === ROLES.ADVISOR) and.push({ advisor: req.user._id });
   if (statuses) and.push({ status: { $in: statuses } });
   if (reasonTypes) and.push({ reasonType: { $in: reasonTypes } });
   if (from || to) and.push({ createdAt: { ...(from && { $gte: from }), ...(to && { $lte: to }) } });
@@ -172,6 +174,9 @@ export const getRemovalRequest = asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
   const request = await requestDetails(req.params.id);
   if (!request) throw new ApiError(404, 'Removal request not found');
+  if (req.user.role === ROLES.ADVISOR && String(request.advisor?._id) !== String(req.user._id)) {
+    throw new ApiError(403, 'You can only open the removal requests you made');
+  }
   res.json({ request });
 });
 

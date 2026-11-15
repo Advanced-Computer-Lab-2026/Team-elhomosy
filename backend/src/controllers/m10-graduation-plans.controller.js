@@ -1,4 +1,4 @@
-import { GraduationPlan, User } from "../models/index.js";
+import { ExitExamRequest, GraduationPlan, User } from "../models/index.js";
 import { ROLES } from "../constants/enums.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -81,6 +81,53 @@ export const listSubmittedGraduationPlans = asyncHandler(async (req, res) => {
     GraduationPlan.countDocuments(filter),
   ]);
 
+  res.json({ items, total, page, limit });
+});
+
+const EXIT_EXAM_STATUSES = ["Pending", "Approved", "Rejected"];
+
+/**
+ *   GET /api/academic/exit-exams?search=&status=Pending,Approved&page=&limit=
+ * Reqs 108-109: the list of exit-exam requests, so the Coordinator can find the ones to decide (they are decided
+ * from the student's academic page). An Advisor sees the requests they made; the Coordinator sees all.
+ * search = student ID, or the Advisor's name or GUC email.  200 { items, total, page, limit }
+ */
+export const listExitExamRequests = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = paging(req.query);
+  const filter = {};
+  if (req.user.role === ROLES.ADVISOR) filter.advisor = req.user._id;
+
+  const statuses = toArray(req.query.status) ?? [];
+  if (statuses.some((status) => !EXIT_EXAM_STATUSES.includes(status))) {
+    throw new ApiError(400, "Invalid exit-exam status");
+  }
+  if (statuses.length) filter.status = { $in: statuses };
+
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  if (search) {
+    const regex = new RegExp(escapeRegex(search), "i");
+    const [students, advisors] = await Promise.all([
+      User.find({ role: ROLES.STUDENT, $or: [{ "student.studentId": regex }, { fullName: regex }] }).select("_id").lean(),
+      User.find({ role: ROLES.ADVISOR, $or: [{ fullName: regex }, { email: regex }] }).select("_id").lean(),
+    ]);
+    filter.$or = [
+      { student: { $in: students.map((s) => s._id) } },
+      { advisor: { $in: advisors.map((a) => a._id) } },
+      { courseCode: regex },
+    ];
+  }
+
+  const [items, total] = await Promise.all([
+    ExitExamRequest.find(filter)
+      .populate("student", "fullName email student.studentId")
+      .populate("advisor", "fullName email")
+      .populate("decidedBy", "fullName")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    ExitExamRequest.countDocuments(filter),
+  ]);
   res.json({ items, total, page, limit });
 });
 

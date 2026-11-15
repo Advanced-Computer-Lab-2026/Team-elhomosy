@@ -42,7 +42,8 @@ const ATTENTION_FILTER = {
  *  - grouped by student type, request type and Advisor; clicking a group filters the list below
  * Search, filters and page live in the URL (useUrlFilters).
  */
-export default function PendingWorkPage() {
+/** embedded = shown on the Coordinator's Home (pending work merged into Home): a section title, no page header. */
+export default function PendingWorkPage({ embedded = false } = {}) {
   const navigate = useNavigate();
   const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState(null);
@@ -108,10 +109,14 @@ export default function PendingWorkPage() {
 
   return (
     <>
-      <PageHeader
-        title="Pending work"
-        subtitle="Every student's workflow status, what is blocking them and which requests are waiting for someone. Statuses come from completed actions and cannot be edited here."
-      />
+      {embedded ? (
+        <CardHeader title="Pending work" icon="alert" />
+      ) : (
+        <PageHeader
+          title="Pending work"
+          subtitle="Every student's workflow status, what is blocking them and which requests are waiting for someone. Statuses come from completed actions and cannot be edited here."
+        />
+      )}
 
       {error && <Alert tone="danger">{error}</Alert>}
 
