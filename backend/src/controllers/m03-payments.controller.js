@@ -6,11 +6,14 @@ import {
   FinancialRecord,
   SETTLEMENT_OPTIONS,
   SETTLEMENT_STATUSES,
+  PAYMENT_METHODS,
   FINANCIAL_STATUSES,
 } from '../models/index.js';
+import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { notifyReversal } from '../services/notificationEvents.js'; // Module 2, req 117
+import { notifyReversal, notifyPaymentCompleted } from '../services/notificationEvents.js'; // Module 2, req 117
+import { createOrder, captureOrder, toGatewayAmount } from '../services/paypal.js';
 import { toArray } from '../utils/query.js';
 
 /**
@@ -18,6 +21,140 @@ import { toArray } from '../utils/query.js';
  * Kept apart from m03-profile.controller.js so payment work doesn't collide with the profile handlers.
  * Only the Module 3 owner edits this file.
  */
+
+// ---------------------------------------------------------------- POST /api/profile/my-extra-hours/:id/pay-gateway  (reqs 91, 93)
+
+/**
+ * Pay now by the PayPal SANDBOX. Creates a pending payment record and a PayPal order, and returns the PayPal page
+ * the student is sent to. Card or PayPal login details are typed on PayPal's page only, never here.
+ * Retrying after a failed or cancelled attempt (req 93) is the same call: every attempt is its own record.
+ */
+export const startGatewayPayment = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid request id');
+
+  const request = await ExtraHoursRequest.findOne({
+    _id: req.params.id,
+    student: req.user._id,
+    status: 'approved',
+    settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE,
+    settlementOption: SETTLEMENT_OPTIONS.PAY_NOW,
+  });
+  if (!request) throw new ApiError(409, 'Choose to pay this request now first. It may already be settled.');
+
+  const now = new Date();
+  // An earlier attempt the student never finished counts as cancelled, so only one attempt is open at a time.
+  await FinancialRecord.updateMany(
+    { request: request._id, method: PAYMENT_METHODS.GATEWAY, status: FINANCIAL_STATUSES.PENDING },
+    {
+      $set: { status: FINANCIAL_STATUSES.CANCELLED },
+      $push: { history: { status: FINANCIAL_STATUSES.CANCELLED, at: now, note: 'Not finished on PayPal; a new attempt was started' } },
+    }
+  );
+
+  const recordId = new mongoose.Types.ObjectId();
+  const reference = `PAY-${String(recordId).slice(-8).toUpperCase()}`;
+  const gatewayAmount = toGatewayAmount(request.amount);
+  const record = await FinancialRecord.create({
+    _id: recordId,
+    request: request._id,
+    student: req.user._id,
+    amount: request.amount,
+    settlementOption: SETTLEMENT_OPTIONS.PAY_NOW,
+    method: PAYMENT_METHODS.GATEWAY,
+    status: FINANCIAL_STATUSES.PENDING,
+    reference,
+    gatewayAmount,
+    history: [{ status: FINANCIAL_STATUSES.PENDING, at: now, by: req.user._id, note: `PayPal sandbox, ${gatewayAmount.currency} ${gatewayAmount.value}` }],
+  });
+
+  const back = `${env.CLIENT_URL}/my-extra-hours?record=${recordId}`;
+  try {
+    const { orderId, approveUrl } = await createOrder({
+      amount: gatewayAmount,
+      reference,
+      description: `Extra hours ${request.reference ?? ''}`.trim(),
+      returnUrl: `${back}&paypal=return`,
+      cancelUrl: `${back}&paypal=cancel`,
+    });
+    await FinancialRecord.updateOne({ _id: record._id }, { $set: { gatewayOrderId: orderId } });
+    res.status(201).json({ recordId, reference, approveUrl, gatewayAmount });
+  } catch (err) {
+    await FinancialRecord.updateOne(
+      { _id: record._id },
+      { $set: { status: FINANCIAL_STATUSES.FAILED }, $push: { history: { status: FINANCIAL_STATUSES.FAILED, at: new Date(), note: err.message } } }
+    );
+    throw err;
+  }
+});
+
+// ---------------------------------------------------------------- POST /api/profile/my-payments/:id/complete-gateway  (reqs 91, 93)
+
+const paymentView = (r) => ({
+  _id: r._id,
+  reference: r.reference,
+  amount: r.amount,
+  settlementOption: r.settlementOption,
+  method: r.method,
+  status: r.status,
+  paidAt: r.paidAt,
+  gatewayTransactionId: r.gatewayTransactionId,
+});
+
+/**
+ * The student is back from PayPal. { cancelled: true } when they cancelled there; otherwise the payment is taken.
+ * Paid -> the request is Paid and its hours become active, only now (req 91).
+ * Declined or cancelled -> the attempt is Failed / Cancelled and the request stays Awaiting Payment Choice, so the
+ * student can retry (req 93) or choose another option. Safe to call twice: a finished attempt is just returned.
+ */
+export const completeGatewayPayment = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid record id');
+  const record = await FinancialRecord.findOne({ _id: req.params.id, student: req.user._id, method: PAYMENT_METHODS.GATEWAY });
+  if (!record) throw new ApiError(404, 'Payment not found');
+  if (record.status !== FINANCIAL_STATUSES.PENDING) return res.json({ payment: paymentView(record) });
+
+  const finish = async (status, set, note) => {
+    const done = await FinancialRecord.findOneAndUpdate(
+      { _id: record._id, status: FINANCIAL_STATUSES.PENDING }, // only one return can finish it
+      { $set: { status, ...set }, $push: { history: { status, at: new Date(), by: req.user._id, note } } },
+      { new: true }
+    );
+    return done ?? (await FinancialRecord.findById(record._id));
+  };
+
+  if (req.body?.cancelled) {
+    const cancelled = await finish(FINANCIAL_STATUSES.CANCELLED, {}, 'Cancelled on PayPal');
+    return res.json({ payment: paymentView(cancelled) });
+  }
+
+  const result = await captureOrder(record.gatewayOrderId);
+  if (!result.paid) {
+    const failed = await finish(FINANCIAL_STATUSES.FAILED, {}, result.reason);
+    return res.json({ payment: paymentView(failed), reason: result.reason });
+  }
+
+  const now = new Date();
+  const paid = await finish(FINANCIAL_STATUSES.PAID, { paidAt: now, gatewayTransactionId: result.captureId }, 'Paid on PayPal');
+  const settled = await ExtraHoursRequest.findOneAndUpdate(
+    { _id: record.request, settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE },
+    { $set: { status: 'paid', settlementStatus: SETTLEMENT_STATUSES.PAID, activatedAt: now } },
+    { new: true }
+  );
+  if (!settled) {
+    // Settled another way in the meantime (e.g. wallet in another tab): the money stays recorded as paid,
+    // and the Coordinator can refund it to the wallet (req 102).
+    await FinancialRecord.updateOne(
+      { _id: record._id },
+      { $push: { history: { status: FINANCIAL_STATUSES.PAID, at: now, note: 'The request was already settled; refund this payment to the wallet' } } }
+    );
+  } else {
+    await notifyPaymentCompleted(paid); // never throws
+  }
+
+  res.json({
+    payment: paymentView(paid),
+    request: settled ? { _id: settled._id, settlementStatus: settled.settlementStatus, activatedAt: settled.activatedAt } : null,
+  });
+});
 
 // ---------------------------------------------------------------- GET /api/profile/my-payments/:id/document  (req 94)
 

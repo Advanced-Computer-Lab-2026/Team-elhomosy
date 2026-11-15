@@ -3,7 +3,7 @@ export const ROLE_LABELS = { student: 'Student', advisor: 'Advisor', coordinator
 
 // FinancialRecord (reqs 91-94, 97, 102)
 export const SETTLEMENT_OPTION_LABELS = { pay_now: 'Pay now', next_installment: 'Next installment' };
-export const PAYMENT_METHOD_LABELS = { wallet: 'Wallet', gateway: 'Payment gateway' };
+export const PAYMENT_METHOD_LABELS = { wallet: 'Wallet', gateway: 'PayPal' }; // the gateway is the PayPal sandbox (req 91)
 export const FINANCIAL_STATUS_LABELS = {
   pending: 'Pending',
   paid: 'Paid',

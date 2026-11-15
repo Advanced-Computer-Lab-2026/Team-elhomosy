@@ -44,6 +44,11 @@ export const env = {
     .filter((n) => Number.isInteger(n) && n > 0)
     .sort((a, b) => a - b),
   DEADLINE_REMINDER_CHECK_HOURS: Number(process.env.DEADLINE_REMINDER_CHECK_HOURS ?? 6),
+  // Module 3, reqs 91 and 93: PayPal sandbox (see .env.example). Empty = card payments are switched off.
+  PAYPAL_CLIENT_ID: process.env.PAYPAL_CLIENT_ID || '',
+  PAYPAL_CLIENT_SECRET: process.env.PAYPAL_CLIENT_SECRET || '',
+  PAYPAL_API_BASE: process.env.PAYPAL_API_BASE || 'https://api-m.sandbox.paypal.com',
+  EGP_PER_USD: Number(process.env.EGP_PER_USD) || 50,
 };
 
 export const isProd = env.NODE_ENV === 'production';
