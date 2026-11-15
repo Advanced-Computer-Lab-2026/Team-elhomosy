@@ -3,7 +3,7 @@ import { useState } from "react";
 import {
   PageHeader, Card, CardHeader, Button, IconButton, RowActions, Badge, StatusBadge, Tag, Avatar,
   TextField, PasswordField, Select, Checkbox, Switch, SegmentedControl, Tabs, Stat, KeyValue, Alert, Note,
-  EmptyState, Modal, ConfirmDialog, Drawer, FileDropzone, useToast, Icon, ICON_NAMES,
+  EmptyState, Modal, ConfirmDialog, Drawer, FileDropzone, useToast, Icon, ICON_NAMES, Section, Facts, Stepper, FullPage,
 } from "../components/ui";
 
 export default function ComponentGallery() {
@@ -13,10 +13,29 @@ export default function ComponentGallery() {
   const [confirm, setConfirm] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [file, setFile] = useState(null);
+  const [fullPage, setFullPage] = useState(false);
 
   return (
     <>
       <PageHeader title="Component gallery" subtitle="Every shared component, as used in the wireframes." actions={<Button variant="primary" icon="plus">New course</Button>} />
+
+      {/* Added with the UI rulebook (.claude/skills/guc-ui): sections instead of cards, facts, steps, full pages */}
+      <Section title="Section" description="A titled part of a page with no box. Use it instead of a Card." action={<Button size="sm" onClick={() => setFullPage(true)}>Open a full page</Button>}>
+        <Facts rows={[{ label: "Allowance", value: "21 h" }, { label: "Extra hours", value: "+ 3 h" }, { label: "Most allowed", value: "24 h", total: true }]} />
+        <Stepper steps={["Student", "Courses and hours", "Review and send"]} current={1} />
+      </Section>
+      <FullPage
+        open={fullPage}
+        onClose={() => setFullPage(false)}
+        parent="Component gallery"
+        title="New offering"
+        description="A task that collects new information gets a page like this, not a long pop-up."
+        steps={["Course", "Groups", "Review"]}
+        step={0}
+        footer={<><Button variant="ghost" onClick={() => setFullPage(false)}>Cancel</Button><Button variant="primary">Next</Button></>}
+      >
+        <TextField label="Course" placeholder="e.g. CSEN 301" />
+      </FullPage>
 
       <div className="ot-grid ot-grid--2">
         <Card>
@@ -143,7 +162,7 @@ export default function ComponentGallery() {
         footer={
           <>
             <Button variant="danger" icon="trash">Delete course</Button>
-            <div style={{ flex: 1 }} />
+            <div className="ot-grow" />
             <Button variant="ghost" onClick={() => setDrawer(false)}>Cancel</Button>
             <Button variant="primary" icon="check" onClick={() => { setDrawer(false); toast("Course saved"); }}>Save course</Button>
           </>
