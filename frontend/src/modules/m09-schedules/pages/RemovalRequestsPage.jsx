@@ -76,8 +76,8 @@ export default function RemovalRequestsPage() {
       : 'No academic term is set as current.';
   const filterDefs = useMemo(
     () => [
-      { id: 'advisor', label: 'Advisor', options: advisors.map((a) => ({ value: a._id, label: a.fullName })), multiple: true },
       { id: 'status', label: 'Status', options: REMOVAL_STATUSES, multiple: true },
+      { id: 'advisor', label: 'Advisor', options: advisors.map((a) => ({ value: a._id, label: a.fullName })), multiple: true },
       { id: 'reasonType', label: 'Reason type', options: Object.entries(REASON_TYPE_LABELS).map(([value, label]) => ({ value, label })), multiple: true },
     ],
     [advisors]
@@ -97,7 +97,7 @@ export default function RemovalRequestsPage() {
     <>
       <PageHeader title="Removal requests" subtitle={subtitle} />
 
-      <div style={{ display: 'flex' }}>
+      <div className="ot-flex">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, course code, or advisor name or email" />
       </div>
 
