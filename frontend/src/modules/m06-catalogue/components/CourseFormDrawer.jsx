@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Drawer, IconButton, Select, Tag, TextField } from '../../../components/ui';
+import { Alert, Button, Checkbox, FullPage, IconButton, Select, Tag, TextField } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { createCourse, fetchAllCourseCodes, updateCourse } from '../coursesApi.js';
 import {
@@ -149,12 +149,12 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
   };
 
   return (
-    <Drawer
+    <FullPage
       open={open}
       onClose={onClose}
+      parent="Course catalogue"
       title={isEdit ? `Edit ${course.code}` : 'New course'}
       description="Follow the MET and DMET curriculum sheet."
-      req={isEdit ? '20' : '18'}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
@@ -166,7 +166,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
         </>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+      <div className="ot-flex ot-flexcol ot-gap-5">
         {formError && <Alert tone="danger">{formError}</Alert>}
 
         <div style={grid(200)}>
@@ -215,10 +215,10 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
 
         <div>
           <div style={groupLabel}>Recommended major and semester</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div className="ot-flex ot-flexcol ot-gap-3">
             {form.recommendedFor.map((row, index) => (
-              <div key={index} style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-end' }}>
-                <div style={{ flex: 1 }}>
+              <div className="ot-flex ot-gap-3 ot-align-end" key={index}>
+                <div className="ot-grow">
                   <Select
                     label="Major"
                     options={MAJOR_OPTIONS}
@@ -227,7 +227,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
                     placeholder="Major"
                   />
                 </div>
-                <div style={{ flex: 1 }}>
+                <div className="ot-grow">
                   <Select
                     label="Semester"
                     options={SEMESTER_OPTIONS}
@@ -240,7 +240,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
               </div>
             ))}
           </div>
-          <div style={{ marginTop: 'var(--space-3)' }}>
+          <div className="ot-mt-3">
             <Button size="sm" icon="plus" onClick={addRow}>
               Add another major
             </Button>
@@ -250,7 +250,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
 
         <div>
           <div style={groupLabel}>Offering season</div>
-          <div style={{ display: 'flex', gap: 'var(--space-5)', flexWrap: 'wrap' }}>
+          <div className="ot-flex ot-gap-5 ot-flexwrap">
             {SEASON_OPTIONS.map((season) => (
               <Checkbox
                 key={season}
@@ -271,8 +271,8 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
             onChange={addPrerequisite}
             placeholder="Add a prerequisite"
           />
-          <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', marginTop: 'var(--space-3)' }}>
-            {form.prerequisites.length === 0 && <span style={{ fontSize: 13, opacity: 0.6 }}>None</span>}
+          <div className="ot-flex ot-gap-2 ot-flexwrap ot-mt-3">
+            {form.prerequisites.length === 0 && <span className="ot-text-sm ot-muted">None</span>}
             {form.prerequisites.map((code) => (
               <Tag key={code} onRemove={() => removePrerequisite(code)}>
                 {code}
@@ -281,6 +281,6 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
           </div>
         </div>
       </div>
-    </Drawer>
+    </FullPage>
   );
 }
