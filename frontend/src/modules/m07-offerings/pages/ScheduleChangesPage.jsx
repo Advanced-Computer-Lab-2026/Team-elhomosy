@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PageHeader, Card, Button, Badge, StatusBadge, Alert, Spinner, EmptyState, ConfirmDialog, useToast } from '../../../components/ui';
+import { PageHeader, Button, Badge, StatusBadge, Alert, Spinner, EmptyState, ConfirmDialog, useToast, Section } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchMySlotChanges, withdrawSlotChange } from '../api';
 import { TYPE_LABEL } from '../groupText';
@@ -19,7 +19,6 @@ const TYPES = ['lecture', 'tutorial', 'lab'];
 
 const dateText = (date) => new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-const box = { padding: '14px 16px', border: '1px solid var(--border)', borderRadius: 'var(--radius-list)' };
 
 export default function ScheduleChangesPage() {
   const toast = useToast();
@@ -71,13 +70,13 @@ export default function ScheduleChangesPage() {
 
   return (
     <>
-      <PageHeader title="Schedule changes" subtitle="Ask for a different lecture, tutorial or lab group. You ask, and your advisor decides." />
+      <PageHeader title="Schedule changes" subtitle="Ask for a different group. Your advisor decides." />
       {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
         <Spinner />
       ) : (
-        <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
+        <div className="ot-col ot-gap-4">
           {schedule?.canRequest ? (
             <Alert tone="info">{`You can ask for changes until ${dateText(schedule.term.advisingDeadline)}.`}</Alert>
           ) : (
@@ -85,19 +84,19 @@ export default function ScheduleChangesPage() {
           )}
 
           {courses.length > 0 && (
-            <Card>
-              <div className="ot-col" style={{ gap: 12 }}>
+            <Section>
+              <div className="ot-col ot-gap-3">
                 <strong>Your groups</strong>
                 {courses.map(({ course, items }) => (
-                  <div key={course._id} className="ot-col" style={{ ...box, gap: 12 }}>
+                  <div key={course._id} className="ot-col ot-course-row">
                     <span>
                       <strong className="ot-mono">{course.code}</strong>
                       {` · ${course.name}`}
                     </span>
                     {TYPES.map((t) => items.find((i) => i.slotType === t)).filter(Boolean).map((item) => (
-                      <div key={item.slotType} className="ot-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-                        <div className="ot-col" style={{ gap: 4 }}>
-                          <strong style={{ fontSize: 14 }}>{`${TYPE_LABEL[item.slotType]} · group ${item.group.groupNumber}`}</strong>
+                      <div key={item.slotType} className="ot-row ot-between ot-start ot-gap-3">
+                        <div className="ot-col ot-gap-1">
+                          <strong className="ot-text-md">{`${TYPE_LABEL[item.slotType]} · group ${item.group.groupNumber}`}</strong>
                           <GroupWhen sessions={item.group.sessions} />
                         </div>
                         {item.pendingRequestId ? (
@@ -114,24 +113,24 @@ export default function ScheduleChangesPage() {
                   </div>
                 ))}
               </div>
-            </Card>
+            </Section>
           )}
 
-          <Card>
-            <div className="ot-col" style={{ gap: 12 }}>
+          <Section>
+            <div className="ot-col ot-gap-3">
               <strong>Your requests</strong>
               {data?.requests.length ? (
                 data.requests.map((r) => (
-                  <div key={r._id} className="ot-col" style={{ ...box, gap: 12 }}>
-                    <div className="ot-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-                      <div className="ot-col" style={{ gap: 2 }}>
+                  <div key={r._id} className="ot-col ot-course-row">
+                    <div className="ot-row ot-between ot-start ot-gap-3">
+                      <div className="ot-col ot-gap-1">
                         <span>
                           <strong className="ot-mono">{r.course.code}</strong>
                           {` · ${r.course.name}`}
                         </span>
                         <span className="ot-muted">{`${TYPE_LABEL[r.slotType]} · sent on ${dateText(r.createdAt)}`}</span>
                       </div>
-                      <div className="ot-row" style={{ gap: 10 }}>
+                      <div className="ot-row ot-gap-2">
                         <StatusBadge status={STATUS_LABEL[r.status]} />
                         {r.status === 'pending' && (
                           <Button size="sm" variant="ghost" onClick={() => setWithdrawing(r)}>
@@ -142,29 +141,29 @@ export default function ScheduleChangesPage() {
                     </div>
 
                     {r.currentGroup && (
-                      <div className="ot-col" style={{ gap: 4 }}>
-                        <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>{`Current group: ${r.currentGroup.groupNumber}`}</span>
+                      <div className="ot-col ot-gap-1">
+                        <span className="ot-muted ot-text-xs ot-semibold">{`Current group: ${r.currentGroup.groupNumber}`}</span>
                         <GroupWhen sessions={r.currentGroup.sessions} />
                       </div>
                     )}
                     {r.status === 'approved' && r.replacementGroup && (
-                      <div className="ot-col" style={{ gap: 4 }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--success)' }}>{`Your new group: ${r.replacementGroup.groupNumber}`}</span>
+                      <div className="ot-col ot-gap-1">
+                        <span className="ot-text-xs ot-semibold ot-success-text">{`Your new group: ${r.replacementGroup.groupNumber}`}</span>
                         <GroupWhen sessions={r.replacementGroup.sessions} />
                       </div>
                     )}
                     {r.note && (
-                      <div className="ot-col" style={{ gap: 4 }}>
-                        <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>Your note</span>
-                        <span style={{ fontSize: 14, whiteSpace: 'pre-wrap' }}>{r.note}</span>
+                      <div className="ot-col ot-gap-1">
+                        <span className="ot-muted ot-text-xs ot-semibold">Your note</span>
+                        <span className="ot-text-md ot-prewrap">{r.note}</span>
                       </div>
                     )}
                     {(r.status === 'approved' || r.status === 'rejected') && (
-                      <div className="ot-col" style={{ gap: 4, padding: '10px 12px', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)' }}>
-                        <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>
+                      <div className="ot-stack">
+                        <span className="ot-muted ot-text-xs ot-semibold">
                           {`Response${r.reviewedBy ? ` from ${r.reviewedBy.fullName} (${ROLE_LABEL[r.reviewedBy.role] ?? r.reviewedBy.role})` : ''}${r.reviewedAt ? ` · ${dateText(r.reviewedAt)}` : ''}`}
                         </span>
-                        <span style={{ fontSize: 14, whiteSpace: 'pre-wrap' }}>{r.responseNote || 'No message was added.'}</span>
+                        <span className="ot-text-md ot-prewrap">{r.responseNote || 'No message was added.'}</span>
                       </div>
                     )}
                     {r.status === 'withdrawn' && r.withdrawnAt && <span className="ot-muted">{`You withdrew this request on ${dateText(r.withdrawnAt)}.`}</span>}
@@ -174,7 +173,7 @@ export default function ScheduleChangesPage() {
                 <EmptyState icon="swap" title="No requests yet" description="When you ask for a group change, you can follow its answer here." />
               )}
             </div>
-          </Card>
+          </Section>
         </div>
       )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Button, Alert, Spinner, useToast } from '../../../components/ui';
+import { FullPage, Button, Alert, Spinner, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
 import { fetchCourseGroups, setCourseGroups } from '../api';
@@ -44,7 +44,7 @@ function WeekPreview({ items }) {
     <div style={{ display: 'grid', gridTemplateColumns: `56px repeat(${DAYS.length}, minmax(0, 1fr))`, gap: 4 }}>
       <div />
       {DAYS.map((d) => (
-        <div key={d} style={{ color: 'var(--muted)', fontSize: 12, fontWeight: 600, textAlign: 'center' }}>
+        <div className="ot-muted ot-text-xs ot-semibold ot-center-text" key={d}>
           {shortDay(d)}
         </div>
       ))}
@@ -138,20 +138,20 @@ export default function ChooseGroupsModal({ open, onClose, scheduleId, course, c
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={`Choose groups · ${code}`} description={context ?? course?.name} width={1120}>
+    <FullPage open={open} onClose={onClose} parent="Assign groups" title={`Choose groups · ${code}`} description={context ?? course?.name}>
       {error && <Alert tone="danger">{error}</Alert>}
       {loading && <Spinner />}
       {data && data.scheduleStatus !== 'draft' && <Alert tone="info">This schedule is no longer a draft. Changes now go through the student’s slot-change requests.</Alert>}
       {data && !data.offering.isPublished && <Alert tone="warning">{`${code} is not published yet, so its groups can’t be assigned.`}</Alert>}
 
       {data && (
-        <div className="ot-row" style={{ flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' }}>
+        <div className="ot-row ot-gap-6 ot-start">
           <div className="ot-col" style={{ flex: '1 1 440px', minWidth: 0, gap: 18 }}>
             {TYPES.filter(({ type }) => data.groups.some((g) => g.type === type)).map(({ type, field }) => {
               const selected = choice[field];
               return (
-                <section key={type} className="ot-col" style={{ gap: 8 }} aria-label={`${TYPE_LABEL[type]} groups`}>
-                  <div className="ot-row" style={{ justifyContent: 'space-between' }}>
+                <section key={type} className="ot-col ot-gap-2" aria-label={`${TYPE_LABEL[type]} groups`}>
+                  <div className="ot-row ot-between">
                     <strong>{TYPE_LABEL[type]}</strong>
                     {selected && editable && (
                       <Button size="sm" variant="ghost" icon="x" onClick={() => setChoice((c) => ({ ...c, [field]: null }))}>
@@ -160,7 +160,7 @@ export default function ChooseGroupsModal({ open, onClose, scheduleId, course, c
                     )}
                   </div>
                   {!selected && <span className="ot-muted">{`No ${type} chosen yet.`}</span>}
-                  <div role="radiogroup" aria-label={`${TYPE_LABEL[type]} group`} className="ot-col" style={{ gap: 8 }}>
+                  <div role="radiogroup" aria-label={`${TYPE_LABEL[type]} group`} className="ot-col ot-gap-2">
                     {data.groups
                       .filter((g) => g.type === type)
                       .map((g) => {
@@ -203,8 +203,8 @@ export default function ChooseGroupsModal({ open, onClose, scheduleId, course, c
                             >
                               {isSelected && <span style={{ width: 10, height: 10, borderRadius: 999, background: 'var(--primary)' }} />}
                             </span>
-                            <span className="ot-col" style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                              <span className="ot-row" style={{ justifyContent: 'space-between', gap: 10 }}>
+                            <span className="ot-col ot-grow ot-minw0 ot-gap-1">
+                              <span className="ot-row ot-between ot-gap-2">
                                 <span>
                                   <strong>{`${TYPE_LABEL[type]} ${g.groupNumber}`}</strong>
                                   {g.isCurrent && <span className="ot-muted">{' · current'}</span>}
@@ -212,7 +212,7 @@ export default function ChooseGroupsModal({ open, onClose, scheduleId, course, c
                                 <span style={badgeStyle(kind)}>{badge}</span>
                               </span>
                               <GroupWhen sessions={g.sessions} />
-                              {clash && <span style={{ color: 'var(--danger)', fontWeight: 500 }}>{g.clashes[0]}</span>}
+                              {clash && <span className="ot-danger-text ot-medium">{g.clashes[0]}</span>}
                             </span>
                           </button>
                         );
@@ -223,25 +223,25 @@ export default function ChooseGroupsModal({ open, onClose, scheduleId, course, c
             })}
           </div>
 
-          <aside aria-label="The student's week with this choice" className="ot-col" style={{ flex: '1 1 360px', minWidth: 0, gap: 10, padding: 16, border: '1px solid var(--border)', borderRadius: 'var(--radius-card)' }}>
-            <div className="ot-col" style={{ gap: 2 }}>
+          <aside aria-label="The student's week with this choice" className="ot-col ot-gap-2" style={{ flex: '1 1 360px', minWidth: 0 }}>
+            <div className="ot-col ot-gap-1">
               <strong>The week with this choice</strong>
               <span className="ot-muted">Draft, not final. Point at a group to see where it would go.</span>
             </div>
             <WeekPreview items={weekItems} />
-            <div className="ot-row" style={{ gap: 14, flexWrap: 'wrap', fontSize: 12, color: 'var(--muted)' }}>
-              <span className="ot-row" style={{ gap: 6 }}><span style={{ width: 12, height: 12, borderRadius: 3, background: 'var(--border)' }} />Other courses</span>
-              <span className="ot-row" style={{ gap: 6 }}><span style={{ width: 12, height: 12, borderRadius: 3, background: 'var(--primary)' }} />{`${code}, as chosen`}</span>
-              <span className="ot-row" style={{ gap: 6 }}><span style={{ width: 12, height: 12, borderRadius: 3, border: '2px dashed var(--danger)' }} />A clash</span>
+            <div className="ot-row ot-gap-3 ot-text-xs ot-muted">
+              <span className="ot-row ot-gap-1"><span style={{ width: 12, height: 12, borderRadius: 3, background: 'var(--border)' }} />Other courses</span>
+              <span className="ot-row ot-gap-1"><span style={{ width: 12, height: 12, borderRadius: 3, background: 'var(--primary)' }} />{`${code}, as chosen`}</span>
+              <span className="ot-row ot-gap-1"><span style={{ width: 12, height: 12, borderRadius: 3, border: '2px dashed var(--danger)' }} />A clash</span>
             </div>
           </aside>
         </div>
       )}
 
       {/* the buttons stay visible while the options scroll */}
-      <div className="ot-row" style={{ position: 'sticky', bottom: 0, background: 'var(--surface)', padding: '14px 0 4px', borderTop: '1px solid var(--border)', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+      <div className="ot-steppage__foot ot-fullpage__foot ot-between">
         <span className="ot-muted">Seats are only taken when you save.</span>
-        <div className="ot-row" style={{ gap: 8 }}>
+        <div className="ot-row ot-gap-2">
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -255,6 +255,6 @@ export default function ChooseGroupsModal({ open, onClose, scheduleId, course, c
           )}
         </div>
       </div>
-    </Modal>
+    </FullPage>
   );
 }
