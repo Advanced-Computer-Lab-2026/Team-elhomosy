@@ -100,12 +100,12 @@ export default function StudentsPage() {
         title="Students"
         subtitle={
           isCoordinator
-            ? 'Every GUC student and where they are in the scheduling workflow. Assign or reassign advising students’ advisors from each row.'
+            ? 'Every student and their step in the workflow. Reassign advisors from each row.'
             : 'Every GUC student and where they are in the scheduling workflow.'
         }
       />
 
-      <div style={{ display: 'flex' }}>
+      <div className="ot-flex">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), full name or GUC email" />
       </div>
       <FilterBar
@@ -129,7 +129,7 @@ export default function StudentsPage() {
               key: 'type',
               header: 'Type',
               render: (s) => (
-                <div className="ot-col" style={{ gap: 3, alignItems: 'flex-start' }}>
+                <div className="ot-col ot-gap-1 ot-start">
                   <Tag>{studentTypeLabel(s.studentType)}</Tag>
                   {!s.isActive && <Badge tone="neutral">Deactivated</Badge>}
                 </div>
@@ -148,11 +148,11 @@ export default function StudentsPage() {
               key: 'status',
               header: 'Workflow status',
               render: (s) => (
-                <div className="ot-col" style={{ gap: 3, alignItems: 'flex-start' }}>
+                <div className="ot-col ot-gap-1 ot-start">
                   {s.workflow.status ? <StatusBadge status={s.workflow.status} /> : <span className="ot-muted">No status yet</span>}
                   <span
-                    className="ot-muted"
-                    style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    className="ot-muted ot-text-xs ot-inline-flex ot-align-center ot-gap-1"
+                   
                     title={`Last update: ${formatDateTime(s.workflow.updatedAt)}`}
                   >
                     <Icon name="clock" size={12} aria-label="Last update" />

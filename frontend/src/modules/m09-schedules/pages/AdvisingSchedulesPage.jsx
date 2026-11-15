@@ -78,7 +78,7 @@ export default function AdvisingSchedulesPage() {
     <>
       <PageHeader title="Advising schedules" subtitle={subtitle} />
 
-      <div style={{ display: 'flex' }}>
+      <div className="ot-flex">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), full name or GUC email" />
       </div>
 

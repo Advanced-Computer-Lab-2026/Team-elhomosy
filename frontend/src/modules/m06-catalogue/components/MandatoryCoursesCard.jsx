@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, CardHeader, Checkbox, DataTable, EmptyState, Note, Tag } from '../../../components/ui';
+import { Alert, Button, Checkbox, DataTable, EmptyState, Note, Tag, Section } from '../../../components/ui';
 
 /**
  * MODULE 6, req 63: pick the mandatory courses to include in an advising draft.
@@ -43,18 +43,13 @@ export default function MandatoryCoursesCard({ courses, allowance, otherHours, e
   };
 
   return (
-    <Card>
-      <CardHeader
-        title="Mandatory courses"
-        icon="alert"
-        action={
+    <Section title="Mandatory courses" action={
           editable && courses.length > 0 ? (
             <Button variant="primary" icon="check" loading={saving} disabled={!changed || overLimit} onClick={save}>
               Save
             </Button>
           ) : null
-        }
-      />
+        }>
 
       {error && (
         <Alert tone="danger" title="Could not save the mandatory courses">
@@ -103,6 +98,6 @@ export default function MandatoryCoursesCard({ courses, allowance, otherHours, e
           {!editable && <Note>The schedule is no longer a draft, so mandatory courses can't be changed.</Note>}
         </div>
       )}
-    </Card>
+    </Section>
   );
 }

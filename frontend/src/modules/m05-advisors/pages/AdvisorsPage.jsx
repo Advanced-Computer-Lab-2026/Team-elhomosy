@@ -37,7 +37,7 @@ export default function AdvisorsPage() {
     <>
       <PageHeader
         title="Advisors"
-        subtitle="Advisors in the advising system. Add or remove an advisor using their GUC email."
+        subtitle="Advisors in the advising system."
         actions={
           <>
             <Button icon="trash" onClick={() => setModal('remove')}>
@@ -50,7 +50,7 @@ export default function AdvisorsPage() {
         }
       />
 
-      <div style={{ display: 'flex' }}>
+      <div className="ot-flex">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search advisors by name or GUC email" />
       </div>
       {error && <Alert tone="danger">{error}</Alert>}

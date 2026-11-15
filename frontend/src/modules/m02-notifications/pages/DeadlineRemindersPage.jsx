@@ -138,7 +138,7 @@ export default function DeadlineRemindersPage() {
         </Alert>
       )}
 
-      <div style={{ display: 'flex' }}>
+      <div className="ot-flex">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
       </div>
       <FilterBar filters={FILTERS} values={filters} onChange={setFilters} resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`} />

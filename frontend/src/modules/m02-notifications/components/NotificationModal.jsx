@@ -27,9 +27,9 @@ export default function NotificationModal({ notification: n, icon = 'bell', onCl
     >
       <div style={{ maxHeight: '55vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         {n.details && (
-          <p style={{ margin: 0, font: '600 15px var(--font-sans)', color: 'var(--text)' }}>{n.message}</p>
+          <p className="ot-m0 ot-text-lg ot-semibold ot-text">{n.message}</p>
         )}
-        <div style={{ whiteSpace: 'pre-line', font: '400 14px/1.6 var(--font-sans)', color: 'var(--text)' }}>
+        <div className="ot-prewrap ot-text-md ot-regular ot-text">
           {n.details || n.message}
         </div>
       </div>

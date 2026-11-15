@@ -117,7 +117,7 @@ export default function ProbationWarningsPage() {
     <>
       <PageHeader
         title="Probation warnings"
-        subtitle="Advising students on probation get a warning email automatically after their second consecutive probation semester."
+        subtitle="Students warned after a second probation semester in a row."
         actions={
           isCoordinator && (
             <Button variant="primary" icon="send" loading={running} onClick={runNow}>
@@ -135,7 +135,7 @@ export default function ProbationWarningsPage() {
         </div>
       )}
 
-      <div style={{ display: 'flex' }}>
+      <div className="ot-flex">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
       </div>
       <FilterBar
@@ -172,9 +172,9 @@ export default function ProbationWarningsPage() {
               const w = WARNING[s.warning.status];
               const sent = s.warning.sentAt && `${dateTime(s.warning.sentAt)}${s.warning.sendCount > 1 ? ` (${s.warning.sendCount}×)` : ''}`;
               return (
-                <div className="ot-col" style={{ gap: 2, alignItems: 'flex-start' }} title={s.warning.error ?? undefined}>
+                <div className="ot-col ot-gap-1 ot-start" title={s.warning.error ?? undefined}>
                   <Badge tone={w.tone}>{w.label}</Badge>
-                  {sent && <span className="ot-muted" style={{ fontSize: 12 }}>{sent}</span>}
+                  {sent && <span className="ot-muted ot-text-xs">{sent}</span>}
                 </div>
               );
             },

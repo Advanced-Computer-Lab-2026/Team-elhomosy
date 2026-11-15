@@ -18,7 +18,6 @@ const NOTE_MAX = 500;
 export default function RequestChangeModal({ open, onClose, group, onSent }) {
   const toast = useToast();
   const [note, setNote] = useState('');
-  const [focus, setFocus] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
@@ -48,7 +47,7 @@ export default function RequestChangeModal({ open, onClose, group, onSent }) {
   };
 
   return (
-    <M7Modal
+    <M7Modal parent="Schedule changes"
       open={open}
       onClose={onClose}
       title="Request a group change"
@@ -66,9 +65,9 @@ export default function RequestChangeModal({ open, onClose, group, onSent }) {
         </>
       }
     >
-      <div className="ot-col" style={{ gap: 16, paddingBottom: 14 }}>
-        <div className="ot-col" style={{ gap: 8, padding: '12px 14px', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)' }}>
-          <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>{`Your ${type.toLowerCase()} now: group ${group.group.groupNumber}`}</span>
+      <div className="ot-col ot-gap-4 ot-narrow">
+        <div className="ot-col ot-gap-2">
+          <span className="ot-muted ot-text-xs ot-semibold">{`Your ${type.toLowerCase()} now: group ${group.group.groupNumber}`}</span>
           <GroupWhen sessions={group.group.sessions} />
         </div>
 
@@ -80,22 +79,10 @@ export default function RequestChangeModal({ open, onClose, group, onSent }) {
             maxLength={NOTE_MAX}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            onFocus={() => setFocus(true)}
-            onBlur={() => setFocus(false)}
+            className="ot-textarea"
             placeholder="Why do you need a different group? e.g. it clashes with my job on Sunday."
-            style={{
-              resize: 'vertical',
-              padding: '10px 12px',
-              border: `1px solid ${focus ? 'var(--primary)' : 'var(--border)'}`,
-              boxShadow: focus ? '0 0 0 3px var(--accent-soft)' : 'none',
-              outline: 'none',
-              borderRadius: 'var(--radius-control)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              font: '400 14px/1.45 var(--font-sans)',
-            }}
           />
-          <span className="ot-field__hint" style={{ alignSelf: 'flex-end', fontWeight: 400 }}>
+          <span className="ot-field__hint ot-field__count">
             {note.length}/{NOTE_MAX}
           </span>
         </div>

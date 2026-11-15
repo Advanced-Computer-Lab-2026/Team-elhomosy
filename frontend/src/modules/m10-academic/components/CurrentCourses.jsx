@@ -1,9 +1,9 @@
-import { Card, DataTable, EmptyState } from '../../../components/ui';
+import { DataTable, EmptyState, Section } from '../../../components/ui';
 
 /** MODULE 10, req 54: courses in progress this term (they never appear under remaining). */
 export default function CurrentCourses({ rows }) {
   return (
-    <Card>
+    <Section>
       <DataTable
         caption="Current courses"
         rows={rows}
@@ -16,6 +16,6 @@ export default function CurrentCourses({ rows }) {
         ]}
         empty={<EmptyState icon="clock" title="No courses in progress" />}
       />
-    </Card>
+    </Section>
   );
 }

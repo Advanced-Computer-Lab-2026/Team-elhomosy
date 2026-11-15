@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Stat, Card, EmptyState, Alert, Spinner, Button, Icon } from '../../../components/ui';
+import { PageHeader, Stat, EmptyState, Alert, Spinner, Button, Icon, Section } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import '../courses.css';
 
@@ -55,7 +55,7 @@ export default function RegisteredCoursesPage() {
     <>
       <PageHeader
         title="Registered courses"
-        subtitle={data?.term ? `Your courses for ${data.term}. Open a course to see its lecture, tutorial and lab details.` : 'Your courses this term.'}
+        subtitle={data?.term ? `Your courses for ${data.term}.` : 'Your courses this term.'}
         actions={
           <Button icon="calendar" as={Link} to="/my-schedule">
             My schedule
@@ -103,9 +103,9 @@ export default function RegisteredCoursesPage() {
           )}
 
           {updating ? null : courses.length === 0 ? (
-            <Card>
+            <Section>
               <EmptyState icon="book" title="No registered courses" description="You are not registered for any course this term yet." />
-            </Card>
+            </Section>
           ) : (
             <>
               <div className="m09-course-grid">
@@ -150,14 +150,6 @@ export default function RegisteredCoursesPage() {
                     </Link>
                   );
                 })}
-              </div>
-              <div className="m09-total">
-                <span>
-                  <strong>{courses.length}</strong> course{courses.length === 1 ? '' : 's'}
-                </span>
-                <span>
-                  <strong>{totalCredits}</strong> credit hours in total
-                </span>
               </div>
             </>
           )}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Card, CardHeader, Alert, Spinner, Button, EmptyState, Icon, Modal, useToast } from '../../../components/ui';
+import { Alert, Spinner, Button, EmptyState, Icon, Modal, useToast, Section } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { fetchSlotChangeAlternatives, decideSlotChange } from '../api';
@@ -86,17 +86,16 @@ export default function SlotChangeReview({ request, onDecided }) {
   };
 
   return (
-    <Card className="m05-review">
-      <CardHeader title="Review this request" icon="checkCircle" />
+    <Section title="Review this request" className="m05-review">
 
       {loadError && <Alert tone="danger" title="Could not load the alternatives">{loadError}</Alert>}
       {!loadError && !data && <Spinner />}
 
       {data && (
-        <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
+        <div className="ot-col ot-gap-4">
           <div className="m05-review__body">
             {/* req 47: alternatives */}
-            <section className="ot-col" style={{ gap: 'var(--space-2)' }} aria-labelledby="m05-alt-title">
+            <section className="ot-col ot-gap-2" aria-labelledby="m05-alt-title">
               <span id="m05-alt-title" className="m05-scr-slot__label">
                 Choose the new {type} group
               </span>
@@ -159,7 +158,7 @@ export default function SlotChangeReview({ request, onDecided }) {
             </section>
 
             {/* week preview: the student's classes with the chosen group (or the current one) */}
-            <section className="ot-col m05-review__preview" style={{ gap: 'var(--space-2)', minWidth: 0 }}>
+            <section className="ot-col m05-review__preview ot-gap-2 ot-minw0">
               <span className="m05-scr-slot__label">
                 {selected ? `Week with ${type} ${selected.groupNumber}` : `Current week (${type} ${current?.groupNumber ?? '—'})`}
               </span>
@@ -241,6 +240,6 @@ export default function SlotChangeReview({ request, onDecided }) {
           <p className="ot-muted">The student is notified{note.trim() ? ' with your response' : ''}.</p>
         </div>
       </Modal>
-    </Card>
+    </Section>
   );
 }

@@ -29,7 +29,7 @@ export default function CourseDetailsDrawer({ open, course, onClose, onEdit }) {
       }
     >
       {course && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+        <div className="ot-flex ot-flexcol ot-gap-5">
           <div style={grid}>
             <KeyValue label="Course code" value={<span className="ot-mono">{course.code}</span>} />
             <KeyValue label="Course name" value={course.name} />

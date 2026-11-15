@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { Card, CardHeader, DataTable, StatusBadge, Pagination, EmptyState, Alert, Button } from '../../../components/ui';
+import { DataTable, StatusBadge, Pagination, EmptyState, Alert, Button, Section } from '../../../components/ui';
 import { SETTLEMENT_OPTION_LABELS, PAYMENT_METHOD_LABELS, FINANCIAL_STATUS_LABELS } from '../labels';
 import PaymentDocumentModal from './PaymentDocumentModal';
 
@@ -63,8 +63,7 @@ export default function PaymentHistoryCard() {
   }, [page]);
 
   return (
-    <Card>
-      <CardHeader title="Payment and deferred-charge history" icon="wallet" />
+    <Section title="Payment and deferred-charge history">
       {error && <Alert tone="danger">{error}</Alert>}
       <DataTable
         columns={columns(setDocumentFor)}
@@ -74,6 +73,6 @@ export default function PaymentHistoryCard() {
       />
       {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
       <PaymentDocumentModal recordId={documentFor} open={Boolean(documentFor)} onClose={() => setDocumentFor(null)} />
-    </Card>
+    </Section>
   );
 }
