@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Button, Checkbox, ConfirmDialog, EmptyState, Icon, IconButton, KeyValue, Modal, Select, Spinner, Tag, TextField, useToast,
+  Alert, Button, Checkbox, ConfirmDialog, EmptyState, Icon, IconButton, KeyValue, PageHeader, Select, Spinner, Tag, TextField, useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { createTemplate, fetchTemplateOptions, updateTemplate } from '../api';
@@ -69,8 +69,9 @@ const rowsOf = (template) =>
   }));
 
 /**
- * Create (req 28) or edit (req 29) a standard schedule template in a wide pop-up: the form on the left, the
- * timetable on the right. Groups are picked ON the timetable for the course selected on the left:
+ * Create (req 28) or edit (req 29) a standard schedule template on its own page (it collects new information, so
+ * it is not a pop-up): the form on the left, the timetable on the right.
+ * Rendered by TemplateEditorPage (/templates/new and /templates/:id/edit). `open` is always true there. Groups are picked ON the timetable for the course selected on the left:
  *  - dashed: a free group, click to choose it
  *  - purple: a tutorial/lab another study group owns that can be TAKEN; the owner always gets a replacement:
  *    this template's saved group of that course part (an exchange, when editing), or else a free group the system
@@ -81,7 +82,7 @@ const rowsOf = (template) =>
  *           semester and group number are locked and it cannot be unpublished; the term never changes.
  * onSaved(template) runs after a successful save.
  */
-export default function TemplateModal({ open, onClose, onSaved, defaults, template = null }) {
+export default function TemplateEditor({ open, onClose, onSaved, defaults, template = null }) {
   const editing = Boolean(template);
   const followers = template?.studentCount ?? 0;
   const locked = editing && followers > 0;
@@ -108,31 +109,8 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
   }, [notice]);
   const [saving, setSaving] = useState(false);
   const lastTerm = useRef(null);
-  const scrollRef = useRef(null);
-  const [scrollMax, setScrollMax] = useState(null);
 
-  // The pop-up always fits the window: the scrolling middle gets exactly the height left after the title, the
-  // messages and the buttons, re-measured when the window is resized or zoomed and when messages appear or change.
-  useLayoutEffect(() => {
-    if (!open) return undefined;
-    const area = scrollRef.current;
-    const box = area?.closest('.ot-modal');
-    if (!area || !box) return undefined;
-    const fit = () => {
-      const chrome = box.offsetHeight - area.offsetHeight; // everything in the pop-up except the scrolling middle
-      setScrollMax(Math.max(160, window.innerHeight - 40 - chrome)); // 40 = the overlay's padding above and below
-    };
-    fit();
-    const watch = new ResizeObserver(fit);
-    [...box.children].forEach((child) => child !== area && watch.observe(child));
-    window.addEventListener('resize', fit);
-    return () => {
-      watch.disconnect();
-      window.removeEventListener('resize', fit);
-    };
-  }, [open]);
-
-  // Fresh form every time the pop-up opens: empty for create, the saved template for edit
+  // Fresh form every time the page opens: empty for create, the saved template for edit
   useEffect(() => {
     if (!open) return;
     if (template) {
@@ -411,32 +389,15 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
   };
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      icon={editing ? 'pencil' : 'grid'}
-      title={editing ? `Edit template ${template.studyGroup}` : 'New schedule template'}
-      description="The standard weekly schedule of one study group of normal students."
-      width={1200}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" icon="check" onClick={save} loading={saving} disabled={!canSave}>
-            {editing ? 'Save changes' : 'Create template'}
-          </Button>
-        </>
-      }
-    >
-      {/* Only scrolls on short screens: the pop-up never grows past the window */}
-      <div
-        ref={scrollRef}
-        style={{ maxHeight: scrollMax ?? 'calc(100vh - 260px)', overflowY: 'auto', scrollbarWidth: 'thin', margin: '0 -4px', padding: '0 4px' }}
-      >
-        <div className="ot-grid ot-grid--2" style={{ gap: 'var(--space-6)', alignItems: 'start' }}>
+    <>
+      <PageHeader
+        title={editing ? `Edit template ${template.studyGroup}` : 'New schedule template'}
+        breadcrumbs={[{ label: 'Schedule templates', to: '/templates' }, { label: editing ? template.studyGroup : 'New template' }]}
+      />
+      <div>
+        <div className="ot-grid ot-grid--2 ot-gap-6 ot-start">
           {/* ---- Left: who the template is for + its courses ---- */}
-          <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
+          <div className="ot-col ot-gap-4">
             <div className="ot-grid ot-grid--2">
               <Select
                 label="Term"
@@ -466,8 +427,8 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
             />
 
             <div className="ot-col">
-              <div className="ot-row" style={{ justifyContent: 'space-between' }}>
-                <strong>Courses</strong>
+              <div className="ot-row ot-between">
+                <h2 className="ot-subtitle">Courses</h2>
                 {loading && <Spinner />}
               </div>
               <Select
@@ -479,28 +440,9 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
                 disabled={addOptions.length === 0}
               />
               {notice && (
-                <div
-                  role="status"
-                  className="ot-row"
-                  style={{
-                    gap: 'var(--space-2)',
-                    flexWrap: 'nowrap',
-                    alignItems: 'flex-start',
-                    padding: 'var(--space-2) var(--space-3)',
-                    borderRadius: 'var(--radius-control)',
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface-alt)',
-                    fontSize: 13,
-                  }}
-                >
-                  <span style={{ color: 'var(--danger)', display: 'inline-flex', paddingTop: 2 }}>
-                    <Icon name="info" size={15} />
-                  </span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <strong>{notice.title}.</strong> <span className="ot-muted">{notice.text}</span>
-                  </span>
-                  <IconButton icon="x" label="Dismiss" size={14} onClick={() => setNotice(null)} />
-                </div>
+                <Alert tone="warning" title={notice.title}>
+                  {notice.text}
+                </Alert>
               )}
 
               {fullRows.length === 0 && !loading && (
@@ -517,18 +459,10 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
                     aria-pressed={active}
                     onClick={() => setActiveId(r.offering)}
                     onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), setActiveId(r.offering))}
-                    className="ot-col"
-                    style={{
-                      border: `${active ? 2 : 1}px solid ${active ? 'var(--primary)' : 'var(--border)'}`,
-                      background: active ? 'var(--surface-alt)' : 'var(--surface)',
-                      borderRadius: 'var(--radius-list)',
-                      padding: active ? 'calc(var(--space-3) - 1px)' : 'var(--space-3)',
-                      gap: 'var(--space-2)',
-                      cursor: 'pointer',
-                    }}
+                    className="ot-option ot-option--col"
                   >
-                    <div className="ot-row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-                      <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
+                    <div className="ot-row ot-between ot-nowrap-row">
+                      <div className="ot-row ot-gap-2">
                         <span className="ot-legend__swatch" style={{ background: `var(--course-${r.color + 1}-bg)` }} />
                         <strong>{r.course.code}</strong>
                         <span className="ot-muted">{r.course.name}</span>
@@ -548,8 +482,8 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
                     {GROUP_FIELDS.map(([type, field]) => {
                       if (!r.offeringDoc.groups.some((g) => g.type === type)) return null;
                       return (
-                        <div key={field} className="ot-row" style={{ gap: 'var(--space-3)', flexWrap: 'nowrap', fontSize: 13 }}>
-                          <span className="ot-muted" style={{ width: 64, flexShrink: 0, fontWeight: 600 }}>
+                        <div key={field} className="ot-row ot-nowrap-row ot-text-sm">
+                          <span className="ot-label-col">
                             {TYPE_LABEL[type]}
                           </span>
                           {r[field] ? (
@@ -558,7 +492,7 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
                               <span className="ot-muted"> · {sessionsText(r[field])} · {r[field].remainingCapacity} seats left</span>
                             </span>
                           ) : (
-                            <span style={{ color: 'var(--danger)', fontWeight: 600 }}>Not chosen: take one on the timetable</span>
+                            <span className="ot-danger-text ot-semibold">Not chosen: take one on the timetable</span>
                           )}
                         </div>
                       );
@@ -567,7 +501,7 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
                     {GROUP_FIELDS.filter(([, field]) => takes[`${r.offering}|${field}`]).map(([type, field]) => {
                       const t = takes[`${r.offering}|${field}`];
                       return (
-                        <span key={`take-${field}`} className="ot-row" style={{ gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--purple)' }}>
+                        <span key={`take-${field}`} className="ot-row ot-gap-2 ot-text-xs ot-semibold ot-purple-text">
                           <Icon name="swap" size={13} />
                           {TYPE_LABEL[type]} taken from {t.owner}:{' '}
                           {t.exchange ? `they get this course's saved ${TYPE_LABEL[type].toLowerCase()} in exchange` : `they move to ${groupLabel(t.replacement)}`} when you save
@@ -586,14 +520,14 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
                             ? `. You can take one from ${[...new Set(takeable.map((g) => g.usedBy))].join(', ')}: click a purple block on the timetable.`
                             : '. None can be taken right now: hover a red block on the timetable to see why.';
                         return (
-                          <span key={field} className="ot-muted" style={{ fontSize: 12 }}>
+                          <span key={field} className="ot-muted ot-text-xs">
                             {TYPE_LABEL[type]} {others.map((g) => g.groupNumber).join(', ')} belong{others.length === 1 ? 's' : ''} to other study groups
                             {tail}
                           </span>
                         );
                       })}
 
-                    <span className="ot-row" style={{ gap: 6, fontSize: 12, color: active ? 'var(--primary)' : 'var(--muted)', fontWeight: 600 }}>
+                    <span className={`ot-row ot-gap-2 ot-text-xs ot-semibold ${active ? 'ot-primary-text' : 'ot-muted'}`}>
                       <Icon name={active ? 'arrowRight' : 'pencil'} size={13} />
                       {active ? 'Pick its groups on the timetable' : 'Click to change its groups'}
                     </span>
@@ -604,15 +538,15 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
           </div>
 
           {/* ---- Right: the timetable, where groups are picked ---- */}
-          <div className="ot-col" style={{ gap: 'var(--space-3)', position: 'sticky', top: 0 }}>
+          <div className="ot-col ot-sticky">
             <div className="ot-grid ot-grid--3">
-              <KeyValue label="Study group" icon="users" value={studyGroupLabel({ ...form, groupNumber: groupNumberError ? '' : form.groupNumber })} />
-              <KeyValue label="Courses" icon="book" value={fullRows.length} />
-              <KeyValue label="Credit hours" icon="clock" value={creditHours} />
+              <KeyValue label="Study group" value={studyGroupLabel({ ...form, groupNumber: groupNumberError ? '' : form.groupNumber })} />
+              <KeyValue label="Courses" value={fullRows.length} />
+              <KeyValue label="Credit hours" value={creditHours} />
             </div>
 
             {activeRow ? (
-              <div className="ot-legend" style={{ fontSize: 12 }}>
+              <div className="ot-legend ot-text-xs">
                 <span className="ot-legend__item">
                   <span className="ot-legend__swatch" style={{ background: `var(--course-${activeRow.color + 1}-bg)` }} />
                   Chosen
@@ -631,22 +565,32 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
                 </span>
               </div>
             ) : (
-              fullRows.length > 0 && <span className="ot-muted" style={{ fontSize: 12 }}>Click a course on the left to see its other groups here.</span>
+              fullRows.length > 0 && <span className="ot-muted ot-text-xs">Click a course on the left to see its other groups here.</span>
             )}
 
-            <WeekGrid sessions={gridSessions} compact hoverKey={hoverKey} onHover={setHoverKey} />
+            <WeekGrid sessions={gridSessions} compact rowHeight={56} hoverKey={hoverKey} onHover={setHoverKey} />
           </div>
         </div>
       </div>
 
-      {/* Messages sit OUTSIDE the scrolling area, right above the buttons, so they are seen wherever you scrolled */}
-      {/* Always rendered (hidden when empty) so the pop-up notices when messages appear and refits */}
-      <div className="ot-col" style={{ gap: 'var(--space-2)' }} hidden={messages.length === 0}>
-        {messages.map((m) => (
-          <Alert key={m.title} tone={m.tone} title={m.title}>
-            {m.text}
-          </Alert>
-        ))}
+      {/* Messages sit right above the buttons, so they are seen before saving */}
+      {messages.length > 0 && (
+        <div className="ot-col ot-gap-2">
+          {messages.map((m) => (
+            <Alert key={m.title} tone={m.tone} title={m.title}>
+              {m.text}
+            </Alert>
+          ))}
+        </div>
+      )}
+
+      <div className="ot-steppage__foot">
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button variant="primary" icon="check" className="ot-push" onClick={save} loading={saving} disabled={!canSave}>
+          {editing ? 'Save changes' : 'Create template'}
+        </Button>
       </div>
 
       {/* Taking another study group's tutorial/lab: say exactly who gets what before it is planned */}
@@ -659,7 +603,7 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
         confirmLabel="Take it"
       >
         {pendingTake && (
-          <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
+          <div className="ot-col">
             <span>
               {editing ? template.studyGroup : 'This template'} takes {groupLabel(pendingTake.group)} ({sessionsText(pendingTake.group)}) from{' '}
               {pendingTake.owner}.{' '}
@@ -679,6 +623,6 @@ export default function TemplateModal({ open, onClose, onSaved, defaults, templa
           </div>
         )}
       </ConfirmDialog>
-    </Modal>
+    </>
   );
 }
