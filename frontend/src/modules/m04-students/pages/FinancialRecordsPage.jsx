@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Card, CardHeader, DataTable, Pagination, Badge, StatusBadge, EmptyState, Alert, SearchBar, FilterBar, TextField } from '../../../components/ui';
+import { PageHeader, DataTable, Pagination, Badge, StatusBadge, EmptyState, Alert, SearchBar, FilterBar, TextField, Section } from '../../../components/ui';
 import { FINANCIAL_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '../../m03-profile/labels';
 
 const PAGE_SIZE = 20;
@@ -102,7 +102,7 @@ export default function FinancialRecordsPage() {
 
   return (
     <>
-      <PageHeader title="Financial Records" />
+      <PageHeader title="Financial records" />
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="ot-col">
         <SearchBar
@@ -123,8 +123,7 @@ export default function FinancialRecordsPage() {
             setPage(1);
           }}
         />
-        <Card>
-          <CardHeader title="Financial Records" icon="file" />
+        <Section title="Financial records">
           <DataTable
             columns={COLUMNS}
             rows={data.items}
@@ -134,7 +133,7 @@ export default function FinancialRecordsPage() {
             empty={<EmptyState icon="wallet" title="No records found" description="Extra-hours financial records will appear here." />}
           />
           {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
-        </Card>
+        </Section>
       </div>
     </>
   );
