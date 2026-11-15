@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import Icon from "./Icon";
 import Avatar from "./Avatar";
@@ -21,17 +21,32 @@ const readStored = () => {
  * Active item is detected automatically from the URL (React Router NavLink).
  * Log out (Req 3) is the icon next to the user's name.
  */
+/** True on phones and small tablets, where the sidebar is a slide-in menu and is never collapsed. */
+function useNarrow() {
+  const query = "(max-width: 860px)";
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
 export default function Sidebar({ role, items, user, onLogout, brand = "Scheduler", collapsed, onToggle, badges = {} }) {
-  const [isCollapsed, setCollapsed] = useControllable(collapsed, readStored(), onToggle);
+  const [storedCollapsed, setCollapsed] = useControllable(collapsed, readStored(), onToggle);
+  const narrow = useNarrow();
+  const isCollapsed = storedCollapsed && !narrow;
   const navItems = items ?? NAV_BY_ROLE[role] ?? [];
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, isCollapsed ? "1" : "0");
+      localStorage.setItem(STORAGE_KEY, storedCollapsed ? "1" : "0");
     } catch {
       /* storage unavailable */
     }
-  }, [isCollapsed]);
+  }, [storedCollapsed]);
 
   const toggle = (
     <button
@@ -91,7 +106,7 @@ export default function Sidebar({ role, items, user, onLogout, brand = "Schedule
         <div className="ot-sidebar__user">
           <Avatar name={user.name} size={34} brand />
           {!isCollapsed && (
-            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <div className="ot-sidebar__usertext">
               <span className="ot-sidebar__name">{user.name}</span>
               <span className="ot-sidebar__urole">{role}</span>
             </div>

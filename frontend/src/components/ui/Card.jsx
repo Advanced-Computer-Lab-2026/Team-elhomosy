@@ -1,7 +1,10 @@
 import Icon from "./Icon";
 import cx from "./cx";
 
-/** White rounded container (16px radius, 16px padding). Don't nest cards inside cards. */
+/**
+ * White bordered container. ONLY for items people compare side by side (e.g. the swap groups a student chooses
+ * between). Details, profiles, forms and dashboards use <Section> instead. Never nest cards.
+ */
 export default function Card({ as: Component = "section", padding, className, style, children, ...rest }) {
   return (
     <Component className={cx("ot-card", className)} style={padding != null ? { padding, ...style } : style} {...rest}>
