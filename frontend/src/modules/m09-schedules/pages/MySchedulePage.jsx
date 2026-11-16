@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import PageHeader from '../../../components/ui/PageHeader';
 import { useToast } from '../../../components/ui/Toast';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, EmptyState, Spinner } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
+// Req 116 (Module 2): calendar sync is a pop-up opened from this page
+import CalendarSyncModal, { hasCalendarResult } from '../../m02-notifications/components/CalendarSyncModal';
 import { toWeekSessions } from '../schedule';
 
 /** What to show when there is no schedule yet: who it is waiting for depends on the student type. */
@@ -38,6 +40,10 @@ export default function MySchedulePage() {
   const [updating, setUpdating] = useState(false); // req 82: the advisor is updating the schedule
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Req 116: Google sends the student back here (via /calendar-sync) with ?calendar=...: open the pop-up to show it.
+  const [params] = useSearchParams();
+  const [calendarOpen, setCalendarOpen] = useState(() => hasCalendarResult(params));
+  const calendarModal = <CalendarSyncModal open={calendarOpen} onClose={() => setCalendarOpen(false)} />;
 
   useEffect(() => {
     async function fetchSchedule() {
@@ -63,6 +69,7 @@ export default function MySchedulePage() {
       <>
         <PageHeader title="My Weekly Schedule" subtitle="Your courses and time slots for the current term" />
         <Alert tone="danger" title="Could not load your schedule">{error}</Alert>
+        {calendarModal}
       </>
     );
   }
@@ -87,6 +94,7 @@ export default function MySchedulePage() {
             }
           />
         </Card>
+        {calendarModal}
       </>
     );
   }
@@ -152,7 +160,7 @@ export default function MySchedulePage() {
           schedule.status === 'processed' && (
             <>
               {/* Req 116: syncing is an action on the schedule, not a place of its own */}
-              <Button as={Link} to="/calendar-sync" variant="secondary" icon="upDown">
+              <Button variant="secondary" icon="upDown" onClick={() => setCalendarOpen(true)}>
                 Sync to Google Calendar
               </Button>
               <Button onClick={handlePrint} variant="secondary" icon="printer">
@@ -199,6 +207,7 @@ export default function MySchedulePage() {
           }
         }
       `}</style>
+      {calendarModal}
     </div>
   );
 }

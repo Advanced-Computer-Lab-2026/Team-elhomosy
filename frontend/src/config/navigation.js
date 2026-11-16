@@ -103,7 +103,6 @@ export const NAV_BY_ROLE = {
     { id: "week", label: "Weekly schedule", icon: "calendar", to: "/my-schedule" }, // reqs 31, 49
     { id: "courses", label: "Registered courses", icon: "book", to: "/my-courses" }, // reqs 32-33
     { id: "swap", label: "Swap group", icon: "swap", to: "/swap-groups" }, // reqs 34-39
-    { id: "calendar-sync", label: "Calendar sync", icon: "upDown", to: "/calendar-sync" }, // req 116
   ],
   [ROLES.ADVISING_STUDENT]: [
     section("Overview"),
@@ -113,7 +112,6 @@ export const NAV_BY_ROLE = {
     { id: "week", label: "Weekly schedule", icon: "calendar", to: "/my-schedule" }, // reqs 31, 49
     { id: "courses", label: "Registered courses", icon: "book", to: "/my-courses" }, // reqs 32-33
     { id: "changes", label: "Change requests", icon: "swap", to: "/schedule-changes" }, // reqs 40-42
-    { id: "calendar-sync", label: "Calendar sync", icon: "upDown", to: "/calendar-sync" }, // req 116
     section("Academics"),
     { id: "history", label: "Academic history", icon: "grad", to: "/academic-history" }, // req 54
     { id: "transcript", label: "Transcript", icon: "file", to: "/transcript" }, // reqs 55-56
