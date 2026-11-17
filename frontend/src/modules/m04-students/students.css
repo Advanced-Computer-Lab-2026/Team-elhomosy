@@ -1,7 +1,276 @@
-/* Module 4: the Students table has many columns (ID, type, major, advisor, status, blocking step, assign button),
-   so its cells use less side padding than the default 16px, so it fits a 1366px laptop without scrolling. */
-.m04-students-table .ot-table th,
+/* Module 4: the Students list (reqs 6-9). Only the app's primary (teal) and greys. Tokens only. */
+
+/* ---------- Toolbar: search, Student type, Advisor, More filters: one row, all 46px, white, same border/radius ---------- */
+.m04-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.m04-toolbar .ot-search {
+  flex: 1 1 320px;
+}
+.m04-toolbar .ot-filterbar {
+  flex: none;
+}
+.m04-toolbar .ot-fbar,
+.m04-tool {
+  height: 46px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.m04-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 16px;
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.m04-tool:hover {
+  border-color: var(--border-strong);
+}
+.m04-tool:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m04-tool__label {
+  color: var(--muted);
+}
+.m04-tool__value {
+  font-weight: 600;
+}
+.m04-tool.is-on {
+  border-color: var(--primary);
+}
+.m04-tool.is-on .m04-tool__value {
+  color: var(--primary);
+}
+
+/* ---------- Tabs + "Showing X of N" ---------- */
+.m04-tabsrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m04-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.m04-tab__count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  font: 600 11px/18px var(--font-sans);
+  color: var(--muted);
+  text-align: center;
+}
+.m04-showing {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Rows as white cards (no full-row colour fills) ---------- */
+.m04-students-table .ot-tablewrap {
+  background: transparent;
+  border: none;
+  overflow: visible;
+}
+.m04-students-table .ot-table {
+  border-collapse: separate;
+  border-spacing: 0 8px;
+}
+.m04-students-table .ot-table th {
+  background: transparent;
+  border: none;
+  padding: 0 var(--space-3);
+}
 .m04-students-table .ot-table td {
-  padding-left: var(--space-2);
-  padding-right: var(--space-2);
+  padding: 12px var(--space-3);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.m04-students-table .ot-table tbody tr:first-child td {
+  border-top: 1px solid var(--border);
+}
+.m04-students-table .ot-table td:first-child {
+  border-left: 1px solid var(--border);
+  border-radius: var(--radius-list) 0 0 var(--radius-list);
+}
+.m04-students-table .ot-table td:last-child {
+  border-right: 1px solid var(--border);
+  border-radius: 0 var(--radius-list) var(--radius-list) 0;
+}
+.m04-students-table .ot-table tr[data-clickable='true']:hover td {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+/* Waiting on the coordinator: a faint teal border and a teal edge */
+.m04-students-table .ot-table tr.m04-row--you td {
+  border-color: var(--accent-soft);
+}
+.m04-students-table .ot-table tr.m04-row--you td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.m04-students-table .ot-table tr.m04-row--you:hover td {
+  border-color: var(--primary);
+}
+/* Deactivated: the whole row muted */
+.m04-students-table .ot-table tr.m04-row--off td,
+.m04-students-table .ot-table tr.m04-row--off .ot-mono {
+  color: var(--muted);
+}
+
+/* Program: "CS · Sem 7 · Advising" and the advisor under it */
+.m04-program {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m04-program__advisor {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- Workflow status: stepper, blocking step, who it waits on ---------- */
+.m04-wf {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  white-space: normal;
+  min-width: 220px;
+  max-width: 340px;
+}
+.m04-wf__step {
+  font-size: 12px;
+  color: var(--text);
+}
+.m04-wf__label {
+  color: var(--muted);
+}
+.m04-wf__wait {
+  font: 600 12px var(--font-sans);
+  color: var(--muted);
+}
+.m04-wf.is-you .m04-wf__wait {
+  color: var(--primary);
+}
+.m04-wf.is-done .m04-wf__wait {
+  font-weight: 500;
+}
+
+.m04-stepper {
+  display: flex;
+  align-items: center;
+  margin: 0 0 2px;
+  padding: 0;
+  list-style: none;
+}
+.m04-stepper__step {
+  display: flex;
+  align-items: center;
+}
+/* the line between two dots */
+.m04-stepper__step + .m04-stepper__step::before {
+  content: '';
+  width: 22px;
+  height: 2px;
+  background: var(--border);
+}
+.m04-stepper__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+/* waiting on others: grey */
+.m04-stepper.is-others .is-complete .m04-stepper__dot {
+  border-color: var(--muted);
+  background: var(--muted);
+}
+.m04-stepper.is-others .is-complete + .m04-stepper__step::before {
+  background: var(--muted);
+}
+.m04-stepper.is-others .is-current .m04-stepper__dot {
+  border-color: var(--muted);
+  box-shadow: 0 0 0 3px var(--neutral-bg);
+}
+/* waiting on you: teal */
+.m04-stepper.is-you .is-complete .m04-stepper__dot {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.m04-stepper.is-you .is-complete + .m04-stepper__step::before {
+  background: var(--primary);
+}
+.m04-stepper.is-you .is-current .m04-stepper__dot {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* done: every dot light grey and filled */
+.m04-stepper.is-done .m04-stepper__dot {
+  border-color: var(--border-strong);
+  background: var(--border-strong);
+}
+.m04-stepper.is-done .m04-stepper__step + .m04-stepper__step::before {
+  background: var(--border-strong);
+}
+
+/* "Open →" on done rows (and for administrators): a quiet link */
+.m04-open {
+  font: 600 13px var(--font-sans);
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.m04-open:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+/* ---------- Deactivated student: muted name, grey avatar with a small lock ---------- */
+.m04-off,
+.m04-off .ot-namecell__name,
+.m04-off .ot-namecell__sub {
+  color: var(--muted);
+}
+.m04-off__note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m04-avatar-off {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.m04-avatar-off__avatar {
+  background: var(--neutral-bg);
+  color: var(--muted);
+  border-color: var(--border-strong);
+}
+.m04-avatar-off__badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--surface);
+  box-shadow: 0 0 0 2px var(--surface);
 }

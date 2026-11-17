@@ -1,0 +1,143 @@
+/* Module 6: the admin Academic Terms page (reqs 16, 17). Tokens only. */
+
+/* The page: the term strip on top, the selected term full width below */
+.m06-terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.m06-terms__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* ONE row of term pills that never wraps; it scrolls sideways when it doesn't fit */
+.m06-terms__strip {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding: 2px 2px 6px; /* room for the focus ring and the scrollbar */
+  scrollbar-width: thin;
+}
+
+/* One term pill (also the "More" and "New term" pills) */
+.m06-term-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.m06-term-pill:hover {
+  background: var(--surface-alt);
+}
+.m06-term-pill.is-selected {
+  border-color: var(--primary);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.m06-term-pill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m06-term-pill__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.m06-term-pill__name {
+  font: 700 14px var(--font-sans);
+}
+.m06-term-pill__dates {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m06-term-pill--more,
+.m06-term-pill--new {
+  gap: 6px;
+  font: 600 14px var(--font-sans);
+}
+.m06-term-pill--new {
+  border-style: dashed;
+  color: var(--primary);
+}
+.m06-term-pill--new.is-selected {
+  border-style: solid;
+}
+
+/* The "More" dropdown: fixed, so the scrolling strip can't clip it */
+.m06-term-more {
+  flex: none;
+  display: flex;
+}
+.m06-term-more__menu.ot-menu {
+  position: fixed;
+  min-width: 300px;
+  max-height: 320px;
+}
+.m06-term-more__item {
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Details card: sections Term / Dates / Deadlines */
+.m06-term-details.ot-card {
+  gap: var(--space-4);
+}
+.m06-term-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.m06-term-section__title {
+  margin: 0;
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m06-term-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+.m06-term-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.m06-term-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .m06-term-grid--2,
+  .m06-term-grid--3 {
+    grid-template-columns: 1fr;
+  }
+}
+/* The current-term switch lines up with the bottom of the two selects next to it */
+.m06-term-switch {
+  display: flex;
+  align-items: flex-end;
+  min-height: 100%;
+  padding-bottom: 8px;
+}
+.m06-term-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}

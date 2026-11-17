@@ -2,7 +2,7 @@ import AcademicHistoryPage from './pages/AcademicHistoryPage';
 import StudentAcademicHistoryPage from './pages/StudentAcademicHistoryPage';
 import GraduationPlansPage from './pages/GraduationPlansPage';
 import ExitExamRequestsPage from './pages/ExitExamRequestsPage';
-import TranscriptPage from './pages/TranscriptPage';
+import { Navigate } from 'react-router-dom';
 
 /**
  * Module 10 pages. Only the Module 10 owner edits this file.
@@ -17,7 +17,8 @@ import TranscriptPage from './pages/TranscriptPage';
  */
 const routes = [
   { path: '/academic-history', element: <AcademicHistoryPage />, roles: ['advising_student'] },
-  { path: '/transcript', element: <TranscriptPage />, roles: ['advising_student'] }, // reqs 55-56 (Academics tab)
+  // Reqs 55-56: the transcript is part of the Academic history page now; old links land there.
+  { path: '/transcript', element: <Navigate to="/academic-history" replace />, roles: ['advising_student'] },
   { path: '/advising-students/:id/academic-history', element: <StudentAcademicHistoryPage />, roles: ['advisor', 'coordinator'] },
   { path: '/students/:id/academic-history', element: <StudentAcademicHistoryPage />, roles: ['coordinator'] },
   { path: '/graduation-plans', element: <GraduationPlansPage />, roles: ['advisor', 'coordinator'] }, // reqs 110-113

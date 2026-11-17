@@ -1,0 +1,69 @@
+/* Module 10: the advising student's Academic history page (reqs 54-56). Tokens only. */
+
+/* Summary card + GPA chart side by side; stacked on narrow screens */
+.m10-rec-top {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  align-items: stretch;
+}
+@media (max-width: 900px) {
+  .m10-rec-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+.m10-rec-heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.m10-rec-meta {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Course name with a second line ("Retaken in ...", "Must retake ...") */
+.m10-rec-course {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m10-rec-course__retake,
+.m10-rec-course__flag {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- GPA chart (inline SVG) ---------- */
+.m10-rec-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.m10-rec-chart__grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.m10-rec-chart__axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.m10-rec-chart__probation {
+  stroke: var(--danger);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.m10-rec-chart__probation-label {
+  fill: var(--danger);
+  font-size: 9px;
+}
+.m10-rec-chart__line {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+}
+.m10-rec-chart__dot {
+  fill: var(--primary);
+}

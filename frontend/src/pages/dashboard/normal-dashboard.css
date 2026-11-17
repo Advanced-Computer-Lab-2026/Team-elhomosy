@@ -1,0 +1,252 @@
+/* Normal student Home. Tokens only. */
+
+.nsd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.nsd-head__chips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Today on the left; the swap, term and quick-action cards stacked on the right */
+.nsd-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  gap: var(--space-4);
+  align-items: stretch;
+}
+.nsd-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  .nsd-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nsd-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.nsd-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.nsd-card__title {
+  margin: 0;
+  font: 700 17px var(--font-sans);
+  color: var(--text);
+}
+.nsd-link {
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  text-decoration: none;
+}
+.nsd-link:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Today: a timeline ---------- */
+.nsd-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nsd-tl {
+  display: grid;
+  grid-template-columns: 52px 16px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  padding: 12px 14px;
+  border-radius: var(--radius-list);
+}
+.nsd-tl__time {
+  font: 500 14px var(--font-sans);
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nsd-tl__dot {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+}
+.nsd-tl__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.nsd-tl__title {
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+}
+.nsd-tl__meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+.nsd-tl.is-done .nsd-tl__title,
+.nsd-tl.is-done .nsd-tl__meta {
+  color: var(--muted);
+}
+.nsd-tl.is-done .nsd-tl__title {
+  font-weight: 600;
+}
+.nsd-tl.is-next,
+.nsd-tl.is-now {
+  background: var(--bg);
+}
+.nsd-tl.is-next .nsd-tl__time,
+.nsd-tl.is-now .nsd-tl__time {
+  color: var(--primary);
+  font-weight: 700;
+}
+.nsd-tl.is-next .nsd-tl__dot,
+.nsd-tl.is-now .nsd-tl__dot {
+  border-color: var(--primary);
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.nsd-tl.is-next .nsd-tl__meta,
+.nsd-tl.is-now .nsd-tl__meta {
+  color: var(--text);
+}
+.nsd-tl.is-free .nsd-tl__title {
+  font-weight: 600;
+}
+
+/* ---------- Whole-schedule swap: the dark card ---------- */
+.nsd-swap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 22px 24px;
+  border-radius: var(--radius-card);
+  background: var(--sidebar);
+  color: var(--on-primary);
+}
+.nsd-swap__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.nsd-swap__eyebrow {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.nsd-swap__pill {
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  font: 600 12px var(--font-sans);
+}
+.nsd-swap__big {
+  margin: 4px 0 0;
+  font: 700 32px/1.15 var(--font-sans);
+}
+.nsd-swap__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+.nsd-swap__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.nsd-swap__btn {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-button);
+  color: var(--on-primary);
+  font: 600 14px var(--font-sans);
+  text-decoration: none;
+}
+.nsd-swap__btn:hover {
+  background: var(--primary-hover);
+}
+.nsd-swap__btn.is-primary {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.nsd-swap__btn:focus-visible {
+  outline: 2px solid var(--on-primary);
+  outline-offset: 2px;
+}
+
+/* ---------- This term ---------- */
+.nsd-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.nsd-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nsd-stat__value {
+  font: 700 28px/1.1 var(--font-sans);
+  color: var(--text);
+}
+.nsd-stat__label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Quick actions ---------- */
+.nsd-actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nsd-action {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 12px 2px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+}
+.nsd-actions li:first-child .nsd-action {
+  border-top: none;
+}
+.nsd-action svg:first-child {
+  color: var(--primary);
+}
+.nsd-action svg:last-child {
+  color: var(--muted);
+}
+.nsd-action:hover span {
+  text-decoration: underline;
+}
+.nsd-action:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

@@ -100,8 +100,7 @@ export const NAV_BY_ROLE = {
     section("Overview"),
     home, // today's classes, swap deadline, my swap request
     section("My schedule"),
-    { id: "week", label: "Weekly schedule", icon: "calendar", to: "/my-schedule" }, // reqs 31, 49
-    { id: "courses", label: "Registered courses", icon: "book", to: "/my-courses" }, // reqs 32-33
+    { id: "week", label: "Weekly schedule", icon: "calendar", to: "/my-schedule" }, // reqs 31-33, 49 (registered courses are on it)
     { id: "swap", label: "Swap group", icon: "swap", to: "/swap-groups" }, // reqs 34-39
   ],
   [ROLES.ADVISING_STUDENT]: [
@@ -109,12 +108,10 @@ export const NAV_BY_ROLE = {
     home,
     section("My schedule"),
     { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" }, // req 57
-    { id: "week", label: "Weekly schedule", icon: "calendar", to: "/my-schedule" }, // reqs 31, 49
-    { id: "courses", label: "Registered courses", icon: "book", to: "/my-courses" }, // reqs 32-33
+    { id: "week", label: "Weekly schedule", icon: "calendar", to: "/my-schedule" }, // reqs 31-33, 49 (registered courses are on it)
     { id: "changes", label: "Change requests", icon: "swap", to: "/schedule-changes" }, // reqs 40-42
     section("Academics"),
     { id: "history", label: "Academic history", icon: "grad", to: "/academic-history" }, // req 54
-    { id: "transcript", label: "Transcript", icon: "file", to: "/transcript" }, // reqs 55-56
     { id: "graduation-plan", label: "Graduation plan", icon: "grad", to: "/my-graduation-plan" }, // reqs 114-115
     section("Payments"),
     { id: "extra-hours", label: "Extra hours", icon: "clock", to: "/my-extra-hours" }, // reqs 88, 90-97
