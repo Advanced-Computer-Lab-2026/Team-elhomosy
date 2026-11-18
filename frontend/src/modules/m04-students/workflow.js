@@ -78,15 +78,15 @@ export function stepsByWait(blockingSteps = []) {
 }
 
 /**
- * The row's action, only to pages that already exist (coordinator). Admins only get "Open →".
- *   { kind: 'assign-advisor' } | { kind: 'link', to, label, primary } | { kind: 'open', to }
+ * The row's contextual action, only to pages that already exist (coordinator). Returns null when there is
+ * none: the row's chevron already opens the student, so there is no generic "Open" button.
+ *   { kind: 'assign-advisor', label, primary } | { kind: 'link', to, label, primary } | null
  */
 export function actionFor(student, isCoordinator) {
-  const open = { kind: 'open', to: `/students/${student._id}` };
-  if (!isCoordinator) return open;
+  if (!isCoordinator) return null;
   const step = student.workflow?.blockingStep ?? '';
   const who = waitingOn(step);
-  if (who === WAIT.DONE) return open;
+  if (who === WAIT.DONE) return null;
   if (/^coordinator must assign a schedule group/i.test(step)) {
     return { kind: 'link', to: `/student-groups?search=${encodeURIComponent(student.studentId)}`, label: 'Assign group', primary: true };
   }
@@ -97,5 +97,5 @@ export function actionFor(student, isCoordinator) {
   if (who === WAIT.ADVISOR && student.studentType === 'advising') {
     return { kind: 'link', to: `/students/${student._id}/draft-schedule`, label: 'Open draft' };
   }
-  return { kind: 'link', to: `/students/${student._id}`, label: 'Open', primary: who === WAIT.YOU };
+  return null;
 }

@@ -1,48 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  PageHeader,
-  Button,
-  Card,
-  CardHeader,
-  KeyValue,
-  Tag,
-  Badge,
-  StatusBadge,
-  DataTable,
-  EmptyState,
-  Alert,
-  Spinner,
-  Note,
-} from '../../../components/ui';
+import { PageHeader, Button, Card, CardHeader, Badge, DataTable, EmptyState, Alert, Spinner } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
-import { ASSIGNMENT_ACTION_LABELS, formatDate, formatDateTime, majorLabel, pendingTypeLabel, reasonLabel } from '../../m05-advisors/utils';
+import { ASSIGNMENT_ACTION_LABELS, formatDate } from '../../m05-advisors/utils';
 import AssignAdvisorModal from '../../m05-advisors/components/AssignAdvisorModal';
+import { fetchEligibility } from '../../m10-academic/api';
 import StudentScheduleCard from './StudentScheduleCard';
+import StudentDetailsHeader from './StudentDetailsHeader';
+import StudentFactsStrip from './StudentFactsStrip';
+import StudentNextStep, { nextStepFor } from './StudentNextStep';
 import StudentActivityHistory from '../../m01-auth/components/StudentActivityHistory';
-import { studentTypeLabel } from '../utils';
+import '../students.css';
 
 const ACTION_TONES = { assigned: 'success', reassigned: 'info', unassigned: 'warning' };
-
-/** A long email may wrap, but only right after the "@" (never in the middle of a word). */
-const Email = ({ value }) => {
-  const at = value.indexOf('@');
-  return at === -1 ? value : (
-    <span>
-      {value.slice(0, at)}
-      <wbr />@{value.slice(at + 1)}
-    </span>
-  );
-};
 
 /**
  * One student's details page, shared by:
  *   /students/:id              Module 4, req 9   (Coordinator, Administrator; every student)
  *   /advising-students/:id     Module 5, req 53  (Advisor; advising students only)
  * load(id) -> { student, advisorHistory }; list = { label, to } for the breadcrumb.
- * Shows the scheduling workflow (+ advising details for advising students), the student's academic data, their
- * weekly schedule (req 31) and, for advising students, the advisor history kept by req 14.
+ * Every student gets the same layout, top to bottom: header (name, chips, ID · email, buttons), one facts strip,
+ * a next-step card ONLY when something waits on the person viewing, the weekly schedule (req 31) and, for advising
+ * students, the advisor history kept by req 14. Allowance and bachelor eligibility (req 59) come from Module 10.
  * Coordinators can assign / reassign an advising student's advisor here (req 14). Administrators only read.
  */
 export default function StudentDetailsView({ id, load: loadStudent, list }) {
@@ -50,6 +30,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [assigning, setAssigning] = useState(false);
+  const [eligibility, setEligibility] = useState(null);
 
   const load = useCallback(() => {
     setError('');
@@ -64,6 +45,24 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
   }, [load]);
 
   const student = data?.student;
+  const studentKey = student?._id;
+  const advisingId = student?.studentType === 'advising' ? studentKey : null;
+  const academicStanding = student?.academicStanding;
+  const semester = student?.currentSemester;
+
+  // Req 59 (Module 10): credit-hour allowance + bachelor eligibility, advising students only. If it fails, those two
+  // facts are simply left out of the strip.
+  useEffect(() => {
+    setEligibility(null);
+    if (!advisingId) return undefined;
+    let alive = true;
+    fetchEligibility(advisingId)
+      .then((e) => alive && setEligibility(e))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [advisingId, academicStanding, semester]);
   const crumbs = [list, { label: student?.fullName ?? 'Student' }];
 
   if (error) {
@@ -95,12 +94,19 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
         ? `/advising-students/${student._id}/draft-schedule`
         : null;
 
+  const next = nextStepFor({
+    student,
+    role,
+    userId: user?._id,
+    draftLink,
+    onAssignAdvisor: isCoordinator && isAdvising ? () => setAssigning(true) : null,
+  });
+
   return (
-    <>
-      <PageHeader
-        title={student.fullName}
+    <div className="m04-details">
+      <StudentDetailsHeader
+        student={student}
         breadcrumbs={crumbs}
-        subtitle={`${student.studentId} · ${student.email}`}
         actions={
           <>
             {isCoordinator && isAdvising && (
@@ -119,7 +125,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
               </Button>
             )}
             {advisingLinks && (
-              <Button variant="primary" icon="grad" as={Link} to={historyLink}>
+              <Button icon="grad" as={Link} to={historyLink}>
                 Academic history
               </Button>
             )}
@@ -127,61 +133,9 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
         }
       />
 
-      <Card>
-        <CardHeader title={isAdvising ? 'Advising' : 'Scheduling'} icon={isAdvising ? 'users' : 'layers'} />
-        <div className="ot-grid ot-grid--4">
-          <KeyValue label="Student type" value={<Tag>{studentTypeLabel(student.studentType)}</Tag>} />
-          <KeyValue label="Workflow status" value={wf.status ? <StatusBadge status={wf.status} /> : '—'} />
-          <KeyValue label="Blocking step" value={wf.blockingStep ?? 'None'} />
-          <KeyValue label="Last update" value={formatDateTime(wf.updatedAt)} />
-          {isAdvising ? (
-            <>
-              <KeyValue
-                label="Assigned advisor"
-                value={
-                  student.advisor ? `${student.advisor.fullName}${student.advisor._id === user?._id ? ' (you)' : ''}` : <Badge tone="warning">Unassigned</Badge>
-                }
-              />
-              <KeyValue label="Advisor email" value={student.advisor ? <Email value={student.advisor.email} /> : null} />
-              <KeyValue
-                label="Advising reason"
-                value={
-                  <div className="ot-row" style={{ gap: 4 }}>
-                    {student.advisingReasons.length ? student.advisingReasons.map((r) => <Tag key={r}>{reasonLabel(r)}</Tag>) : '—'}
-                  </div>
-                }
-              />
-              <KeyValue
-                label="Pending requests"
-                value={wf.pendingRequestTypes.length ? wf.pendingRequestTypes.map(pendingTypeLabel).join(', ') : 'None'}
-              />
-            </>
-          ) : (
-            <KeyValue label="Study group" value={student.studyGroup} />
-          )}
-        </div>
-      </Card>
+      <StudentFactsStrip student={student} eligibility={eligibility} showAdvisor={role !== 'advisor'} />
 
-      <Card>
-        <CardHeader title="Student" icon="user" />
-        <div className="ot-grid ot-grid--4">
-          <KeyValue label="Student ID" value={<span className="ot-mono">{student.studentId}</span>} />
-          <KeyValue label="GUC email" value={<Email value={student.email} />} />
-          <KeyValue label="Faculty" value={student.faculty} />
-          <KeyValue label="Major" value={majorLabel(student.major)} />
-          <KeyValue label="Current semester" value={student.currentSemester} />
-          {isAdvising && <KeyValue label="Study group" value={student.studyGroup} />}
-          <KeyValue label="GPA" value={student.gpa != null ? student.gpa.toFixed(2) : '—'} />
-          <KeyValue
-            label="Academic standing"
-            value={<Badge tone={student.academicStanding === 'probation' ? 'danger' : 'success'}>{student.academicStanding === 'probation' ? 'Probation' : 'Good standing'}</Badge>}
-          />
-          <KeyValue label="Completed hours" value={student.completedHours} />
-          <KeyValue label="Enrollment status" value={student.enrollmentStatus === 'inactive' ? <Badge tone="neutral">Inactive</Badge> : 'Active'} />
-          <KeyValue label="Account status" value={student.isActive ? <Badge tone="success">Active</Badge> : <Badge tone="neutral">Deactivated</Badge>} />
-        </div>
-        <Note>GUC GPA scale: 0.7 is the best and 5.0 the worst. A GPA of 3.70 or above means probation.</Note>
-      </Card>
+      <StudentNextStep next={next} workflow={wf} />
 
       <StudentScheduleCard student={student} />
 
@@ -208,6 +162,6 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
       {['coordinator', 'admin'].includes(role) && isAdvising && <StudentActivityHistory studentId={student._id} />}
 
       {isCoordinator && isAdvising && <AssignAdvisorModal student={student} open={assigning} onClose={() => setAssigning(false)} onDone={load} />}
-    </>
+    </div>
   );
 }

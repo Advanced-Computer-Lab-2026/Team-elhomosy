@@ -228,16 +228,10 @@
   background: var(--border-strong);
 }
 
-/* "Open →" on done rows (and for administrators): a quiet link */
-.m04-open {
-  font: 600 13px var(--font-sans);
-  color: var(--muted);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.m04-open:hover {
-  color: var(--primary);
-  text-decoration: underline;
+/* Row actions: one size (Button sm) and one min-width, so they line up in one column */
+.m04-action {
+  min-width: 150px;
+  justify-content: center;
 }
 
 /* ---------- Deactivated student: muted name, grey avatar with a small lock ---------- */
@@ -273,4 +267,158 @@
   background: var(--muted);
   color: var(--surface);
   box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* ======================================================================================================
+   Student details page (Module 4 /students/:id and Module 5 /advising-students/:id): one layout for everyone.
+   ====================================================================================================== */
+.m04-details {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.m04-details > .ot-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* Header: name + chips on one line, "ID · email" under it, buttons on the right; everything wraps */
+.m04-dhead {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 12px;
+}
+.m04-dhead > div:first-child {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.m04-dhead .ot-pagehead__title {
+  overflow-wrap: anywhere;
+}
+.m04-dhead .ot-pagehead__actions {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+  min-width: 0;
+}
+.m04-dhead__chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.m04-dhead__sub {
+  overflow-wrap: anywhere;
+}
+.m04-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font: 600 12px/1.4 var(--font-sans);
+  white-space: nowrap;
+}
+.m04-chip--teal {
+  color: var(--primary);
+  background: var(--accent-soft);
+}
+.m04-chip--red {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+/* Facts strip: one card, items spread evenly in ONE row with thin dividers, wrapping only on narrow screens.
+   ".ot-card.m04-facts" (two classes) beats the shared .ot-card's flex-direction: column, whatever the CSS order. */
+.ot-card.m04-facts {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0;
+  row-gap: 12px;
+  padding: 16px 4px;
+}
+.m04-facts > .m04-fact {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 18px;
+  border-left: 1px solid var(--border);
+}
+.m04-facts > .m04-fact:first-child {
+  border-left: none;
+}
+.m04-fact__label {
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+}
+.m04-fact__value {
+  font: 700 18px/1.25 var(--font-sans);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.m04-fact__value--danger {
+  color: var(--danger);
+}
+.m04-fact__value--muted {
+  color: var(--muted);
+}
+.m04-fact__note {
+  font: 400 12px/1.35 var(--font-sans);
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Next-step card: icon, title + status badge, one sentence, time; the action on the right */
+.ot-card.m04-next {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.m04-next__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  color: var(--primary);
+  background: var(--accent-soft);
+}
+.m04-next__body {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.m04-next__titlerow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.m04-next__title {
+  margin: 0;
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+}
+.m04-next__text {
+  margin: 0;
+  font: 400 13px/1.45 var(--font-sans);
+  color: var(--muted);
+}
+.m04-next__time {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+.m04-next__action {
+  flex-shrink: 0;
 }

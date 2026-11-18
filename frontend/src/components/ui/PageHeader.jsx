@@ -32,11 +32,12 @@ function useUnreadCount(given, enabled) {
  * The bell shows a dot when the user has unread notifications: pass `unread` to control it, otherwise it is
  * fetched automatically.
  * breadcrumbs: [{ label: "Students", to: "/students" }, { label: "Nour Adel" }]
+ * titleAside (optional): small chips shown on the title's line, after the h1. className: extra class on the header.
  */
-export default function PageHeader({ title, subtitle, req, breadcrumbs, actions, unread: unreadProp, notificationsTo = "/notifications", showBell = true }) {
+export default function PageHeader({ title, subtitle, req, breadcrumbs, actions, titleAside, className, unread: unreadProp, notificationsTo = "/notifications", showBell = true }) {
   const unread = useUnreadCount(unreadProp, showBell);
   return (
-    <header className="ot-pagehead">
+    <header className={className ? `ot-pagehead ${className}` : "ot-pagehead"}>
       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
         {breadcrumbs?.length > 0 && (
           <nav className="ot-crumbs" aria-label="Breadcrumb">
@@ -48,9 +49,10 @@ export default function PageHeader({ title, subtitle, req, breadcrumbs, actions,
             ))}
           </nav>
         )}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: titleAside ? "wrap" : undefined }}>
           <h1 className="ot-pagehead__title">{title}</h1>
           {req && <ReqChip req={req} />}
+          {titleAside}
         </div>
         {subtitle && <div className="ot-pagehead__sub">{subtitle}</div>}
       </div>

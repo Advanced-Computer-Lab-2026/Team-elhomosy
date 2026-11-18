@@ -37,8 +37,8 @@ const daysText = (n) => (n == null ? '' : n === 0 ? ' · today' : ` · ${n} day$
  *  - 8: Student type and Advisor in the toolbar; every other filter in "More filters" (its badge counts only those).
  *       Tabs: All / Waiting on you / On advisor / On student / Done, with counts (the existing blockingStep filter).
  *  - 9: a row opens the student's details.
- * Row actions only link to pages that exist (Assign group, Assign advisor, Open draft, View slot change, Open).
- * Administrators only read: "Waiting on the coordinator" and "Open →" only.
+ * Row actions only link to pages that exist (Assign group, Assign advisor, Open draft, View slot change), all one
+ * size; rows with nothing to do have no button (the chevron opens the student). Administrators only read.
  * Search, filters, tab and page live in the URL, so refresh / back / shared links keep them.
  */
 export default function StudentsPage() {
@@ -184,26 +184,18 @@ export default function StudentsPage() {
 
   const renderAction = (s) => {
     const a = actionFor(s, isCoordinator);
-    let el;
-    if (a.kind === 'open') {
-      el = (
-        <Link to={a.to} className="m04-open">
-          Open →
-        </Link>
-      );
-    } else if (a.kind === 'assign-advisor') {
-      el = (
-        <Button size="sm" variant="primary" onClick={() => setAssigning(s)}>
+    if (!a) return null; // no contextual action: the row's chevron opens the student
+    // every action: same size and min-width so they line up in one column; only the variant differs
+    const el =
+      a.kind === 'assign-advisor' ? (
+        <Button size="sm" variant="primary" className="m04-action" onClick={() => setAssigning(s)}>
+          {a.label}
+        </Button>
+      ) : (
+        <Button size="sm" variant={a.primary ? 'primary' : 'secondary'} className="m04-action" as={Link} to={a.to}>
           {a.label}
         </Button>
       );
-    } else {
-      el = (
-        <Button size="sm" variant={a.primary ? 'primary' : 'secondary'} as={Link} to={a.to}>
-          {a.label}
-        </Button>
-      );
-    }
     // the action must not also open the student's page (row click)
     return (
       <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
