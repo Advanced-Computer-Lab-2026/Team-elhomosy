@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
 import { Alert, Button, Card, EmptyState, Icon, PageHeader, Spinner, useToast } from '../../../components/ui';
@@ -8,6 +8,9 @@ import CalendarSyncModal, { hasCalendarResult } from '../../m02-notifications/co
 import MyWeekGrid from '../components/MyWeekGrid';
 import { CourseDetailsCard, RegisteredCoursesCard } from '../components/MyWeekPanels';
 import { buildWeek, dayOffText, daysOff } from '../myWeek';
+// Advising students: the registered courses above the week, change requests beside and under it (reqs 32, 40-42)
+import { ChangeRequestPanel, CourseStrip, MyChangeRequests, groupOf } from '../components/AdvisingScheduleParts';
+import { fetchMySlotChanges } from '../../m07-offerings/api';
 import '../my-week.css';
 
 /**
@@ -17,6 +20,8 @@ import '../my-week.css';
  *  - 32: registered courses with their credit hours and the total, beside the week
  *  - 33: the selected course's credit hours, instructors and sessions (click a class or a course; ?course=<id>)
  *  - 49: print / download PDF once the schedule is processed; 116: sync it to Google Calendar
+ * Advising students (reqs 40-42 merged in): the registered courses are a strip of cards above the week, a class in the
+ * week is picked to ask for a change in the panel beside it, and "My change requests" (with Withdraw) is underneath.
  * Without a visible schedule the page explains why (req 82: "Your advisor is updating your schedule") and still lists
  * the registered (in-progress) courses from the academic record.
  */
@@ -42,6 +47,7 @@ const NO_SCHEDULE = {
 };
 
 const BREADCRUMBS = [{ label: 'Home', to: '/' }, { label: 'My week' }];
+const ADVISING_BREADCRUMBS = [{ label: 'Home', to: '/' }, { label: 'My schedule' }];
 
 const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -57,6 +63,16 @@ export default function MySchedulePage() {
   const [params, setParams] = useSearchParams();
   const [calendarOpen, setCalendarOpen] = useState(() => hasCalendarResult(params));
   const calendarModal = <CalendarSyncModal open={calendarOpen} onClose={() => setCalendarOpen(false)} />;
+  const isAdvising = user?.student?.studentType === 'advising';
+  const [slotData, setSlotData] = useState(null); // advising: GET /offerings/my-slot-changes
+  const [pickedKey, setPickedKey] = useState(null); // advising: the class picked for a change request
+  const loadSlotChanges = useCallback(() => {
+    if (!isAdvising) return;
+    fetchMySlotChanges()
+      .then(setSlotData)
+      .catch(() => setSlotData(null)); // the week still shows; the panel says changes are closed
+  }, [isAdvising]);
+  useEffect(loadSlotChanges, [loadSlotChanges]);
 
   useEffect(() => {
     let alive = true;
@@ -89,7 +105,8 @@ export default function MySchedulePage() {
   }, [toast]);
 
   const week = useMemo(() => buildWeek(schedule), [schedule]);
-  const selectedId = week.courses.some((c) => c.id === params.get('course')) ? params.get('course') : week.courses[0]?.id;
+  // Normal: a course is always selected (its details show below). Advising: none until one is clicked in the strip.
+  const selectedId = week.courses.some((c) => c.id === params.get('course')) ? params.get('course') : isAdvising ? null : week.courses[0]?.id;
   const setParam = (key, value) =>
     setParams(
       (prev) => {
@@ -161,6 +178,9 @@ export default function MySchedulePage() {
     .filter(Boolean)
     .join(' · ');
 
+  const picked = isAdvising ? week.sessions.find((x) => x.key === pickedKey) ?? null : null;
+  const flagOf = (session) => (groupOf(slotData, session)?.pendingRequestId ? 'Change pending' : null);
+
   const handlePrint = () => window.print();
 
   const handleDownloadPdf = async () => {
@@ -194,9 +214,9 @@ export default function MySchedulePage() {
   return (
     <div className="ot-page m09-myweek">
       <PageHeader
-        title="My week"
+        title={isAdvising ? 'My schedule' : 'My week'}
         subtitle={subtitle}
-        breadcrumbs={BREADCRUMBS}
+        breadcrumbs={isAdvising ? ADVISING_BREADCRUMBS : BREADCRUMBS}
         actions={
           processed && (
             <>
@@ -215,11 +235,19 @@ export default function MySchedulePage() {
         }
       />
 
-      {/* The week with the registered courses beside it; the selected course's details underneath */}
+      {/* Advising: the registered courses as a strip above the week */}
+      {isAdvising && <CourseStrip courses={week.courses} selectedId={selectedId} onSelect={select} />}
+
+      {/* The week with the registered courses (Normal) or the change-request panel (Advising) beside it */}
       <div className="m09-layout">
         <div className="m09-layout__main">
           <Card className="m09-week-card">
-            <MyWeekGrid sessions={week.sessions} selectedId={selectedId} onSelect={select} />
+            <MyWeekGrid
+              sessions={week.sessions}
+              selectedId={selectedId}
+              onSelect={select}
+              {...(isAdvising ? { onPick: (x) => setPickedKey(x.key === pickedKey ? null : x.key), pickedKey, flagOf } : {})}
+            />
           </Card>
           <div className="m09-week-legend">
             {off.length > 0 && (
@@ -234,14 +262,29 @@ export default function MySchedulePage() {
             </span>
             <span>
               <Icon name="info" size={13} />
-              Click a class or a course to see its details
+              {isAdvising ? 'Click a class to ask for a change' : 'Click a class or a course to see its details'}
             </span>
           </div>
         </div>
-        <RegisteredCoursesCard courses={week.courses} selectedId={selectedId} onSelect={select} />
+        {isAdvising ? (
+          <ChangeRequestPanel
+            picked={picked}
+            slotData={slotData}
+            onSent={() => {
+              setPickedKey(null);
+              loadSlotChanges();
+            }}
+          />
+        ) : (
+          <RegisteredCoursesCard courses={week.courses} selectedId={selectedId} onSelect={select} />
+        )}
       </div>
 
-      <CourseDetailsCard course={selected} sessions={selectedSessions} />
+      {isAdvising ? (
+        <MyChangeRequests requests={slotData?.requests ?? []} onChanged={loadSlotChanges} />
+      ) : (
+        <CourseDetailsCard course={selected} sessions={selectedSessions} />
+      )}
 
       <style>{`
         @media print {

@@ -1,59 +1,47 @@
-import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Alert, Button, Card, PageHeader, SegmentedControl, Spinner } from '../../../components/ui';
+import { Alert, Card, PageHeader, Spinner } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import useStudentRecord from '../useStudentRecord';
 import RecordSummary from '../components/RecordSummary';
 import SemesterCards from '../components/SemesterCards';
 import AllCoursesTable from '../components/AllCoursesTable';
-import StillToTake from '../components/StillToTake';
-import TranscriptDownloadModal from '../components/TranscriptDownloadModal';
+import { MandatorySubjects, RemainingCourses } from '../components/StillToTake';
 import '../academic-record.css';
 
 /**
- * MODULE 10, reqs 54-56: the advising student's own academic record on ONE page (the Transcript page is merged in;
- * /transcript redirects here). Top to bottom: summary + GPA per term, then "By semester" (one card per transcript
- * section, the in-progress term on top) or "All courses" (searchable, filterable table), then "Still to take".
- * The header button downloads one academic year's transcript PDF (req 56).
+ * MODULE 10, reqs 54-56: the advising student's own academic record on ONE page (/transcript redirects here).
+ * Top to bottom: the hero card (cumulative GPA, standing, hours / semester / major, advisor, GPA per term), then three
+ * tabs: Terms (one term at a time, with its transcript PDF, req 56) · All courses (searchable table) · Mandatory
+ * subjects (courses to retake, with their count) · Remaining (curriculum courses still to take).
+ * The tab (?view=terms|all|mandatory|left) and the selected term (?selected=; not ?term=, which is the All courses table's Term filter) live in the URL, so refresh and Back keep them.
  * Staff keep their own view (StudentAcademicHistoryPage -> AcademicHistoryView), which this page doesn't use.
- * The advising reason, allowance and bachelor-project eligibility (req 59) are for staff only, so they are not shown.
  */
 
-const VIEWS = [
-  { value: 'semester', label: 'By semester' },
+const TABS = [
+  { value: 'terms', label: 'Terms' },
   { value: 'all', label: 'All courses' },
+  { value: 'mandatory', label: 'Mandatory subjects' },
+  { value: 'left', label: 'Remaining' },
 ];
 
 export default function AcademicHistoryPage() {
   const { user } = useAuth();
   const record = useStudentRecord('me');
   const [params, setParams] = useSearchParams();
-  const [downloadOpen, setDownloadOpen] = useState(false);
 
-  const view = params.get('view') === 'all' ? 'all' : 'semester';
-  const setView = (v) =>
+  const view = TABS.some((t) => t.value === params.get('view')) ? params.get('view') : 'terms';
+  const setParam = (key, value, fallback) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (v === 'all') next.set('view', 'all');
-        else next.delete('view');
+        if (value && value !== fallback) next.set(key, value);
+        else next.delete(key);
         return next;
       },
       { replace: true }
     );
 
-  const years = record.history?.transcriptYears ?? [];
-  const header = (
-    <PageHeader
-      title="Academic history"
-      subtitle="Your grades term by term, your transcript and the courses you still have to take."
-      actions={
-        <Button variant="primary" icon="download" disabled={record.loading || years.length === 0} onClick={() => setDownloadOpen(true)}>
-          Download transcript PDF
-        </Button>
-      }
-    />
-  );
+  const header = <PageHeader title="Academic history" subtitle="Your grades term by term, your transcript and the courses you still have to take." />;
 
   if (record.loading) {
     return (
@@ -81,19 +69,51 @@ export default function AcademicHistoryPage() {
   return (
     <>
       {header}
-      <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
-        <RecordSummary student={history.student} standing={user?.student?.academicStanding} sections={sections} />
+      <div className="m10-hist">
+        <RecordSummary student={history.student} standing={user?.student?.academicStanding} sections={sections} current={current} />
 
-        <div className="ot-row" style={{ justifyContent: 'space-between' }}>
-          <h2 className="m10-rec-heading">Courses</h2>
-          <SegmentedControl label="Courses view" options={VIEWS} value={view} onChange={setView} />
+        <div className="m10-hist-tabs" role="tablist" aria-label="Academic history">
+          {TABS.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              id={`m10-tab-${t.value}`}
+              aria-selected={view === t.value}
+              aria-controls={`m10-panel-${t.value}`}
+              className="m10-hist-tabs__tab"
+              onClick={() => setParam('view', t.value, 'terms')}
+            >
+              {t.label}
+              {t.value === 'mandatory' && mustRetake.size > 0 && (
+                <span className="m10-hist-tabs__count" aria-label={`${mustRetake.size} to retake`}>
+                  {mustRetake.size}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
-        {view === 'semester' ? <SemesterCards sections={sections} current={current} /> : <AllCoursesTable rows={rows} />}
 
-        <StillToTake remaining={history.remaining} mustRetake={mustRetake} />
+        <div role="tabpanel" id={`m10-panel-${view}`} aria-labelledby={`m10-tab-${view}`}>
+          {view === 'terms' && (
+            <SemesterCards
+              sections={sections}
+              current={current}
+              mustRetake={mustRetake}
+              transcripts={transcripts}
+              value={params.get('selected')}
+              onChange={(id) => setParam('selected', id)}
+            />
+          )}
+          {view === 'all' && (
+            <section className="m10-hist-card" aria-label="All courses">
+              <AllCoursesTable rows={rows} />
+            </section>
+          )}
+          {view === 'mandatory' && <MandatorySubjects mustRetake={mustRetake} />}
+          {view === 'left' && <RemainingCourses remaining={history.remaining} mustRetake={mustRetake} />}
+        </div>
       </div>
-
-      <TranscriptDownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} years={years} transcripts={transcripts} />
     </>
   );
 }

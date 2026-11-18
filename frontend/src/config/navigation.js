@@ -109,7 +109,6 @@ export const NAV_BY_ROLE = {
     section("My schedule"),
     { id: "preferences", label: "Preferences", icon: "sliders", to: "/preferences" }, // req 57
     { id: "week", label: "Weekly schedule", icon: "calendar", to: "/my-schedule" }, // reqs 31-33, 49 (registered courses are on it)
-    { id: "changes", label: "Change requests", icon: "swap", to: "/schedule-changes" }, // reqs 40-42
     section("Academics"),
     { id: "history", label: "Academic history", icon: "grad", to: "/academic-history" }, // req 54
     { id: "graduation-plan", label: "Graduation plan", icon: "grad", to: "/my-graduation-plan" }, // reqs 114-115

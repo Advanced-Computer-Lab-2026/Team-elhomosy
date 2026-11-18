@@ -1,69 +1,120 @@
-/* Module 10: the advising student's Academic history page (reqs 54-56). Tokens only. */
+/* Module 10: the advising student's Academic history page (reqs 54-56). App tokens only (teal, greys, grade tones). */
 
-/* Summary card + GPA chart side by side; stacked on narrow screens */
-.m10-rec-top {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: var(--space-4);
-  align-items: stretch;
-}
-@media (max-width: 900px) {
-  .m10-rec-top {
-    grid-template-columns: 1fr;
-  }
-}
+.m10-hist { display: flex; flex-direction: column; gap: var(--space-4); }
+.m10-hist-eyebrow { font: 600 12px var(--font-sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.m10-hist-hint { display: inline-flex; align-items: center; gap: 6px; font: 400 13px var(--font-sans); color: var(--muted); }
 
-.m10-rec-heading {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text);
-}
-.m10-rec-meta {
-  font-size: 13px;
-  white-space: nowrap;
-}
+/* ---------- shared card ---------- */
+.m10-hist-card { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.m10-hist-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.m10-hist-card__head h3 { margin: 0; font: 700 16px var(--font-sans); color: var(--text); }
 
-/* Course name with a second line ("Retaken in ...", "Must retake ...") */
-.m10-rec-course {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.m10-rec-course__retake,
-.m10-rec-course__flag {
-  font-size: 12px;
-  color: var(--muted);
-}
+/* ---------- hero: facts left, chart right ---------- */
+.m10-hist-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); overflow: hidden; }
+.m10-hist-hero__facts { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6); }
+.m10-hist-hero__chart { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-5) var(--space-6); border-left: 1px solid var(--border); background: var(--surface-alt); }
+.m10-hist-hero__charthead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+
+.m10-hist-gpa { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.m10-hist-gpa__value { font: 800 52px/1 var(--font-sans); letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.m10-hist-note { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+
+.m10-hist-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.m10-hist-strip > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface-alt); }
+.m10-hist-strip__value { font: 700 18px var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m10-hist-strip__label { font: 500 12px var(--font-sans); color: var(--muted); }
+
+.m10-hist-advisor { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.m10-hist-advisor > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.m10-hist-advisor__name { font: 600 14px var(--font-sans); color: var(--text); }
+.m10-hist-advisor__role { font: 400 12px var(--font-sans); color: var(--muted); }
+.m10-hist-advisor__none { width: 36px; height: 36px; border-radius: 50%; border: 1.5px dashed var(--border-strong); }
 
 /* ---------- GPA chart (inline SVG) ---------- */
-.m10-rec-chart {
-  width: 100%;
-  height: auto;
-  display: block;
+.m10-hist-chart { display: block; width: 100%; height: auto; }
+.m10-hist-chart__empty { margin: 0; font-size: 13px; }
+.m10-hist-chart__zone { fill: var(--danger-bg); opacity: .55; }
+.m10-hist-chart__grid { stroke: var(--border); stroke-width: 1; }
+.m10-hist-chart__axis { fill: var(--muted); font: 500 10px var(--font-sans); }
+.m10-hist-chart__probation { stroke: var(--danger); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.m10-hist-chart__probation-label { fill: var(--danger); font: 600 9.5px var(--font-sans); }
+.m10-hist-chart__line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.m10-hist-chart__dot { fill: var(--surface); stroke: var(--primary); stroke-width: 2.5; }
+.m10-hist-chart__value { fill: var(--text); font: 700 10.5px var(--font-sans); }
+.m10-hist-chart__pending-line { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; opacity: .7; }
+.m10-hist-chart__pending { fill: var(--surface); stroke: var(--primary); stroke-width: 2; stroke-dasharray: 2 2.5; }
+.m10-hist-chart__pending-label { fill: var(--primary); font: 600 10px var(--font-sans); }
+
+/* ---------- tabs (segmented, with a count) ---------- */
+.m10-hist-tabs { display: inline-flex; align-self: flex-start; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt); max-width: 100%; overflow-x: auto; }
+.m10-hist-tabs__tab { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border: none; border-radius: var(--radius-sm); background: transparent; font: 600 13.5px var(--font-sans); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.m10-hist-tabs__tab:hover { color: var(--text); }
+.m10-hist-tabs__tab[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-xs); }
+.m10-hist-tabs__tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.m10-hist-tabs__count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--danger-bg); color: var(--danger); font: 700 11px var(--font-sans); }
+
+/* ---------- Terms tab ---------- */
+.m10-hist-termbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; padding-bottom: var(--space-4); border-bottom: 1px solid var(--border); }
+.m10-hist-termbar__chips { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.m10-hist-termbar__action { margin-left: auto; display: flex; align-items: center; min-height: 40px; }
+.m10-hist-chip { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--accent-soft); font: 700 14px var(--font-sans); color: var(--nav-active-text); font-variant-numeric: tabular-nums; }
+.m10-hist-chip + .m10-hist-chip { background: var(--surface-alt); color: var(--text); font-weight: 600; }
+.m10-hist-chip__label { font: 500 12px var(--font-sans); color: var(--nav-active-text); opacity: .8; }
+
+.m10-hist-courses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.m10-hist-courses--one { grid-template-columns: minmax(0, 1fr); }
+.m10-hist-course { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface); transition: border-color .15s ease, box-shadow .15s ease; }
+.m10-hist-course:hover { border-color: var(--border-strong); box-shadow: var(--shadow-xs); }
+.m10-hist-course.is-failed { border-color: color-mix(in srgb, var(--danger) 30%, var(--border)); background: color-mix(in srgb, var(--danger-bg) 25%, var(--surface)); }
+.m10-hist-course__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.m10-hist-course__code { font: 600 12.5px var(--font-mono); color: var(--muted); }
+.m10-hist-course__name { font: 600 14px var(--font-sans); color: var(--text); }
+.m10-hist-course__meta { font: 400 12.5px var(--font-sans); color: var(--muted); }
+.m10-hist-course__note { font: 600 12.5px var(--font-sans); color: var(--danger); }
+
+/* ---------- term dropdown ---------- */
+.m10-tp { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.m10-tp__label { font: 600 12px var(--font-sans); color: var(--muted); }
+.m10-tp__button { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 230px; height: 40px; padding: 0 12px 0 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: 600 14px var(--font-sans); color: var(--text); cursor: pointer; }
+.m10-tp__button:hover { border-color: var(--border-strong); }
+.m10-tp__button[aria-expanded="true"], .m10-tp__button:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.m10-tp__chev { color: var(--muted); transition: transform .15s ease; }
+.m10-tp__chev.is-open { transform: rotate(180deg); }
+.m10-tp__list { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: max(100%, 300px); max-height: 320px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface); box-shadow: var(--shadow-popover); outline: none; }
+.m10-tp__group { padding: 8px 10px 4px; font: 700 11px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.m10-tp__options { margin: 0; padding: 0; list-style: none; }
+.m10-tp__option { display: grid; grid-template-columns: 1fr auto 16px; align-items: center; gap: var(--space-2); padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; }
+.m10-tp__option.is-active { background: var(--surface-alt); }
+.m10-tp__option.is-selected { background: var(--accent-soft); }
+.m10-tp__name { font: 600 13.5px var(--font-sans); color: var(--text); }
+.m10-tp__meta { font: 400 12px var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m10-tp__option.is-selected .m10-tp__meta { color: var(--nav-active-text); }
+.m10-tp__check { color: var(--primary); }
+
+/* ---------- Still to take ---------- */
+.m10-hist-left { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-4); align-items: start; }
+.m10-hist-plain { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.m10-hist-plain__row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 10px 0; border-top: 1px solid var(--border); }
+.m10-hist-plain__row:first-child { border-top: none; }
+.m10-hist-plain__code { font: 600 12.5px var(--font-mono); color: var(--muted); }
+.m10-hist-plain__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.m10-hist-plain__name { font: 600 14px var(--font-sans); color: var(--text); }
+.m10-hist-plain__sub { font: 400 12px var(--font-sans); color: var(--muted); }
+.m10-hist-plain__hours { font: 600 13px var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 1100px) {
+  .m10-hist-courses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .m10-hist-left { grid-template-columns: minmax(0, 1fr); }
 }
-.m10-rec-chart__grid {
-  stroke: var(--border);
-  stroke-width: 1;
+@media (max-width: 900px) {
+  .m10-hist-hero { grid-template-columns: minmax(0, 1fr); }
+  .m10-hist-hero__chart { border-left: none; border-top: 1px solid var(--border); }
 }
-.m10-rec-chart__axis {
-  fill: var(--muted);
-  font-size: 10px;
-}
-.m10-rec-chart__probation {
-  stroke: var(--danger);
-  stroke-width: 1;
-  stroke-dasharray: 4 3;
-}
-.m10-rec-chart__probation-label {
-  fill: var(--danger);
-  font-size: 9px;
-}
-.m10-rec-chart__line {
-  fill: none;
-  stroke: var(--primary);
-  stroke-width: 2;
-}
-.m10-rec-chart__dot {
-  fill: var(--primary);
+@media (max-width: 640px) {
+  .m10-hist-courses { grid-template-columns: minmax(0, 1fr); }
+  .m10-hist-strip { grid-template-columns: minmax(0, 1fr); }
+  .m10-hist-termbar__action { margin-left: 0; }
+  .m10-tp__button { min-width: 0; width: 100%; }
+  .m10-hist-gpa__value { font-size: 42px; }
 }

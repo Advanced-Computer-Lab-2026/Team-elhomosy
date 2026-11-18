@@ -17,3 +17,9 @@ export const STANDING_LABELS = { good: 'Good standing', probation: 'Probation' }
 
 /** "3.12", or "—" when there is none */
 export const formatGpa = (gpa) => (gpa != null ? Number(gpa).toFixed(2) : '—');
+
+/** GUC GPA scale: 0.7 is the best, 5.0 the worst; a GPA of 3.70 or above means probation (same as the backend's
+ *  constants/enums.js PROBATION_GPA, which the frontend cannot import). */
+export const GPA_BEST = 0.7;
+export const GPA_WORST = 5.0;
+export const PROBATION_GPA = 3.7;

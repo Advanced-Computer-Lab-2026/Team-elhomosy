@@ -19,7 +19,7 @@ import './normal-dashboard.css';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY = 24 * 60 * 60 * 1000;
 
-const greeting = (now) => {
+export const greeting = (now) => {
   const h = now.getHours();
   if (h < 12) return 'Good morning';
   if (h < 18) return 'Good afternoon';
@@ -38,7 +38,7 @@ const inText = (minutes) => {
 const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 
 /** "Sunday 15 Nov 2026 · Week 6 of 14" (the week only during the teaching period). */
-function dateLine(now, term) {
+export function dateLine(now, term) {
   const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
   if (!term?.teachingStart || !term?.teachingEnd) return date;
   const start = new Date(term.teachingStart).getTime();

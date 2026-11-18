@@ -9,12 +9,14 @@ import { TYPE_LABELS, groupCode } from '../myWeek';
  * Today's row is highlighted. Clicking a class selects its course: its blocks get a ring and the course details
  * below show it.
  *   sessions: buildWeek(...).sessions     selectedId / onSelect(courseId)
+ *   Advising students' My schedule (optional): onPick(session) makes a click pick ONE class (pickedKey gets a strong
+ *   ring) instead of selecting its course; flagOf(session) adds a small line such as "Change pending".
  */
 
 // JS getDay(): Sunday 0 ... Saturday 6. The GUC week starts on Saturday and has no Friday.
 const todayName = () => DAYS[(new Date().getDay() + 1) % 7] ?? null;
 
-export default function MyWeekGrid({ sessions, selectedId, onSelect }) {
+export default function MyWeekGrid({ sessions, selectedId, onSelect, onPick, pickedKey, flagOf }) {
   const today = todayName();
 
   return (
@@ -53,29 +55,33 @@ export default function MyWeekGrid({ sessions, selectedId, onSelect }) {
                     <div key={slot.slot} className={`m09-week__cell${isToday ? ' is-today' : ''}`} role="cell">
                       {here.map((s) => {
                         const selected = s.courseId === selectedId;
+                        const picked = Boolean(onPick) && s.key === pickedKey;
+                        const flag = flagOf?.(s);
                         return (
                           <button
                             key={s.key}
                             type="button"
-                            className={`m09-week__block${selected ? ' is-selected' : ''}${here.length > 1 ? ' is-clash' : ''}`}
+                            className={`m09-week__block${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}${here.length > 1 ? ' is-clash' : ''}`}
                             style={{
                               '--m09-bg': `var(--course-${s.tone}-bg)`,
                               '--m09-fg': `var(--course-${s.tone}-fg)`,
                             }}
                             title={`${s.code} ${s.name} · ${TYPE_LABELS[s.type]} ${groupCode(s.type, s.groupNumber)} · ${s.day} ${s.startTime}–${s.endTime} · ${s.room}`}
-                            aria-pressed={selected}
-                            onClick={() => onSelect(s.courseId)}
+                            aria-pressed={onPick ? picked : selected}
+                            onClick={() => (onPick ? onPick(s) : onSelect(s.courseId))}
                           >
-                            <span className="m09-week__blocktop">
-                              <span className="m09-week__code">{s.code}</span>
+                            {/* two compact lines: the course code, then "Lecture L1 · room" */}
+                            <span className="m09-week__code">{s.code}</span>
+                            <span className="m09-week__meta">
                               <span className="m09-week__type">
                                 {TYPE_LABELS[s.type]} {groupCode(s.type, s.groupNumber)}
                               </span>
+                              <span className="m09-week__room">
+                                <Icon name="pin" size={10} />
+                                {s.room}
+                              </span>
                             </span>
-                            <span className="m09-week__room">
-                              <Icon name="pin" size={11} />
-                              {s.room}
-                            </span>
+                            {flag && <span className="m09-week__flag">{flag}</span>}
                           </button>
                         );
                       })}

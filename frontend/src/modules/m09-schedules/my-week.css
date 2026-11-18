@@ -9,7 +9,7 @@
 /* ---------- Layout: the week with registered courses beside it, course details underneath ---------- */
 .m09-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 260px;
   gap: var(--space-4);
   align-items: start;
 }
@@ -35,12 +35,15 @@
 }
 .m09-week {
   display: grid;
-  grid-template-columns: 76px repeat(5, minmax(128px, 1fr));
-  min-width: 740px;
+  /* the five slots share the card's width, so the week fits without scrolling (phones scroll it, below) */
+  grid-template-columns: 52px repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .m09-week { min-width: 600px; }
 }
 .m09-week__corner,
 .m09-week__slot {
-  padding: 12px 10px;
+  padding: 8px 8px;
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border);
 }
@@ -51,13 +54,14 @@
   border-left: 1px solid var(--border);
 }
 .m09-week__slotname {
-  font: 700 11px var(--font-sans);
+  font: 700 10px var(--font-sans);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
 }
 .m09-week__slottime {
-  font: 600 13px var(--font-sans);
+  font: 600 12px var(--font-sans);
+  white-space: nowrap;
   color: var(--text);
 }
 
@@ -66,11 +70,11 @@
   flex-direction: column;
   justify-content: center;
   gap: 4px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-top: 1px solid var(--border);
 }
 .m09-week__dayname {
-  font: 700 14px var(--font-sans);
+  font: 700 13px var(--font-sans);
   color: var(--text);
 }
 /* Today: the whole row tinted, the day name in the brand colour with an accent edge (no pill) */
@@ -86,8 +90,9 @@
   color: var(--primary);
 }
 .m09-week__cell {
-  min-height: 74px;
-  padding: 6px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px;
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
   display: flex;
@@ -99,9 +104,10 @@
   grid-column: 2 / -1;
   display: flex;
   align-items: center;
+  justify-content: center; /* "Day off" in the middle of the row */
   gap: 8px;
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: 30px;
+  padding: 0 12px;
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
   background: repeating-linear-gradient(135deg, var(--surface-alt) 0 10px, var(--surface) 10px 20px);
@@ -112,11 +118,12 @@
 /* A class: course colour, an accent edge, code + session on top, room underneath */
 .m09-week__block {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px 10px 8px 12px;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 8px 5px 9px;
   border: none;
   border-left: 3px solid var(--m09-fg);
   border-radius: var(--radius-sm);
@@ -137,25 +144,43 @@
 .m09-week__block.is-selected {
   box-shadow: 0 0 0 2px var(--m09-fg);
 }
-.m09-week__block.is-clash {
-  padding-top: 5px;
-  padding-bottom: 5px;
+/* advising: the class picked for a change request */
+.m09-week__block.is-picked {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 }
-.m09-week__blocktop {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+.m09-week__flag {
+  font: 700 10.5px var(--font-sans);
+}
+.m09-week__block.is-clash {
+  padding-top: 3px;
+  padding-bottom: 3px;
 }
 .m09-week__code {
-  font: 700 13px var(--font-sans);
+  font: 700 12.5px var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* "Lecture L1 · room" on one line under the code */
+.m09-week__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .m09-week__type {
-  font: 500 12px var(--font-sans);
+  flex: none; /* "Tutorial T01" stays whole; the room shortens first */
+  font: 500 11.5px var(--font-sans);
 }
 .m09-week__room {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: 500 11px var(--font-sans);
   opacity: 0.85;
 }
@@ -352,4 +377,118 @@ button.m09-courses__row:hover {
   gap: 4px;
   font-size: 13px;
   color: var(--muted);
+}
+
+/* ---------- Advising: registered courses as a strip above the week ---------- */
+.m09-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.m09-strip__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.m09-strip__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--space-2);
+}
+.m09-strip__card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  background: var(--surface);
+  box-shadow: inset 0 3px 0 var(--m09-bg);
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.m09-strip__card:hover {
+  border-color: var(--border-strong);
+}
+.m09-strip__card.is-selected {
+  border-color: var(--m09-fg);
+  background: var(--m09-bg);
+}
+.m09-strip__card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m09-strip__top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+.m09-strip__name {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Advising: request a change (beside the week) ---------- */
+.m09-req {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.m09-req__title {
+  font: 700 17px var(--font-sans);
+  color: var(--text);
+}
+.m09-req__note {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font: 400 13px var(--font-sans);
+  color: var(--text);
+  resize: vertical;
+}
+.m09-req__note:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.m09-req__pending {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 13px;
+}
+.m09-req__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+/* Advising: long notes and answers wrap, so the requests table never scrolls sideways */
+.m09-panel .ot-table td {
+  white-space: normal;
+}
+.m09-panel .ot-table td:first-child,
+.m09-panel .ot-table td:nth-child(3),
+.m09-panel .ot-table td:nth-child(4) {
+  white-space: nowrap;
 }

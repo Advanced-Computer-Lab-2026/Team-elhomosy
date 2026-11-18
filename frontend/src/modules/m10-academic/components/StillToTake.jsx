@@ -1,87 +1,80 @@
-import { Badge, Card, CardHeader, DataTable, EmptyState, Note, Tag } from '../../../components/ui';
+import { Badge, EmptyState, Note } from '../../../components/ui';
+import { GradeChip } from './SemesterCards';
 
 /**
- * MODULE 10 (req 54): "Still to take" on the advising student's Academic history (replaces the Remaining tab).
- * Curriculum courses of the major that are neither passed nor in progress, open elective slots and the bachelor
- * project (history.remaining). Courses that must be retaken (never passed, latest attempt failed or unattended)
- * are flagged and listed first.
+ * MODULE 10 (req 54): two tabs of the advising student's Academic history.
+ *  - MandatorySubjects ("Mandatory subjects" tab): courses never passed whose latest attempt failed or was
+ *    unattended (useStudentRecord's mustRetake), as cards.
+ *  - RemainingCourses ("Remaining" tab): the major's curriculum courses that are neither passed nor in progress,
+ *    open elective slots and the bachelor project (history.remaining), or a note when no major is declared yet.
+ *    Mandatory subjects are not repeated there.
  *   remaining   history.remaining = { declared, items }
- *   mustRetake  useStudentRecord's Map courseCode -> latest failed / unattended attempt
+ *   mustRetake  Map courseCode -> latest failed / unattended attempt
  */
-
-function prerequisitesCell(row) {
-  if (row.prerequisitesText) return row.prerequisitesText;
-  if (!row.prerequisites?.length) return <span className="ot-muted">None</span>;
+export function MandatorySubjects({ mustRetake }) {
+  const retakes = [...mustRetake.values()];
   return (
-    <div className="ot-row" style={{ gap: 'var(--space-1)' }}>
-      {row.prerequisites.map((code) => (
-        <Tag key={code}>{code}</Tag>
-      ))}
-    </div>
+      <section className="m10-hist-card" aria-labelledby="m10-retake-title">
+        <div className="m10-hist-card__head">
+          <h3 id="m10-retake-title">Mandatory subjects</h3>
+          {retakes.length > 0 && <Badge tone="danger" dot={false}>{retakes.length}</Badge>}
+        </div>
+        {retakes.length ? (
+          <ul className="m10-hist-courses">
+            {retakes.map((r) => (
+              <li key={r.courseCode} className="m10-hist-course is-failed">
+                <div className="m10-hist-course__top">
+                  <span className="m10-hist-course__code">{r.courseCode}</span>
+                  <GradeChip row={r} />
+                </div>
+                <span className="m10-hist-course__name">{r.displayName ?? r.courseName}</span>
+                <span className="m10-hist-course__meta">
+                  {r.creditHours} credit hours · {r.status === 'unattended' ? 'Unattended' : 'Failed'} in {r.termLabel}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon="checkCircle" title="No mandatory subjects" description="Every course you took is passed or in progress." />
+        )}
+      </section>
   );
 }
 
-export default function StillToTake({ remaining, mustRetake }) {
-  if (!remaining.declared) {
-    return (
-      <Card>
-        <CardHeader title="Still to take" icon="book" />
-        <Note>Your remaining courses will appear once a major is declared.</Note>
-      </Card>
-    );
-  }
-
-  // Must retake first, then the curriculum order the API already gives (semester, courses before electives).
-  const rows = remaining.items
-    .map((r, i) => ({ ...r, retake: r.kind === 'course' ? mustRetake.get(r.courseCode) ?? null : null, position: i }))
-    .sort((a, b) => Number(Boolean(b.retake)) - Number(Boolean(a.retake)) || a.position - b.position);
-  const retakeCount = rows.filter((r) => r.retake).length;
-
+export function RemainingCourses({ remaining, mustRetake }) {
+  const curriculum = (remaining.items ?? []).filter((r) => !(r.kind === 'course' && mustRetake.has(r.courseCode)));
   return (
-    <Card>
-      <div className="ot-col">
-        <CardHeader
-          title="Still to take"
-          icon="book"
-          action={
-            retakeCount > 0 ? (
-              <Badge tone="danger" dot={false}>
-                {retakeCount} must retake
-              </Badge>
-            ) : null
-          }
-        />
-        <DataTable
-          caption="Still to take"
-          rows={rows}
-          rowKey={(r) => `${r.kind}-${r.courseCode}-${r.courseName}`}
-          columns={[
-            { key: 'semester', header: 'Semester', width: 100 },
-            { key: 'courseCode', header: 'Code', width: 120, render: (r) => <span className="ot-mono">{r.courseCode}</span> },
-            {
-              key: 'courseName',
-              header: 'Course',
-              render: (r) => (
-                <span className="m10-rec-course">
-                  <span>{r.courseName}</span>
-                  {r.retake && (
-                    <span className="m10-rec-course__flag">
-                      <Badge tone="danger" dot={false}>
-                        Must retake
-                      </Badge>{' '}
-                      {r.retake.status === 'unattended' ? 'Unattended' : 'Failed'} – {r.retake.termLabel}
-                    </span>
-                  )}
+      <section className="m10-hist-card" aria-labelledby="m10-curriculum-title">
+        <div className="m10-hist-card__head">
+          <h3 id="m10-curriculum-title">Curriculum courses</h3>
+          {remaining.declared && <span className="m10-hist-hint">{curriculum.length} left</span>}
+        </div>
+        {!remaining.declared ? (
+          <Note>Your remaining courses will appear once your major is declared.</Note>
+        ) : curriculum.length ? (
+          <ul className="m10-hist-plain">
+            {curriculum.map((r) => (
+              <li key={`${r.kind}-${r.courseCode}-${r.courseName}`} className="m10-hist-plain__row">
+                <span className="m10-hist-plain__code">{r.courseCode ?? '—'}</span>
+                <span className="m10-hist-plain__main">
+                  <span className="m10-hist-plain__name">{r.courseName}</span>
+                  <span className="m10-hist-plain__sub">
+                    {[
+                      r.semester != null && `Semester ${r.semester}`,
+                      r.prerequisitesText || (r.prerequisites?.length ? `Needs ${r.prerequisites.join(', ')}` : null),
+                      r.offeringSeasons?.length ? `Offered ${r.offeringSeasons.join(', ')}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 </span>
-              ),
-            },
-            { key: 'creditHours', header: 'Credit hours', align: 'right', width: 120 },
-            { key: 'prerequisites', header: 'Prerequisites', render: prerequisitesCell },
-            { key: 'offeringSeasons', header: 'Offering season', render: (r) => (r.offeringSeasons ?? []).join(', ') },
-          ]}
-          empty={<EmptyState icon="checkCircle" title="Nothing left to take" />}
-        />
-      </div>
-    </Card>
+                <span className="m10-hist-plain__hours">{r.creditHours != null ? `${r.creditHours} h` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon="grad" title="Nothing left to take" />
+        )}
+      </section>
   );
 }
