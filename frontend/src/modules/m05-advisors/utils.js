@@ -32,6 +32,14 @@ export const slotStatusLabel = (s) => SLOT_CHANGE_STATUS_LABELS[s] ?? s;
 export const SLOT_TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
 export const slotTypeLabel = (t) => SLOT_TYPE_LABELS[t] ?? t;
 
+/** A group's short name, as students say it: lecture 1 -> "L1", tutorial 7 -> "T7", lab 2 -> "Lab2". */
+const SLOT_PREFIX = { lecture: 'L', tutorial: 'T', lab: 'Lab' };
+export const groupShort = (type, groupNumber) => {
+  if (groupNumber == null || groupNumber === '') return '—';
+  const n = String(groupNumber);
+  return /^[A-Za-z]/.test(n) ? n : `${SLOT_PREFIX[type] ?? ''}${n}`;
+};
+
 /** A group's sessions as short text: "Mon 11:45-13:15 · C7.202, Wed 08:15-09:45 · H1". */
 export const sessionsText = (group) =>
   (group?.sessions ?? []).map((s) => `${s.day.slice(0, 3)} ${s.startTime}–${s.endTime} · ${s.room}`).join(', ');
