@@ -556,3 +556,16 @@
   outline: 2px solid var(--surface);
   outline-offset: 2px;
 }
+
+/* no match yet / send a request first (only two-way matches are listed) */
+.m08-foryou__none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-list);
+  font: 400 13.5px var(--font-sans);
+  color: var(--muted);
+}

@@ -78,10 +78,13 @@ const PREFERENCES = {
 };
 
 // Whole-schedule swap requests (reqs 35-39), so "My swap requests" has data and reqs 36/37 have requests to act on.
-// Ziad's open request lists 7CS2, so 7CS2 students (e.g. Salma Adel) are the ones who can accept it (req 36).
-// Omar Khalil has none on purpose: he is the account to demo submitting one.
+// Only two-way matches are listed (req 36): a request shows to me when it wants MY group and comes from a group I asked
+// for in my own open request. Ziad (7CS1) wants 7CS2 and Salma Adel (7CS2) wants 7CS1, so each sees the other's request
+// and either can accept it (req 37). Omar Khalil (7CS1) has none on purpose: he is the account to demo submitting one;
+// once he asks for 7CS2 he sees Salma's request too.
 const SWAP_REQUESTS = [
   { student: 'Ziad Hisham', desired: ['7CS2', '7CS3'], status: 'Open', daysAgo: 2 },
+  { student: 'Salma Adel', desired: ['7CS1'], status: 'Open', daysAgo: 1 },
   { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Withdrawn', daysAgo: 9, withdrawnDaysAgo: 6 },
   { student: 'Habiba Walid', desired: ['7DMET2', '7DMET3'], status: 'Open', daysAgo: 1 },
 ];

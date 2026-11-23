@@ -136,7 +136,7 @@ export default function SwapGroupsPage() {
   const pastRequests = requests?.items.filter((r) => r.status !== 'Open') ?? [];
   const canChoose = !closed && !openRequest;
   const chosenGroups = groups.filter((g) => chosen.has(g._id));
-  const wantsMine = new Set((available ?? []).map((a) => a.fromGroup.studyGroup)); // groups with a request for my group
+  const wantsMine = new Set((available ?? []).map((a) => a.fromGroup.studyGroup)); // groups with a two-way matching request
 
   const toggle = (id) =>
     setChosen((cur) => {
@@ -313,7 +313,15 @@ export default function SwapGroupsPage() {
             </div>
           )}
 
-          {/* For you: requests that name my group (req 36-37) */}
+          {/* Matches (req 36-37): only requests that want my group AND come from a group I asked for */}
+          {!closed && available && available.length === 0 && (
+            <p className="m08-foryou__none">
+              <Icon name="info" size={15} />
+              {openRequest
+                ? `No match yet. When a student in ${groupsText(openRequest.desiredGroups, ' or ')} asks for your group, their request appears here.`
+                : "Send a swap request with the groups you want. Only requests from those groups that want your group appear here."}
+            </p>
+          )}
           <div ref={requestsRef} className="m08-foryou">
             {(available ?? []).map((a) => (
               <ForYouCard
@@ -385,7 +393,7 @@ export default function SwapGroupsPage() {
                       <div className="m08-gcard__head">
                         <div className="m08-gcard__titles">
                           <span className="m08-gcard__name">{g.studyGroup}</span>
-                          {wantsMine.has(g.studyGroup) && <Badge tone="purple">Also wants your group</Badge>}
+                          {wantsMine.has(g.studyGroup) && <Badge tone="purple">Matches your request</Badge>}
                         </div>
                         <Checkbox
                           checked={isChosen}
@@ -558,10 +566,13 @@ function ForYouCard({ request: a, count, current, currentSummary, toneOf, failed
       <div className="m08-foryou__head">
         <div>
           <span className="m08-foryou__eyebrow">
-            For you · {count} open request{count === 1 ? '' : 's'}
+            Matches your request · {count} match{count === 1 ? '' : 'es'}
           </span>
-          <h2 className="m08-foryou__title">A student in {a.fromGroup.studyGroup} wants your group</h2>
-          <span className="m08-hint">Posted {shortDate(a.submittedAt)}. You won't see who they are.</span>
+          <h2 className="m08-foryou__title">Swap with a student in {a.fromGroup.studyGroup}</h2>
+          <span className="m08-hint">
+            They want your group {current.studyGroup}, and {a.fromGroup.studyGroup} is one of the groups you asked for. Posted{' '}
+            {shortDate(a.submittedAt)}. You won't see who they are.
+          </span>
         </div>
         {failed ? <Badge tone="neutral">No longer available</Badge> : <Badge tone="purple">Open</Badge>}
       </div>
