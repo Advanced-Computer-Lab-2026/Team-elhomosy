@@ -140,3 +140,13 @@ button.ot-tri-option:focus-visible { outline: 2px solid var(--primary); outline-
 .ot-triage__tools { position: relative; }
 .ot-triage__searchrow .ot-fbtn-wrap { position: static; }
 .ot-triage__searchrow .ot-fmenu { top: calc(100% - 6px); left: var(--space-3); right: var(--space-3); width: auto; max-height: min(480px, 62vh); }
+
+/* Filters dropdown open: only the list under it blurs (the rows and the pager), so the dropdown stands out.
+   The request on the right stays sharp. Clicks on the blurred list only close the dropdown. */
+.ot-triage__rows, .ot-triage__pager, .ot-triage__error { transition: filter .18s ease, opacity .18s ease; }
+.ot-triage.is-filtering .ot-triage__rows,
+.ot-triage.is-filtering .ot-triage__pager,
+.ot-triage.is-filtering .ot-triage__error { filter: blur(3px); opacity: .55; pointer-events: none; user-select: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ot-triage__rows, .ot-triage__pager, .ot-triage__error { transition: none; }
+}

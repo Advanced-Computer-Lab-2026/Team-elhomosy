@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import cx from "./cx";
 import useDismiss from "../../hooks/useDismiss";
@@ -165,8 +165,12 @@ export const activeFilterCount = (defs = [], values = {}, extra = []) =>
   defs.filter((d) => (values[d.id] ?? []).length > 0).length + extra.filter((x) => x.summary).length;
 
 /** The "Filters" button and its dropdown. `count` defaults to the number of active filters. */
-export function FilterButton({ defs = [], values = {}, onChange, extra = [], count }) {
+export function FilterButton({ defs = [], values = {}, onChange, extra = [], count, onOpenChange }) {
   const [open, setOpen] = useState(false);
+  // lets the page react while the dropdown is open (the triage lists blur behind it)
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
   const ref = useRef(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(ref, open, close);

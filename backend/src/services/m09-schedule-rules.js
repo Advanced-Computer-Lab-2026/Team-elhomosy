@@ -80,11 +80,13 @@ function orderAttempts(records) {
 
 /**
  * The rule applied to one course's records:
- * { isCandidate, result: 'failed' | 'unattended' | null, whenLabel, attempts, explanation }
+ * { isCandidate, result: 'failed' | 'unattended' | null, whenLabel, attempts, history, explanation }
+ * history: every attempt, oldest first, as [{ label: "Winter makeup (first) 2025/2026", status }] (the removal page draws it).
  */
 function statusFromRecords(records) {
   const attempts = orderAttempts(records);
-  const base = { isCandidate: false, result: null, whenLabel: null, attempts: attempts.length };
+  const history = attempts.map((a) => ({ label: a.label, status: a.status }));
+  const base = { isCandidate: false, result: null, whenLabel: null, attempts: attempts.length, history };
   if (!attempts.length) return { ...base, explanation: "No attempt of this course is on the student's academic record." };
 
   const passed = attempts.find((a) => a.status === 'passed');
@@ -100,6 +102,7 @@ function statusFromRecords(records) {
     result,
     whenLabel: latest.label,
     attempts: attempts.length,
+    history,
     explanation: `${result === 'unattended' ? 'Unattended' : 'Failed'} – ${latest.label}. Failed and unattended courses are mandatory unless an approved removal applies.`,
   };
 }

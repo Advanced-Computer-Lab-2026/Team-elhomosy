@@ -5,7 +5,7 @@ import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import '../../m05-advisors/slot-changes.css';
 import RemovalTriage from '../components/RemovalTriage';
-import { fetchRemovalRequests, fetchRemovalFilterOptions, reasonTypeLabel, REASON_TYPE_LABELS, REMOVAL_STATUSES } from '../removalRequests';
+import { fetchRemovalRequests, fetchRemovalFilterOptions, REASON_TYPE_LABELS, REMOVAL_STATUSES } from '../removalRequests';
 import '../removal-requests.css';
 
 const dayLabel = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -127,7 +127,7 @@ export default function RemovalRequestsPage() {
       renderRow={(r) => ({
         title: r.student?.fullName ?? 'Unknown student',
         meta: timeAgo(r.createdAt),
-        sub: `${r.course?.code ?? ''} · ${reasonTypeLabel(r.reasonType)}${isAdvisor ? '' : ` · ${r.advisor?.fullName ?? ''}`}`,
+        sub: r.course?.code ?? '',
         pending: isPending(r),
       })}
       onPageSizeChange={setFitSize}

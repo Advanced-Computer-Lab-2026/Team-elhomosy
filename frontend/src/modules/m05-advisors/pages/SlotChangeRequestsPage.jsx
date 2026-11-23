@@ -5,7 +5,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { fetchSlotChangeRequests, fetchSlotChangeFilterOptions } from '../api';
 import SlotChangeTriage from '../components/SlotChangeTriage';
-import { SLOT_CHANGE_STATUS_LABELS, slotTypeLabel } from '../utils';
+import { SLOT_CHANGE_STATUS_LABELS, groupShort } from '../utils';
 import '../slot-changes.css';
 
 const dayLabel = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -131,7 +131,7 @@ export default function SlotChangeRequestsPage() {
       renderRow={(r) => ({
         title: r.student?.fullName ?? 'Unknown student',
         meta: timeAgo(r.createdAt),
-        sub: `${r.course?.code ?? ''} ${slotTypeLabel(r.slotType).toLowerCase()} ${r.currentGroup?.groupNumber ?? ''}${r.note ? ` · "${r.note}"` : ''}`,
+        sub: `${r.course?.code ?? ''} · ${groupShort(r.slotType, r.currentGroup?.groupNumber)}`,
         pending: isPending(r),
       })}
       onPageSizeChange={setFitSize}

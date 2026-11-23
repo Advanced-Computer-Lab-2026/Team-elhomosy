@@ -138,6 +138,8 @@ export default function TriageLayout({
   }, [onPageSizeChange, items.length > 0]);
 
   const context = useMemo(() => ({ close: () => onOpen(null) }), [onOpen]);
+  // while the Filters dropdown is open, the list and the request behind it blur
+  const [filtering, setFiltering] = useState(false);
   const pages = pager ? Math.max(1, Math.ceil((pager.total ?? 0) / pager.pageSize)) : 1;
   const first = pager && pager.total ? (pager.page - 1) * pager.pageSize + 1 : 0;
   const last = pager ? Math.min(pager.total ?? 0, pager.page * pager.pageSize) : 0;
@@ -149,7 +151,7 @@ export default function TriageLayout({
 
   return (
     <TriageContext.Provider value={context}>
-      <div className={cx("ot-triage", openId && "has-open")}>
+      <div className={cx("ot-triage", openId && "has-open", filtering && "is-filtering")}>
         <aside className="ot-triage__list" aria-label={title}>
           <div className="ot-triage__head">
             <h1 className="ot-triage__title">{title}</h1>
@@ -160,7 +162,7 @@ export default function TriageLayout({
               {tools}
               <div className="ot-triage__searchrow">
                 {search}
-                {filters && <FilterButton {...filters} count={activeFilters || undefined} />}
+                {filters && <FilterButton {...filters} count={activeFilters || undefined} onOpenChange={setFiltering} />}
               </div>
             </div>
           )}
@@ -394,7 +396,8 @@ export function OptionCards({ options, value, onChange, label }) {
 }
 
 /** A quoted note from the requester ("Student's note: …"). */
-export function Quote({ label, text, emptyText = "No note was added." }) {
+export function Quote({ label, text, emptyText = "No note was added.", hideEmpty = false }) {
+  if (!text && hideEmpty) return null;
   return (
     <p className="ot-tri-quote">
       <span className="ot-tri-quote__label">{label}: </span>
