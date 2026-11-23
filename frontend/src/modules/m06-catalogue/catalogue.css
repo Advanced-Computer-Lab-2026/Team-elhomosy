@@ -1,0 +1,317 @@
+/* Module 6: Course Catalogue page and its course pop-up. Tokens only. */
+
+.m06-courses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* ---------- Toolbar: search (grows), Semester, Major, Filters: one row, same height, wraps ---------- */
+.m06-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m06-toolbar .ot-search {
+  flex: 1 1 320px;
+}
+.m06-tool.is-on {
+  background: var(--accent-soft);
+  border-color: var(--primary);
+}
+.m06-toolbar .ot-fbtn {
+  height: 46px;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-xs);
+  padding: 0 var(--space-4);
+}
+.m06-toolbar .ot-fbtn.is-on,
+.m06-toolbar .ot-fbtn[aria-expanded='true'] {
+  background: var(--accent-soft);
+}
+.m06-toolbar .ot-fmenu {
+  left: auto;
+  right: 0;
+}
+
+/* ---------- Active chips + Clear all, "Showing X of Y courses" on the right ---------- */
+.m06-chiprow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-height: 26px;
+}
+.m06-chiprow__chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.m06-clear {
+  border: none;
+  background: none;
+  padding: 0;
+  font: 600 12px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+}
+.m06-clear:hover {
+  text-decoration: underline;
+}
+.m06-clear:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m06-showing {
+  margin-left: auto;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* long course names wrap instead of widening the table */
+.m06-cell-name {
+  display: block;
+  min-width: 160px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Course pop-up ---------- */
+.m06-course__head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.m06-course__code {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.m06-course__name {
+  font: 700 24px/1.2 var(--font-sans);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.m06-course__meta {
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m06-course .ot-modal__head {
+  align-items: flex-start;
+}
+
+/* spec sheet: label column + value, 1px line between rows, no boxes */
+.m06-spec {
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.m06-spec__row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.m06-spec__label {
+  font: 600 13px/1.5 var(--font-sans);
+  color: var(--muted);
+}
+.m06-spec__value {
+  margin: 0;
+  min-width: 0;
+  font: 400 14px/1.5 var(--font-sans);
+  color: var(--text);
+}
+.m06-muted {
+  color: var(--muted);
+}
+.m06-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* a) each week */
+.m06-hours {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: 360px;
+}
+.m06-hours__box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.m06-hours__box.is-none {
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+.m06-hours__label {
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+}
+.m06-hours__value {
+  font: 700 15px var(--font-sans);
+}
+.m06-hours__box.is-none .m06-hours__value {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* c) offered in */
+.m06-seasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m06-season {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--border-strong);
+  font: 600 12px/1.6 var(--font-sans);
+  color: var(--muted);
+}
+.m06-season.is-on {
+  border: 1px solid var(--primary);
+  background: var(--accent-soft);
+  color: var(--primary);
+}
+
+/* d) prerequisites: code in primary, then the name; a button switches the pop-up to that course */
+.m06-prereq {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.m06-prereq.is-static {
+  cursor: default;
+}
+.m06-prereq__code {
+  flex: none;
+  font-weight: 600;
+  color: var(--primary);
+}
+.m06-prereq__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+button.m06-prereq:hover .m06-prereq__code,
+button.m06-prereq:hover .m06-prereq__name {
+  text-decoration: underline;
+}
+button.m06-prereq:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* footer: Delete on the left; Close + Edit on the right */
+.m06-course__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.m06-course__spacer {
+  flex: 1;
+}
+.ot-btn.m06-course__delete {
+  background: var(--surface);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.ot-btn.m06-course__delete:hover {
+  background: var(--danger-bg);
+}
+
+/* ---------- Phone: full-width pop-up, label above value, footer stacked with the primary on top ---------- */
+@media (max-width: 600px) {
+  .ot-overlay:has(> .m06-course) {
+    padding: 0;
+    align-items: stretch;
+  }
+  .ot-modal.m06-course {
+    max-width: none !important;
+    max-height: 100vh;
+    border-radius: 0;
+    padding: var(--space-4);
+  }
+  .m06-spec__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  .m06-course__foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .m06-course__foot .ot-btn {
+    width: 100%;
+  }
+  .m06-course__spacer {
+    display: none;
+  }
+  .m06-showing {
+    margin-left: 0;
+  }
+}
+
+/* ---------- Courses table: bold mono code, roomier rows, set column widths ---------- */
+.m06-table .ot-table {
+  table-layout: fixed;
+  font-size: 15px;
+}
+.m06-table .ot-table td {
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-4);
+}
+.m06-table .ot-table th:last-child,
+.m06-table .ot-table td:last-child {
+  width: 48px !important; /* the chevron column (DataTable sets 24px inline) */
+}
+.m06-code {
+  font-weight: 700;
+}
+.m06-table .m06-cell-name {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .m06-table .ot-table th:first-child {
+    width: 96px !important;
+  }
+  .m06-table .ot-table th:last-child,
+  .m06-table .ot-table td:last-child {
+    width: 32px !important;
+  }
+  .m06-table .ot-table td {
+    white-space: normal;
+  }
+}

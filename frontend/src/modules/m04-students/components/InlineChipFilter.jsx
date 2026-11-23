@@ -8,10 +8,13 @@ import { useDismiss } from '../../../hooks';
  * the other toolbar controls. Used for the Students page's Student type and Advisor filters.
  *   def:      { id, label, options: [string | { value, label }] }
  *   selected: the chosen values (array)          onChange(values): the new array ([] = Any)
+ *   listAll (optional):   show every chosen value ("9, 10") instead of "9 +1"
+ *   className (optional): extra class on the button (e.g. another page's highlight)
+ * Also used by the Course Catalogue (Module 6) for its Semester and Major filters.
  */
 const optionOf = (o) => (typeof o === 'string' ? { value: o, label: o } : o);
 
-export default function InlineChipFilter({ def, selected = [], onChange }) {
+export default function InlineChipFilter({ def, selected = [], onChange, listAll = false, className }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const close = useCallback(() => setOpen(false), []);
@@ -19,14 +22,21 @@ export default function InlineChipFilter({ def, selected = [], onChange }) {
 
   const options = (def.options ?? []).map(optionOf);
   const labelOf = (v) => options.find((o) => o.value === v)?.label ?? v;
-  const valueLabel = selected.length === 0 ? 'Any' : selected.length > 1 ? `${labelOf(selected[0])} +${selected.length - 1}` : labelOf(selected[0]);
+  const valueLabel =
+    selected.length === 0
+      ? 'Any'
+      : listAll
+        ? options.filter((o) => selected.includes(o.value)).map((o) => o.label).join(', ') || selected.join(', ')
+        : selected.length > 1
+          ? `${labelOf(selected[0])} +${selected.length - 1}`
+          : labelOf(selected[0]);
   const toggle = (value) => onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
 
   return (
     <div className="ot-chipwrap" ref={open ? ref : undefined}>
       <button
         type="button"
-        className={`m04-tool${selected.length ? ' is-on' : ''}`}
+        className={`m04-tool${selected.length ? ' is-on' : ''}${className ? ` ${className}` : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}

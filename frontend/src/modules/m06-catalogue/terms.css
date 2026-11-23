@@ -141,3 +141,292 @@
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
 }
+
+/* ======================================================================================================
+   The selected term in ONE card (TermOverview): header, timeline, then PERIODS and DEADLINES stacked.
+   ====================================================================================================== */
+.m06-term.ot-card {
+  padding: var(--space-6);
+  gap: var(--space-5);
+}
+.m06-term__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+}
+.m06-term__title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.m06-term__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.m06-term__name h2 {
+  margin: 0;
+  font: 700 20px var(--font-sans);
+  color: var(--text);
+}
+.m06-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  font: 600 12px/1.2 var(--font-sans);
+  color: var(--primary);
+  background: var(--accent-soft);
+}
+.m06-term__week {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+.m06-term__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m06-term__divider {
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- timeline ---------- */
+.m06-tl {
+  display: flex;
+  flex-direction: column;
+}
+.m06-tl__today-row {
+  position: relative;
+  height: var(--space-5);
+}
+.m06-tl__today {
+  position: absolute;
+  bottom: var(--space-1);
+  transform: translateX(-50%);
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  color: var(--primary);
+  white-space: nowrap;
+}
+.m06-tl__track {
+  position: relative;
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.m06-tl__passed {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+}
+.m06-tl__today-line {
+  position: absolute;
+  top: calc(-1 * var(--space-2));
+  bottom: calc(-1 * var(--space-2));
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--primary);
+}
+.m06-tl__dot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px solid var(--primary);
+  background: var(--surface);
+}
+.m06-tl__dot.is-passed {
+  background: var(--primary);
+}
+.m06-tl__dot.is-deadline {
+  border-color: var(--warning);
+}
+.m06-tl__dot.is-deadline.is-passed {
+  background: var(--warning);
+}
+.m06-tl__labels {
+  position: relative;
+  margin-top: var(--space-3);
+}
+.m06-tl__label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+.m06-tl__name {
+  font: 600 12px var(--font-sans);
+  color: var(--text);
+}
+.m06-tl__date {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+.m06-tl__label.is-deadline .m06-tl__name,
+.m06-tl__label.is-deadline .m06-tl__date {
+  color: var(--warning);
+}
+
+/* ---------- PERIODS / DEADLINES rows (same style) ---------- */
+.m06-tsection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.m06-tsection__title {
+  margin: 0;
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m06-trows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.m06-trow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.m06-trow:last-child {
+  border-bottom: none;
+}
+.m06-tile {
+  width: 52px;
+  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-list);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+.m06-tile__big {
+  font: 700 20px/1.1 var(--font-sans);
+}
+.m06-tile__small {
+  font: 700 10px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m06-tile--date .m06-tile__big {
+  font-size: 18px;
+}
+.m06-tile--date.is-soon {
+  background: var(--warning-bg);
+  border-color: var(--warning-bg);
+  color: var(--warning);
+}
+.m06-tile--date.is-soon .m06-tile__small {
+  color: var(--warning);
+}
+.m06-tile--date.is-empty {
+  border-style: dashed;
+  background: var(--surface);
+}
+.m06-trow__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.m06-trow__name {
+  font: 700 14px var(--font-sans);
+  color: var(--text);
+}
+.m06-trow__sub {
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m06-trow__when {
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+  text-align: right;
+}
+.m06-trow__when--strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.m06-trow__when.is-soon {
+  font-weight: 600;
+  color: var(--warning);
+}
+.m06-trow__progress {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.m06-bar {
+  display: block;
+  width: 160px;
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+.m06-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+}
+.m06-linkbtn {
+  padding: 0;
+  border: none;
+  background: none;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+}
+.m06-linkbtn:hover {
+  text-decoration: underline;
+}
+.m06-linkbtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ---------- phone: the right part goes under the text ---------- */
+@media (max-width: 600px) {
+  .m06-term.ot-card {
+    padding: var(--space-4);
+  }
+  .m06-trow {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-3);
+    row-gap: var(--space-2);
+  }
+  .m06-trow > :last-child {
+    grid-column: 2;
+    justify-self: start;
+    text-align: left;
+  }
+  .m06-trow__progress {
+    align-items: flex-start;
+  }
+  .m06-bar {
+    width: 160px;
+    max-width: 100%;
+  }
+}

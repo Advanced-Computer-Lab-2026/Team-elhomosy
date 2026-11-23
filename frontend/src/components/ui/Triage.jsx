@@ -29,6 +29,9 @@ import "./triage.css";
  * The filters sit behind one "Filters" button next to the search (with the number of active filters on it); it
  * opens a dropdown with a collapsible section per filter (checkbox lists); active filters show as chips.
  * Phones (≤ 760px) show the list first; opening a request shows it full width with a Back link.
+ * Optional: `tools` = a full-width row above the search (e.g. a term picker); `footer` = text for the list's footer
+ * (e.g. "9 offerings · 2 drafts"), shown instead of "Showing 1–9 of 9", with the page buttons only when there are
+ * more pages. Without them the layout is exactly as before.
  */
 
 const PHONE_QUERY = "(max-width: 760px)";
@@ -113,6 +116,8 @@ export default function TriageLayout({
   pager,
   onPageSizeChange,
   placeholder = "Choose a request on the left to see its details.",
+  tools,
+  footer,
   children,
 }) {
 
@@ -150,8 +155,9 @@ export default function TriageLayout({
             <h1 className="ot-triage__title">{title}</h1>
             {actions}
           </div>
-          {(search || filters) && (
+          {(tools || search || filters) && (
             <div className="ot-triage__tools">
+              {tools}
               <div className="ot-triage__searchrow">
                 {search}
                 {filters && <FilterButton {...filters} count={activeFilters || undefined} />}
@@ -203,7 +209,23 @@ export default function TriageLayout({
             )}
           </div>
 
-          {pager && pager.total > 0 && (
+          {footer != null && (
+            <div className="ot-triage__pager">
+              <span aria-live="polite">{footer}</span>
+              {pager && pages > 1 && (
+                <span className="ot-triage__pager-btns">
+                  <button type="button" aria-label="Previous page" disabled={pager.page <= 1} onClick={() => pager.onChange(pager.page - 1)}>
+                    <Icon name="chevLeft" size={16} />
+                  </button>
+                  <span className="ot-triage__pager-page">Page {pager.page} of {pages}</span>
+                  <button type="button" aria-label="Next page" disabled={pager.page >= pages} onClick={() => pager.onChange(pager.page + 1)}>
+                    <Icon name="chevRight" size={16} />
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
+          {footer == null && pager && pager.total > 0 && (
             <div className="ot-triage__pager">
               <span aria-live="polite">
                 Showing {first}–{last} of {pager.total}
