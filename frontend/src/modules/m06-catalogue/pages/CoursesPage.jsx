@@ -224,18 +224,20 @@ export default function CoursesPage() {
 />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        <SearchBar
-          placeholder="Search by course code or name"
-          value={search}
-          onSearch={(text) => update({ search: text })}
-        />
-
-        <FilterBar
-          filters={FILTERS}
-          values={values}
-          onChange={(next) => update(Object.fromEntries(FILTER_IDS.map((id) => [id, next[id] || []])))}
-          resultLabel={`${total} course${total === 1 ? '' : 's'}`}
-        />
+        {/* search and the Filters button on one row */}
+        <div className="ot-searchrow">
+          <SearchBar
+            placeholder="Search by course code or name"
+            value={search}
+            onSearch={(text) => update({ search: text })}
+          />
+          <FilterBar
+            filters={FILTERS}
+            values={values}
+            onChange={(next) => update(Object.fromEntries(FILTER_IDS.map((id) => [id, next[id] || []])))}
+            resultLabel={`${total} course${total === 1 ? '' : 's'}`}
+          />
+        </div>
 
         {loadError && (
           <Alert tone="danger" title="Could not load the catalogue">

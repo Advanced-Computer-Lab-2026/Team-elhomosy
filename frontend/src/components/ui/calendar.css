@@ -1,0 +1,68 @@
+/* Calendar.jsx: the platform's date picker (filters and forms). Tokens only. */
+
+.ot-cal { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 300px; font-family: var(--font-sans); color: var(--text); }
+
+/* quick picks */
+.ot-cal__quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.ot-cal__chip { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font: 500 12.5px var(--font-sans); color: var(--text); cursor: pointer; transition: border-color .12s ease, background .12s ease; }
+.ot-cal__chip:hover { border-color: var(--border-strong); }
+.ot-cal__chip.is-on { border-color: var(--primary); background: var(--accent-soft); color: var(--nav-active-text); }
+.ot-cal__chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* From → To: which end the next click sets */
+.ot-cal__ends { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; color: var(--muted); }
+.ot-cal__end { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: 600 13px var(--font-sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ot-cal__end small { font: 500 11px var(--font-sans); color: var(--muted); }
+.ot-cal__end.is-next { border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* month header */
+.ot-cal__head { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+.ot-cal__nav { flex: none; }
+.ot-cal__nav { display: inline-grid; place-items: center; width: 32px; height: 32px; border: none; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
+.ot-cal__nav:hover { background: var(--surface-alt); color: var(--text); }
+.ot-cal__title { display: inline-flex; white-space: nowrap; min-width: 0; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: none; border-radius: var(--radius-sm); background: none; font: 700 14px var(--font-sans); color: var(--text); cursor: pointer; }
+.ot-cal__title:hover { background: var(--surface-alt); }
+.ot-cal__title svg { color: var(--muted); transition: transform .15s ease; }
+.ot-cal__title .is-up { transform: rotate(180deg); }
+.ot-cal__nav:focus-visible, .ot-cal__title:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* days */
+.ot-cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 2px; }
+.ot-cal__wd { display: grid; place-items: center; height: 26px; font: 600 11px var(--font-sans); color: var(--muted); }
+.ot-cal__day { position: relative; display: grid; place-items: center; height: 36px; padding: 0; border: none; background: none; font: 500 13px var(--font-sans); color: var(--text); cursor: pointer; }
+.ot-cal__day > span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; transition: background .12s ease, color .12s ease; }
+.ot-cal__day:hover > span { background: var(--surface-alt); }
+.ot-cal__day.is-out { color: var(--muted); opacity: .55; }
+.ot-cal__day.is-today > span { box-shadow: inset 0 0 0 1.5px var(--primary); color: var(--primary); font-weight: 700; }
+.ot-cal__day.is-between { background: var(--accent-soft); }
+.ot-cal__day.is-start { background: linear-gradient(to right, transparent 50%, var(--accent-soft) 50%); }
+.ot-cal__day.is-end { background: linear-gradient(to left, transparent 50%, var(--accent-soft) 50%); }
+.ot-cal__day.is-on > span, .ot-cal__day.is-on:hover > span { background: var(--primary); color: var(--on-primary); box-shadow: none; font-weight: 700; }
+.ot-cal__day:focus-visible { outline: none; }
+.ot-cal__day:focus-visible > span { outline: 2px solid var(--primary); outline-offset: 1px; }
+.ot-cal__day:disabled { cursor: not-allowed; opacity: .3; }
+.ot-cal__day:disabled:hover > span { background: none; }
+
+/* month / year view */
+.ot-cal__months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px 0; }
+.ot-cal__month { height: 40px; border: 1px solid transparent; border-radius: var(--radius-control); background: var(--surface-alt); font: 600 13px var(--font-sans); color: var(--text); cursor: pointer; }
+.ot-cal__month:hover { border-color: var(--border-strong); }
+.ot-cal__month.is-today { border-color: var(--primary); color: var(--primary); }
+.ot-cal__month.is-on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+
+.ot-cal__foot { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--border); }
+.ot-cal__link { padding: 0; border: none; background: none; font: 600 13px var(--font-sans); color: var(--primary); cursor: pointer; }
+.ot-cal__link:hover { text-decoration: underline; }
+
+@media (prefers-reduced-motion: reduce) { .ot-cal__day > span, .ot-cal__title svg { transition: none; } }
+
+/* ---- DateField: the form field that opens the calendar ---- */
+.ot-datefield { position: relative; }
+.ot-datefield__btn { width: 100%; font: 400 14px var(--font-sans); color: var(--text); text-align: left; cursor: pointer; }
+.ot-datefield__btn:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.ot-datefield__btn[aria-expanded="true"] { border-color: var(--primary); }
+.ot-datefield__btn > svg { flex: none; color: var(--muted); }
+.ot-datefield__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-datefield__text.is-empty { color: var(--muted); }
+.ot-datefield__pop { position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; width: 300px; max-width: calc(100vw - 32px); padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface); box-shadow: var(--shadow-popover); }
+.ot-datefield__pop.is-right { left: auto; right: 0; }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { EmptyState, SearchBar, TriageLayout, timeAgo, useTriageSelection, fitPageSize } from "../../../components/ui";
+import { Calendar, EmptyState, SearchBar, TriageLayout, fitPageSize, timeAgo, useTriageSelection } from "../../../components/ui";
 import { useAuth } from "../../../context/AuthContext";
 import { errorMessage } from "../../../api/client";
 import useUrlFilters from "../../../hooks/useUrlFilters";
@@ -90,12 +90,7 @@ export default function GraduationPlansPage() {
                   onClear: () => setFilters({ ...filters, date: [] }),
                   summary: date ? new Date(`${date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "",
                   content: (
-                    <div className="ot-filterdlg__dates">
-                      <label>
-                        Date
-                        <input type="date" value={date} onChange={(e) => setFilters({ ...filters, date: e.target.value ? [e.target.value] : [] })} />
-                      </label>
-                    </div>
+                    <Calendar value={date} onChange={(v) => setFilters({ ...filters, date: v ? [v] : [] })} />
                   ),
                 },
               ],
@@ -113,7 +108,7 @@ export default function GraduationPlansPage() {
         return {
           title: p.student?.fullName ?? "Unknown student",
           meta: timeAgo(p.submittedAt),
-          sub: `${terms} ${terms === 1 ? "term" : "terms"} · ${courses} ${courses === 1 ? "course" : "courses"}${isCoordinator ? ` · ${p.advisor?.fullName ?? ""}` : ` · ${p.status}`}`,
+          sub: `${terms} ${terms === 1 ? "term" : "terms"} · ${courses} ${courses === 1 ? "course" : "courses"}${isCoordinator ? "" : ` · ${p.status}`}`,
           pending: isPending(p),
         };
       }}

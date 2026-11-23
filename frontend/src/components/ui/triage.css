@@ -150,3 +150,20 @@ button.ot-tri-option:focus-visible { outline: 2px solid var(--primary); outline-
 @media (prefers-reduced-motion: reduce) {
   .ot-triage__rows, .ot-triage__pager, .ot-triage__error { transition: none; }
 }
+
+/* DecisionSummary: the decision of a decided request, the same on every request page */
+.ot-tri-decision { display: flex; flex-direction: column; gap: 14px; padding-top: 20px; border-top: 1px solid var(--border); }
+.ot-tri-eyebrow { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ot-tri-strip { display: flex; flex-wrap: wrap; row-gap: 12px; }
+.ot-tri-strip > div { display: flex; flex-direction: column; gap: 6px; padding: 0 22px; border-left: 1px solid var(--border); }
+.ot-tri-strip > div:first-child { padding-left: 0; border-left: 0; }
+.ot-tri-strip small, .ot-tri-answer small { font: 400 12px var(--font-sans); color: var(--muted); }
+.ot-tri-strip b { font: 600 14px var(--font-sans); color: var(--text); }
+.ot-tri-result { display: inline-flex; align-items: center; gap: 8px; font: 700 15px var(--font-sans); }
+.ot-tri-result__icon { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.ot-tri-result.is-ok { color: var(--success); }
+.ot-tri-result.is-ok .ot-tri-result__icon { background: var(--success-bg); }
+.ot-tri-result.is-bad { color: var(--danger); }
+.ot-tri-result.is-bad .ot-tri-result__icon { background: var(--danger-bg); }
+.ot-tri-answer { display: flex; flex-direction: column; gap: 4px; } /* the reply under a decision (not the reply input, .ot-tri-reply) */
+.ot-tri-answer p { margin: 0; font: 400 15px/1.55 var(--font-sans); color: var(--text); }

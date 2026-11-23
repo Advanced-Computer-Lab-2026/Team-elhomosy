@@ -1,7 +1,8 @@
-import { useNavigate } from 'react-router-dom';
+import { Outlet, useNavigate } from 'react-router-dom';
 import { AppShell, Sidebar } from '../ui';
 import { useAuth } from '../../context/AuthContext';
-import { navRoleOf } from '../../config/navigation';
+import { NAV_BY_ROLE, navRoleOf } from '../../config/navigation';
+import NavTrail from './NavTrail';
 
 /**
  * Frame for every signed-in page (Module 1 owns it): shared-ui AppShell + Sidebar.
@@ -26,6 +27,10 @@ export default function AppLayout() {
           onLogout={onLogout}
         />
       }
-    />
+    >
+      {/* remembers where each page was opened from, for the breadcrumbs (hooks/useCameFrom.js) */}
+      <NavTrail items={NAV_BY_ROLE[navRoleOf(user)] ?? []} />
+      <Outlet />
+    </AppShell>
   );
 }

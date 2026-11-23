@@ -82,12 +82,12 @@ const ELECTIVE_SLOTS = [
   { semester: 10, name: "Elective I" },
   { semester: 10, name: "Elective II" },
 ];
-const ELECTIVE_SLOT_HOURS = 4;
+export const ELECTIVE_SLOT_HOURS = 4;
 const ELECTIVE_SLOT_SEASONS = [SEASONS[0], SEASONS[1]]; // Winter, Spring (same as the elective catalogue courses)
 
 // Sprint 1 decision: the bachelor project is defined here only (not in the catalogue) and is ALWAYS remaining.
 // This may change once bachelor-project eligibility (reqs 59, 60) is built.
-const BACHELOR_PROJECT = {
+export const BACHELOR_PROJECT = {
   kind: "bachelor",
   semester: 8,
   courseCode: "—",

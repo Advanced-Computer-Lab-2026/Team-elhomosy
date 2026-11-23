@@ -1,4 +1,4 @@
-import { AcademicRecord, CourseOffering, MandatoryRemovalRequest, SlotChangeRequest, SLOT_CHANGE_STATUSES, ExtraHoursRequest } from '../models/index.js';
+import { AcademicRecord, CourseOffering, MandatoryRemovalRequest, SlotChangeRequest, SLOT_CHANGE_STATUSES, ExtraHoursRequest, SETTLEMENT_STATUSES } from '../models/index.js';
 import { RESULT_SEASONS, SLOT_TYPES } from '../constants/enums.js';
 import { sessionsOverlap } from './offeringRules.js';
 import { getCreditAllowance } from '../utils/advising.js';
@@ -249,13 +249,24 @@ export async function validateSchedule(schedule, student, { session = null } = {
  * [{ type: 'slot_change' | 'extra_hours', message }]: reasons the schedule can't be processed yet, besides
  * validation issues.
  *  - any slot-change request of this schedule is still pending
- *  - the student has an extra-hours request that is pending, or approved but not paid yet
+ *  - the student has an extra-hours request for this term that is pending, or approved but not settled yet (still
+ *    awaiting the payment choice). A deferred, refunded or cancelled one no longer blocks, nor one from another term.
  */
 export async function processBlockers(schedule, { session = null } = {}) {
   const studentId = schedule.student?._id ?? schedule.student;
   const [pendingSlotChanges, extraHours] = await Promise.all([
     SlotChangeRequest.countDocuments({ schedule: schedule._id, status: SLOT_CHANGE_STATUSES.PENDING }).session(session),
-    ExtraHoursRequest.find({ student: studentId, status: { $in: ['pending', 'approved'] } }, 'reference status')
+    ExtraHoursRequest.find(
+      {
+        student: studentId,
+        ...(schedule.term && { $and: [{ $or: [{ term: schedule.term._id ?? schedule.term }, { term: null }] }] }),
+        $or: [
+          { status: 'pending' },
+          { status: 'approved', settlementStatus: { $in: [SETTLEMENT_STATUSES.AWAITING_CHOICE, null] } },
+        ],
+      },
+      'reference status'
+    )
       .session(session)
       .lean(),
   ]);

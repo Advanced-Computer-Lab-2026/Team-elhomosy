@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PageHeader, SearchBar, FilterBar, Pagination, EmptyState, Button, Alert } from '../../../components/ui';
+import { Alert, Button, Calendar, EmptyState, FilterBar, PageHeader, Pagination, SearchBar } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import '../../m05-advisors/slot-changes.css';
@@ -61,35 +61,26 @@ export default function ActivityHistoryPage() {
         actions={<ExportButton onExport={() => downloadActivityHistory(withDayBounds(queryString))} disabled={loading || data.total === 0} />}
       />
 
-      <div style={{ display: 'flex' }}>
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 58-10231), staff name or GUC email" />
-      </div>
-
-      <div className="m05-scr-filters">
-        <FilterBar
-          filters={filterDefs}
-          values={filters}
-          onChange={setFilters}
-          extra={[
-            {
-              id: 'dates',
-              label: 'Date',
-              summary: from || to ? `${from ? dayLabel(from) : '…'} – ${to ? dayLabel(to) : '…'}` : '',
-              content: (
-                <div className="ot-filterdlg__dates">
-                  <label>
-                    From
-                    <input type="date" value={from} max={to || undefined} onChange={(e) => setDates({ from: e.target.value, to })} />
-                  </label>
-                  <label>
-                    To
-                    <input type="date" value={to} min={from || undefined} onChange={(e) => setDates({ from, to: e.target.value })} />
-                  </label>
-                </div>
-              ),
-            },
-          ]}
-        />
+        <div className="m05-scr-filters">
+          <FilterBar
+            filters={filterDefs}
+            values={filters}
+            onChange={setFilters}
+            extra={[
+              {
+                id: 'dates',
+                label: 'Date',
+                summary: from || to ? `${from ? dayLabel(from) : '…'} – ${to ? dayLabel(to) : '…'}` : '',
+                content: (
+                  <Calendar mode="range" value={{ from, to }} onChange={setDates} />
+                ),
+              },
+            ]}
+          />
+        </div>
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}

@@ -1,9 +1,10 @@
-import { ExitExamRequest, GraduationPlan, User } from "../models/index.js";
+import { Course, ExitExamRequest, GraduationPlan, User } from "../models/index.js";
 import { ROLES } from "../constants/enums.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { escapeRegex, paging, toArray } from "../utils/query.js";
 import { notifyGraduationPlanDecided } from "../services/notificationEvents.js";
+import { BACHELOR_PROJECT, ELECTIVE_SLOT_HOURS } from "./m10-academic.controller.js";
 
 const VISIBLE_PLAN_STATUSES = ["Submitted", "Accepted", "Rejected"];
 
@@ -71,7 +72,8 @@ export const listSubmittedGraduationPlans = asyncHandler(async (req, res) => {
 
   const [items, total] = await Promise.all([
     GraduationPlan.find(filter)
-      .select("student advisor status submittedAt terms updatedAt")
+      .select("student advisor status submittedAt terms updatedAt coordinatorNotes exitExamCourse decidedBy decidedAt")
+      .populate("decidedBy", "fullName")
       .populate("student", "fullName email student.studentId student.major")
       .populate("advisor", "fullName email")
       .sort({ submittedAt: -1, createdAt: -1 })
@@ -81,7 +83,7 @@ export const listSubmittedGraduationPlans = asyncHandler(async (req, res) => {
     GraduationPlan.countDocuments(filter),
   ]);
 
-  res.json({ items, total, page, limit });
+  res.json({ items: await withRoad(items), total, page, limit });
 });
 
 const EXIT_EXAM_STATUSES = ["Pending", "Approved", "Rejected"];
@@ -119,7 +121,7 @@ export const listExitExamRequests = asyncHandler(async (req, res) => {
 
   const [items, total] = await Promise.all([
     ExitExamRequest.find(filter)
-      .populate("student", "fullName email student.studentId")
+      .populate("student", "fullName email student.studentId student.major") // major: the student card
       .populate("advisor", "fullName email")
       .populate("decidedBy", "fullName")
       .sort({ createdAt: -1 })
@@ -130,6 +132,56 @@ export const listExitExamRequests = asyncHandler(async (req, res) => {
   ]);
   res.json({ items, total, page, limit });
 });
+
+const normCode = (c) => String(c ?? "").replace(/\s+/g, "").toUpperCase();
+
+/**
+ * The plan as the Coordinator reviews it (req 113): every term with its courses' names and credit hours, and the
+ * student's exit-exam requests (req 108-109), in the same shape as the student's own page (Module 2), so both show the
+ * same road to graduation. Decided plans also carry who decided and when.
+ */
+async function withRoad(plans) {
+  if (!plans.length) return plans;
+  const codes = new Set(plans.flatMap((p) => (p.terms ?? []).flatMap((t) => t.plannedCourses ?? [])).map(normCode));
+  const studentIds = plans.map((p) => p.student?._id).filter(Boolean);
+  const [courses, exams] = await Promise.all([
+    Course.find({}, "code name creditHours").lean(),
+    ExitExamRequest.find({ student: { $in: studentIds } })
+      .sort({ createdAt: -1 })
+      .populate("advisor", "fullName")
+      .populate("decidedBy", "fullName")
+      .lean(),
+  ]);
+  const lookup = new Map(courses.filter((c) => codes.has(normCode(c.code)) || exams.some((e) => normCode(e.courseCode) === normCode(c.code))).map((c) => [normCode(c.code), c]));
+  const view = (code) => {
+    // plan keys that are not catalogue courses: "BACHELOR-PROJECT" and elective slots like "ELECTIVE-9-I"
+    if (code === "BACHELOR-PROJECT") return { code: "Bachelor project", name: `Semester ${BACHELOR_PROJECT.semester}`, creditHours: BACHELOR_PROJECT.creditHours };
+    const slot = /^ELECTIVE-(\d+)-([IVX]+)$/.exec(String(code));
+    if (slot) return { code: `Elective ${slot[2]}`, name: `Semester ${slot[1]} elective`, creditHours: ELECTIVE_SLOT_HOURS };
+    const c = lookup.get(normCode(code));
+    return { code: c?.code ?? code, name: c?.name ?? null, creditHours: c?.creditHours ?? null };
+  };
+  return plans.map((p) => ({
+    ...p,
+    terms: (p.terms ?? []).map((t) => {
+      const list = (t.plannedCourses ?? []).map(view);
+      return { ...t, courses: list, hours: list.reduce((n, c) => n + (c.creditHours ?? 0), 0) };
+    }),
+    exitExams: exams
+      .filter((e) => String(e.student) === String(p.student?._id))
+      .map((e) => ({
+        _id: e._id,
+        course: view(e.courseCode),
+        status: e.status,
+        reason: e.reason || "",
+        requestedBy: e.advisor?.fullName ?? null,
+        requestedAt: e.createdAt,
+        coordinatorNotes: e.status === "Pending" ? "" : e.coordinatorNotes || "",
+        decidedBy: e.decidedBy?.fullName ?? null,
+        decidedAt: e.decidedAt ?? (e.status === "Pending" ? null : e.updatedAt),
+      })),
+  }));
+}
 
 /** Req 111: advisor filter choices are derived only from non-draft plans. */
 export const getGraduationPlanFilterOptions = asyncHandler(
@@ -162,17 +214,32 @@ export const decideGraduationPlan = asyncHandler(async (req, res) => {
   const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
   if (!note) throw new ApiError(400, "A response note is required");
 
+  // Accepted: final. Rejected: the submitted plan stays in the list as a read-only "Rejected" record (with the reply,
+  // who decided and when), and the Advisor gets an editable private-draft copy to correct and resubmit (reqs 106, 113).
+  // The Advisor's plan pages always work on their newest plan, so they open the new draft.
   const plan = await GraduationPlan.findOneAndUpdate(
     { _id: id, status: "Submitted" },
     {
       $set: {
-        status: decision === "Accepted" ? "Accepted" : "Draft",
+        status: decision,
         coordinatorNotes: note,
+        decidedBy: req.user._id,
+        decidedAt: new Date(),
       },
     },
     { new: true, runValidators: true },
   );
   if (!plan) throw new ApiError(404, "Submitted graduation plan not found");
+  if (decision === "Rejected") {
+    await GraduationPlan.create({
+      student: plan.student,
+      advisor: plan.advisor,
+      status: "Draft",
+      terms: plan.terms.map((t) => ({ season: t.season, year: t.year, plannedCourses: [...t.plannedCourses] })),
+      exitExamCourse: plan.exitExamCourse,
+      coordinatorNotes: note, // the plan builder shows it as the Coordinator's feedback
+    });
+  }
 
   await notifyGraduationPlanDecided(plan, req.user);
   res.json({ plan });

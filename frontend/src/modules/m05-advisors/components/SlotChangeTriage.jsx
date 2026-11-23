@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useBackLink } from '../../../hooks/useCameFrom';
 import {
   Button,
   DecisionBar,
@@ -26,13 +27,6 @@ const NOTE_MAX = 500;
 const sessionsLine = (group, rooms = true) =>
   (group?.sessions ?? []).map((s) => `${s.day.slice(0, 3)} ${s.startTime} – ${s.endTime}${rooms ? ` · ${s.room}` : ''}`).join(', ');
 
-const initials = (name = '') =>
-  name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0] ?? '')
-    .join('')
-    .toUpperCase();
 
 /** The student's week: their other classes plus `slot` (the chosen new group dashed, or the current one). */
 function previewSessions(data, slot, isNew) {
@@ -126,6 +120,7 @@ function GroupPicker({ label, placeholder, groups, short, value, onChange }) {
  * Groups use their short names everywhere: T1, L2, Lab3.
  */
 export default function SlotChangeTriage({ id, onDecided }) {
+  const backLink = useBackLink('Slot changes'); // the student page's breadcrumb returns here
   const { user } = useAuth();
   const toast = useToast();
   const isCoordinator = user?.role === 'coordinator';
@@ -216,9 +211,6 @@ export default function SlotChangeTriage({ id, onDecided }) {
   const studentCard = s && (
     <div className="m05-sc-student">
       <div className="m05-sc-student__row">
-        <span className="m05-sc-student__avatar" aria-hidden="true">
-          {initials(s.fullName)}
-        </span>
         <span className="m05-sc-student__text">
           <b>{s.fullName}</b>
           <span>
@@ -226,8 +218,8 @@ export default function SlotChangeTriage({ id, onDecided }) {
           </span>
         </span>
         {studentLink && (
-          <Button size="sm" variant="ghost" as={Link} to={studentLink} iconRight="arrowRight" className="m05-sc-student__link">
-            Profile
+          <Button size="sm" variant="ghost" as={Link} to={studentLink} state={backLink} iconRight="arrowRight" className="m05-sc-student__link">
+            View profile
           </Button>
         )}
       </div>

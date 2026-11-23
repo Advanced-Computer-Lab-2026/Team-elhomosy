@@ -3,6 +3,7 @@ import { Alert, Icon, PageHeader, Spinner } from '../../../components/ui';
 import api, { errorMessage } from '../../../api/client';
 import { fetchMyExitExams, fetchMyGraduationPlan } from '../api';
 import '../graduation-plan.css';
+import GraduationRoad from '../components/GraduationRoad';
 
 /**
  * MODULE 2: Graduation plan (advising students).
@@ -28,12 +29,9 @@ const initials = (name = '') =>
 
 // Within an academic year the terms run Winter, Spring, Summer; each season keeps one colour.
 const SEASON_ORDER = { Winter: 0, Spring: 1, Summer: 2 };
-const SEASON_TONE = { Winter: 2, Spring: 1, Summer: 3 };
 const sortTerms = (terms = []) =>
   [...terms].sort((a, b) => String(a.year).localeCompare(String(b.year)) || (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9));
-const tone = (season) => ({ '--gp-bg': `var(--course-${SEASON_TONE[season] ?? 1}-bg)`, '--gp-fg': `var(--course-${SEASON_TONE[season] ?? 1}-fg)` });
 
-const EXAM_TONE = { Approved: 'is-ok', Rejected: 'is-bad', Pending: 'is-wait' };
 
 /* ------------------------------------------------------------------ header */
 
@@ -104,104 +102,6 @@ function Hero({ plan, terms, exams }) {
   );
 }
 
-/* ------------------------------------------------------------------ exit-exam requests (in the "Now" stop) */
-
-function ExamCard({ r }) {
-  const decided = r.status !== 'Pending';
-  return (
-    <div className={`m02-gp-exam ${EXAM_TONE[r.status] ?? ''}`}>
-      <span className={`m02-gp-pill ${EXAM_TONE[r.status] ?? ''}`}>Exit exam {r.status.toLowerCase()}</span>
-      <span className="m02-gp-exam__course">
-        <b className="m02-gp-mono">{r.course.code}</b>
-        {r.course.name ? ` · ${r.course.name}` : ''}
-      </span>
-      <span className="m02-gp-exam__small">
-        Requested by {r.requestedBy ?? 'your advisor'} · {date(r.requestedAt)}
-      </span>
-      {decided ? (
-        <span className="m02-gp-exam__reply">
-          <span className="m02-gp-exam__small">
-            {r.status} by {r.decidedBy ?? 'the Coordinator'} · {date(r.decidedAt)}
-          </span>
-          {r.coordinatorNotes && <span>"{r.coordinatorNotes}"</span>}
-        </span>
-      ) : (
-        <span className="m02-gp-exam__small">Waiting for the Coordinator's answer.</span>
-      )}
-      {r.status === 'Approved' && <span className="m02-gp-exam__small">So {r.course.code} isn't placed in a term.</span>}
-      {r.status === 'Rejected' && <span className="m02-gp-exam__small">{r.course.code} has to be placed in a term of your plan.</span>}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ the road */
-
-function Road({ terms, nowLabel, exams }) {
-  const last = terms.at(-1);
-  return (
-    <section className="m02-gp-roadcard" aria-labelledby="m02-road-title">
-      <h2 id="m02-road-title" className="m02-gp-roadcard__title">
-        Your road to graduation
-      </h2>
-      {/* now + every term share the width equally, then graduation: the line always reaches the end */}
-      <ol className="m02-gp-road" style={{ gridTemplateColumns: `repeat(${terms.length + 1}, minmax(170px, 1fr)) minmax(140px, 0.8fr)` }}>
-        <li className="m02-gp-stop">
-          <span className="m02-gp-stop__track">
-            <span className="m02-gp-stop__dot is-done">
-              <Icon name="check" size={15} strokeWidth={2.6} />
-            </span>
-            <span className="m02-gp-stop__line is-done" />
-          </span>
-          <b className="m02-gp-stop__name">Now{nowLabel ? ` · ${nowLabel}` : ''}</b>
-          {exams.length ? (
-            exams.map((r) => <ExamCard key={r._id} r={r} />)
-          ) : (
-            <span className="m02-gp-exam__small">No exit-exam request.</span>
-          )}
-        </li>
-
-        {terms.map((t, i) => (
-          <li key={`${t.season}-${t.year}`} className="m02-gp-stop" style={tone(t.season)}>
-            <span className="m02-gp-stop__track">
-              <span className="m02-gp-stop__dot">{i + 1}</span>
-              <span className="m02-gp-stop__line" />
-            </span>
-            <span className="m02-gp-stop__head">
-              <b className="m02-gp-stop__name">
-                {t.season} {t.year}
-              </b>
-              <span>{t.hours ?? 0} h</span>
-            </span>
-            {t.courses.length ? (
-              t.courses.map((c) => (
-                <span key={c.code} className="m02-gp-tile">
-                  <b>
-                    {c.code}
-                    {c.creditHours != null ? ` · ${c.creditHours} h` : ''}
-                  </b>
-                  <span>{c.name ?? ''}</span>
-                </span>
-              ))
-            ) : (
-              <span className="m02-gp-exam__small">No courses in this term</span>
-            )}
-          </li>
-        ))}
-
-        <li className="m02-gp-stop">
-          <span className="m02-gp-stop__track">
-            <span className="m02-gp-stop__dot is-end">
-              <Icon name="grad" size={15} />
-            </span>
-          </span>
-          <b className="m02-gp-stop__name">Graduation</b>
-          <span className="m02-gp-exam__small">After {last ? `${last.season} ${last.year}` : 'your last term'}, once every course is passed.</span>
-        </li>
-      </ol>
-    </section>
-  );
-}
-
 export default function MyGraduationPlanPage() {
   const [plan, setPlan] = useState(null);
   const [exams, setExams] = useState([]);
@@ -251,7 +151,7 @@ export default function MyGraduationPlanPage() {
           <>
             <Hero plan={plan} terms={terms} exams={exams} />
             {plan ? (
-              <Road terms={terms} nowLabel={nowLabel} exams={exams} />
+              <GraduationRoad terms={terms} nowLabel={nowLabel} exams={exams} />
             ) : (
               exams.length > 0 && (
                 <section className="m02-gp-roadcard">

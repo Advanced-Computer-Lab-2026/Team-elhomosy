@@ -1,20 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  CardHeader,
-  EmptyState,
-  Icon,
-  KeyValue,
-  PageHeader,
-  Select,
-  Spinner,
-  Switch,
-  TextField,
-  useToast,
-} from '../../../components/ui';
+import { Alert, Badge, Button, Card, CardHeader, DateField, EmptyState, Icon, KeyValue, PageHeader, Select, Spinner, Switch, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { createTerm, fetchTerms, updateTerm } from '../termsApi.js';
 import TermCard, { MoreTerms } from '../components/TermCard.jsx';
@@ -139,7 +124,7 @@ export default function TermsPage() {
   const isNew = selectedId === NEW;
   const date = (field, label) =>
     editing ? (
-      <TextField label={label} type="date" value={form[field]} onChange={setField(field)} error={fieldErrors[field]} />
+      <DateField label={label} value={form[field] ?? ""} onChange={setField(field)} error={fieldErrors[field]} />
     ) : (
       <KeyValue label={label} value={selectedTerm?.[field] ? formatFull(selectedTerm[field]) : '—'} />
     );

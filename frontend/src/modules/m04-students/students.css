@@ -8,7 +8,7 @@
   flex-wrap: wrap;
 }
 .m04-toolbar .ot-search {
-  flex: 1 1 320px;
+  flex: 1 1 240px; /* small enough that the chips and "More filters" stay on the search's row */
 }
 .m04-toolbar .ot-filterbar {
   flex: none;
@@ -78,52 +78,10 @@
   color: var(--muted);
 }
 
-/* ---------- Rows as white cards (no full-row colour fills) ---------- */
-.m04-students-table .ot-tablewrap {
-  background: transparent;
-  border: none;
-  overflow: visible;
-}
-.m04-students-table .ot-table {
-  border-collapse: separate;
-  border-spacing: 0 8px;
-}
-.m04-students-table .ot-table th {
-  background: transparent;
-  border: none;
-  padding: 0 var(--space-3);
-}
+/* ---------- The table: the shared DataTable look (one card, thin row lines), roomier rows ---------- */
 .m04-students-table .ot-table td {
-  padding: 12px var(--space-3);
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  vertical-align: middle;
-}
-.m04-students-table .ot-table tbody tr:first-child td {
-  border-top: 1px solid var(--border);
-}
-.m04-students-table .ot-table td:first-child {
-  border-left: 1px solid var(--border);
-  border-radius: var(--radius-list) 0 0 var(--radius-list);
-}
-.m04-students-table .ot-table td:last-child {
-  border-right: 1px solid var(--border);
-  border-radius: 0 var(--radius-list) var(--radius-list) 0;
-}
-.m04-students-table .ot-table tr[data-clickable='true']:hover td {
-  background: var(--surface);
-  border-color: var(--border-strong);
-}
-/* Waiting on the coordinator: a faint teal border and a teal edge */
-.m04-students-table .ot-table tr.m04-row--you td {
-  border-color: var(--accent-soft);
-}
-.m04-students-table .ot-table tr.m04-row--you td:first-child {
-  box-shadow: inset 3px 0 0 var(--primary);
-}
-.m04-students-table .ot-table tr.m04-row--you:hover td {
-  border-color: var(--primary);
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 /* Deactivated: the whole row muted */
 .m04-students-table .ot-table tr.m04-row--off td,
@@ -142,31 +100,46 @@
   color: var(--muted);
 }
 
-/* ---------- Workflow status: stepper, blocking step, who it waits on ---------- */
+/* ---------- Workflow: the steps and who it waits on (one line), the blocking step under it ---------- */
 .m04-wf {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   white-space: normal;
-  min-width: 220px;
-  max-width: 340px;
+  min-width: 200px;
+  max-width: 380px;
+}
+.m04-wf__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.m04-wf__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  font: 600 11.5px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m04-wf.is-you .m04-wf__chip {
+  background: var(--accent-soft);
+  color: var(--nav-active-text);
+}
+.m04-wf.is-done .m04-wf__chip {
+  background: var(--success-bg);
+  color: var(--success);
 }
 .m04-wf__step {
-  font-size: 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
   color: var(--text);
 }
-.m04-wf__label {
-  color: var(--muted);
-}
-.m04-wf__wait {
-  font: 600 12px var(--font-sans);
-  color: var(--muted);
-}
-.m04-wf.is-you .m04-wf__wait {
-  color: var(--primary);
-}
-.m04-wf.is-done .m04-wf__wait {
-  font-weight: 500;
+.m04-stepper.m04-stepper {
+  margin: 0;
 }
 
 .m04-stepper {
@@ -230,7 +203,7 @@
 
 /* Row actions: one size (Button sm) and one min-width, so they line up in one column */
 .m04-action {
-  min-width: 150px;
+  min-width: 132px;
   justify-content: center;
 }
 
@@ -422,3 +395,34 @@
 .m04-next__action {
   flex-shrink: 0;
 }
+
+/* Waiting-on tabs (shared underline Tabs) with "Showing N of M" at the right, on one line */
+.m04-tabsrow .ot-tabs { border-bottom: none; }
+.m04-updated { font-size: 13px; color: var(--muted); }
+.m04-wf.is-done .m04-wf__step { color: var(--muted); }
+
+/* Fits the page width (no sideways scroll): text cells may wrap, the email and long names break inside their cell,
+   and the action column stays as narrow as its button */
+.m04-students-table .ot-table td { white-space: normal; }
+.m04-students-table .ot-table td:nth-child(2),
+.m04-students-table .ot-table td:nth-child(5),
+.m04-students-table .ot-table td:last-child { white-space: nowrap; }
+.m04-students-table .ot-namecell__sub { overflow-wrap: anywhere; }
+.m04-students-table .ot-table th,
+.m04-students-table .ot-table td { padding-left: 12px; padding-right: 12px; }
+.m04-students-table .m04-action { min-width: 120px; }
+
+.m04-wf__updated { display: none; font-size: 12px; color: var(--muted); }
+@media (max-width: 1240px) {
+  .m04-students-table .ot-table th:nth-child(5),
+  .m04-students-table .ot-table td:nth-child(5) { display: none; }
+  .m04-wf__updated { display: block; }
+  .m04-wf { min-width: 180px; }
+  .m04-students-table .m04-action { min-width: 0; }
+  .m04-students-table .ot-table th,
+  .m04-students-table .ot-table td { padding-left: 10px; padding-right: 10px; }
+}
+
+/* Next step: every button fills the column, so they all share the width of the longest label and line up */
+.m04-action-cell { display: block; }
+.m04-students-table .m04-action { width: 100%; min-width: 0; }

@@ -78,16 +78,16 @@ export default function AdvisingSchedulesPage() {
     <>
       <PageHeader title="Advising schedules" subtitle={subtitle} />
 
-      <div style={{ display: 'flex' }}>
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), full name or GUC email" />
+        <FilterBar
+          filters={filterDefs}
+          values={filters}
+          onChange={setFilters}
+          resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
+        />
       </div>
-
-      <FilterBar
-        filters={filterDefs}
-        values={filters}
-        onChange={setFilters}
-        resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-      />
 
       {error && <Alert tone="danger">{error}</Alert>}
 

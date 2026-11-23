@@ -4,7 +4,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { errorMessage } from "../../../api/client";
 import useUrlFilters from "../../../hooks/useUrlFilters";
 import { fetchExitExamRequests } from "../api";
-import ExitExamTriage from "../components/ExitExamTriage";
+import ExitExamTriage, { prefetchExitExamDetails } from "../components/ExitExamTriage";
 
 const isPending = (r) => r.status === "Pending";
 
@@ -43,13 +43,14 @@ export default function ExitExamRequestsPage() {
         if (!alive) return;
         setData(res);
         setError("");
+        prefetchExitExamDetails(res.items, isCoordinator); // so opening a request shows it complete at once
       })
       .catch((err) => alive && setError(errorMessage(err)))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
-  }, [queryString, reloadKey]);
+  }, [queryString, reloadKey, isCoordinator]);
 
   const onDecided = useCallback(() => {
     const next = triage.nextAfter();
@@ -71,7 +72,7 @@ export default function ExitExamRequestsPage() {
       renderRow={(r) => ({
         title: r.student?.fullName ?? "Unknown student",
         meta: timeAgo(r.createdAt),
-        sub: `${r.courseCode}${isCoordinator ? ` · ${r.advisor?.fullName ?? ""}` : ` · ${r.status}`}`,
+        sub: `${r.courseCode}${isCoordinator ? "" : ` · ${r.status}`}`,
         pending: isPending(r),
       })}
       pager={{ page, total: data.total, pageSize: fitSize, onChange: setPage }}

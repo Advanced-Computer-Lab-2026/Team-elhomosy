@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useBackLink } from '../../../hooks/useCameFrom';
 import { Button, DecisionBar, DecisionConfirm, Icon, Note, StatusBadge, TriageDetail, TriageMessage, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
@@ -9,15 +10,6 @@ import { scheduleStatusLabel } from '../advisingSchedules';
 const MAKEUPS_ALLOWED = 2;
 const HOURS_LIMIT = 157;
 const ORDINAL = { first: 'First', second: 'Second', third: 'Third' };
-
-const initials = (name) =>
-  (name ?? '')
-    .replace(/^(Dr|Prof|Eng)\.?\s+/i, '')
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0] ?? '')
-    .join('')
-    .toUpperCase();
 
 /**
  * One attempt from the academic record, named the way students say it:
@@ -122,13 +114,14 @@ function AttemptPath({ history, next }) {
 /**
  * MODULE 9 (reqs 68, 69): one mandatory-course removal request in the triage view.
  *   header:  [CSEN 202] Removal request · course, hours, term, sent date · status
- *   student: initials, name, ID · major · semester, View profile
+ *   student: name, ID · major · semester, View profile
  *   reason:  the reason type (with its detail as a tag), the Advisor's words, who wrote it and when
  *   why:     "Failed the exam and the first makeup", the check behind the reason (makeups used / hours), and
  *            every attempt on a path that ends in the step this request asks for
  * The Coordinator approves or rejects a pending one with a REQUIRED reply (req 69); an Advisor sees it read-only.
  */
 export default function RemovalTriage({ id, onDecided }) {
+  const backLink = useBackLink('Removals'); // the student page's breadcrumb returns here
   const canDecide = useAuth().user?.role === 'coordinator';
   const toast = useToast();
   const [request, setRequest] = useState(null);
@@ -251,9 +244,6 @@ export default function RemovalTriage({ id, onDecided }) {
       >
         {/* the student: no card, a line under it */}
         <div className="m09-rm-student">
-          <span className="m09-rm-avatar" aria-hidden="true">
-            {initials(s?.fullName)}
-          </span>
           <span className="m09-rm-student__text">
             <b>{s?.fullName ?? 'Unknown student'}</b>
             <span>
@@ -261,7 +251,7 @@ export default function RemovalTriage({ id, onDecided }) {
             </span>
           </span>
           {studentLink && (
-            <Link className="m09-rm-link" to={studentLink}>
+            <Link className="m09-rm-link" to={studentLink} state={backLink}>
               View profile <Icon name="arrowRight" size={14} />
             </Link>
           )}
@@ -285,9 +275,6 @@ export default function RemovalTriage({ id, onDecided }) {
             <span className="ot-muted">No written reason.</span>
           )}
           <span className="m09-rm-by">
-            <span className="m09-rm-avatar is-dark is-small" aria-hidden="true">
-              {initials(advisorName)}
-            </span>
             <b>{advisorName}</b> · Advisor · {formatDateTime(r.createdAt)}
           </span>
         </section>
@@ -314,9 +301,6 @@ export default function RemovalTriage({ id, onDecided }) {
           <section className="m09-rm-block is-last">
             <span className="m09-rm-eyebrow">Decision</span>
             <span className="m09-rm-by">
-              <span className="m09-rm-avatar is-dark is-small" aria-hidden="true">
-                {initials(r.reviewedBy?.fullName)}
-              </span>
               <b>{r.reviewedBy?.fullName ?? '—'}</b>
               {r.reviewedBy ? ` · ${roleLabel(r.reviewedBy.role)}` : ''} · {formatDateTime(r.reviewedAt)}
             </span>

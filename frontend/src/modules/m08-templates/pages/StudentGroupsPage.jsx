@@ -77,11 +77,11 @@ export default function StudentGroupsPage() {
         }
       />
 
-      <div style={{ display: 'flex' }}>
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
+        <FilterBar filters={filterDefs} values={filters} onChange={setFilters} resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`} />
       </div>
-
-      <FilterBar filters={filterDefs} values={filters} onChange={setFilters} resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`} />
 
       {picked.size > 0 && (
         <div className="ot-row" style={{ justifyContent: 'space-between' }}>

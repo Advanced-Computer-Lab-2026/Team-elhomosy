@@ -180,7 +180,7 @@
 .ot-bell__dot { position: absolute; top: 7px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
 /* Sidebar — 236px open, 72px collapsed, collapse button at the top */
-.ot-sidebar { width: 248px; flex-shrink: 0; height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; background: var(--nav-bg); border-right: 1px solid var(--nav-border); transition: width .18s; }
+.ot-sidebar { width: 256px; flex-shrink: 0; height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; background: var(--nav-bg); border-right: 1px solid var(--nav-border); transition: width .18s; }
 .ot-sidebar--collapsed { width: 72px; }
 .ot-sidebar__top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .ot-sidebar--collapsed .ot-sidebar__top { flex-direction: column; }
@@ -204,6 +204,9 @@
 .ot-navgroup.is-open .ot-navgroup__chev { transform: rotate(180deg); }
 .ot-navgroup__items { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px 20px; padding-left: 8px; border-left: 2px solid var(--nav-border); }
 .ot-navgroup__items .ot-nav__item { min-height: 34px; font-size: 13.5px; }
+/* One line per item: a long label ("Graduation plans") is cut with … instead of wrapping when a count bubble or the
+   bold active state makes it wider */
+.ot-nav__item > span:not(.ot-nav__badge) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ot-navgroup__head .ot-nav__badge--alert { background: var(--accent); color: #ffffff; }
 .ot-nav__item:hover { background: var(--nav-hover); color: var(--text); }
 .ot-nav__item[aria-current="page"] { background: var(--nav-active); color: var(--nav-active-text); font-weight: 600; }
@@ -333,3 +336,19 @@ body.ot-scroll-locked { overflow: hidden; }
 .ot-pill:hover { border-color: var(--primary); }
 .ot-pill[aria-pressed="true"] { background: var(--nav-active); border-color: var(--primary); color: var(--nav-active-text); }
 .ot-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---- Scrollbars (every scroll area): a thin rounded thumb, no track background and no arrow buttons ---- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent; /* keeps the thumb slim and off the edge */
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--muted) 35%, transparent);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+/* Firefox: the standard properties (Chrome / Edge use the rules above) */
+@supports (-moz-appearance: none) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent; }
+}

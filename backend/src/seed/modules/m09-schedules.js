@@ -4,7 +4,8 @@ import { CourseOffering } from '../../models/CourseOffering.js';
 import { validateSchedule, SCHEDULE_STATUS, ISSUE_TYPES } from '../../services/m09-schedule-rules.js';
 import { StudentSchedule } from '../../models/StudentSchedule.js';
 import { MandatoryRemovalRequest } from '../../models/MandatoryRemovalRequest.js';
-import { ExtraHoursRequest } from '../../models/ExtraHoursRequest.js';
+import { ExtraHoursRequest, EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES } from '../../models/ExtraHoursRequest.js';
+import { extraHoursChecks } from '../extraHoursChecks.js';
 import { ScheduleActivity, SCHEDULE_ACTIONS } from '../../models/ScheduleActivity.js';
 import { ROLES, SLOT_TYPES } from '../../constants/enums.js';
 import { assignSlot } from '../../services/seats.js';
@@ -34,7 +35,7 @@ export default async function seedM09(ctx) {
  *    Valid (no prerequisites, none of his failed courses is offered, 10 h): reopen (82), then ready and process again.
  *  - Farida Mostafa: a complete, valid DRAFT (ELCT 301 with lecture, tutorial and lab): ready (80) -> process (81) -> reopen (82).
  *    Her failed CSEN 202 has no offering this term, so it is not a missing mandatory course.
- *  - Mostafa Gamal: a DRAFT with deliberate issues for req 79 (he has no advisor, so only the Coordinator acts on it):
+ *  - Mostafa Gamal: a DRAFT with deliberate issues for req 79 (his advisor or the Coordinator acts on it):
  *      DMET 703       prerequisite DMET 603 not passed
  *      CSEN 503       offering not published, and no groups chosen (missing slots)
  *      MATH 501       its tutorial is chosen to clash with one of his other groups
@@ -60,7 +61,8 @@ const SCHEDULES = [
   {
     student: 'Mostafa Gamal',
     status: 'draft',
-    workflow: { status: 'Draft', blockingStep: null }, // null = keep "Coordinator must assign an advisor"
+    // His extra-hours request EH-0023 (Module 3) waits for the Coordinator (req 6: derived from the open request)
+    workflow: { status: 'Pending Approval', blockingStep: 'Coordinator must decide the extra-hours request' },
     allowClashes: true,
     courses: [
       { code: 'CSEN 501' },
@@ -193,13 +195,24 @@ async function checkAdvisingSchedules(ctx, fail) {
 async function seedExtraHours(ctx) {
   const jana = await User.findOne({ role: ROLES.STUDENT, fullName: 'Jana Tamer' }).lean();
   if (!jana) throw new Error('Module 9 seed (extra hours): student "Jana Tamer" not found');
+  // A complete request like the API makes (req 84): courses, hours, itemized cost, Advisor, eligibility checks and the
+  // Coordinator's approval; the student has not chosen how to pay yet (req 90), which is what blocks processing.
+  const course = ctx.courseByCode['DMET 704'];
+  if (!course) throw new Error('Module 9 seed (extra hours): course DMET 704 not found');
+  const hours = 2; // Jana (semester 7, allowance 28) may add at most 3 hours in total; EH-0024 (Module 3) uses 1
+  await ExtraHoursRequest.deleteMany({ reference: 'EH-0013' });
   await ExtraHoursRequest.create({
     student: jana._id,
-    requestDetails: `4 extra credit hours in ${ctx.currentTerm.season} ${ctx.currentTerm.academicYear}`,
-    amount: 2400,
-    settlementOption: 'wallet',
+    advisor: jana.student?.assignedAdvisor ?? null,
+    term: ctx.currentTerm._id,
     reference: 'EH-0013',
+    requestDetails: `${hours} extra hours for DMET 704`,
+    courses: [{ course: course._id, creditHours: hours, kind: 'new', pricePerHour: EXTRA_HOUR_PRICES.new, subtotal: hours * EXTRA_HOUR_PRICES.new }],
+    amount: hours * EXTRA_HOUR_PRICES.new, // EGP 2,400
+    checks: extraHoursChecks(jana, hours),
     status: 'approved',
+    decision: { by: ctx.coordinator._id, at: new Date(), note: 'Approved: within the 3 hours above the standard allowance.' },
+    settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE,
   });
   const count = await ExtraHoursRequest.countDocuments({ student: jana._id, status: 'approved', reference: 'EH-0013' });
   if (count !== 1) throw new Error(`Module 9 seed (extra hours): expected 1 approved request for Jana, found ${count}`);
@@ -212,8 +225,8 @@ async function seedExtraHours(ctx) {
  * 11 requests: 9 in the current term (Winter 2026/2027) and 2 in the previous term (Spring 2025/2026), so the
  * Coordinator's list can prove it defaults to the current term.
  * Every course is a real mandatory candidate in Module 10's records (never passed, latest attempt failed or
- * unattended), and the advisor is the student's assigned advisor. Mostafa Gamal and Nada Essam have no advisor,
- * so they have no requests. No StudentSchedule is created or changed here.
+ * unattended), and the advisor is the student's assigned advisor. Mostafa Gamal (extra-hours demo) and Nada Essam
+ * (no advisor) have no removal requests. No StudentSchedule is created or changed here.
  *
  * Reason types (sheet: "incorrect mandatory designation due to first- or second-makeup eligibility, or deferral when
  * the student completed more than 157 hours or would otherwise take restricted pairs of CS, Math or Physics courses

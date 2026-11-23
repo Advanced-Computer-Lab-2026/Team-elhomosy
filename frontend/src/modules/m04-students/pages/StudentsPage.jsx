@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { PageHeader, SearchBar, FilterBar, DataTable, Pagination, EmptyState, Button, Alert, SegmentedControl } from '../../../components/ui';
+import { PageHeader, SearchBar, FilterBar, DataTable, Pagination, EmptyState, Button, Alert, Tabs } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -15,7 +15,6 @@ import { fetchStudents, fetchStudentFilterOptions } from '../api';
 import { ACADEMIC_STANDING_LABELS, STUDENT_TYPE_LABELS, studentTypeLabel } from '../utils';
 import { formatDate, majorLabel } from '../../m05-advisors/utils';
 import AssignAdvisorModal from '../../m05-advisors/components/AssignAdvisorModal';
-import InlineChipFilter from '../components/InlineChipFilter';
 import StudentNameCell from '../components/StudentNameCell';
 import WorkflowStepper from '../components/WorkflowStepper';
 import { WAIT, actionFor, daysSince, stepsByWait, waitingOn } from '../workflow';
@@ -26,7 +25,6 @@ const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ 
 const NO_MATCH = '__no_match__'; // a blocking step no student has: the tab and the drawer filter don't overlap
 const TAB_IDS = ['all', WAIT.YOU, WAIT.ADVISOR, WAIT.STUDENT, WAIT.DONE];
 
-const daysText = (n) => (n == null ? '' : n === 0 ? ' · today' : ` · ${n} day${n === 1 ? '' : 's'}`);
 
 /**
  * MODULE 4, Coordinator / Administrator (reqs 6, 7, 8, 9): EVERY GUC student, Normal and Advising, in one list.
@@ -129,14 +127,13 @@ export default function StudentsPage() {
     };
   }, [baseQuery, withTab, optionsReady, refresh]);
 
-  // In the toolbar, never in the drawer
-  const inlineDefs = [
+  // The main two: FilterBar keeps the first two filters outside the Filters button (4+ filters)
+  const mainDefs = [
     { id: 'type', label: 'Student type', options: toOptions(STUDENT_TYPE_LABELS) },
     { id: 'advisor', label: 'Advisor', options: [{ value: 'none', label: 'Unassigned' }, ...options.advisors.map((a) => ({ value: a._id, label: a.fullName }))] },
   ];
-  const inlineIds = inlineDefs.map((d) => d.id);
-  // "More filters": everything else. Its badge counts only these (FilterBar counts the defs it is given).
   const filterDefs = [
+    ...mainDefs,
     { id: 'major', label: 'Major', options: MAJORS.map((m) => ({ value: m, label: majorLabel(m) })), multiple: true },
     { id: 'semester', label: 'Semester', options: options.semesters.map((n) => ({ value: String(n), label: `Semester ${n}` })), multiple: true },
     { id: 'standing', label: 'Academic standing', options: toOptions(ACADEMIC_STANDING_LABELS), multiple: true },
@@ -152,34 +149,20 @@ export default function StudentsPage() {
     { id: 'pendingType', label: 'Pending request', options: toOptions(PENDING_REQUEST_TYPE_LABELS), multiple: true },
   ];
   const hasFilters = Boolean(search) || Object.keys(filters).length > 0 || tab !== 'all';
-  // The drawer's "Clear all" sends {}: keep the toolbar filters, they have their own "Any".
-  const inlineValues = Object.fromEntries(inlineIds.filter((id) => filters[id]).map((id) => [id, filters[id]]));
-  const setDrawerFilters = (next) => setFilters({ ...next, ...inlineValues });
-  const setInlineFilter = (id, values) => setFilters({ ...filters, [id]: values });
 
-  const you = isCoordinator ? 'you' : 'the coordinator';
-  const tabLabel = (id, text) => (
-    <span className="m04-tab">
-      {text}
-      {counts[id] != null && <span className="m04-tab__count">{counts[id]}</span>}
-    </span>
-  );
+  // Waiting-on shortcuts as underline tabs (the shared Tabs), each with its count
   const tabs = [
-    { value: 'all', label: tabLabel('all', 'All') },
-    { value: WAIT.YOU, label: tabLabel(WAIT.YOU, isCoordinator ? 'Waiting on you' : 'On coordinator') },
-    { value: WAIT.ADVISOR, label: tabLabel(WAIT.ADVISOR, 'On advisor') },
-    { value: WAIT.STUDENT, label: tabLabel(WAIT.STUDENT, 'On student') },
-    { value: WAIT.DONE, label: tabLabel(WAIT.DONE, 'Done') },
+    { id: 'all', label: 'All', count: counts.all },
+    { id: WAIT.YOU, label: isCoordinator ? 'Waiting on you' : 'On coordinator', count: counts[WAIT.YOU] },
+    { id: WAIT.ADVISOR, label: 'On advisor', count: counts[WAIT.ADVISOR] },
+    { id: WAIT.STUDENT, label: 'On student', count: counts[WAIT.STUDENT] },
+    { id: WAIT.DONE, label: 'Done', count: counts[WAIT.DONE] },
   ];
 
-  /** The line under the blocking step: who it is waiting on (and since when), or when it was done. */
-  const waitLine = (s) => {
-    const who = waitingOn(s.workflow.blockingStep);
-    if (who === WAIT.DONE) return `Done${s.workflow.updatedAt ? ` · ${formatDate(s.workflow.updatedAt)}` : ''}`;
-    if (who === WAIT.YOU) return `Waiting on ${you}${daysText(daysSince(s.workflow.updatedAt))}`;
-    if (who === WAIT.ADVISOR) return 'Waiting on the advisor';
-    if (who === WAIT.STUDENT) return 'Waiting on the student';
-    return 'In progress';
+  /** "today", "3 days ago" (req 6: last update time); the full date is in the tooltip. */
+  const updatedText = (d) => {
+    const n = daysSince(d);
+    return n == null ? '—' : n === 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`;
   };
 
   const renderAction = (s) => {
@@ -198,7 +181,7 @@ export default function StudentsPage() {
       );
     // the action must not also open the student's page (row click)
     return (
-      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <span className="m04-action-cell" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         {el}
       </span>
     );
@@ -208,17 +191,14 @@ export default function StudentsPage() {
     <>
       <PageHeader title="Students" subtitle="Every GUC student and where they are in the scheduling workflow." />
 
-      {/* Toolbar: search, Student type, Advisor, More filters (all the same height) */}
+      {/* Toolbar: search, then Student type and Advisor outside and the rest in Filters (FilterBar's 4+ rule) */}
       <div className="m04-toolbar">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), full name or GUC email" />
-        {inlineDefs.map((def) => (
-          <InlineChipFilter key={def.id} def={def} selected={filters[def.id] ?? []} onChange={(values) => setInlineFilter(def.id, values)} />
-        ))}
-        <FilterBar filters={filterDefs} values={filters} onChange={setDrawerFilters} title="More filters" />
+        <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
       </div>
 
       <div className="m04-tabsrow">
-        <SegmentedControl label="Show students" options={tabs} value={tab} onChange={setTab} />
+        <Tabs label="Show students" tabs={tabs} value={tab} onChange={setTab} />
         <span className="m04-showing" aria-live="polite">
           {loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
         </span>
@@ -232,9 +212,7 @@ export default function StudentsPage() {
           loading={loading}
           rows={data.items}
           onRowClick={(s) => navigate(`/students/${s._id}`)}
-          rowClassName={(s) =>
-            [waitingOn(s.workflow.blockingStep) === WAIT.YOU && 'm04-row--you', s.isActive === false && 'm04-row--off'].filter(Boolean).join(' ')
-          }
+          rowClassName={(s) => (s.isActive === false ? 'm04-row--off' : '')}
           columns={[
             { key: 'name', header: 'Student', render: (s) => <StudentNameCell name={s.fullName} email={s.email} active={s.isActive !== false} /> },
             { key: 'studentId', header: 'ID', render: (s) => <span className="ot-mono">{s.studentId}</span> },
@@ -244,33 +222,44 @@ export default function StudentsPage() {
               render: (s) => (
                 <span className="m04-program">
                   <span>
-                    {majorLabel(s.major)} · Sem {s.currentSemester} · {studentTypeLabel(s.studentType)}
+                    {majorLabel(s.major)} · Sem {s.currentSemester}
                   </span>
+                  {/* req 6: student type and the assigned Advisor; a Normal student shows nothing extra */}
                   {s.studentType === 'advising' && (
-                    <span className="m04-program__advisor">{s.advisor ? s.advisor.fullName : 'No advisor yet'}</span>
+                    <span className="m04-program__advisor">
+                      {studentTypeLabel(s.studentType)} · {s.advisor ? s.advisor.fullName : 'No advisor yet'}
+                    </span>
                   )}
                 </span>
               ),
             },
             {
               key: 'workflow',
-              header: 'Workflow status',
+              header: 'Workflow · blocking step',
               render: (s) => {
                 const who = waitingOn(s.workflow.blockingStep);
                 return (
                   <span className={`m04-wf is-${who === WAIT.YOU ? 'you' : who === WAIT.DONE ? 'done' : 'others'}`}>
                     <WorkflowStepper student={s} tone={who === WAIT.YOU ? 'you' : 'others'} />
-                    {s.workflow.blockingStep && (
-                      <span className="m04-wf__step">
-                        <span className="m04-wf__label">Blocking step:</span> {s.workflow.blockingStep}
-                      </span>
-                    )}
-                    <span className="m04-wf__wait">{waitLine(s)}</span>
+                    <span className="m04-wf__step" title="Blocking step">
+                      {s.workflow.blockingStep || 'Done, nothing blocking'}
+                    </span>
+                    {/* on narrower screens the Last update column moves here (no sideways scroll) */}
+                    <span className="m04-wf__updated">Updated {updatedText(s.workflow.updatedAt).toLowerCase()}</span>
                   </span>
                 );
               },
             },
-            { key: 'action', header: '', align: 'right', render: renderAction },
+            {
+              key: 'updated',
+              header: 'Last update',
+              render: (s) => (
+                <span className="m04-updated" title={s.workflow.updatedAt ? formatDate(s.workflow.updatedAt) : undefined}>
+                  {updatedText(s.workflow.updatedAt)}
+                </span>
+              ),
+            },
+            { key: 'action', header: 'Next step', render: renderAction },
           ]}
           empty={
             <EmptyState
