@@ -36,7 +36,7 @@ function bachelorFact(eligibility) {
  *                or when it isn't available: those two facts are then left out
  *   showAdvisor  the advisor's name (coordinator view only; an advisor never sees "Advisor: You")
  */
-export default function StudentFactsStrip({ student, eligibility, showAdvisor }) {
+export default function StudentFactsStrip({ student, eligibility, showAdvisor, advisorSince = null }) {
   const isAdvising = student.studentType === 'advising';
   const onProbation = student.academicStanding === 'probation';
   const program = [student.faculty, majorLabel(student.major)].filter(Boolean).join(' · ');
@@ -63,7 +63,12 @@ export default function StudentFactsStrip({ student, eligibility, showAdvisor })
       )}
       {bachelor && <Fact label="Bachelor" value={bachelor.value} note={bachelor.note} />}
       {showAdvisor && isAdvising && (
-        <Fact label="Advisor" value={student.advisor?.fullName ?? 'Unassigned'} tone={student.advisor ? undefined : 'muted'} />
+        <Fact
+          label="Advisor"
+          value={student.advisor?.fullName ?? 'Unassigned'}
+          tone={student.advisor ? undefined : 'muted'}
+          note={advisorSince ? `since ${advisorSince}` : undefined}
+        />
       )}
     </Card>
   );
