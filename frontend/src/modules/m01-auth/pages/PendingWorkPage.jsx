@@ -218,11 +218,12 @@ export default function PendingWorkPage({ embedded = false } = {}) {
         />
       </Card>
 
-      <div style={{ display: 'flex' }}>
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, name or email" />
-      </div>
-      <div className="m01-pw-filters">
-        <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
+        <div className="m01-pw-filters">
+          <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
+        </div>
       </div>
 
       <DataTable

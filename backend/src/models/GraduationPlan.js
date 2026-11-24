@@ -31,6 +31,9 @@ const graduationPlanSchema = new mongoose.Schema(
       default: "Draft",
     },
     coordinatorNotes: { type: String, default: "" },
+    // req 113: the Coordinator who accepted or rejected the plan and when (shown on the request page)
+    decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    decidedAt: { type: Date, default: null },
     submittedAt: { type: Date, default: null },
     exitExamCourse: { type: String, default: null },
     terms: [termSchema],

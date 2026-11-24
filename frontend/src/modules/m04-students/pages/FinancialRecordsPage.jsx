@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { Alert, Button, DataTable, EmptyState, FilterBar, NameCell, PageHeader, Pagination, SearchBar, StatusBadge, Switch } from '../../../components/ui';
+import { Alert, Button, Calendar, DataTable, EmptyState, FilterBar, NameCell, PageHeader, Pagination, SearchBar, StatusBadge, Switch } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { FINANCIAL_STATUS_LABELS } from '../../m03-profile/labels';
 import { downloadFinancialRecords } from '../../m01-auth/api';
 import ExportButton from '../../m01-auth/components/ExportButton';
-import FinancialRecordPanel, { optionLabel } from '../components/FinancialRecordPanel';
+import FinancialRecordPanel from '../components/FinancialRecordPanel';
 import '../financial-records.css';
 
 const FILTER_KEYS = ['settlementOption', 'status', 'date'];
 const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
-const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const recordDate = (r) => r.paidAt ?? r.confirmedAt ?? r.reversal?.at ?? r.createdAt;
 
 const FILTERS = [
   {
@@ -38,7 +36,8 @@ const COLUMNS = [
     render: (r) => (
       <NameCell
         name={r.student?.fullName ?? 'Unknown student'}
-        sub={[r.student?.student?.studentId, r.request?.reference, optionLabel(r), shortDate(recordDate(r))].filter(Boolean).join(' · ')}
+        // the settlement, reference and date are in the record panel on the right (req 101), not repeated here
+        sub={[r.student?.student?.studentId, r.request?.reference].filter(Boolean).join(' · ')}
       />
     ),
   },
@@ -48,7 +47,7 @@ const COLUMNS = [
 
 /**
  * MODULE 4 (reqs 98-102) + Module 1's export (req 127) on one page: every extra-hours payment and deferred charge.
- *  - 98-100: list, search (student ID, request ID, TX- / DC- reference) and filters (settlement option, status, date)
+ *  - 98-100: list, search (student ID, request ID, PAY- / DEF- reference) and filters (settlement option, status, date)
  *  - 101: the open record's details next to the list; 102: refund or cancel it there
  *  - 127: "Export N records (CSV)" downloads exactly the records the search and filters match (every page)
  * Failed and cancelled attempts are hidden by default (switch "Show failed & cancelled attempts", ?attempts=all);
@@ -155,37 +154,32 @@ export default function FinancialRecordsPage() {
       />
 
       <div className="m04-fin-tools">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Student ID, request ID, TX- or DC- reference" />
-        <FilterBar
-          filters={FILTERS}
-          values={filters}
-          onChange={setFilters}
-          extra={[
-            {
-              id: 'date',
-              label: 'Date',
-              summary: date ? new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '',
-              content: (
-                <div className="ot-filterdlg__dates">
-                  <label>
-                    Record date
-                    <input type="date" value={date} onChange={(e) => setFilters({ ...filters, date: e.target.value ? [e.target.value] : [] })} />
-                  </label>
-                </div>
-              ),
-            },
-            {
-              id: 'attempts',
-              label: 'Failed & cancelled attempts',
-              summary: showAttempts ? 'Shown' : '',
-              content: filters.status ? (
-                <span className="ot-fx__empty">The Status filter decides which records show.</span>
-              ) : (
-                <Switch label="Show failed and cancelled payment attempts" checked={showAttempts} onChange={setShowAttempts} />
-              ),
-            },
-          ]}
-        />
+        {/* search and the Filters button on one row */}
+        <div className="ot-searchrow">
+          <SearchBar value={search} onSearch={setSearch} placeholder="Student ID, request ID, PAY- or DEF- reference" />
+          <FilterBar
+            filters={FILTERS}
+            values={filters}
+            onChange={setFilters}
+            extra={[
+              {
+                id: 'date',
+                label: 'Date',
+                summary: date ? new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '',
+                content: (
+                  <Calendar value={date} onChange={(v) => setFilters({ ...filters, date: v ? [v] : [] })} />
+                ),
+              },
+            ]}
+          />
+          {/* changes what the whole list shows (hidden by default), so it stays visible, not inside Filters */}
+          <span
+            className="m04-fin-attempts"
+            title={filters.status ? 'The Status filter decides which records show' : undefined}
+          >
+            <Switch label="Show failed & cancelled attempts" checked={showAttempts && !filters.status} onChange={setShowAttempts} disabled={Boolean(filters.status)} />
+          </span>
+        </div>
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}

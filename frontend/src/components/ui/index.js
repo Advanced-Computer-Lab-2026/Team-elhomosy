@@ -14,6 +14,7 @@ export { default as TextField, PasswordField } from "./TextField";
 export { default as Select } from "./Select";
 export { default as Checkbox } from "./Checkbox";
 export { default as Switch } from "./Switch";
+export { default as Calendar, DateField, formatDay } from "./Calendar";
 export { default as SegmentedControl } from "./SegmentedControl";
 export { default as Tabs } from "./Tabs";
 
@@ -44,6 +45,7 @@ export { default as FileDropzone } from "./FileDropzone";
 export {
   default as TriageLayout,
   TriageDetail,
+  DecisionSummary,
   TriageMessage,
   TriageSection,
   DecisionBar,

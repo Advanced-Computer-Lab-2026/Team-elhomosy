@@ -165,7 +165,7 @@ export default function TriageLayout({
               {tools}
               <div className="ot-triage__searchrow">
                 {search}
-                {filters && <FilterButton {...filters} count={activeFilters || undefined} onOpenChange={setFiltering} />}
+                {filters && <FilterButton {...filters} count={activeFilters || undefined} onOpenChange={setFiltering} iconOnly />}
               </div>
             </div>
           )}
@@ -270,6 +270,51 @@ export default function TriageLayout({
         </section>
       </div>
     </TriageContext.Provider>
+  );
+}
+
+/**
+ * The decision of a decided request, the same on every request page: a summary strip (Result · Decided by · Date,
+ * plus any `extra` cells such as Settlement), then the reply. The result uses the success / danger tokens, like the
+ * status badges. `by` is "You" when the person reading made the decision (pass byMe).
+ *   <DecisionSummary approved by="Dr. Salma Farouk" byMe at="23 Nov 2026" replyLabel="Reply to Dr. Omar Sherif" reply="…" />
+ */
+export function DecisionSummary({ approved, approvedLabel = "Approved", rejectedLabel = "Rejected", by, byMe = false, at, extra = [], replyLabel = "Reply", reply }) {
+  return (
+    <section className="ot-tri-decision" aria-label="Decision">
+      <span className="ot-tri-eyebrow">Decision</span>
+      <div className="ot-tri-strip">
+        <div>
+          <small>Result</small>
+          <span className={cx("ot-tri-result", approved ? "is-ok" : "is-bad")}>
+            <span className="ot-tri-result__icon">
+              <Icon name={approved ? "check" : "x"} size={13} strokeWidth={3} />
+            </span>
+            {approved ? approvedLabel : rejectedLabel}
+          </span>
+        </div>
+        <div>
+          <small>Decided by</small>
+          <b>{byMe ? "You" : by ?? "The Coordinator"}</b>
+        </div>
+        <div>
+          <small>Date</small>
+          <b>{at ?? "—"}</b>
+        </div>
+        {extra.map((x) => (
+          <div key={x.label}>
+            <small>{x.label}</small>
+            <span>{x.value}</span>
+          </div>
+        ))}
+      </div>
+      {reply && (
+        <div className="ot-tri-answer">
+          <small>{replyLabel}</small>
+          <p>“{reply}”</p>
+        </div>
+      )}
+    </section>
   );
 }
 

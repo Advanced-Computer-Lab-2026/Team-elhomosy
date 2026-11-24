@@ -73,16 +73,16 @@ export default function UserAccountsPage() {
       <PageHeader title="User accounts" subtitle="Activate or deactivate any account. Deactivated users cannot log in; their history is kept." />
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <div style={{ display: 'flex' }}>
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by full name, GUC email or student ID" />
+        <FilterBar
+          filters={FILTERS}
+          values={filters}
+          onChange={setFilters}
+          resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
+        />
       </div>
-
-      <FilterBar
-        filters={FILTERS}
-        values={filters}
-        onChange={setFilters}
-        resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-      />
 
       <DataTable
         caption="User accounts"

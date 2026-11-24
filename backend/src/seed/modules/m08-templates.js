@@ -1,5 +1,6 @@
 import { Course, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
 import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
+import { extraHoursChecks, passesChecks } from '../extraHoursChecks.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
 import { env } from '../../config/env.js';
 // Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
@@ -78,27 +79,30 @@ const PREFERENCES = {
 };
 
 // Whole-schedule swap requests (reqs 35-39), so "My swap requests" has data and reqs 36/37 have requests to act on.
-// Ziad's open request lists 7CS2, so 7CS2 students (e.g. Salma Adel) are the ones who can accept it (req 36).
-// Omar Khalil has none on purpose: he is the account to demo submitting one.
+// Only two-way matches are listed (req 36): a request shows to me when it wants MY group and comes from a group I asked
+// for in my own open request. Ziad (7CS1) wants 7CS2 and Salma Adel (7CS2) wants 7CS1, so each sees the other's request
+// and either can accept it (req 37). Omar Khalil (7CS1) has none on purpose: he is the account to demo submitting one;
+// once he asks for 7CS2 he sees Salma's request too.
 const SWAP_REQUESTS = [
   { student: 'Ziad Hisham', desired: ['7CS2', '7CS3'], status: 'Open', daysAgo: 2 },
+  { student: 'Salma Adel', desired: ['7CS1'], status: 'Open', daysAgo: 1 },
   { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Withdrawn', daysAgo: 9, withdrawnDaysAgo: 6 },
   { student: 'Habiba Walid', desired: ['7DMET2', '7DMET3'], status: 'Open', daysAgo: 1 },
 ];
 
 // Extra-hours requests (reqs 83-87, 96), on top of Module 3's EH-0021..EH-0026 (pending / approved / paid / deferred),
 // so the Coordinator's decision filter also has a Rejected and a Withdrawn one. Kinds: repeated EGP 1,000/h, new EGP 800/h.
+// Both are requests the API would accept (req 83: not on probation, at most 3 hours above the standard allowance):
+// `hours` = the extra hours asked for that course. Their eligibility checks are computed when seeding (req 84).
 const EXTRA_HOURS = [
   {
-    reference: 'EH-0027', student: 'Hamza Wael', status: 'rejected', daysAgo: 8,
-    courses: [{ code: 'CSEN 703', kind: 'new' }],
-    note: 'Hamza is on probation (GPA 3.95), so extra hours are not allowed.',
-    checks: { standardAllowance: 18, maxAllowed: 18, requestedHours: 0, onProbation: true, graduatingWithinYear: false },
+    reference: 'EH-0027', student: 'Rana Magdy', status: 'rejected', daysAgo: 8,
+    courses: [{ code: 'DMET 902', kind: 'new', hours: 2 }],
+    note: 'Rejected: DMET 902 needs DMET 703 first, which Rana has not passed yet. Choose another course.',
   },
   {
-    reference: 'EH-0028', student: 'Farida Mostafa', status: 'withdrawn', daysAgo: 5,
-    courses: [{ code: 'CSEN 301', kind: 'repeated' }],
-    checks: { standardAllowance: 34, maxAllowed: 34, requestedHours: 0, onProbation: false, graduatingWithinYear: false },
+    reference: 'EH-0028', student: 'Seif Abdelrahman', status: 'withdrawn', daysAgo: 5,
+    courses: [{ code: 'CSEN 503', kind: 'repeated', hours: 2 }],
   },
 ];
 
@@ -341,12 +345,12 @@ export default async function seed(ctx) {
       console.warn(`  ! Module 8 seed: skipped extra-hours request ${row.reference} (student or course missing)`);
       continue;
     }
-    const items = courses.map((c) => ({
+    const items = courses.map((c, i) => ({
       course: c.course._id,
-      creditHours: c.course.creditHours,
+      creditHours: row.courses[i].hours ?? c.course.creditHours,
       kind: c.kind,
       pricePerHour: EXTRA_HOUR_PRICES[c.kind],
-      subtotal: c.course.creditHours * EXTRA_HOUR_PRICES[c.kind],
+      subtotal: (row.courses[i].hours ?? c.course.creditHours) * EXTRA_HOUR_PRICES[c.kind], // the hours asked for, not the course's credit hours
     }));
     const at = new Date(Date.now() - row.daysAgo * DAY);
     const later = new Date(at.getTime() + DAY);
@@ -355,16 +359,19 @@ export default async function seed(ctx) {
       advisor: student.student.assignedAdvisor,
       term: term._id,
       reference: row.reference,
-      requestDetails: items.map((c, i) => `${c.creditHours} extra hours for ${row.courses[i].code}`).join(', '),
+      requestDetails: items.map((c, i) => `${c.creditHours} extra ${c.creditHours === 1 ? 'hour' : 'hours'} for ${row.courses[i].code}`).join(', '),
       courses: items,
       amount: items.reduce((sum, c) => sum + c.subtotal, 0),
       status: row.status,
-      checks: { ...row.checks, requestedHours: items.reduce((sum, c) => sum + c.creditHours, 0) },
+      checks: extraHoursChecks(student, items.reduce((sum, c) => sum + c.creditHours, 0)), // req 84, same rules as the API
       ...(row.status === 'rejected' && { decision: { by: ctx.coordinator._id, at: later, note: row.note } }),
       ...(row.status === 'withdrawn' && { withdrawnAt: later }),
       createdAt: at,
       updatedAt: later,
     });
+  }
+  for (const d of extraDocs) {
+    if (!passesChecks(d.checks)) console.warn(`  ! Module 8 seed: ${d.reference} breaks the req 83 limits`);
   }
   await ExtraHoursRequest.deleteMany({ reference: { $in: EXTRA_HOURS.map((r) => r.reference) } });
   await ExtraHoursRequest.insertMany(extraDocs, { timestamps: false });

@@ -1078,9 +1078,11 @@ const processedScheduleOf = (studentId, term, session = null) =>
 
 /**
  * GET /swap-requests/available (req 36): the open swap requests the logged-in normal student could accept.
- * A request is shown only when: my current group is one of its desired groups, we have the exact same course-code set,
- * the same term, and both schedules are processed. The requester's identity is never sent: only their group, its
- * complete weekly schedule and their desired groups. Requests whose group I also asked for are "mutual" and come first.
+ * Only two-way matches are shown: the request asks for MY current group AND the requester's group is one of the groups
+ * I asked for in my own open request. With no open request of my own we don't know what I want, so nothing is shown
+ * (`needsOwnRequest: true` tells the page to ask for one first). We also need the exact same course-code set, the same
+ * term, and both schedules processed. The requester's identity is never sent: only their group, its complete weekly
+ * schedule and their desired groups.
  */
 export const getAvailableSwapRequests = asyncHandler(async (req, res) => {
   const term = await resolveTerm();
@@ -1089,17 +1091,19 @@ export const getAvailableSwapRequests = asyncHandler(async (req, res) => {
 
   const mine = await processedScheduleOf(req.user._id, term);
   if (!mine) return res.json({ term: termInfo, items: [] });
+  const myOpen = await SwapRequest.findOne({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN }).lean();
+  if (!myOpen) return res.json({ term: termInfo, items: [], needsOwnRequest: true });
   const myCodes = await courseCodesOf(mine.entries);
 
   const candidates = await SwapRequest.find({
     term: term._id,
     status: SWAP_STATUSES.OPEN,
     student: { $ne: req.user._id },
-    'desiredGroups.template': mine.template._id,
+    'desiredGroups.template': mine.template._id, // they want my group
+    'currentGroup.template': { $in: myOpen.desiredGroups.map((g) => g.template) }, // and I want theirs
   })
     .sort({ createdAt: 1 })
     .lean();
-  const myOpen = await SwapRequest.findOne({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN }).lean();
 
   const items = [];
   for (const r of candidates) {
@@ -1116,17 +1120,16 @@ export const getAvailableSwapRequests = asyncHandler(async (req, res) => {
       yourGroup: { studyGroup: mine.template.studyGroup, groupNumber: mine.template.groupNumber },
       schedule: group ? forStudent(group).entries : [], // the requester's group's complete weekly schedule
       submittedAt: r.createdAt,
-      mutual: Boolean(myOpen?.desiredGroups.some((g) => sameId(g.template, r.currentGroup.template))),
     });
   }
-  items.sort((a, b) => Number(b.mutual) - Number(a.mutual));
-  res.json({ term: termInfo, items });
+  res.json({ term: termInfo, items, needsOwnRequest: false });
 });
 
 /**
  * POST /swap-requests/:id/complete (req 37): the logged-in normal student accepts an open swap request and the two
  * students exchange groups. Immediately before completing, everything is checked again: the deadline, the request is
- * still Open, my group is still one of its desired groups, both schedules are processed in the same term with the exact
+ * still Open, my group is still one of its desired groups, I have my own open request that asks for their group (a
+ * two-way match; that request is completed too), both schedules are processed in the same term with the exact
  * same course-code set, and the requester is still in the group they asked from. Then, in ONE transaction, the request
  * becomes Completed (only if it is still Open, so only the first valid completion wins) and both schedules swap their
  * group, every lecture, tutorial and lab slot. Nothing else changes (the registered courses stay the same).
@@ -1155,6 +1158,11 @@ export const completeSwapRequest = asyncHandler(async (req, res) => {
       const theirs = await processedScheduleOf(request.student, term, session);
       if (!theirs || !sameId(theirs.template._id, request.currentGroup.template)) {
         throw new ApiError(409, "The other student's schedule changed since they asked, so this swap is no longer possible");
+      }
+      // Two-way match only: I must have my own open request that asks for their group
+      const myRequest = await SwapRequest.findOne({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN }).session(session);
+      if (!myRequest || !myRequest.desiredGroups.some((g) => sameId(g.template, theirs.template._id))) {
+        throw new ApiError(403, "Their group is not one of the groups you asked for, so you can't accept this swap");
       }
       // (one at a time: operations inside a transaction must not run in parallel)
       const myCodes = await courseCodesOf(mine.entries, session);
@@ -1190,18 +1198,9 @@ export const completeSwapRequest = asyncHandler(async (req, res) => {
       await User.updateOne({ _id: request.student }, { $set: { 'student.studyGroup': mine.template.studyGroup, ...done } }, { session });
       await User.updateOne({ _id: req.user._id }, { $set: { 'student.studyGroup': theirs.template.studyGroup, ...done } }, { session });
 
-      // My own open request (if any) was made from my old group: it is completed by this swap when it asked for their
-      // group (a mutual match), otherwise it no longer makes sense and is withdrawn.
-      const myOpen = await SwapRequest.findOne({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN }).session(session);
-      if (myOpen) {
-        const mutual = myOpen.desiredGroups.some((g) => sameId(g.template, theirs.template._id));
-        myOpen.set(
-          mutual
-            ? { status: SWAP_STATUSES.COMPLETED, completedAt: now, completedBy: request.student }
-            : { status: SWAP_STATUSES.WITHDRAWN, withdrawnAt: now, withdrawnReason: `You moved to ${theirs.template.studyGroup} by accepting another swap` }
-        );
-        await myOpen.save({ session });
-      }
+      // My own open request asked for their group (checked above), so this swap completes it too
+      myRequest.set({ status: SWAP_STATUSES.COMPLETED, completedAt: now, completedBy: request.student });
+      await myRequest.save({ session });
 
       result = { requester: request.student, from: mine.template.studyGroup, to: theirs.template.studyGroup };
     });

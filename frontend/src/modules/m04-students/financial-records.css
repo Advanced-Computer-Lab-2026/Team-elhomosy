@@ -2,12 +2,16 @@
 
 .m04-fin-tools { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .m04-fin-tools .ot-search { flex: 1 1 100%; }
-.m04-fin-tools .ot-switch { margin-left: auto; font: 500 13px var(--font-sans); color: var(--text); }
+.m04-fin-tools .ot-searchrow { flex: 1 1 100%; } /* the search and its Filters button take the first line */
+/* the "failed & cancelled attempts" switch sits right after the Filters button, on the same row */
+.m04-fin-attempts { display: inline-flex; flex: none; align-items: center; height: 40px; padding: 0 4px; white-space: nowrap; }
+.m04-fin-attempts .ot-switch { font: 500 13px var(--font-sans); color: var(--text); }
+@media (max-width: 560px) { .m04-fin-attempts { flex-basis: 100%; } }
 .m04-fin-date { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); background: var(--surface); font: 600 13px var(--font-sans); color: var(--text); }
 .m04-fin-date.is-set { border-style: solid; border-color: var(--primary); background: var(--accent-soft); color: var(--nav-active-text); }
 .m04-fin-date input { border: none; background: transparent; font: 400 13px var(--font-sans); color: inherit; outline: none; }
 
-.m04-fin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: var(--space-4); align-items: start; }
+.m04-fin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); /* a wider record panel, so its facts read clearly */ gap: var(--space-4); align-items: start; }
 .m04-fin__list .ot-table td { white-space: normal; }
 .m04-fin-nowrap { white-space: nowrap; }
 .m04-fin__list { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -19,9 +23,6 @@
 .m04-fin-panel__title { margin: 2px 0 0; font: 700 20px var(--font-sans); letter-spacing: -.01em; color: var(--text); text-wrap: balance; }
 .m04-fin-panel__sub { font: 500 14px var(--font-sans); color: var(--text); }
 .m04-fin-panel__what { font: 400 13px var(--font-sans); color: var(--muted); }
-.m04-fin-panel__facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 0; padding: 12px 14px; border-radius: var(--radius-control); background: var(--surface-alt); font: 400 13px var(--font-sans); }
-.m04-fin-panel__facts dt { color: var(--muted); }
-.m04-fin-panel__facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .m04-fin-panel__history { display: flex; flex-direction: column; gap: 10px; padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .m04-fin-panel__label { font: 700 13px var(--font-sans); color: var(--text); }
 .m04-fin-timeline { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; font: 400 13px var(--font-sans); }
@@ -37,3 +38,7 @@
   .m04-fin { grid-template-columns: minmax(0, 1fr); }
   .m04-fin-panel { position: static; order: -1; }
 }
+
+/* the refund / cancellation reason under its History step: a quiet callout with a status-coloured edge */
+.m04-fin-timeline__reason { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding: 8px 12px; border-left: 3px solid var(--primary); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--surface-alt); font: 400 13px/1.45 var(--font-sans); color: var(--text); }
+.m04-fin-timeline__reason-label { font: 600 11px var(--font-sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }

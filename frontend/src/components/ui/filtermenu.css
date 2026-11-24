@@ -5,6 +5,9 @@
 .ot-fbtn:hover { border-color: var(--border-strong); }
 .ot-fbtn.is-on, .ot-fbtn[aria-expanded="true"] { border-color: var(--primary); color: var(--primary); }
 .ot-fbtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Icon-only Filters button (request lists): a square the height of the search box; the count sits on its corner */
+.ot-fbtn--icon { position: relative; width: 40px; padding: 0; justify-content: center; }
+.ot-fbtn--icon .ot-fbtn__count { position: absolute; top: -6px; right: -6px; }
 .ot-fbtn__count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font: 700 11px var(--font-sans); }
 
 .ot-fmenu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: 320px; max-width: calc(100vw - 32px); max-height: min(520px, 70vh); overflow-y: auto; padding: var(--space-4) 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface); box-shadow: var(--shadow-popover); text-align: left; }
@@ -73,3 +76,23 @@
 .ot-fx__empty { padding: 6px 10px; font: 400 13px var(--font-sans); color: var(--muted); }
 .ot-fx .ot-filterdlg__dates { padding: 8px 4px 0; border-top: 1px solid var(--border); }
 @media (prefers-reduced-motion: reduce) { .ot-fx__body, .ot-fx__chev, .ot-fx__row { transition: none; } }
+
+/* A search bar with its Filters button on the same row (lists with room for both): the search grows, the button keeps
+   its label and size. On a phone the button drops under the search. */
+.ot-searchrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ot-searchrow > :first-child { flex: 1; min-width: 0; }
+.ot-searchrow > .ot-filterbar, .ot-searchrow > div > .ot-filterbar { flex: none; }
+@media (max-width: 560px) { .ot-searchrow { flex-wrap: wrap; } }
+
+/* ---- inline filters (FilterBar): a pill per filter that opens its options under it ---- */
+.ot-filterbar { flex-wrap: nowrap; }
+.ot-fpill { gap: 6px; padding: 0 12px 0 14px; max-width: 240px; }
+.ot-fpill__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-fpill svg { flex: none; color: var(--muted); }
+.ot-fpill.is-on svg { color: var(--primary); }
+.ot-fpop { width: 316px; padding-bottom: var(--space-3); }
+.ot-fpop__body { padding: 0 var(--space-3); }
+.ot-fpop__body .ot-fx__list { border-top: none; padding-top: 0; }
+/* near the right edge the menu opens leftwards from the pill's right edge, so it never leaves the screen */
+.ot-fpop.is-right { left: auto; right: 0; }
+@media (max-width: 560px) { .ot-filterbar { flex-wrap: wrap; } }

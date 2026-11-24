@@ -7,6 +7,8 @@ import cx from "./cx";
 import { NAV_BY_ROLE } from "../../config/navigation";
 
 const STORAGE_KEY = "ot-sidebar-collapsed";
+// A sidebar click starts a fresh trail: the page shows its own breadcrumbs, not "back to" the last page.
+const NAV_STATE = { nav: true };
 const GROUPS_KEY = "ot-sidebar-open-groups";
 const readOpenGroups = () => {
   try {
@@ -126,6 +128,7 @@ export default function Sidebar({ role, items, user, onLogout, brand = "Schedule
       <Link
         key={item.id}
         to={item.to}
+        state={NAV_STATE}
         aria-current={item.id === activeId ? "page" : undefined}
         className="ot-nav__item"
         title={isCollapsed ? item.label : undefined}
@@ -207,6 +210,7 @@ export default function Sidebar({ role, items, user, onLogout, brand = "Schedule
         <div className="ot-sidebar__user">
           <Link
             to={profileTo}
+            state={NAV_STATE}
             aria-label="My profile"
             title="My profile"
             style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0, textDecoration: "none", color: "inherit" }}

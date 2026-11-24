@@ -150,7 +150,9 @@ export const advisingStudents = [
     studyGroup: "5CS1",
     gpa: 3.3,
     reasons: ["transfer"],
-    advisorIndex: null,
+    // Dr. Ahmed Mansour: his draft (33 h) is beyond his 30 h allowance, so his pending extra-hours request EH-0023
+    // can really be approved (reqs 83, 87). Nada Essam stays unassigned for the req 14 demo.
+    advisorIndex: 0,
   },
   {
     fullName: "Nada Essam",

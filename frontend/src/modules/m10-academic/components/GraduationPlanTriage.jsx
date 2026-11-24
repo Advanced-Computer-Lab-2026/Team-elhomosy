@@ -1,33 +1,61 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useBackLink } from "../../../hooks/useCameFrom";
 import {
   Button,
   DecisionBar,
   DecisionConfirm,
-  KeyValue,
+  DecisionSummary,
   StatusBadge,
   TriageDetail,
   TriageMessage,
   TriageSection,
   useToast,
 } from "../../../components/ui";
-import { errorMessage } from "../../../api/client";
+import api, { errorMessage } from "../../../api/client";
+import { useAuth } from "../../../context/AuthContext";
 import { decideGraduationPlan } from "../api";
+import { majorLabel } from "../../m05-advisors/utils";
+import GraduationRoad, { sortTerms } from "../../m02-notifications/components/GraduationRoad";
+import "../../m05-advisors/slot-changes.css"; // the student card shared with the other request pages
 
-const SEASON_ORDER = { Winter: 0, Spring: 1, Summer: 2 };
 const dateLabel = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
-/** Terms in time order: by academic year, then Winter, Spring, Summer. */
-const sortTerms = (terms = []) =>
-  [...terms].sort((a, b) => String(a.year).localeCompare(String(b.year)) || (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9));
+/** "Winter 2026/2027": the current term, for the road's "Now" stop (loaded once). */
+let currentTermLabel = null;
+function useCurrentTermLabel() {
+  const [label, setLabel] = useState(currentTermLabel);
+  useEffect(() => {
+    if (currentTermLabel) return undefined;
+    let alive = true;
+    api
+      .get("/catalogue/terms/current")
+      .then(({ data }) => {
+        const t = data?.term;
+        currentTermLabel = t ? `${t.season} ${t.academicYear}` : "";
+        if (alive) setLabel(currentTermLabel);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return label;
+}
 
 /**
- * MODULE 10, reqs 110-113: one submitted graduation plan in the triage view: the student, the Advisor and the plan
- * term by term. The Coordinator accepts or rejects a submitted plan with a required reply (rejecting returns it to
- * the Advisor as a draft); an Advisor sees their plan read-only.
+ * MODULE 10, reqs 110-113: one submitted graduation plan in the triage view, laid out like the other request pages:
+ *   the student (the same compact card, with a link to their profile), the plan as a road (Now with the student's
+ *   exit-exam requests, reqs 108-109 -> every planned term with its courses and hours -> Graduation), and the decision.
+ * The Coordinator accepts or rejects a submitted plan with a required reply (req 113): accepting confirms the student
+ * can graduate within one year; rejecting returns it to the Advisor as a private draft (req 106). An Advisor sees the
+ * plans they submitted, read-only (req 110).
  */
 export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided }) {
+  const backLink = useBackLink("Graduation plans"); // the profile's breadcrumb returns here
   const toast = useToast();
+  const { user } = useAuth();
+  const nowLabel = useCurrentTermLabel();
   const [note, setNote] = useState("");
   const [confirm, setConfirm] = useState(null); // 'Accepted' | 'Rejected'
   const [busy, setBusy] = useState(false);
@@ -38,8 +66,9 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
   const s = p.student;
   const pending = p.status === "Submitted";
   const terms = sortTerms(p.terms);
-  const courseCount = terms.reduce((n, t) => n + (t.plannedCourses?.length ?? 0), 0);
-  const academicLink = s?._id ? (isCoordinator ? `/students/${s._id}/academic-history` : `/advising-students/${s._id}/academic-history`) : null;
+  const advisorName = p.advisor?.fullName ?? "the Advisor";
+  const decidedByMe = Boolean(p.decidedBy) && String(p.decidedBy._id) === String(user?._id);
+  const profileLink = s?._id ? (isCoordinator ? `/students/${s._id}` : `/advising-students/${s._id}`) : null;
 
   const ask = (decision) => {
     if (!note.trim()) {
@@ -75,7 +104,7 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
           if (actionError) setActionError("");
         }}
         required
-        placeholder={`Reply to ${p.advisor?.fullName ?? "the Advisor"} (required)`}
+        placeholder={`Reply to ${advisorName} (required)`}
         error={actionError}
       >
         <Button onClick={() => ask("Rejected")}>Reject</Button>
@@ -90,62 +119,75 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
   return (
     <>
       <TriageDetail
-        crumb={`Graduation plans / ${s?.fullName ?? "Plan"}`}
         title={`${s?.fullName ?? "Student"}'s graduation plan`}
-        subtitle={`${terms.length} ${terms.length === 1 ? "term" : "terms"} · ${courseCount} ${courseCount === 1 ? "course" : "courses"} · submitted ${dateLabel(p.submittedAt)}`}
+        subtitle={[
+          isCoordinator ? `sent by ${advisorName}` : null,
+          `submitted ${dateLabel(p.submittedAt)}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         status={<StatusBadge status={p.status} />}
         decision={decision}
       >
-        <TriageSection title="Plan, term by term">
-          {terms.length ? (
-            <div className="ot-tri-terms">
-              {terms.map((t) => (
-                <div key={`${t.season}-${t.year}`} className="ot-tri-term">
-                  <span className="ot-tri-term__name">
-                    {t.season} {t.year}
-                  </span>
-                  <span className="ot-tri-term__courses">
-                    {t.plannedCourses?.length ? (
-                      t.plannedCourses.map((code) => (
-                        <span key={code} className="ot-tri-chip">
-                          {code}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="ot-muted">No courses</span>
-                    )}
-                  </span>
-                </div>
-              ))}
+        {/* the student: the same card as the slot-change, removal and extra-hours requests */}
+        {s && (
+          <div className="m05-sc-student">
+            <div className="m05-sc-student__row">
+              <span className="m05-sc-student__text">
+                <b>{s.fullName}</b>
+                <span>
+                  <span className="ot-mono">{s.student?.studentId ?? "—"}</span>
+                  {s.student?.major ? ` · ${majorLabel(s.student.major)}` : ""}
+                </span>
+              </span>
+              {profileLink && (
+                <Button size="sm" variant="ghost" as={Link} to={profileLink} state={backLink} iconRight="arrowRight" className="m05-sc-student__link">
+                  View profile
+                </Button>
+              )}
             </div>
+          </div>
+        )}
+
+        {/* req 113: the plan the Coordinator decides on, as the student will see it once accepted (req 114) */}
+        <TriageSection>
+          {terms.length ? (
+            <GraduationRoad
+              viewer="staff"
+              title="Road to graduation"
+              nowLabel={nowLabel}
+              exams={p.exitExams ?? []}
+              terms={terms.map((t) => ({
+                season: t.season,
+                year: t.year,
+                hours: t.hours ?? null,
+                courses: t.courses ?? (t.plannedCourses ?? []).map((code) => ({ code, name: null, creditHours: null })),
+              }))}
+            />
           ) : (
             <span className="ot-muted">No terms recorded.</span>
           )}
           {pending && isCoordinator && (
             <span className="ot-muted" style={{ fontSize: 13 }}>
-              Accepting confirms the student is expected to graduate within one year. Rejecting returns the plan to the Advisor as a private draft.
+              Accepting confirms the student can graduate within one year and shows the plan to the student. Rejecting returns it to{" "}
+              {advisorName} as a private draft.
             </span>
           )}
         </TriageSection>
 
-        <TriageSection
-          title="Student"
-          aside={
-            academicLink && (
-              <Button size="sm" variant="ghost" as={Link} to={academicLink} iconRight="arrowRight">
-                Academic history
-              </Button>
-            )
-          }
-        >
-          <div className="ot-tri-panel ot-tri-facts">
-            <KeyValue label="Name" value={s?.fullName ?? "—"} />
-            <KeyValue label="Student ID" value={<span className="ot-mono">{s?.student?.studentId ?? "—"}</span>} />
-            <KeyValue label="Major" value={s?.student?.major ?? "—"} />
-            <KeyValue label="Advisor" value={p.advisor?.fullName ?? "—"} />
-            {!pending && <KeyValue label="Last updated" value={dateLabel(p.updatedAt)} />}
-          </div>
-        </TriageSection>
+        {/* Accepted (or an older Rejected one): the shared decision summary, like the extra-hours requests */}
+        {!pending && (
+          <DecisionSummary
+            approved={p.status === "Accepted"}
+            approvedLabel="Accepted"
+            by={p.decidedBy?.fullName}
+            byMe={decidedByMe}
+            at={dateLabel(p.decidedAt ?? p.updatedAt)}
+            // written from the reader's side: the Coordinator wrote it to the Advisor
+            replyLabel={isCoordinator ? `Reply to ${advisorName}` : `Reply from ${p.decidedBy?.fullName ?? "the Coordinator"}`}
+            reply={p.coordinatorNotes}
+          />
+        )}
       </TriageDetail>
 
       <DecisionConfirm
@@ -159,8 +201,8 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
       >
         <p style={{ margin: 0 }}>
           {confirm === "Accepted"
-            ? `${s?.fullName ?? "The student"} is expected to graduate within one year with this plan.`
-            : `The plan goes back to ${p.advisor?.fullName ?? "the Advisor"} as a private draft for revision.`}
+            ? `${s?.fullName ?? "The student"} is expected to graduate within one year with this plan, and will see it.`
+            : `The plan goes back to ${advisorName} as a private draft for revision.`}
         </p>
         <p style={{ margin: 0 }} className="ot-muted">
           Your reply: "{note.trim()}"

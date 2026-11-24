@@ -5,12 +5,12 @@ import {
   Card,
   CardHeader,
   ConfirmDialog,
+  DateField,
   EmptyState,
   PageHeader,
   Select,
   Spinner,
   Switch,
-  TextField,
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
@@ -161,7 +161,8 @@ export default function TermsPage() {
   };
 
   const isNew = selectedId === NEW;
-  const date = (field, label) => <TextField label={label} type="date" value={form[field]} onChange={setField(field)} error={fieldErrors[field]} />;
+  // the shared calendar field (components/ui/Calendar.jsx) instead of the browser's date input
+  const date = (field, label) => <DateField label={label} value={form[field] ?? ''} onChange={setField(field)} error={fieldErrors[field]} />;
 
   return (
     <>

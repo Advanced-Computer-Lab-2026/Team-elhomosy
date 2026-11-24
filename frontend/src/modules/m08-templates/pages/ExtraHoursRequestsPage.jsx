@@ -4,7 +4,7 @@ import { useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { fetchExtraHoursRequests } from '../api';
-import { DECISIONS, money, settlementOptionLabel } from '../extraHours';
+import { DECISIONS, settlementOptionLabel } from '../extraHours';
 import ExtraHoursTriage from '../components/ExtraHoursTriage';
 import NewExtraHoursModal from '../components/NewExtraHoursModal';
 
@@ -88,7 +88,7 @@ export default function ExtraHoursRequestsPage() {
         renderRow={(r) => ({
           title: r.student?.fullName ?? 'Unknown student',
           meta: timeAgo(r.submittedAt),
-          sub: `${r.reference ?? ''} · ${r.totalHours} h · ${money(r.amount)}${isCoordinator ? ` · ${r.advisor?.fullName ?? ''}` : ` · ${r.decision}`}`,
+          sub: r.reference ?? '', // just the request number (EH-0000); the rest is in the open request
           pending: isPending(r),
         })}
         onPageSizeChange={setFitSize}

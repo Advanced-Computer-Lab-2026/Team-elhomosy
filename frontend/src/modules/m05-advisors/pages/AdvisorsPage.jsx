@@ -62,7 +62,7 @@ export default function AdvisorsPage() {
         columns={[
           { key: 'name', header: 'Advisor', render: (a) => <NameCell name={a.fullName} sub={a.email} /> },
           { key: 'addedAt', header: 'Added on', render: (a) => formatDate(a.addedAt) },
-          { key: 'assignedCount', header: 'Assigned students', align: 'right', render: (a) => a.assignedCount },
+          { key: 'assignedCount', header: 'Assigned students', render: (a) => a.assignedCount },
         ]}
         empty={
           <EmptyState

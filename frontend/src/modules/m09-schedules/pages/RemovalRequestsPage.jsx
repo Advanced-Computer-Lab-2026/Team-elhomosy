@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SearchBar, EmptyState, Button, TriageLayout, useTriageSelection, timeAgo, fitPageSize } from '../../../components/ui';
+import { Button, Calendar, EmptyState, SearchBar, TriageLayout, fitPageSize, timeAgo, useTriageSelection } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
@@ -104,16 +104,7 @@ export default function RemovalRequestsPage() {
             onClear: () => setDates({ from: '', to: '' }),
             summary: from || to ? `${from ? dayLabel(from) : '…'} – ${to ? dayLabel(to) : '…'}` : '',
             content: (
-              <div className="ot-filterdlg__dates">
-                <label>
-                  From
-                  <input type="date" value={from} max={to || undefined} onChange={(e) => setDates({ from: e.target.value, to })} />
-                </label>
-                <label>
-                  To
-                  <input type="date" value={to} min={from || undefined} onChange={(e) => setDates({ from, to: e.target.value })} />
-                </label>
-              </div>
+              <Calendar mode="range" value={{ from, to }} onChange={setDates} />
             ),
           },
         ],

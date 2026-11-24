@@ -51,7 +51,7 @@ function reversalOf(r) {
 
 /**
  * MODULE 4 (req 101) + req 102: the open financial record next to the list. The title already says the amount,
- * status and method, so the panel adds only the student, what was bought, the PayPal transaction, the refund /
+ * status and method, so the panel adds only the student, what was bought, the refund /
  * cancel action (its warning is in the confirmation) and the dated history.
  */
 export default function FinancialRecordPanel({ record: r, onChanged }) {
@@ -70,11 +70,12 @@ export default function FinancialRecordPanel({ record: r, onChanged }) {
   }
 
   const action = reversalOf(r);
-  const studentLine = [r.student?.fullName, r.student?.student?.studentId].filter(Boolean).join(' · ');
   // Oldest first, so it reads as a timeline. A note that only repeats the status ("Paid on PayPal") is left out.
   const history = [...(r.history ?? [])].sort((a, b) => new Date(a.at) - new Date(b.at));
   const usefulNote = (h) => {
     const label = (FINANCIAL_STATUS_LABELS[h.status] ?? h.status).toLowerCase();
+    // the refund / cancellation reason gets its own callout on that step (below)
+    if (h.note && h.note === r.reversal?.reason) return null;
     return h.note && !h.note.toLowerCase().startsWith(label) ? h.note : null;
   };
 
@@ -96,28 +97,12 @@ export default function FinancialRecordPanel({ record: r, onChanged }) {
   return (
     <aside className="m04-fin-panel" aria-label="Financial record">
       <div className="m04-fin-panel__head">
-        <div className="m04-fin-panel__refs ot-mono">{[r.request?.reference, r.reference].filter(Boolean).join(' · ')}</div>
         <h2 className="m04-fin-panel__title">{headline(r)}</h2>
-        {studentLine && <div className="m04-fin-panel__sub">{studentLine}</div>}
+        {/* the request and the transaction or deferred-charge reference (req 101); the student is in the row on the left */}
+        <div className="m04-fin-panel__sub ot-mono">{[r.request?.reference, r.reference].filter(Boolean).join(' · ')}</div>
         {r.request?.requestDetails && <div className="m04-fin-panel__what">{r.request.requestDetails}</div>}
       </div>
 
-      {(r.gatewayTransactionId || r.reversal?.reason) && (
-        <dl className="m04-fin-panel__facts">
-          {r.gatewayTransactionId && (
-            <>
-              <dt>PayPal transaction</dt>
-              <dd className="ot-mono">{r.gatewayTransactionId}</dd>
-            </>
-          )}
-          {r.reversal?.reason && (
-            <>
-              <dt>{r.reversal.kind === 'refund' ? 'Refund reason' : 'Cancellation reason'}</dt>
-              <dd>{r.reversal.reason}</dd>
-            </>
-          )}
-        </dl>
-      )}
 
       {action && (
         <Button variant="primary" block icon={action.url === 'refund' ? 'wallet' : 'x'} onClick={() => setConfirming(true)}>
@@ -136,6 +121,13 @@ export default function FinancialRecordPanel({ record: r, onChanged }) {
                   <b>{FINANCIAL_STATUS_LABELS[h.status] ?? h.status}</b>
                   <span className="m04-fin-timeline__when">{when(h.at)}</span>
                   {usefulNote(h) && <span className="m04-fin-timeline__note">{usefulNote(h)}</span>}
+                  {/* the Coordinator's reason, on the refund / cancellation step it explains (req 102) */}
+                  {r.reversal?.reason && h.status === r.status && i === history.length - 1 && (
+                    <span className="m04-fin-timeline__reason">
+                      <span className="m04-fin-timeline__reason-label">{r.reversal.kind === 'refund' ? 'Reason for the refund' : 'Reason for the cancellation'}</span>
+                      {r.reversal.reason}
+                    </span>
+                  )}
                 </span>
               </li>
             ))}

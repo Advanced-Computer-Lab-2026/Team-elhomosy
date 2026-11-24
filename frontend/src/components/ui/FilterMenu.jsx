@@ -21,7 +21,7 @@ const optionOf = (o) => (typeof o === "string" ? { value: o, label: o } : o);
 const SHORT_LIST = 4; // options shown before "View all…"
 
 /** One filter's options: custom check rows, with a search box and "View all…" when the list is long. */
-function OptionList({ def, values, onToggle }) {
+export function OptionList({ def, values, onToggle }) {
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
   const options = (def.options ?? []).map(optionOf);
@@ -61,7 +61,7 @@ function OptionList({ def, values, onToggle }) {
 }
 
 /** What a closed row shows under its name: "Any", "Normal", "CS, DMET" or "3 selected". */
-function summaryOf(def, values) {
+export function summaryOf(def, values) {
   const chosen = values[def.id] ?? [];
   if (!chosen.length) return "";
   if (chosen.length > 2) return `${chosen.length} selected`;
@@ -69,7 +69,7 @@ function summaryOf(def, values) {
   return chosen.map((v) => opts.find((o) => o.value === v)?.label ?? v).join(", ");
 }
 
-const nextValues = (values, def, value) => {
+export const nextValues = (values, def, value) => {
   const current = values[def.id] ?? [];
   const on = current.includes(value);
   const next = !def.multiple ? (on ? [] : [value]) : on ? current.filter((v) => v !== value) : [...current, value];
@@ -164,8 +164,11 @@ export function ActiveChips({ defs = [], values = {}, onChange, extra = [] }) {
 export const activeFilterCount = (defs = [], values = {}, extra = []) =>
   defs.filter((d) => (values[d.id] ?? []).length > 0).length + extra.filter((x) => x.summary).length;
 
-/** The "Filters" button and its dropdown. `count` defaults to the number of active filters. */
-export function FilterButton({ defs = [], values = {}, onChange, extra = [], count, onOpenChange }) {
+/**
+ * The "Filters" button and its dropdown. `count` defaults to the number of active filters.
+ * iconOnly: just the filter icon (the request lists, where the column is narrow); the label stays for screen readers.
+ */
+export function FilterButton({ defs = [], values = {}, onChange, extra = [], count, onOpenChange, iconOnly = false }) {
   const [open, setOpen] = useState(false);
   // lets the page react while the dropdown is open (the triage lists blur behind it)
   useEffect(() => {
@@ -177,9 +180,17 @@ export function FilterButton({ defs = [], values = {}, onChange, extra = [], cou
   const n = count ?? activeFilterCount(defs, values, extra);
   return (
     <span className="ot-fbtn-wrap" ref={ref}>
-      <button type="button" className={cx("ot-fbtn", n > 0 && "is-on")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button
+        type="button"
+        className={cx("ot-fbtn", n > 0 && "is-on", iconOnly && "ot-fbtn--icon")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={iconOnly ? (n > 0 ? `Filters, ${n} active` : "Filters") : undefined}
+        title={iconOnly ? "Filters" : undefined}
+        onClick={() => setOpen((v) => !v)}
+      >
         <Icon name="filter" size={15} />
-        Filters
+        {!iconOnly && "Filters"}
         {n > 0 && <span className="ot-fbtn__count">{n}</span>}
       </button>
       {open && <FilterMenu onClose={close} defs={defs} values={values} onChange={onChange} extra={extra} />}

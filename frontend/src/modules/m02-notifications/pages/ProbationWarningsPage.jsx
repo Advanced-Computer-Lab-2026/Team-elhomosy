@@ -11,7 +11,6 @@ import {
   PageHeader,
   Pagination,
   SearchBar,
-  Stat,
   useToast,
 } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
@@ -110,7 +109,6 @@ export default function ProbationWarningsPage() {
   };
 
   const hasFilters = Boolean(search) || Object.keys(filters).length > 0;
-  const summary = data.summary;
   const canSend = (row) => isCoordinator && row.warning.status !== 'not_due';
 
   return (
@@ -127,23 +125,16 @@ export default function ProbationWarningsPage() {
         }
       />
 
-      {summary && (
-        <div className="ot-grid ot-grid--3">
-          <Stat label="Warning email sent" value={summary.sent} icon="checkCircle" hint={data.term ? `This term (${data.term})` : undefined} />
-          <Stat label="Due, not sent yet" value={summary.due} icon="clock" hint="2 or more consecutive semesters" />
-          <Stat label="On probation, not due yet" value={summary.notDue} icon="info" hint="First probation semester" />
-        </div>
-      )}
-
-      <div style={{ display: 'flex' }}>
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
+        <FilterBar
+          filters={FILTERS}
+          values={filters}
+          onChange={setFilters}
+          resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
+        />
       </div>
-      <FilterBar
-        filters={FILTERS}
-        values={filters}
-        onChange={setFilters}
-        resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-      />
 
       {error && (
         <Alert tone="danger" title="Could not load probation warnings">
