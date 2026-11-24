@@ -73,11 +73,12 @@ export const NAV_BY_ROLE = {
     extraHours,
     { id: "graduation-plans", label: "Graduation plans", icon: "grad", to: "/graduation-plans", count: total("/academic/graduation-plans", { status: "Submitted" }) }, // reqs 110-113
     { id: "exit-exams", label: "Exit exams", icon: "file", to: "/exit-exams", count: total("/academic/exit-exams", { status: "Pending" }) }, // reqs 108-109
-    section("Scheduling"),
-    { id: "advising-schedules", label: "Advising schedules", icon: "checkCircle", to: "/advising-schedules" }, // reqs 79-82
-    { id: "assign-groups", label: "Assign groups", icon: "layers", to: "/assign-groups" }, // reqs 75-78
-    { id: "templates", label: "Templates", icon: "grid", to: "/templates" }, // reqs 28-29
-    { id: "student-groups", label: "Study groups", icon: "users", to: "/student-groups" }, // req 30
+    section("Normal scheduling"), // in the order the work is done
+    { id: "templates", label: "Templates", icon: "grid", to: "/templates" }, // 1. one timetable per study group (reqs 28-29)
+    { id: "student-groups", label: "Study groups", icon: "users", to: "/student-groups" }, // 2. put students into groups (req 30)
+    section("Advising scheduling"), // in the order the work is done
+    { id: "assign-groups", label: "Assign groups", icon: "layers", to: "/assign-groups" }, // 1. pick lecture/tutorial/lab per course (reqs 75-78)
+    { id: "advising-schedules", label: "Advising schedules", icon: "checkCircle", to: "/advising-schedules" }, // 2. review, mark ready, process (reqs 79-82)
     section("Reminders"),
     probation,
     ...records,
@@ -86,9 +87,9 @@ export const NAV_BY_ROLE = {
     section("Overview"),
     home, // my students, sorted by what needs my action
     section("Students"),
-    { id: "my-students", label: "My students", icon: "users", to: "/advising-students", match: STUDENT_PAGES }, // reqs 50-53
-    { id: "advising-schedules", label: "Advising schedules", icon: "checkCircle", to: "/advising-schedules" }, // reqs 79-82
+    { id: "my-students", label: "Advising students", icon: "users", to: "/advising-students", match: STUDENT_PAGES }, // reqs 50-53
     { id: "assign-groups", label: "Assign groups", icon: "layers", to: "/assign-groups" }, // reqs 75-78
+    { id: "advising-schedules", label: "Advising schedules", icon: "checkCircle", to: "/advising-schedules" }, // reqs 79-82
     section("Requests"),
     slotChanges,
     removals,

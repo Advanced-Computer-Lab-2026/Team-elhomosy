@@ -1,101 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
-import {
-  PageHeader,
-  Card,
-  CardHeader,
-  KeyValue,
-  StatusBadge,
-  Badge,
-  Note,
-  Alert,
-  Spinner,
-  DataTable,
-  Button,
-  ConfirmDialog,
-  Modal,
-  TextField,
-  useToast,
-} from '../../../components/ui';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { PageHeader, Card, Alert, Spinner, Button, ConfirmDialog, Modal, TextField, useToast } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
-import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's weekly grid, reused as is (like MySchedulePage)
+import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's weekly grid (with its optional tag / clashWith)
 import {
   fetchAdvisingSchedule,
   markScheduleReady,
   processAdvisingSchedule,
   reopenAdvisingSchedule,
   REOPEN_REASON_MAX,
-  entriesToWeekSessions,
   scheduleStatusLabel,
-  sessionText,
-  ISSUE_TYPE_LABELS,
-  SLOT_TYPE_LABELS,
-  STANDING_LABELS,
 } from '../advisingSchedules';
-import { formatDateTime, majorLabel } from '../removalRequests';
+import { FactsStrip, ReviewList, reviewCounts, weekSessions } from '../components/ScheduleReview';
+import StudentScheduleSteps, { scheduleStepLinks, studentStepCrumbs } from '../components/StudentScheduleSteps';
 import '../advising-schedules.css';
 
-const LIST_LABEL = 'Advising schedules';
-
-/** One slot of a course in the table: the chosen group (sessions, seats), "Not chosen", or "—" when the course has none. */
-function SlotCell({ slot }) {
-  if (!slot) return <span className="ot-muted">—</span>;
-  if (!slot.group) return <Badge tone="warning">Not chosen</Badge>;
-  const g = slot.group;
-  const over = g.assignedCount > g.maxCapacity;
-  return (
-    <span className="m09-as-slot">
-      <span className="m09-as-slot__title">Group {g.groupNumber}</span>
-      {g.sessions.map((s) => (
-        <span key={`${s.day}-${s.startTime}`} className="m09-as-slot__meta">
-          {sessionText(s)}
-        </span>
-      ))}
-      <span className="m09-as-slot__meta">
-        {over ? <Badge tone="danger">Over capacity</Badge> : null} {g.assignedCount} of {g.maxCapacity} seats
-      </span>
-    </span>
-  );
-}
-
-/** The issues grouped under their type's heading, in the order the backend found them. */
-function IssueList({ issues }) {
-  const groups = [];
-  for (const issue of issues) {
-    let g = groups.find((x) => x.type === issue.type);
-    if (!g) groups.push((g = { type: issue.type, items: [] }));
-    g.items.push(issue);
-  }
-  return (
-    <div className="m09-as-issues">
-      {groups.map((g) => (
-        <div key={g.type} className="m09-as-issues__group">
-          <span className="m09-as-issues__title">
-            {ISSUE_TYPE_LABELS[g.type] ?? g.type} ({g.items.length})
-          </span>
-          <ul className="m09-as-issues__list">
-            {g.items.map((i) => (
-              <li key={i.message}>{i.message}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /**
- * MODULE 9 (reqs 79-82): one advising student's schedule for the current term, with its Ready (80), Process (81) and
- * Reopen (82) actions in the header.
- * Shows the student, every course with its chosen lecture / tutorial / lab groups, the validation issues that block
- * "Ready for Student Review" and processing, and what else blocks processing (pending slot-change requests,
- * unresolved extra hours). Advisors can only open their own students' schedules (the API answers 403 otherwise).
+ * MODULE 9 (reqs 79-82): one advising student's schedule for the current term.
+ *   header  "Advising students › <Name> › Review & process", h1 "Review & process", the one action for the status:
+ *           Draft: (Assign groups) + Mark ready (80) · Ready: Process (81) · Processed: Reopen with a reason (82)
+ *   steps   the student's journey (Choose courses › Assign groups › Review & process), status badge included
+ * ?reopen=1 (the "Reopen draft" button on steps 1 and 2) opens the reopen dialog straight away.
+ *   card    facts strip · Weekly schedule (n courses · x of allowance h) · "Before it can be marked ready /
+ *           processed": the validation issues (79) and processing blockers (81), each with where to fix it
+ * Advisors can only open their own students' schedules (the API answers 403 otherwise).
  */
 export default function AdvisingScheduleDetailsPage() {
   const { id } = useParams();
-  const location = useLocation();
-  // The breadcrumb goes back to the list with the same search / filters / page it had when this schedule was opened.
-  const LIST = { label: LIST_LABEL, to: `/advising-schedules${location.state?.listSearch ?? ''}` };
+  const { user } = useAuth();
   const toast = useToast();
   const [schedule, setSchedule] = useState(null);
   const [error, setError] = useState('');
@@ -104,6 +37,8 @@ export default function AdvisingScheduleDetailsPage() {
   const [actionError, setActionError] = useState('');
   const [reason, setReason] = useState(''); // req 82
   const [reasonError, setReasonError] = useState('');
+  const [params, setParams] = useSearchParams();
+  const wantsReopen = params.get('reopen') === '1';
 
   const openReopen = () => {
     setReason('');
@@ -151,12 +86,31 @@ export default function AdvisingScheduleDetailsPage() {
     return load();
   }, [load]);
 
+  // ?reopen=1: open the existing reopen dialog once the schedule is here (only if it may be reopened)
+  const canReopen = Boolean(schedule?.validation?.canReopen);
+  useEffect(() => {
+    if (!wantsReopen || !schedule) return;
+    if (canReopen) openReopen();
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('reopen');
+        return next;
+      },
+      { replace: true }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsReopen, schedule, canReopen]);
+
   if (error && !schedule) {
     return (
       <>
-        <PageHeader title="Advising schedule" breadcrumbs={[LIST, { label: 'Schedule' }]} />
+        <PageHeader title="Review & process" />
         <Alert tone="danger" title="Could not open this schedule">
-          {error}
+          {error}{' '}
+          <Button size="sm" variant="secondary" onClick={load}>
+            Try again
+          </Button>
         </Alert>
       </>
     );
@@ -166,32 +120,71 @@ export default function AdvisingScheduleDetailsPage() {
   const s = schedule;
   const st = s.student;
   const v = s.validation;
-  const slotOf = (entry, type) => entry.slots.find((x) => x.type === type) ?? null;
-  const weekSessions = entriesToWeekSessions(s.entries);
-  const hasClash = v.issues.some((i) => i.type === 'clash');
+  const counts = reviewCounts(s);
+  const sessions = weekSessions(s.entries);
+  const isCoordinator = user?.role === 'coordinator';
+  const stepLinks = scheduleStepLinks({ studentId: st?._id, scheduleId: s._id, isCoordinator });
+  const links = {
+    draft: stepLinks[0], // step 1: courses (prerequisites, mandatory, credit hours)
+    assign: stepLinks[1], // step 2: groups (missing groups, clashes, capacity)
+    slotChanges: `/slot-change-requests?${new URLSearchParams({ status: 'pending', ...(st?.studentId ? { search: st.studentId } : {}) })}`,
+    // only the Coordinator's extra-hours list has a search; an Advisor's lists their own students
+    extraHours: isCoordinator && st?.studentId ? `/extra-hours-requests?search=${encodeURIComponent(st.studentId)}` : '/extra-hours-requests',
+    profile: isCoordinator ? `/students/${st?._id}` : `/advising-students/${st?._id}`,
+  };
+  const items = (n) => `${n} item${n === 1 ? '' : 's'}`;
+  // "Blocked: 2 slot-change requests pending" (the blockers, else what is left to fix)
+  const slotChanges = (v.blockers ?? []).filter((b) => b.type === 'slot_change').length;
+  const extraHours = (v.blockers ?? []).filter((b) => b.type === 'extra_hours').length;
+  const processBlocked = `Blocked: ${
+    [
+      slotChanges && `${slotChanges} slot-change request${slotChanges === 1 ? '' : 's'} pending`,
+      extraHours && `${extraHours} extra-hours request${extraHours === 1 ? '' : 's'} not settled`,
+      counts.fix && `${items(counts.fix)} to fix`,
+    ]
+      .filter(Boolean)
+      .join(' · ') || v.processReason || 'see the list under the schedule'
+  }`;
+  const over = s.totals.creditHours > s.totals.allowance;
 
-  // The one primary action for the current status (reqs 80, 81; 82 next). A blocked action stays visible,
-  // disabled, with the reason on hover; the Validation card lists the details.
-  let action = null;
-  let blockedNote = null;
+  // The one action for the current status (reqs 80, 81, 82). A blocked action stays visible, disabled, with the reason.
+  let actions = null;
   if (s.status === 'draft') {
-    action = (
-      <Button variant="primary" icon="check" disabled={!v.canMarkReady || busy} title={v.readyReason ?? undefined} onClick={() => setDialog('ready')}>
-        Mark ready for student review
-      </Button>
+    const missingGroups = v.issues.some((x) => x.type === 'missing_slot');
+    actions = (
+      <>
+        {missingGroups && (
+          <Button variant="secondary" icon="layers" as={Link} to={links.assign}>
+            Assign groups
+          </Button>
+        )}
+        <Button
+          variant="primary"
+          icon="check"
+          disabled={!v.canMarkReady || busy}
+          title={v.canMarkReady ? undefined : `Fix the ${items(counts.fix)} listed under the schedule first`}
+          onClick={() => setDialog('ready')}
+        >
+          Mark ready for student review
+        </Button>
+      </>
     );
-    if (!v.canMarkReady && v.readyReason) blockedNote = `Not ready for student review yet: ${v.readyReason.toLowerCase()}.`;
   } else if (s.status === 'ready_for_review') {
-    action = (
-      <Button variant="primary" icon="checkCircle" disabled={!v.canProcess || busy} title={v.processReason ?? undefined} onClick={() => setDialog('process')}>
+    actions = (
+      <Button
+        variant="primary"
+        icon="checkCircle"
+        disabled={!v.canProcess || busy}
+        title={v.canProcess ? undefined : processBlocked}
+        onClick={() => setDialog('process')}
+      >
         Process schedule
       </Button>
     );
-    if (!v.canProcess && v.processReason) blockedNote = `Can't be processed yet: ${v.processReason.toLowerCase()}.`;
   } else if (s.status === 'processed') {
-    action = (
-      <Button variant="primary" icon="pencil" disabled={!v.canReopen || busy} onClick={openReopen}>
-        Reopen schedule
+    actions = (
+      <Button variant="secondary" icon="pencil" disabled={!v.canReopen || busy} onClick={openReopen}>
+        Reopen
       </Button>
     );
   }
@@ -199,15 +192,21 @@ export default function AdvisingScheduleDetailsPage() {
   return (
     <>
       <PageHeader
-        title={`${st?.fullName ?? 'Student'}'s schedule`}
-        subtitle={[s.term?.name, `Version ${s.version}`, s.processedAt ? `Processed ${formatDateTime(s.processedAt)}` : null].filter(Boolean).join(' · ')}
-        breadcrumbs={[LIST, { label: st?.fullName ?? 'Schedule' }]}
-        actions={
-          <>
-            <StatusBadge status={scheduleStatusLabel(s.status)} />
-            {action}
-          </>
-        }
+        title="Review & process"
+        breadcrumbs={studentStepCrumbs({ student: st, isCoordinator, step: 2 })}
+        actions={<span className="m09-sd-actions">{actions}</span>}
+        className="m09-sd-head"
+      />
+      <StudentScheduleSteps
+        student={st}
+        termName={s.term?.name}
+        statusLabel={st?.workflow?.status ?? scheduleStatusLabel(s.status)}
+        scheduleId={s._id}
+        here={2}
+        scheduleStatus={s.status}
+        courseCount={s.entries.length}
+        groupsComplete={!v.issues.some((x) => x.type === 'missing_slot')}
+        isCoordinator={isCoordinator}
       />
 
       {error && <Alert tone="danger">{error}</Alert>}
@@ -216,7 +215,6 @@ export default function AdvisingScheduleDetailsPage() {
           {actionError}
         </Alert>
       )}
-      {blockedNote && <Note>{blockedNote}</Note>}
 
       <ConfirmDialog
         open={dialog === 'ready'}
@@ -277,92 +275,33 @@ export default function AdvisingScheduleDetailsPage() {
         />
       </Modal>
 
-      <div className="m09-as-grid">
-        <Card>
-          <CardHeader title="Student" icon="user" />
-          <div className="ot-grid ot-grid--2">
-            <KeyValue label="Name" value={st?.fullName ?? '—'} />
-            <KeyValue label="Student ID" value={st ? <span className="ot-mono">{st.studentId}</span> : '—'} />
-            <KeyValue label="Major · Semester" value={st ? `${majorLabel(st.major)} · ${st.currentSemester}` : '—'} />
-            <KeyValue label="Academic standing" value={STANDING_LABELS[st?.academicStanding] ?? '—'} />
-            <KeyValue label="Advisor" value={s.advisor?.fullName ?? <Badge tone="warning">Unassigned</Badge>} />
-            <KeyValue label="Workflow status" value={st?.workflow?.status ? <StatusBadge status={st.workflow.status} /> : '—'} />
-          </div>
-          {st?.workflow?.blockingStep && <KeyValue label="Blocking step" value={st.workflow.blockingStep} />}
-        </Card>
+      <Card className="m09-sd">
+        <FactsStrip schedule={s} />
 
-        <Card>
-          <CardHeader title="Validation" icon="checkCircle" />
-          <div className="ot-col">
-            {v.issues.length === 0 ? (
-              <Alert tone="success" title="No validation issues">
-                Every course has its groups, and no rule is broken.
-              </Alert>
-            ) : (
-              <>
-                <Alert tone="danger" title={`${v.issues.length} validation issue${v.issues.length === 1 ? '' : 's'}`}>
-                  Fix these before the schedule can be marked ready or processed.
-                </Alert>
-                <IssueList issues={v.issues} />
-              </>
-            )}
-            {v.blockers.length > 0 && (
-              <Alert tone="warning" title="Processing is blocked">
-                <ul className="m09-as-issues__list">
-                  {v.blockers.map((b) => (
-                    <li key={b.message}>{b.message}</li>
-                  ))}
-                </ul>
-              </Alert>
-            )}
-            {v.notes.map((n) => (
-              <Note key={n}>{n}</Note>
-            ))}
+        <section className="m09-sd-section" aria-labelledby="m09-sd-week">
+          <div className="m09-sd-section__head">
+            <h2 id="m09-sd-week" className="m09-sd-h2">
+              Weekly schedule
+            </h2>
+            <span className="m09-sd-muted">
+              {`${s.entries.length} course${s.entries.length === 1 ? '' : 's'} · `}
+              <span className={over ? 'm09-sd-over' : undefined}>{`${s.totals.creditHours} of ${s.totals.allowance} h`}</span>
+            </span>
           </div>
-        </Card>
-
-        <Card className="m09-as-wide">
-          <CardHeader title="Weekly view" icon="calendar" />
-          {weekSessions.length === 0 ? (
-            <Note>No groups are chosen yet, so there is nothing to draw.</Note>
+          {sessions.length === 0 ? (
+            <p className="m09-sd-muted">{s.entries.length ? 'No groups are chosen yet, so there is nothing to draw.' : 'No courses in this schedule yet.'}</p>
           ) : (
-            <div className="ot-col">
-              <WeekGrid sessions={weekSessions} showRooms />
-              {hasClash && <Note>Classes outlined in red share a time slot. The Validation card lists each clash.</Note>}
-            </div>
+            <WeekGrid sessions={sessions} showRooms />
           )}
-        </Card>
+        </section>
 
-        <Card className="m09-as-wide">
-          <CardHeader title={`Courses · ${s.totals.creditHours} of ${s.totals.allowance} credit hours`} icon="book" />
-          <DataTable
-            caption="Courses and groups"
-            rows={s.entries}
-            rowKey={(e) => e.course._id}
-            columns={[
-              {
-                key: 'course',
-                header: 'Course',
-                render: (e) => (
-                  <span className="m09-as-course">
-                    <span className="ot-mono">{e.course.code ?? '—'}</span>
-                    <span className="ot-muted">{e.course.name ?? 'Unknown course'}</span>
-                    {e.offering && !e.offering.isPublished && <Badge tone="danger">Not published</Badge>}
-                    {e.isMandatory && <Badge tone="info">Mandatory</Badge>}
-                  </span>
-                ),
-              },
-              { key: 'hours', header: 'Hours', align: 'right', render: (e) => e.course.creditHours ?? '—' },
-              ...['lecture', 'tutorial', 'lab'].map((type) => ({
-                key: type,
-                header: SLOT_TYPE_LABELS[type],
-                render: (e) => <SlotCell slot={slotOf(e, type)} />,
-              })),
-            ]}
-            empty={<Note>No courses in this schedule yet.</Note>}
-          />
-        </Card>
-      </div>
+        {s.status !== 'processed' && (
+          <>
+            <hr className="m09-sd-divider" />
+            <ReviewList schedule={s} links={links} />
+          </>
+        )}
+      </Card>
     </>
   );
 }

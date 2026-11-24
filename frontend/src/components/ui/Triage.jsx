@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Icon from "./Icon";
 import Alert from "./Alert";
@@ -32,6 +32,8 @@ import "./triage.css";
  * Optional: `tools` = a full-width row above the search (e.g. a term picker); `footer` = text for the list's footer
  * (e.g. "9 offerings · 2 drafts"), shown instead of "Showing 1–9 of 9", with the page buttons only when there are
  * more pages. Without them the layout is exactly as before.
+ * Optional: `groupOf` = (item) => label; a small uppercase sub-heading ("TO FINISH · 3") is drawn above the first
+ * item of each label. Items must already be sorted by group. Without it the list is exactly as before.
  */
 
 const PHONE_QUERY = "(max-width: 760px)";
@@ -118,6 +120,7 @@ export default function TriageLayout({
   placeholder = "Choose a request on the left to see its details.",
   tools,
   footer,
+  groupOf,
   children,
 }) {
 
@@ -181,12 +184,20 @@ export default function TriageLayout({
               <div className="ot-triage__empty">{empty}</div>
             ) : (
               <ul role="listbox" aria-label={title}>
-                {items.map((item) => {
+                {items.map((item, index) => {
                   const id = rowKey(item);
                   const row = renderRow(item);
                   const on = id === openId;
+                  const group = groupOf ? groupOf(item) : null;
+                  const newGroup = group != null && (index === 0 || groupOf(items[index - 1]) !== group);
                   return (
-                    <li key={id}>
+                    <Fragment key={id}>
+                    {newGroup && (
+                      <li role="presentation" className="ot-tri-group">
+                        {group}
+                      </li>
+                    )}
+                    <li>
                       <button
                         type="button"
                         id={`ot-tri-row-${id}`}
@@ -205,6 +216,7 @@ export default function TriageLayout({
                         </span>
                       </button>
                     </li>
+                    </Fragment>
                   );
                 })}
               </ul>

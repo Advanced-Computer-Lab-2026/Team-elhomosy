@@ -1,7 +1,176 @@
-/* Module 5: the advising-students table has many columns (ID, major, advisor, status, blocking step, assign button),
-   so its cells use slightly less side padding than the default 16px, so it fits a 1366px laptop without scrolling. */
-.m05-compact-table .ot-table th,
-.m05-compact-table .ot-table td {
-  padding-left: var(--space-3);
-  padding-right: var(--space-3);
+/* Module 5: the Advising students list (reqs 50-52). Tokens only. */
+
+/* ---------- search · Status · Filters (one row, wraps) ---------- */
+.m05-as-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m05-as-search {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.m05-as-toolbar .ot-search {
+  width: 100%;
+}
+.m05-as-toolbar .ot-fbtn {
+  height: 46px;
+  border-radius: var(--radius-pill);
+}
+.m05-as-tool.is-on {
+  background: var(--accent-soft);
+  border-color: var(--primary);
+}
+.m05-as-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+.m05-as-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m05-as-clear {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+}
+.m05-as-clear:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m05-as-count {
+  margin-left: auto;
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+}
+
+/* ---------- table ---------- */
+.m05-as-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.m05-as-who .ot-avatar {
+  flex: none;
+}
+.m05-as-who__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.m05-as-who__name {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m05-as-who__id {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m05-as-table td:nth-child(1) {
+  max-width: 0;
+  width: 45%;
+}
+.m05-as-ellipsis {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* loading: skeleton rows */
+.m05-as-skel {
+  display: flex;
+  flex-direction: column;
+}
+.m05-as-skel__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 58px;
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.m05-as-skel__row:first-child {
+  border-top: 0;
+}
+.m05-as-skel__dot,
+.m05-as-skel__bar {
+  flex: none;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--border) 50%, var(--surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: m05-shimmer 1.4s ease-in-out infinite;
+}
+.m05-as-skel__dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.m05-as-skel__bar {
+  height: 12px;
+}
+@keyframes m05-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m05-as-skel__dot,
+  .m05-as-skel__bar {
+    animation: none;
+  }
+}
+
+/* ---------- the Filters panel: under the button, right-aligned, never past the window ---------- */
+.m05-as-toolbar .ot-fmenu {
+  left: auto;
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  max-height: min(520px, calc(100vh - 240px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 600px) {
+  .m05-as-search {
+    flex-basis: 100%;
+  }
+  .m05-as-table td:nth-child(1) {
+    width: auto;
+  }
+  .m05-as-ellipsis {
+    max-width: 110px;
+  }
+  /* the Filters button is not at the right edge here: open the panel from the left of the screen */
+  .m05-as-toolbar .ot-fbtn-wrap {
+    position: static;
+  }
+  .m05-as-toolbar {
+    position: relative;
+  }
+  .m05-as-toolbar .ot-fmenu {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
 }

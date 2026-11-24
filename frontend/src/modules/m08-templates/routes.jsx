@@ -1,4 +1,5 @@
 import TemplatesPage from './pages/TemplatesPage';
+import TemplateEditorPage from './pages/TemplateEditorPage';
 import StudentGroupsPage from './pages/StudentGroupsPage';
 import SwapGroupsPage from './pages/SwapGroupsPage';
 import PreferencesPage from './pages/PreferencesPage';
@@ -14,6 +15,8 @@ import ExtraHoursRequestsPage from './pages/ExtraHoursRequestsPage';
  */
 const routes = [
   { path: '/templates', element: <TemplatesPage />, roles: ['coordinator'] },
+  { path: '/templates/new', element: <TemplateEditorPage />, roles: ['coordinator'] }, // req 28 (?term=&major=&semester=&group=)
+  { path: '/templates/:id/edit', element: <TemplateEditorPage />, roles: ['coordinator'] }, // req 29
   { path: '/student-groups', element: <StudentGroupsPage />, roles: ['coordinator'] }, // req 30
   { path: '/swap-groups', element: <SwapGroupsPage />, roles: ['normal_student'] },
   { path: '/preferences', element: <PreferencesPage />, roles: ['advising_student'] },

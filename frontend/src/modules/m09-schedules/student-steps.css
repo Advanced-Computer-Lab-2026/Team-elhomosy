@@ -1,0 +1,93 @@
+/* The per-student scheduling stepper (StudentScheduleSteps), shared by the three advising scheduling pages. Tokens only. */
+.m09-ss {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.m09-ss__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  font: 400 15px var(--font-sans);
+  color: var(--text);
+}
+.m09-ss__term {
+  color: var(--muted);
+}
+.m09-ss__steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m09-ss__sep {
+  display: inline-flex;
+  color: var(--border-strong);
+}
+.m09-ss__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 10px 6px 6px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid transparent;
+  font: 500 14px var(--font-sans);
+  color: var(--muted);
+  text-decoration: none;
+}
+a.m09-ss__link:hover {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+a.m09-ss__link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m09-ss__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  font: 700 12px var(--font-sans);
+  color: var(--muted);
+}
+.is-done .m09-ss__dot {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.is-done .m09-ss__link,
+.is-current .m09-ss__link {
+  color: var(--text);
+}
+.is-current .m09-ss__dot {
+  border: 2px solid var(--primary);
+  color: var(--primary);
+}
+/* the page you are on: bold + a primary ring */
+.is-here .m09-ss__link {
+  border-color: var(--primary);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 700;
+}
+.is-locked .m09-ss__link {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+@media (max-width: 600px) {
+  .m09-ss__label {
+    font-size: 13px;
+  }
+  .m09-ss__link {
+    padding-right: 8px;
+  }
+}
