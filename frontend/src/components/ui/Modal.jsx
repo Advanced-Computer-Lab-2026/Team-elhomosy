@@ -11,7 +11,8 @@ import useOverlay from "./useOverlay";
  * Longer forms (more than ~4 fields) go in a <Drawer>.
  * Closes on Escape, backdrop click and the x.
  */
-export default function Modal({ open, onClose, title, description, icon, req, footer, width, children }) {
+// className (optional): an extra class on the dialog panel, for a page's own layout of it.
+export default function Modal({ open, onClose, title, description, icon, req, footer, width, className, children }) {
   const panelRef = useOverlay(open, onClose);
   const titleId = useId();
   if (!open) return null;
@@ -20,7 +21,7 @@ export default function Modal({ open, onClose, title, description, icon, req, fo
     <div className="ot-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div
         ref={panelRef}
-        className="ot-modal"
+        className={className ? `ot-modal ${className}` : "ot-modal"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

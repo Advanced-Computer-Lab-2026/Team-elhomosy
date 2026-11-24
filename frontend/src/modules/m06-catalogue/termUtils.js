@@ -61,3 +61,36 @@ export function formFromTerm(term) {
     isCurrent: Boolean(term.isCurrent),
   };
 }
+
+// ------------------------------------------------------------------ periods and deadlines (Academic Terms card)
+
+const DAY = 24 * 60 * 60 * 1000;
+const WEEK = 7 * DAY;
+
+/** "Sep" / "19" for a date tile */
+export const monthShort = (date) => fmt(date, { month: 'short' });
+export const dayNumber = (date) => fmt(date, { day: 'numeric' });
+
+/**
+ * Where today is in a period [start, end] (end day included):
+ *   { state: 'future', weeks, startsIn }  |  { state: 'running', weeks, week, progress }  |  { state: 'finished', weeks }
+ */
+export function periodProgress(start, end, now = new Date()) {
+  const s = new Date(start).getTime();
+  const e = new Date(end).getTime() + DAY; // the whole last day counts
+  const weeks = Math.max(1, Math.ceil((e - s) / WEEK));
+  const t = now.getTime();
+  if (t < s) return { state: 'future', weeks, startsIn: Math.max(1, Math.ceil((s - t) / DAY)) };
+  if (t >= e) return { state: 'finished', weeks };
+  const week = Math.min(weeks, Math.floor((t - s) / WEEK) + 1);
+  return { state: 'running', weeks, week, progress: week / weeks };
+}
+
+/** A deadline relative to today: "in N days" / "today" / "passed", and whether it is 30 days away or less. */
+export function deadlineWhen(date, now = new Date()) {
+  const left = Math.ceil((new Date(date).getTime() + DAY - now.getTime()) / DAY); // 1 on the day itself
+  if (left <= 0) return { text: 'passed', soon: false };
+  if (left === 1) return { text: 'today', soon: true };
+  const n = left - 1;
+  return { text: `in ${n} day${n === 1 ? '' : 's'}`, soon: n <= 30 };
+}

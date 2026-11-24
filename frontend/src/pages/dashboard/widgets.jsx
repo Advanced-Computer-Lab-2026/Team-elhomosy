@@ -46,6 +46,25 @@ export function DashboardHeader({ user, roleLabel, actions }) {
   );
 }
 
+/**
+ * Greeting with today's date on the line under it ("MONDAY · 23 NOVEMBER", main text colour, small caps), no role
+ * label (the sidebar already shows it). The bell stays where DashboardHeader puts it. Used by the Admin Home.
+ */
+export function DashboardGreeting({ user, actions }) {
+  const unread = useLoad(() => api.get('/notifications/unread-count').then((r) => r.data.unreadCount), []);
+  const now = new Date();
+  const weekday = now.toLocaleDateString('en-GB', { weekday: 'long' });
+  const dayMonth = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  return (
+    <PageHeader
+      title={`${greeting()}, ${user?.fullName ?? ''}`}
+      subtitle={<span className="dash-greet__date">{`${weekday} · ${dayMonth}`}</span>}
+      unread={unread.data ?? 0}
+      actions={actions}
+    />
+  );
+}
+
 /* ------------------------------------------------------------------ current term */
 
 const DEADLINES = {

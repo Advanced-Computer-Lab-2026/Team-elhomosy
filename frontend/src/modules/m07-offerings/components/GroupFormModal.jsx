@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, IconButton, Select, TextField, SegmentedControl, Alert, Note, useToast } from '../../../components/ui';
+import { Button, IconButton, Select, TextField, SegmentedControl, Alert, Note, ConfirmDialog, useToast } from '../../../components/ui';
 import M7Modal from './M7Modal';
 import { errorMessage } from '../../../api/client';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
-import { addGroup, updateGroup } from '../api';
+import { addGroup, updateGroup, deleteGroup } from '../api';
 import { expectedSessions } from '../sessionRules';
 
 /**
@@ -17,6 +17,8 @@ import { expectedSessions } from '../sessionRules';
  * and only lets the admin add or remove rows when there is no rule yet.
  * The form checks the obvious things; the server checks clashes with the rest of the term and
  * answers with a clear message, which is shown at the top of the drawer.
+ * Editing: "Delete <group>" (req 26) sits in the footer, with a ConfirmDialog. A group with students, or used by a
+ * schedule template, can't be deleted: the dialog says why, and any refusal from the server is shown at the top.
  */
 
 const TYPES = [
@@ -47,6 +49,8 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [adjustedFrom, setAdjustedFrom] = useState(null); // edit only: the group had a different number of sessions
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // Every time the drawer opens: fill the form from the group being edited, or with sensible defaults.
   useEffect(() => {
@@ -140,15 +144,45 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
     }
   };
 
+  // req 26: delete this group. The same checks as before the redesign, then the server has the final word.
+  const groupLabel = editing ? `${TYPE_LABEL[group.type].toLowerCase()} ${group.groupNumber}` : '';
+  let blocked = null;
+  if (editing && group.assignedCount > 0)
+    blocked = `${group.assignedCount} student${group.assignedCount === 1 ? ' is' : 's are'} assigned to it. Move or remove them first.`;
+  else if (editing && group.usedBy?.length > 0)
+    blocked = `It is used by the schedule template${group.usedBy.length === 1 ? '' : 's'} ${group.usedBy.join(', ')}. Remove it from ${group.usedBy.length === 1 ? 'that template' : 'those templates'} first.`;
+
+  const removeGroup = async () => {
+    setDeleting(true);
+    setError('');
+    try {
+      const updated = await deleteGroup(offering._id, group._id);
+      toast(`${TYPE_LABEL[group.type]} ${group.groupNumber} deleted`);
+      setConfirmDelete(false);
+      onSaved?.(updated);
+      onClose?.();
+    } catch (err) {
+      setConfirmDelete(false);
+      setError(errorMessage(err)); // e.g. students were assigned in the meantime
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <M7Modal
       width={760}
       open={open}
-      onClose={onClose}
+      onClose={confirmDelete ? () => {} : onClose}
       title={editing ? `Edit ${TYPE_LABEL[group.type].toLowerCase()} ${group.groupNumber}` : 'Add group'}
       description={offering ? `${offering.course.code} · ${offering.course.name}` : undefined}
       footer={
         <>
+          {editing && (
+            <Button variant="danger" icon="trash" style={{ marginRight: 'auto' }} onClick={() => setConfirmDelete(true)}>
+              {`Delete ${groupLabel}`}
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -216,6 +250,20 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
           </div>
           <Note>This is the first {type} of this course, so you choose how often it meets. The next {type}s will have to match it.</Note>
         </>
+      )}
+
+      {editing && (
+        <ConfirmDialog
+          open={confirmDelete}
+          title={blocked ? `${TYPE_LABEL[group.type]} ${group.groupNumber} can't be deleted` : `Delete ${groupLabel}?`}
+          tone={blocked ? 'info' : 'danger'}
+          confirmLabel={blocked ? 'OK' : `Delete ${groupLabel}`}
+          loading={deleting}
+          onClose={() => !deleting && setConfirmDelete(false)}
+          onConfirm={blocked ? () => setConfirmDelete(false) : removeGroup}
+        >
+          {blocked ?? `${offering?.course.code} ${groupLabel} and its sessions will be removed. This can't be undone.`}
+        </ConfirmDialog>
       )}
     </M7Modal>
   );

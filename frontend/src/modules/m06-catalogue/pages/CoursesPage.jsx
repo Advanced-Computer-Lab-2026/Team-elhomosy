@@ -1,57 +1,67 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  ActiveChips,
   Alert,
-  Badge,
   Button,
+  ConfirmDialog,
   DataTable,
   EmptyState,
-  FilterBar,
-  Modal,
+  FilterButton,
   PageHeader,
   Pagination,
-  RowActions,
   SearchBar,
   Spinner,
-  Tag,
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import ImportCoursesModal from '../components/ImportCoursesModal.jsx';
 import { deleteCourse, fetchCourse, fetchCourses } from '../coursesApi.js';
 import CourseFormDrawer from '../components/CourseFormDrawer.jsx';
-import CourseDetailsDrawer from '../components/CourseDetailsDrawer.jsx';
-import {
-  COURSE_TYPE_OPTIONS,
-  MAJOR_OPTIONS,
-  PAGE_SIZE,
-  SEASON_OPTIONS,
-  SEMESTER_OPTIONS,
-  majorLabel,
-  semesterLabel,
-  typeLabel,
-  typeTone,
-} from '../courseUtils.js';
+import CourseDetailsModal from '../components/CourseDetailsModal.jsx';
+import InlineChipFilter from '../../m04-students/components/InlineChipFilter.jsx';
+import '../../m04-students/students.css'; // InlineChipFilter's toolbar button style (.m04-tool)
+import '../catalogue.css';
+import { COURSE_TYPE_OPTIONS, MAJOR_OPTIONS, PAGE_SIZE, SEASON_OPTIONS, SEMESTER_OPTIONS } from '../courseUtils.js';
 
-// One chip per filter, in the order of the requirement. The ids are the query names the backend reads.
-const FILTERS = [
-  { id: 'major', label: 'Major', options: MAJOR_OPTIONS, multiple: true },
-  { id: 'type', label: 'Type', options: COURSE_TYPE_OPTIONS, multiple: true },
+// The ids are the query names the backend reads. Semester and Major sit in the toolbar; the rest in "Filters".
+// (Credit hours is not a filter: GET /catalogue/courses can't filter by it.)
+const QUICK = [
   { id: 'semester', label: 'Semester', options: SEMESTER_OPTIONS, multiple: true },
+  { id: 'major', label: 'Major', options: MAJOR_OPTIONS, multiple: true },
+];
+const MORE = [
+  { id: 'type', label: 'Type', options: COURSE_TYPE_OPTIONS, multiple: true },
   { id: 'season', label: 'Season', options: SEASON_OPTIONS, multiple: true },
 ];
-
+const FILTERS = [...QUICK, ...MORE];
 const FILTER_IDS = FILTERS.map((f) => f.id);
+
+/** "CS" or "CS · DMET": the distinct majors the course is recommended for. */
+const majorsText = (c) => {
+  const majors = [...new Set((c.recommendedFor ?? []).map((r) => r.major))];
+  return (majors.length ? majors : c.majors ?? []).join(' · ') || '–';
+};
+/** "10" or "9, 10": the distinct recommended semesters. */
+const semestersText = (c) => [...new Set((c.recommendedFor ?? []).map((r) => r.semester))].sort((a, b) => a - b).join(', ') || '–';
+
+/** Every course of the catalogue as Map(code -> course), for prerequisite names in the pop-up (100 per page). */
+async function loadCourseIndex() {
+  const map = new Map();
+  for (let page = 1; page <= 20; page += 1) {
+    const data = await fetchCourses({ page, limit: 100 });
+    data.items.forEach((c) => map.set(c.code, c));
+    if (data.items.length === 0 || map.size >= data.total) break;
+  }
+  return map;
+}
 
 /**
  * Course Catalogue: view the list and each course (req 19), create (req 18),
  * update (req 20) and delete (req 21).
  * Search, filters and page live in the URL (?search=&major=CS,DMET&page=2), as the team guide asks.
+ * A row opens the course pop-up (CourseDetailsModal): edit and delete live there, not on the rows.
  */
-// Table cells don't wrap by default; long values here wrap onto more lines instead of widening the table,
-// so the whole catalogue fits a 1366px laptop without scrolling sideways.
-const Wrap = ({ width, children }) => <span style={{ display: 'block', whiteSpace: 'normal', minWidth: width, maxWidth: width + 50 }}>{children}</span>;
-
 export default function CoursesPage() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -63,6 +73,8 @@ export default function CoursesPage() {
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
+  const [catalogueTotal, setCatalogueTotal] = useState(null); // "Showing X of Y courses"
+  const [courseIndex, setCourseIndex] = useState(null); // Map(code -> course), loaded when the pop-up first opens
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
@@ -91,7 +103,9 @@ export default function CoursesPage() {
     );
   };
 
+  const clearFilters = () => update(Object.fromEntries(FILTER_IDS.map((id) => [id, ''])));
   const clearAll = () => update({ search: '', ...Object.fromEntries(FILTER_IDS.map((id) => [id, ''])) });
+  const setFilterValues = (next) => update(Object.fromEntries(FILTER_IDS.map((id) => [id, next[id] ?? []])));
 
   // Load the list whenever the URL (search, filters, page) changes or after a save/delete.
   useEffect(() => {
@@ -115,17 +129,41 @@ export default function CoursesPage() {
     };
   }, [queryKey, reloadTick]);
 
-  const reload = () => setReloadTick((n) => n + 1);
+  // The whole catalogue's size (Y in "Showing X of Y"), refreshed after a save, import or delete.
+  useEffect(() => {
+    let ignore = false;
+    fetchCourses({ limit: 1 })
+      .then((data) => !ignore && setCatalogueTotal(data.total))
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [reloadTick]);
+
+  const reload = () => {
+    setReloadTick((n) => n + 1);
+    setCourseIndex(null); // prerequisite names may have changed
+  };
 
   // ---- details (req 19)
-  const openDetails = (row) => {
+  const showCourse = (row) => {
+    setDeleteError('');
     setDetails({ open: true, course: row });
     // show the row straight away, then refresh it from the details endpoint
     fetchCourse(row._id)
-      .then((fresh) => setDetails((d) => (d.open ? { open: true, course: fresh } : d)))
+      .then((fresh) => setDetails((d) => (d.open && d.course?._id === fresh._id ? { open: true, course: fresh } : d)))
       .catch(() => {});
   };
-  const closeDetails = () => setDetails({ open: false, course: null });
+  const closeDetails = () => {
+    setDetails({ open: false, course: null });
+    setDeleteError('');
+  };
+  useEffect(() => {
+    if (!details.open || courseIndex) return;
+    loadCourseIndex()
+      .then(setCourseIndex)
+      .catch(() => setCourseIndex(new Map())); // prerequisites then show their codes only
+  }, [details.open, courseIndex]);
 
   // ---- create / edit (reqs 18, 20)
   const openCreate = () => setForm({ open: true, course: null });
@@ -141,71 +179,44 @@ export default function CoursesPage() {
     reload();
   };
 
-  // ---- delete (req 21)
+  // ---- delete (req 21): from the pop-up, after the ConfirmDialog
   const askDelete = (course) => {
     setDeleteError('');
     setToDelete(course);
   };
 
   const confirmDelete = async () => {
+    const course = toDelete;
     try {
       setDeleting(true);
       setDeleteError('');
-      await deleteCourse(toDelete._id);
-      toast(`${toDelete.code} deleted`);
+      await deleteCourse(course._id);
+      toast(`${course.code} deleted`);
       setToDelete(null);
+      closeDetails();
       // If that was the last row on this page, go back one page
       if (items.length === 1 && page > 1) update({ page: page - 1 });
       else reload();
     } catch (err) {
-      // e.g. 409: the course is used by offerings, records or other courses
+      // e.g. 409: the course is used by offerings, records or other courses. Shown inside the pop-up.
+      setToDelete(null);
       setDeleteError(errorMessage(err));
     } finally {
       setDeleting(false);
     }
   };
 
-  // ---- table
+  // ---- table: the whole row opens the pop-up (DataTable makes it focusable, Enter opens, and adds the chevron)
   const columns = [
-    { key: 'code', header: 'Code', render: (c) => <span className="ot-mono">{c.code}</span> },
-    { key: 'name', header: 'Name', render: (c) => <Wrap width={170}>{c.name}</Wrap> },
-    { key: 'creditHours', header: 'CH', render: (c) => c.creditHours },
-    {
-      key: 'courseType',
-      header: 'Type',
-      render: (c) => (
-        <Badge tone={typeTone(c.courseType)} dot={false}>
-          {typeLabel(c.courseType)}
-        </Badge>
-      ),
-    },
-    { key: 'major', header: 'Major', render: (c) => majorLabel(c) },
-    { key: 'sem', header: 'Sem', render: (c) => <Wrap width={60}>{semesterLabel(c)}</Wrap> },
-    { key: 'season', header: 'Season', render: (c) => <Wrap width={90}>{c.offeringSeasons?.join(', ') || '–'}</Wrap> },
-    {
-      key: 'prerequisites',
-      header: 'Prerequisites',
-      render: (c) =>
-        c.prerequisites?.length ? (
-          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', minWidth: 90, maxWidth: 190 }}>
-            {c.prerequisites.map((code) => (
-              <Tag key={code}>{code}</Tag>
-            ))}
-          </span>
-        ) : (
-          <span style={{ opacity: 0.6 }}>None</span>
-        ),
-    },
-    {
-      key: 'actions',
-      header: '',
-      width: 96,
-      align: 'right',
-      render: (c) => <RowActions onEdit={() => openEdit(c)} onDelete={() => askDelete(c)} />,
-    },
+    { key: 'code', header: 'Code', width: '160px', render: (c) => <span className="ot-mono m06-code">{c.code}</span> },
+    { key: 'name', header: 'Name', width: '45%', render: (c) => <span className="m06-cell-name">{c.name}</span> },
+    { key: 'major', header: 'Major', width: '20%', render: majorsText },
+    { key: 'semester', header: 'Semester', render: semestersText },
   ];
 
-  const anyFilter = FILTER_IDS.some((id) => values[id].length > 0) || search !== '';
+  const anyFilter = FILTER_IDS.some((id) => values[id].length > 0);
+  const catalogueEmpty = !anyFilter && search === '' && total === 0;
+  const showing = catalogueTotal != null ? `Showing ${total} of ${catalogueTotal} course${catalogueTotal === 1 ? '' : 's'}` : '';
 
   return (
     <>
@@ -223,25 +234,35 @@ export default function CoursesPage() {
   }
 />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        {/* search and the Filters button on one row */}
-        <div className="ot-searchrow">
-          <SearchBar
-            placeholder="Search by course code or name"
-            value={search}
-            onSearch={(text) => update({ search: text })}
-          />
-          <FilterBar
-            filters={FILTERS}
-            values={values}
-            onChange={(next) => update(Object.fromEntries(FILTER_IDS.map((id) => [id, next[id] || []])))}
-            resultLabel={`${total} course${total === 1 ? '' : 's'}`}
-          />
+      <div className="m06-courses">
+        <div className="m06-toolbar">
+          <SearchBar placeholder="Search by course code or name" value={search} onSearch={(text) => update({ search: text })} />
+          {QUICK.map((def) => (
+            <InlineChipFilter key={def.id} def={def} selected={values[def.id]} onChange={(v) => update({ [def.id]: v })} listAll className="m06-tool" />
+          ))}
+          <FilterButton defs={MORE} values={values} onChange={(next) => setFilterValues({ ...Object.fromEntries(QUICK.map((d) => [d.id, values[d.id]])), ...next })} />
+        </div>
+
+        <div className="m06-chiprow">
+          <div className="m06-chiprow__chips">
+            <ActiveChips defs={FILTERS} values={values} onChange={setFilterValues} />
+            {anyFilter && (
+              <button type="button" className="m06-clear" onClick={clearFilters}>
+                Clear all
+              </button>
+            )}
+          </div>
+          <span className="m06-showing" aria-live="polite">
+            {loading ? 'Loading…' : showing}
+          </span>
         </div>
 
         {loadError && (
           <Alert tone="danger" title="Could not load the catalogue">
-            {loadError}
+            {loadError}{' '}
+            <Button size="sm" variant="secondary" onClick={reload}>
+              Try again
+            </Button>
           </Alert>
         )}
 
@@ -249,38 +270,52 @@ export default function CoursesPage() {
           <Spinner />
         ) : (
           <>
+            <div className="m06-table">
             <DataTable
+              caption="Courses"
               columns={columns}
               rows={items}
               rowKey="_id"
-              onRowClick={openDetails}
+              onRowClick={showCourse}
               empty={
-                <EmptyState
-                  icon="book"
-                  title="No courses match"
-                  description={anyFilter ? 'Try a different search or clear the filters.' : 'The catalogue is empty. Add the first course.'}
-                  action={
-                    anyFilter ? (
-                      <Button onClick={clearAll}>Clear filters</Button>
-                    ) : (
+                catalogueEmpty ? (
+                  <EmptyState
+                    icon="book"
+                    title="No courses yet"
+                    description="The catalogue is empty. Add the first course or import a CSV."
+                    action={
                       <Button variant="primary" icon="plus" onClick={openCreate}>
                         New course
                       </Button>
-                    )
-                  }
-                />
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    icon="search"
+                    title="No courses match"
+                    description="Try a different search or clear the filters."
+                    action={<Button onClick={clearAll}>Clear filters</Button>}
+                  />
+                )
               }
             />
+            </div>
             <Pagination page={page} total={total} pageSize={PAGE_SIZE} onChange={(p) => update({ page: p })} />
           </>
         )}
-
-        <div style={{ fontSize: 13, opacity: 0.75 }}>
-          Click a row to see the full course details. The pencil opens the edit form; the bin deletes after confirmation.
-        </div>
       </div>
 
-      <CourseDetailsDrawer open={details.open} course={details.course} onClose={closeDetails} onEdit={openEdit} />
+      <CourseDetailsModal
+        open={details.open}
+        course={details.course}
+        courseByCode={courseIndex}
+        onOpenCourse={showCourse}
+        onClose={closeDetails}
+        onEdit={openEdit}
+        onDelete={askDelete}
+        deleteError={deleteError}
+        locked={Boolean(toDelete)}
+      />
 
       <CourseFormDrawer open={form.open} course={form.course} onClose={closeForm} onSaved={handleSaved} />
 
@@ -294,26 +329,16 @@ export default function CoursesPage() {
   }}
 />
 
-      <Modal
+      <ConfirmDialog
         open={Boolean(toDelete)}
         onClose={() => !deleting && setToDelete(null)}
-        icon="trash"
+        onConfirm={confirmDelete}
         title="Delete course"
-        req="21"
-        description={toDelete ? `Delete ${toDelete.code} · ${toDelete.name}? This cannot be undone.` : undefined}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setToDelete(null)} disabled={deleting}>
-              Cancel
-            </Button>
-            <Button variant="danger" icon="trash" onClick={confirmDelete} loading={deleting}>
-              Delete course
-            </Button>
-          </>
-        }
+        confirmLabel="Delete course"
+        loading={deleting}
       >
-        {deleteError && <Alert tone="danger">{deleteError}</Alert>}
-      </Modal>
+        {toDelete ? `Delete ${toDelete.code} · ${toDelete.name}? This cannot be undone.` : null}
+      </ConfirmDialog>
     </>
   );
 }
