@@ -67,17 +67,16 @@ export default function MyWeekGrid({ sessions, selectedId, onSelect, onPick, pic
                               '--m09-fg': `var(--course-${s.tone}-fg)`,
                             }}
                             title={`${s.code} ${s.name} · ${TYPE_LABELS[s.type]} ${groupCode(s.type, s.groupNumber)} · ${s.day} ${s.startTime}–${s.endTime} · ${s.room}`}
+                            aria-label={`${s.code} ${TYPE_LABELS[s.type]} ${groupCode(s.type, s.groupNumber)}, ${s.day} ${s.startTime} to ${s.endTime}, room ${s.room}`}
                             aria-pressed={onPick ? picked : selected}
                             onClick={() => (onPick ? onPick(s) : onSelect(s.courseId))}
                           >
-                            {/* two compact lines: the course code, then "Lecture L1 · room" */}
+                            {/* two lines: the course code, then the group ("L1", "T01", "P01") and the room */}
                             <span className="m09-week__code">{s.code}</span>
                             <span className="m09-week__meta">
-                              <span className="m09-week__type">
-                                {TYPE_LABELS[s.type]} {groupCode(s.type, s.groupNumber)}
-                              </span>
+                              <span className="m09-week__type">{groupCode(s.type, s.groupNumber)}</span>
                               <span className="m09-week__room">
-                                <Icon name="pin" size={10} />
+                                <Icon name="pin" size={13} />
                                 {s.room}
                               </span>
                             </span>

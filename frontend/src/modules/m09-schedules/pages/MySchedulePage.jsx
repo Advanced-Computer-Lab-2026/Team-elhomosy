@@ -6,8 +6,8 @@ import { useAuth } from '../../../context/AuthContext';
 // Req 116 (Module 2): calendar sync is a pop-up opened from this page
 import CalendarSyncModal, { hasCalendarResult } from '../../m02-notifications/components/CalendarSyncModal';
 import MyWeekGrid from '../components/MyWeekGrid';
-import { CourseDetailsCard, RegisteredCoursesCard } from '../components/MyWeekPanels';
-import { buildWeek, dayOffText, daysOff } from '../myWeek';
+import { RegisteredCoursesCard } from '../components/MyWeekPanels';
+import { buildWeek } from '../myWeek';
 // Advising students: the registered courses above the week, change requests beside and under it (reqs 32, 40-42)
 import { ChangeRequestPanel, CourseStrip, MyChangeRequests, groupOf } from '../components/AdvisingScheduleParts';
 import { fetchMySlotChanges } from '../../m07-offerings/api';
@@ -18,7 +18,8 @@ import '../my-week.css';
  * and Registered courses pages (and a course's details page): /my-courses and /my-courses/:id now land here.
  *  - 31: the week (GUC slots across, days down)
  *  - 32: registered courses with their credit hours and the total, beside the week
- *  - 33: the selected course's credit hours, instructors and sessions (click a class or a course; ?course=<id>)
+ *  - 33: select a course (a class in the week or a row beside it; ?course=<id>): its lecture, tutorial and lab are
+ *        outlined in the week and the row shows its instructors. Days off are rows in the week itself.
  *  - 49: print / download PDF once the schedule is processed; 116: sync it to Google Calendar
  * Advising students (reqs 40-42 merged in): the registered courses are a strip of cards above the week, a class in the
  * week is picked to ask for a change in the panel beside it, and "My change requests" (with Withdraw) is underneath.
@@ -166,14 +167,12 @@ export default function MySchedulePage() {
     );
   }
 
-  const off = daysOff(week.sessions);
-  const selected = week.courses.find((c) => c.id === selectedId) ?? null;
-  const selectedSessions = week.sessions.filter((s) => s.courseId === selectedId);
   const processed = schedule.status === 'processed';
+  // Normal: term and group only. Advising: term and where the schedule is (ready for review / processed).
   const subtitle = [
     schedule.term ? `${schedule.term.season} ${schedule.term.academicYear}` : null,
-    user?.student?.studentType === 'normal' && user?.student?.studyGroup ? `Group ${user.student.studyGroup}` : null,
-    processed ? (schedule.processedAt ? `processed ${day(schedule.processedAt)}` : 'processed') : 'ready for your review',
+    !isAdvising && user?.student?.studyGroup ? `Group ${user.student.studyGroup}` : null,
+    isAdvising ? (processed ? (schedule.processedAt ? `processed ${day(schedule.processedAt)}` : 'processed') : 'ready for your review') : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -249,22 +248,14 @@ export default function MySchedulePage() {
               {...(isAdvising ? { onPick: (x) => setPickedKey(x.key === pickedKey ? null : x.key), pickedKey, flagOf } : {})}
             />
           </Card>
-          <div className="m09-week-legend">
-            {off.length > 0 && (
+          {isAdvising && (
+            <div className="m09-week-legend">
               <span>
-                <Icon name="moon" size={13} />
-                {dayOffText(off)}
+                <Icon name="info" size={13} />
+                Click a class to ask for a change
               </span>
-            )}
-            <span>
-              <Icon name="clock" size={13} />
-              Cairo time · each class is one 90-minute session
-            </span>
-            <span>
-              <Icon name="info" size={13} />
-              {isAdvising ? 'Click a class to ask for a change' : 'Click a class or a course to see its details'}
-            </span>
-          </div>
+            </div>
+          )}
         </div>
         {isAdvising ? (
           <ChangeRequestPanel
@@ -280,11 +271,7 @@ export default function MySchedulePage() {
         )}
       </div>
 
-      {isAdvising ? (
-        <MyChangeRequests requests={slotData?.requests ?? []} onChanged={loadSlotChanges} />
-      ) : (
-        <CourseDetailsCard course={selected} sessions={selectedSessions} />
-      )}
+      {isAdvising && <MyChangeRequests requests={slotData?.requests ?? []} onChanged={loadSlotChanges} />}
 
       <style>{`
         @media print {

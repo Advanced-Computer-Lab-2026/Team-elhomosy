@@ -1,23 +1,26 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, EmptyState, Icon, PageHeader, StatusBadge, Tag } from '../../components/ui';
+import { Badge, Card, EmptyState, Icon, PageHeader, StatusBadge } from '../../components/ui';
 import api from '../../api/client';
-import { GUC_SLOTS } from '../../constants/enums';
-import { TYPE_LABELS, buildWeek, daysOff, groupCode } from '../../modules/m09-schedules/myWeek';
+import { DAYS } from '../../constants/enums';
+import { TYPE_LABELS, buildWeek, daysOff } from '../../modules/m09-schedules/myWeek';
 import useLoad from './useLoad';
 import { CardState, daysLeft } from './widgets';
 import './normal-dashboard.css';
 
 /**
- * Normal student Home (journeys 01-02):
- *  - Today: the day's classes as a timeline (done / now / next with "starts in N min"), free slots in between
- *  - Whole-schedule swap: days left before the swap deadline, requests that want my group, my open request
- *  - This term: courses, credit hours, day off
- *  - Quick actions: download / print, calendar sync, unread notifications
- * Every card loads on its own (useLoad), so one failing API only affects its card.
+ * Normal student Home (journeys 01-02). Two columns:
+ *  - left:  the term band (semester timeline, this week's classes, credit hours, days off) and the agenda
+ *           (the next 3 days that have classes)
+ *  - right: one side panel with Coming up (swap deadline, end of teaching, end of term), Latest updates
+ *           (the 2 newest notifications) and Quick actions (download / print, calendar sync)
+ * Both columns stretch to the same height. Every section loads on its own (useLoad), so one failing API only
+ * affects its section.
  */
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY = 24 * 60 * 60 * 1000;
+const WEEK = 7 * DAY;
+const AGENDA_DAYS = 3;
 
 export const greeting = (now) => {
   const h = now.getHours();
@@ -29,58 +32,47 @@ const toMinutes = (hhmm) => {
   const [h, m] = String(hhmm).split(':').map(Number);
   return h * 60 + m;
 };
-const inText = (minutes) => {
-  if (minutes < 60) return `${minutes} min`;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
+export const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+const tileOf = (d) => {
+  const date = new Date(d);
+  return {
+    top: date.toLocaleDateString('en-GB', { timeZone: 'UTC', month: 'short' }).toUpperCase(),
+    bottom: date.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric' }),
+  };
 };
-const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+export const initials = (name = '') =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
 
-/** "Sunday 15 Nov 2026 · Week 6 of 14" (the week only during the teaching period). */
-export function dateLine(now, term) {
-  const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
-  if (!term?.teachingStart || !term?.teachingEnd) return date;
-  const start = new Date(term.teachingStart).getTime();
-  const end = new Date(term.teachingEnd).getTime();
-  if (now.getTime() < start || now.getTime() > end + DAY) return date;
-  const week = Math.floor((now.getTime() - start) / (7 * DAY)) + 1;
-  const weeks = Math.ceil((end - start + DAY) / (7 * DAY));
-  return `${date} · Week ${week} of ${weeks}`;
+/** "3 min ago", "5 h ago", "yesterday", "4 days ago" */
+export function ago(date, now = new Date()) {
+  const minutes = Math.max(0, Math.round((now - new Date(date)) / 60000));
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
-/**
- * Today's timeline: every class (done, now or next) and the free slots between the first and last class
- * (consecutive free slots are one row: "Nothing until 15:45").
- */
-function todayTimeline(sessions, now) {
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const classes = sessions.map((s) => ({ ...s, start: toMinutes(s.startTime), end: toMinutes(s.endTime) }));
-  const current = classes.find((c) => c.start <= minutes && minutes < c.end);
-  const next = current ? null : classes.find((c) => c.start > minutes);
+/** The teaching period in weeks: { week, weeks, weekOf(date) }, or null outside it / without dates. */
+function teachingWeeks(now, term) {
+  if (!term?.teachingStart || !term?.teachingEnd) return null;
+  const start = new Date(term.teachingStart).getTime();
+  const end = new Date(term.teachingEnd).getTime();
+  if (now.getTime() < start || now.getTime() > end + DAY) return null;
+  const weekOf = (d) => Math.floor((new Date(d).getTime() - start) / WEEK) + 1;
+  return { week: weekOf(now), weeks: Math.ceil((end - start + DAY) / WEEK), weekOf };
+}
 
-  const rows = [];
-  const first = Math.min(...classes.map((c) => c.slotIndex));
-  const last = Math.max(...classes.map((c) => c.slotIndex));
-  for (let i = first; i <= last; i++) {
-    const here = classes.filter((c) => c.slotIndex === i);
-    if (here.length) {
-      here.forEach((c) =>
-        rows.push({
-          kind: 'class',
-          key: c.key,
-          time: c.startTime,
-          c,
-          state: c === current ? 'now' : c === next ? 'next' : c.end <= minutes ? 'done' : 'later',
-        })
-      );
-    } else if (rows.at(-1)?.kind !== 'free') {
-      // the first of a run of free slots: "nothing until" the next class
-      const until = classes.filter((c) => c.slotIndex > i).sort((a, b) => a.start - b.start)[0];
-      rows.push({ kind: 'free', key: `free-${i}`, time: GUC_SLOTS[i].start, until: until?.startTime });
-    }
-  }
-  return { rows, current, next, minutes };
+/** "Sunday 15 Nov 2026 · Week 6 of 14" (the week only during the teaching period). Kept for other pages. */
+export function dateLine(now, term) {
+  const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+  const t = teachingWeeks(now, term);
+  return t ? `${date} · Week ${t.week} of ${t.weeks}` : date;
 }
 
 export default function NormalStudentDashboard({ user }) {
@@ -89,214 +81,417 @@ export default function NormalStudentDashboard({ user }) {
   const termInfo = useLoad(() => api.get('/catalogue/terms/current').then((r) => r.data), []);
   const swaps = useLoad(() => api.get('/templates/swap-requests/me').then((r) => r.data), []);
   const offers = useLoad(() => api.get('/templates/swap-requests/available').then((r) => r.data.items?.length ?? 0), []);
-  const unread = useLoad(() => api.get('/notifications/unread-count').then((r) => r.data.unreadCount ?? 0), []);
+  const notes = useLoad(() => api.get('/notifications', { params: { limit: 2 } }).then((r) => r.data), []);
 
+  const s = user?.student ?? {};
   const firstName = (user?.fullName ?? '').split(/\s+/)[0];
-  const status = user?.student?.workflow?.status;
-  const studyGroup = user?.student?.studyGroup;
+  const facts = [s.studentId, s.major && s.currentSemester ? `${s.major}, semester ${s.currentSemester}` : s.major, s.studyGroup && `Group ${s.studyGroup}`]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div className="nsd">
-      <PageHeader
-        title={`${greeting(now)}, ${firstName}`}
-        subtitle={dateLine(now, termInfo.data?.term)}
-        unread={unread.data ?? 0}
-        actions={
-          <div className="nsd-head__chips">
-            {status && <StatusBadge status={status} />}
-            {studyGroup && <Tag>Group {studyGroup}</Tag>}
-          </div>
-        }
-      />
+      <div className="nsd-head">
+        <span className="nsd-head__avatar" aria-hidden="true">
+          {initials(user?.fullName)}
+        </span>
+        <PageHeader
+          title={`${greeting(now)}, ${firstName}`}
+          subtitle={facts}
+          unread={notes.data?.unreadCount ?? 0}
+          actions={s.workflow?.status ? <StatusBadge status={s.workflow.status} /> : null}
+        />
+      </div>
 
-      <div className="nsd-grid">
-        <TodayCard schedule={schedule} now={now} />
-        <div className="nsd-side">
-          <SwapCard termInfo={termInfo} swaps={swaps} offers={offers.data ?? 0} />
-          <TermStats schedule={schedule} />
-          <QuickActions unread={unread.data} processed={schedule.data?.status === 'processed'} />
+      <div className="nsd-layout">
+        <div className="nsd-main">
+          <TermBand
+            termInfo={termInfo}
+            now={now}
+            marker={termInfo.data?.swapOpen && termInfo.data?.swapDeadline ? { date: termInfo.data.swapDeadline, label: 'Swap closes' } : null}
+          >
+            <CardState loading={schedule.loading} error={schedule.error}>
+              {schedule.data && <WeekStats schedule={schedule.data} user={user} now={now} />}
+            </CardState>
+          </TermBand>
+          <Agenda schedule={schedule} now={now} />
         </div>
+
+        <Card as="aside" className="nsd-panel nsd-side" aria-label="Coming up, updates and quick actions">
+          <ComingUp termInfo={termInfo} swaps={swaps} offers={offers.data ?? 0} />
+          <LatestUpdates notes={notes} now={now} />
+          <QuickActions processed={schedule.data?.status === 'processed'} />
+        </Card>
       </div>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ Today */
+/* ------------------------------------------------------------------ Term band */
 
-function TodayCard({ schedule, now }) {
-  const today = WEEKDAYS[now.getDay()];
-  const week = buildWeek(schedule.data);
-  const todays = week.sessions.filter((s) => s.day === today);
-  const { rows } = todays.length ? todayTimeline(todays, now) : { rows: [] };
+/**
+ * The semester band: term name, "Week N of M", one block per teaching week with "You are here" and an optional
+ * deadline marker ({ date, label }), then whatever stats the page passes as children. Shared with the advising Home.
+ */
+export function TermBand({ termInfo, now, marker, children }) {
+  const term = termInfo.data?.term;
+  const t = teachingWeeks(now, term);
+  const deadline = marker?.date;
+  const swapWeek = t && deadline ? t.weekOf(deadline) : null;
+  const weeks = t ? Array.from({ length: t.weeks }, (_, i) => i + 1) : [];
 
   return (
-    <Card className="nsd-card nsd-today">
-      <div className="nsd-card__head">
-        <h2 className="nsd-card__title">Today</h2>
-        <Link to="/my-schedule" className="nsd-link">
-          Open my week
-        </Link>
+    <Card className="nsd-panel nsd-band" aria-label="Term summary">
+      <CardState loading={termInfo.loading} error={termInfo.error}>
+        <div className="nsd-band__top">
+          <div className="nsd-band__title">
+            <span className="nsd-band__eyebrow">{term ? `${term.season} ${term.academicYear}` : 'Current term'}</span>
+            {t ? (
+              <span className="nsd-band__week">
+                Week {t.week}
+                <span> of {t.weeks}</span>
+              </span>
+            ) : (
+              <span className="nsd-band__week">{term ? 'Outside teaching weeks' : 'No current term'}</span>
+            )}
+          </div>
+          {t && (
+            <span className="nsd-band__left">
+              <strong>{t.weeks - t.week}</strong> {t.weeks - t.week === 1 ? 'week' : 'weeks'} of classes to go
+            </span>
+          )}
+        </div>
+
+        {t && (
+          <div className="nsd-weeks">
+            <div className="nsd-weeks__row nsd-weeks__labels" style={{ '--weeks': t.weeks }}>
+              {weeks.map((w) => (
+                <span key={w}>
+                  {w === t.week ? (
+                    <span className="nsd-weeks__tag is-now">You are here</span>
+                  ) : w === swapWeek ? (
+                    <span className="nsd-weeks__tag is-swap">{marker.label}</span>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+            <div className="nsd-weeks__row" style={{ '--weeks': t.weeks }}>
+              {weeks.map((w) => (
+                <span
+                  key={w}
+                  className={`nsd-weeks__cell${w < t.week ? ' is-past' : ''}${w === t.week ? ' is-now' : ''}${w === swapWeek ? ' is-swap' : ''}`}
+                  title={`Week ${w}`}
+                />
+              ))}
+            </div>
+            <div className="nsd-weeks__legend">
+              <span>Week 1</span>
+              {swapWeek && <span>{shortDate(deadline)}</span>}
+              <span>Week {t.weeks}</span>
+            </div>
+          </div>
+        )}
+      </CardState>
+      {children}
+    </Card>
+  );
+}
+
+function WeekStats({ schedule, user, now }) {
+  const week = buildWeek(schedule);
+  const todayIdx = DAYS.indexOf(WEEKDAYS[now.getDay()]); // -1 on Friday: the whole week is behind us
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const states = week.sessions.map((x) => {
+    if (todayIdx === -1 || x.dayIndex < todayIdx) return 'done';
+    if (x.dayIndex > todayIdx) return 'later';
+    if (toMinutes(x.endTime) <= minutes) return 'done';
+    return toMinutes(x.startTime) <= minutes ? 'now' : 'later';
+  });
+  const nextIdx = states.includes('now') ? -1 : states.indexOf('later');
+  const done = states.filter((x) => x === 'done').length;
+
+  const hours = week.courses.reduce((sum, c) => sum + (c.credits || 0), 0);
+  const off = daysOff(week.sessions);
+
+  return (
+    <div className="nsd-stats">
+      <div className="nsd-stat">
+        <span className="nsd-stat__label">This week&apos;s classes</span>
+        <div className="nsd-dots">
+          {week.sessions.map((x, i) => (
+            <span key={x.key} className={`nsd-dot is-${i === nextIdx ? 'next' : states[i]}`} title={`${x.code} · ${x.day} ${x.startTime}`}>
+              {states[i] === 'done' && <Icon name="check" size={10} />}
+            </span>
+          ))}
+        </div>
+        <span className="nsd-stat__line">
+          <strong>
+            {done} of {states.length}
+          </strong>{' '}
+          done
+        </span>
+      </div>
+
+      <div className="nsd-stat">
+        <span className="nsd-stat__label">Credit hours</span>
+        <div className="nsd-hours">
+          {week.courses.map((c) => (
+            <span key={c.id} className={`nsd-hours__part tone-${c.tone}`} style={{ flexGrow: c.credits || 1 }} title={`${c.code} · ${c.name}`}>
+              {c.code.split(' ').at(-1)} · {c.credits}h
+            </span>
+          ))}
+        </div>
+        <span className="nsd-stat__line">
+          <strong>{hours} h</strong>
+          {user?.student?.completedHours != null && ` · ${user.student.completedHours} h overall`}
+        </span>
+      </div>
+
+      <div className="nsd-stat">
+        <span className="nsd-stat__label">{off.length === 1 ? 'Day off' : 'Days off'}</span>
+        <div className="nsd-days">
+          {[...DAYS, 'Friday'].map((d) => (
+            <span key={d} className={`nsd-days__day${d === 'Friday' ? ' is-weekend' : off.includes(d) ? ' is-off' : ''}`} title={d}>
+              {d.slice(0, 2)}
+            </span>
+          ))}
+        </div>
+        <span className="nsd-stat__line">
+          <strong>{off.length ? off.join(', ') : 'None'}</strong> + Friday
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Agenda: the next 3 days with classes */
+
+function agendaDays(sessions, now) {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const days = [];
+  for (let offset = 0; offset < 7 && days.length < AGENDA_DAYS; offset++) {
+    const date = new Date(now.getTime() + offset * DAY);
+    const todays = sessions.filter((x) => x.day === WEEKDAYS[date.getDay()]);
+    if (!todays.length) continue; // days off and Fridays are skipped, so the agenda never shows an empty day
+    const label = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }).replace(',', '');
+    days.push({
+      key: date.toDateString(),
+      title: offset === 0 ? `Today · ${label}` : offset === 1 ? `Tomorrow · ${label}` : label,
+      rows: todays.map((x) => {
+        let state = 'later';
+        if (offset === 0 && toMinutes(x.endTime) <= minutes) state = 'done';
+        else if (offset === 0 && toMinutes(x.startTime) <= minutes) state = 'now';
+        return { ...x, state, rowKey: `${date.toDateString()}-${x.key}` };
+      }),
+    });
+  }
+  // the first class still to come is "Next", unless one is on right now
+  const all = days.flatMap((d) => d.rows);
+  if (!all.some((r) => r.state === 'now')) {
+    const next = all.find((r) => r.state === 'later');
+    if (next) next.state = 'next';
+  }
+  return days;
+}
+
+/** The next 3 days that have classes. Shared with the advising Home. */
+export function Agenda({ schedule, now }) {
+  const week = buildWeek(schedule.data);
+  const days = schedule.data ? agendaDays(week.sessions, now) : [];
+  const instructorOf = (x) => x.instructor || week.courses.find((c) => c.id === x.courseId)?.instructors?.[0];
+
+  return (
+    <Card className="nsd-panel nsd-agenda">
+      <div className="nsd-panel__head">
+        <h2 className="nsd-panel__title is-big">Agenda</h2>
+        <span className="nsd-agenda__hint">
+          Next {AGENDA_DAYS} days ·{' '}
+          <Link to="/my-schedule" className="nsd-link">
+            Full timetable →
+          </Link>
+        </span>
       </div>
       <CardState loading={schedule.loading} error={schedule.error}>
         {!schedule.data ? (
           <EmptyState icon="calendar" title="No schedule assigned yet" description="Your classes appear here once the coordinator assigns you to a study group." />
-        ) : today === 'Friday' ? (
-          <EmptyState icon="moon" title="It's Friday" description="No classes today. Enjoy your weekend." />
-        ) : rows.length === 0 ? (
-          <EmptyState icon="moon" title="No classes today" description="Today is your day off." />
+        ) : days.length === 0 ? (
+          <EmptyState icon="moon" title="No classes coming up" description="Nothing on your timetable for the next week." />
         ) : (
-          <ol className="nsd-timeline">
-            {rows.map((r) =>
-              r.kind === 'free' ? (
-                <li key={r.key} className="nsd-tl is-free">
-                  <span className="nsd-tl__time">{r.time}</span>
-                  <span className="nsd-tl__dot" aria-hidden="true" />
-                  <span className="nsd-tl__body">
-                    <span className="nsd-tl__title">Free slot</span>
-                    <span className="nsd-tl__meta">{r.until ? `Nothing until ${r.until}` : 'Nothing after this'}</span>
-                  </span>
-                </li>
-              ) : (
-                <ClassRow key={r.key} row={r} now={now} />
-              )
-            )}
-          </ol>
+          days.map((d) => (
+            <section key={d.key} className="nsd-day">
+              <h3 className="nsd-day__title">{d.title}</h3>
+              <ol className="nsd-day__list">
+                {d.rows.map((x) => {
+                  const what = `${x.code} ${TYPE_LABELS[x.type] ?? ''} ${x.groupNumber ?? ''}`.trim();
+                  const instructor = instructorOf(x);
+                  const meta = [x.name, x.room, instructor && instructor !== 'TBA' ? instructor : null].filter(Boolean).join(' · ');
+                  return (
+                    <li key={x.rowKey} className={`nsd-row is-${x.state}`} aria-current={x.state === 'now' ? 'time' : undefined}>
+                      <span className="nsd-row__time">
+                        {x.startTime}–{x.endTime}
+                      </span>
+                      <span className="nsd-row__body">
+                        <span className="nsd-row__title">
+                          {what}
+                          {x.state === 'done' && x.room ? ` · ${x.room}` : ''}
+                        </span>
+                        {x.state !== 'done' && <span className="nsd-row__meta">{meta}</span>}
+                      </span>
+                      {x.state === 'done' && <span className="nsd-row__done">Done</span>}
+                      {x.state === 'next' && <span className="nsd-row__badge">Next</span>}
+                      {x.state === 'now' && <Badge tone="success">Now</Badge>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ))
         )}
       </CardState>
     </Card>
   );
 }
 
-function ClassRow({ row, now }) {
-  const { c, state } = row;
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const meta = [
-    `${TYPE_LABELS[c.type]} ${groupCode(c.type, c.groupNumber)}`.trim(),
-    c.room,
-    c.instructor && c.instructor !== 'TBA' ? c.instructor : null,
-    state === 'done' ? 'done' : state === 'next' ? `starts in ${inText(c.start - minutes)}` : state === 'now' ? `until ${c.endTime}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+/* ------------------------------------------------------------------ Side panel */
+
+export function DateTile({ date }) {
+  const { top, bottom } = tileOf(date);
   return (
-    <li className={`nsd-tl is-${state}`} aria-current={state === 'now' ? 'time' : undefined}>
-      <span className="nsd-tl__time">{row.time}</span>
-      <span className="nsd-tl__dot" aria-hidden="true" />
-      <span className="nsd-tl__body">
-        <span className="nsd-tl__title">
-          {c.code} · {c.name}
-        </span>
-        <span className="nsd-tl__meta">{meta}</span>
-      </span>
-      {(state === 'next' || state === 'now') && (
-        <Badge tone={state === 'now' ? 'success' : 'info'}>{state === 'now' ? 'Now' : 'Next'}</Badge>
-      )}
-    </li>
+    <span className="nsd-tile" aria-hidden="true">
+      <span className="nsd-tile__top">{top}</span>
+      <span className="nsd-tile__bottom">{bottom}</span>
+    </span>
   );
 }
 
-/* ------------------------------------------------------------------ Whole-schedule swap (reqs 34-39) */
-
-function SwapCard({ termInfo, swaps, offers }) {
+/** Swap deadline (reqs 34-39), end of teaching and end of term, all from the current term. */
+function ComingUp({ termInfo, swaps, offers }) {
+  const term = termInfo.data?.term;
   const deadline = termInfo.data?.swapDeadline;
   const open = termInfo.data?.swapOpen;
   const left = daysLeft(deadline);
   const myOpen = swaps.data?.items?.find((r) => r.status === 'Open');
   const groups = (list) => list.map((g) => g.studyGroup).join(' or ');
 
-  let text = 'Move your whole schedule to another group with exactly the same courses.';
-  if (myOpen) text = `Your request to move to ${groups(myOpen.desiredGroups)} is open. A student in one of those groups can take it.`;
-  else if (offers > 0) text = `${offers} ${offers === 1 ? 'student in another group wants' : 'students in other groups want'} your group. You can take their place in one step.`;
-  if (deadline && !open) text = 'The swap period is over. Your group stays as it is this term.';
+  let swapText = 'Move your whole schedule to another group with the same courses.';
+  if (myOpen) swapText = `Your request to move to ${groups(myOpen.desiredGroups)} is open.`;
+  else if (offers > 0) swapText = `${offers} ${offers === 1 ? 'student wants' : 'students want'} your group.`;
+  if (open && left != null) swapText += left <= 1 ? ' Closes today.' : ` ${left} days left.`;
 
   return (
-    <div className="nsd-swap">
-      <div className="nsd-swap__top">
-        <span className="nsd-swap__eyebrow">Whole-schedule swap</span>
-        {deadline && <span className="nsd-swap__pill">{open ? `Closes ${shortDate(deadline)}` : `Closed ${shortDate(deadline)}`}</span>}
-      </div>
+    <section className="nsd-side__section">
+      <h2 className="nsd-panel__title">Coming up</h2>
       <CardState loading={termInfo.loading} error={termInfo.error}>
-        <p className="nsd-swap__big">
-          {!deadline ? 'No swap period' : !open ? 'Swaps closed' : left <= 1 ? 'Closes today' : `${left} days left`}
-        </p>
-        <p className="nsd-swap__text">{text}</p>
-        {open && (
-          <div className="nsd-swap__actions">
-            {offers > 0 && (
-              <Link to="/swap-groups?tab=open" className="nsd-swap__btn is-primary">
-                See {offers} open {offers === 1 ? 'request' : 'requests'}
-              </Link>
+        {!term ? (
+          <p className="nsd-muted">No current term yet.</p>
+        ) : (
+          <ul className="nsd-events">
+            {deadline && (
+              <li className="nsd-event">
+                <DateTile date={deadline} />
+                <span className="nsd-event__body">
+                  <span className="nsd-event__title">{open ? 'Swap window closes' : 'Swap window closed'}</span>
+                  <span className="nsd-event__meta">{open ? swapText : 'Your group stays as it is this term.'}</span>
+                  {open && (
+                    <Link to={myOpen || offers > 0 ? '/swap-groups?tab=open' : '/swap-groups'} className="nsd-link nsd-event__link">
+                      {myOpen ? 'View my request →' : offers > 0 ? `See ${offers} open ${offers === 1 ? 'request' : 'requests'} →` : 'Ask to swap →'}
+                    </Link>
+                  )}
+                </span>
+              </li>
             )}
-            <Link to={myOpen ? '/swap-groups?tab=open' : '/swap-groups'} className="nsd-swap__btn">
-              {myOpen ? 'View my request' : 'Ask to swap'}
-            </Link>
-          </div>
+            <TermEndEvents term={term} />
+          </ul>
         )}
       </CardState>
-    </div>
+    </section>
   );
 }
 
-/* ------------------------------------------------------------------ This term */
-
-function TermStats({ schedule }) {
-  const week = buildWeek(schedule.data);
-  const hours = week.courses.reduce((sum, c) => sum + (c.credits || 0), 0);
-  const off = daysOff(week.sessions).map((d) => d.slice(0, 3));
+/** "Last day of classes" and "End of term" rows for a Coming up list. Shared with the advising Home. */
+export function TermEndEvents({ term }) {
   return (
-    <Card className="nsd-card">
-      <div className="nsd-card__head">
-        <h2 className="nsd-card__title">This term</h2>
-        <Link to="/my-schedule" className="nsd-link">
-          Registered courses
+    <>
+      {term.teachingEnd && (
+        <li className="nsd-event">
+          <DateTile date={term.teachingEnd} />
+          <span className="nsd-event__body">
+            <span className="nsd-event__title">Last day of classes</span>
+            <span className="nsd-event__meta">Teaching ends {shortDate(term.teachingEnd)}</span>
+          </span>
+        </li>
+      )}
+      {term.termEnd && (
+        <li className="nsd-event">
+          <DateTile date={term.termEnd} />
+          <span className="nsd-event__body">
+            <span className="nsd-event__title">End of term</span>
+            <span className="nsd-event__meta">
+              {term.season} {term.academicYear} ends {shortDate(term.termEnd)}
+            </span>
+          </span>
+        </li>
+      )}
+    </>
+  );
+}
+
+/** The 2 newest notifications. Shared with the advising Home. */
+export function LatestUpdates({ notes, now }) {
+  const items = notes.data?.items ?? [];
+  return (
+    <section className="nsd-side__section">
+      <div className="nsd-panel__head">
+        <h2 className="nsd-panel__title">Latest updates</h2>
+        <Link to="/notifications" className="nsd-link">
+          See all
         </Link>
       </div>
-      <CardState loading={schedule.loading} error={schedule.error}>
-        <div className="nsd-stats">
-          <Stat value={schedule.data ? week.courses.length : '—'} label="courses" />
-          <Stat value={schedule.data ? `${hours} h` : '—'} label="credit hours" />
-          <Stat value={schedule.data ? (off.length ? off.join(', ') : 'None') : '—'} label={off.length > 1 ? 'days off' : 'day off'} />
-        </div>
+      <CardState loading={notes.loading} error={notes.error}>
+        {items.length === 0 ? (
+          <p className="nsd-muted">No notifications yet.</p>
+        ) : (
+          <ul className="nsd-updates">
+            {items.map((n) => (
+              <li key={n._id}>
+                <Link to={n.link || '/notifications'} className={`nsd-update${n.isRead ? '' : ' is-unread'}`}>
+                  <span className="nsd-update__dot" aria-hidden="true" />
+                  <span className="nsd-update__body">
+                    <span className="nsd-update__title">{n.title}</span>
+                    <span className="nsd-update__meta">{ago(n.createdAt, now)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </CardState>
-    </Card>
+    </section>
   );
 }
 
-function Stat({ value, label }) {
-  return (
-    <div className="nsd-stat">
-      <span className="nsd-stat__value">{value}</span>
-      <span className="nsd-stat__label">{label}</span>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ Quick actions */
-
-function QuickActions({ unread, processed }) {
+function QuickActions({ processed }) {
   const items = [
-    processed && { to: '/my-schedule', icon: 'download', label: 'Download or print my schedule' },
-    processed && { to: '/my-schedule?calendar=open', icon: 'upDown', label: 'Sync to Google Calendar' }, // opens the sync pop-up
-    {
-      to: '/notifications',
-      icon: 'bell',
-      label: unread ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'No unread notifications',
-    },
-  ].filter(Boolean);
+    { to: '/my-schedule', icon: 'download', label: 'Download or print my schedule' },
+    { to: '/my-schedule?calendar=open', icon: 'calendar', label: 'Sync to Google Calendar' }, // opens the sync pop-up
+  ];
   return (
-    <Card className="nsd-card">
-      <h2 className="nsd-card__title">Quick actions</h2>
-      <ul className="nsd-actions">
-        {items.map((a) => (
-          <li key={a.label}>
-            <Link to={a.to} className="nsd-action">
-              <Icon name={a.icon} size={16} />
-              <span>{a.label}</span>
-              <Icon name="chevRight" size={14} />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <section className="nsd-side__section">
+      <h2 className="nsd-panel__title">Quick actions</h2>
+      {processed ? (
+        <ul className="nsd-actions">
+          {items.map((a) => (
+            <li key={a.label}>
+              <Link to={a.to} className="nsd-action">
+                <Icon name={a.icon} size={16} />
+                <span>{a.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="nsd-muted">Download and calendar sync open once your schedule is assigned.</p>
+      )}
+    </section>
   );
 }

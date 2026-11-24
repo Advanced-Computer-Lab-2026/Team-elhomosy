@@ -4,7 +4,8 @@ import { TYPE_LABELS, groupCode } from '../myWeek';
 /**
  * MODULE 9 (reqs 32, 33): the panels around the student's week.
  *   <RegisteredCoursesCard>  beside the week: every registered course, its credit hours and the total (req 32);
- *                            a row selects the course
+ *                            a row selects the course (req 33: its classes are outlined in the week) and shows its
+ *                            instructors
  *   <CourseDetailsCard>      under the week: the selected course's credit hours, instructors and sessions (req 33)
  */
 
@@ -16,13 +17,8 @@ export function RegisteredCoursesCard({ courses, selectedId, onSelect, note }) {
     <Card className="m09-panel m09-courses-card">
       <div className="m09-panel__head">
         <h2 className="m09-panel__title">Registered courses</h2>
-      </div>
-      <div className="m09-total">
-        <span className="m09-total__value">{total}</span>
-        <span className="m09-total__label">
-          credit hours
-          <br />
-          {courses.length} {courses.length === 1 ? 'course' : 'courses'}
+        <span className="m09-total">
+          Total <strong className="m09-total__value">{total}</strong> credit hours
         </span>
       </div>
       {note && <p className="m09-panel__note">{note}</p>}
@@ -31,11 +27,19 @@ export function RegisteredCoursesCard({ courses, selectedId, onSelect, note }) {
       ) : (
         <ul className="m09-courses">
           {courses.map((c) => {
+            const selected = c.id === selectedId;
             const content = (
               <>
+                <span className="m09-courses__swatch" aria-hidden="true" />
                 <span className="m09-courses__text">
                   <span className="m09-courses__code">{c.code}</span>
                   <span className="m09-courses__name">{c.name}</span>
+                  {selected && c.instructors?.length > 0 && (
+                    <span className="m09-courses__people">
+                      <Icon name="user" size={12} />
+                      {c.instructors.join(', ')}
+                    </span>
+                  )}
                 </span>
                 <span className="m09-courses__hours">{c.credits} h</span>
               </>
@@ -45,9 +49,9 @@ export function RegisteredCoursesCard({ courses, selectedId, onSelect, note }) {
                 {onSelect ? (
                   <button
                     type="button"
-                    className={`m09-courses__row${c.id === selectedId ? ' is-selected' : ''}`}
+                    className={`m09-courses__row${selected ? ' is-selected' : ''}`}
                     style={tone(c)}
-                    aria-pressed={c.id === selectedId}
+                    aria-pressed={selected}
                     onClick={() => onSelect(c.id)}
                   >
                     {content}

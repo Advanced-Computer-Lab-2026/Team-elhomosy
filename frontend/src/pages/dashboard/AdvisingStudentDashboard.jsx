@@ -1,24 +1,28 @@
 import { Link } from 'react-router-dom';
-import { Avatar, Card, Icon, PageHeader, StatusBadge, Tag } from '../../components/ui';
+import { Avatar, Card, Icon, PageHeader, StatusBadge } from '../../components/ui';
 import api from '../../api/client';
 import useLoad from './useLoad';
 import { CardState, daysLeft } from './widgets';
-import { dateLine, greeting } from './NormalStudentDashboard';
+import { Agenda, DateTile, LatestUpdates, TermBand, TermEndEvents, greeting, initials, shortDate } from './NormalStudentDashboard';
 import './normal-dashboard.css';
 import './advising-dashboard.css';
 
 /**
- * Advising student Home: the Normal student Home's layout (big card left, side column right) with the advising pieces.
- *  - Your schedule: where the schedule is (5 steps, derived from the workflow status), the one thing to do next and
- *    what is waiting on whom (extra hours to pay or approve, slot changes the advisor must answer)
- *  - Advising deadline (dark card, like Normal's swap card), This term (courses, hours, GPA), advisor + quick actions
- * Every card loads on its own (useLoad), so one failing API only affects its card.
+ * Advising student Home: the Normal student Home's layout (term band + main panels on the left, one side panel on
+ * the right, both the same height) with the advising pieces.
+ *  - Term band: semester timeline with the advising deadline, schedule progress, credit hours, GPA on the GUC scale
+ *  - Your schedule: the 5 steps (derived from the workflow status), the one thing to do next and what is waiting on
+ *    whom (extra hours to pay or approve, slot changes the advisor must answer)
+ *  - Agenda: the next 3 days with classes, once the schedule is visible to the student
+ *  - Side panel: advisor, Coming up (advising deadline, end of teaching, end of term), Latest updates, Quick actions
+ * Every section loads on its own (useLoad), so one failing API only affects its section.
  */
 
 const PROBATION_GPA = 3.7; // GUC scale: 0.7 best, 5.0 worst; 3.70 or above = probation
+const GPA_BEST = 0.7;
+const GPA_WORST = 5.0;
 const STEPS = ['Preferences sent', 'Advisor built draft', 'You review', 'Changes resolved', 'Processed'];
 const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
-const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 const slotLabel = { lecture: 'lecture', tutorial: 'tutorial', lab: 'lab' };
 
 /** Which of the 5 steps is current (0-4), or 5 when everything is done. Derived from the workflow status. */
@@ -100,52 +104,143 @@ export default function AdvisingStudentDashboard({ user }) {
   const termInfo = useLoad(() => api.get('/catalogue/terms/current').then((r) => r.data), []);
   const slotChanges = useLoad(() => api.get('/offerings/my-slot-changes').then((r) => r.data), []);
   const extraHours = useLoad(() => api.get('/profile/my-extra-hours', { params: { limit: 50 } }).then((r) => r.data.items ?? []), []);
-  const unread = useLoad(() => api.get('/notifications/unread-count').then((r) => r.data.unreadCount ?? 0), []);
+  const schedule = useLoad(() => api.get('/schedules/me').then((r) => r.data.data), []); // null until the student may see it
+  const notes = useLoad(() => api.get('/notifications', { params: { limit: 2 } }).then((r) => r.data), []);
 
   const s = user?.student ?? {};
   const firstName = (user?.fullName ?? '').split(/\s+/)[0];
   const status = s.workflow?.status;
   const major = s.major === 'UNDECLARED' ? 'Undeclared' : s.major;
+  const facts = [s.studentId, major && s.currentSemester ? `${major}, semester ${s.currentSemester}` : major, 'Advising student'].filter(Boolean).join(' · ');
+  const prefsSent = Boolean(prefs.data?.preferences);
+  const step = currentStep(status, prefsSent);
+  const advisorName = profile.data?.student?.assignedAdvisor?.fullName;
 
   return (
     <div className="nsd">
-      <PageHeader
-        title={`${greeting(now)}, ${firstName}`}
-        subtitle={dateLine(now, termInfo.data?.term)}
-        unread={unread.data ?? 0}
-        actions={
-          <div className="nsd-head__chips">
-            {status && <StatusBadge status={status} />}
-            {s.currentSemester && <Tag>{`Semester ${s.currentSemester}${major ? ` · ${major}` : ''}`}</Tag>}
-          </div>
-        }
-      />
+      <div className="nsd-head">
+        <span className="nsd-head__avatar" aria-hidden="true">
+          {initials(user?.fullName)}
+        </span>
+        <PageHeader title={`${greeting(now)}, ${firstName}`} subtitle={facts} unread={notes.data?.unreadCount ?? 0} actions={status ? <StatusBadge status={status} /> : null} />
+      </div>
 
-      <div className="nsd-grid asd-grid">
-        <ScheduleCard
-          status={status}
-          blockingStep={s.workflow?.blockingStep}
-          termName={termInfo.data?.term ? `${termInfo.data.term.season} ${termInfo.data.term.academicYear}` : ''}
-          prefs={prefs}
-          advisorName={profile.data?.student?.assignedAdvisor?.fullName}
-          slotChanges={slotChanges}
-          extraHours={extraHours}
-        />
-        <div className="nsd-side">
-          <DeadlineCard termInfo={termInfo} prefsOpen={prefs.data?.open} />
-          <TermStats history={history} />
-          <AdvisorAndActions profile={profile} prefs={prefs} unread={unread.data} wallet={s.walletBalance} />
+      <div className="nsd-layout">
+        <div className="nsd-main">
+          <TermBand
+            termInfo={termInfo}
+            now={now}
+            marker={termInfo.data?.advisingOpen && termInfo.data?.advisingDeadline ? { date: termInfo.data.advisingDeadline, label: 'Advising closes' } : null}
+          >
+            <div className="nsd-stats">
+              <ScheduleStat step={step} />
+              <CreditStat history={history} completedHours={s.completedHours} />
+              <GpaStat history={history} />
+            </div>
+          </TermBand>
+
+          <ScheduleCard
+            step={step}
+            status={status}
+            blockingStep={s.workflow?.blockingStep}
+            termName={termInfo.data?.term ? `${termInfo.data.term.season} ${termInfo.data.term.academicYear}` : ''}
+            prefs={prefs}
+            prefsSent={prefsSent}
+            advisorName={advisorName}
+            slotChanges={slotChanges}
+            extraHours={extraHours}
+          />
+
+          {schedule.data && <Agenda schedule={schedule} now={now} />}
         </div>
+
+        <Card as="aside" className="nsd-panel nsd-side" aria-label="Advisor, coming up, updates and quick actions">
+          <AdvisorSection profile={profile} />
+          <ComingUp termInfo={termInfo} prefsOpen={prefs.data?.open} />
+          <LatestUpdates notes={notes} now={now} />
+          <QuickActions prefs={prefs} wallet={s.walletBalance} processed={schedule.data?.status === 'processed'} />
+        </Card>
       </div>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ Your schedule (the big card) */
+/* ------------------------------------------------------------------ Term band stats */
 
-function ScheduleCard({ status, blockingStep, termName, prefs, advisorName, slotChanges, extraHours }) {
-  const prefsSent = Boolean(prefs.data?.preferences);
-  const step = currentStep(status, prefsSent);
+function ScheduleStat({ step }) {
+  return (
+    <div className="nsd-stat">
+      <span className="nsd-stat__label">Your schedule</span>
+      <div className="asd-mini" aria-hidden="true">
+        {STEPS.map((label, i) => (
+          <span key={label} className={i < step ? 'is-done' : i === step ? 'is-current' : undefined} />
+        ))}
+      </div>
+      <span className="nsd-stat__line">
+        {step >= 5 ? (
+          <strong>Processed</strong>
+        ) : (
+          <>
+            <strong>Step {step + 1}</strong> of 5 · {STEPS[step]}
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function CreditStat({ history, completedHours }) {
+  const current = history.data?.current ?? [];
+  const hours = current.reduce((n, c) => n + (c.creditHours ?? 0), 0);
+  return (
+    <div className="nsd-stat">
+      <span className="nsd-stat__label">Credit hours</span>
+      <CardState loading={history.loading} error={history.error}>
+        {current.length ? (
+          <div className="nsd-hours">
+            {current.map((c, i) => (
+              <span key={c.courseCode} className={`nsd-hours__part tone-${(i % 5) + 1}`} style={{ flexGrow: c.creditHours || 1 }} title={`${c.courseCode} · ${c.courseName}`}>
+                {String(c.courseCode).split(' ').at(-1)} · {c.creditHours}h
+              </span>
+            ))}
+          </div>
+        ) : (
+          <div className="nsd-hours is-empty" />
+        )}
+        <span className="nsd-stat__line">
+          <strong>{hours} h</strong>
+          {completedHours != null && ` · ${completedHours} h overall`}
+        </span>
+      </CardState>
+    </div>
+  );
+}
+
+/** GPA on the GUC scale (0.7 best, 5.0 worst) with the probation zone (3.70 and above) marked. */
+function GpaStat({ history }) {
+  const gpa = history.data?.student?.gpa;
+  const probation = gpa != null && gpa >= PROBATION_GPA;
+  const at = (v) => `${((v - GPA_BEST) / (GPA_WORST - GPA_BEST)) * 100}%`;
+  return (
+    <div className="nsd-stat">
+      <span className="nsd-stat__label">GPA</span>
+      <CardState loading={history.loading} error={history.error}>
+        <div className="asd-gpa" role="img" aria-label={gpa != null ? `GPA ${gpa.toFixed(2)} on a scale from 0.7 (best) to 5.0 (worst)` : 'No GPA yet'}>
+          <span className="asd-gpa__zone" style={{ left: at(PROBATION_GPA) }} />
+          {gpa != null && <span className={`asd-gpa__pin${probation ? ' is-warning' : ''}`} style={{ left: at(Math.min(Math.max(gpa, GPA_BEST), GPA_WORST)) }} />}
+        </div>
+        <span className="nsd-stat__line">
+          <strong className={probation ? 'is-warning' : undefined}>{gpa != null ? gpa.toFixed(2) : '—'}</strong>
+          {gpa != null && (probation ? ' · probation' : ' · good standing')}
+        </span>
+      </CardState>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Your schedule */
+
+function ScheduleCard({ step, status, blockingStep, termName, prefs, prefsSent, advisorName, slotChanges, extraHours }) {
   const next = nextStep(status, { prefsOpen: prefs.data?.open, prefsSent, advisorName, blockingStep });
 
   // What is waiting on whom (only rows that have something in them)
@@ -177,9 +272,7 @@ function ScheduleCard({ status, blockingStep, termName, prefs, advisorName, slot
             key: 'slot-changes',
             who: 'Waiting on advisor',
             title: `${pendingChanges.length} slot ${pendingChanges.length === 1 ? 'change' : 'changes'} pending`,
-            meta: pendingChanges
-              .map((r) => `${r.course?.code ?? ''} ${slotLabel[r.slotType] ?? r.slotType} · sent ${shortDate(r.createdAt)}`)
-              .join(' · '),
+            meta: pendingChanges.map((r) => `${r.course?.code ?? ''} ${slotLabel[r.slotType] ?? r.slotType} · sent ${shortDate(r.createdAt)}`).join(' · '),
             to: '/my-schedule',
             action: pendingChanges.length === 1 ? 'View request' : 'View requests',
           },
@@ -188,11 +281,11 @@ function ScheduleCard({ status, blockingStep, termName, prefs, advisorName, slot
   ];
 
   return (
-    <Card className="nsd-card asd-schedule">
-      <div className="nsd-card__head">
-        <h2 className="nsd-card__title">Your schedule{termName ? ` · ${termName}` : ''}</h2>
+    <Card className="nsd-panel asd-schedule">
+      <div className="nsd-panel__head">
+        <h2 className="nsd-panel__title is-big">Your schedule{termName ? ` · ${termName}` : ''}</h2>
         <Link to="/my-schedule" className="nsd-link">
-          Open my schedule
+          Open my schedule →
         </Link>
       </div>
 
@@ -242,110 +335,92 @@ function ScheduleCard({ status, blockingStep, termName, prefs, advisorName, slot
   );
 }
 
-/* ------------------------------------------------------------------ Advising deadline (the dark card) */
+/* ------------------------------------------------------------------ Side panel */
 
-function DeadlineCard({ termInfo, prefsOpen }) {
-  const deadline = termInfo.data?.advisingDeadline;
-  const open = termInfo.data?.advisingOpen;
-  const left = daysLeft(deadline);
-  return (
-    <div className="nsd-swap">
-      <div className="nsd-swap__top">
-        <span className="nsd-swap__eyebrow">Advising deadline</span>
-        {deadline && <span className="nsd-swap__pill">{open ? `Closes ${shortDate(deadline)}` : `Closed ${shortDate(deadline)}`}</span>}
-      </div>
-      <CardState loading={termInfo.loading} error={termInfo.error}>
-        <p className="nsd-swap__big">{!deadline ? 'No advising deadline' : !open ? 'Advising closed' : left <= 1 ? 'Closes today' : `${left} days left`}</p>
-        <p className="nsd-swap__text">
-          {open ? "After it, your schedule can't change and slot changes close." : 'Your schedule can no longer be changed this term.'}
-        </p>
-        {open && prefsOpen && (
-          <div className="nsd-swap__actions">
-            <Link to="/preferences" className="nsd-swap__btn">
-              Update preferences
-            </Link>
-          </div>
-        )}
-      </CardState>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ This term */
-
-function TermStats({ history }) {
-  const current = history.data?.current ?? [];
-  const hours = current.reduce((n, c) => n + (c.creditHours ?? 0), 0);
-  const gpa = history.data?.student?.gpa;
-  const probation = gpa != null && gpa >= PROBATION_GPA;
-  return (
-    <Card className="nsd-card">
-      <div className="nsd-card__head">
-        <h2 className="nsd-card__title">This term</h2>
-        <Link to="/academic-history" className="nsd-link">
-          Academic record
-        </Link>
-      </div>
-      <CardState loading={history.loading} error={history.error}>
-        <div className="nsd-stats">
-          <Stat value={current.length} label={current.length === 1 ? 'course' : 'courses'} />
-          <Stat value={`${hours} h`} label="credit hours" />
-          <Stat value={gpa != null ? gpa.toFixed(2) : '—'} label={gpa == null ? 'GPA' : probation ? 'GPA · probation' : 'GPA · good standing'} tone={probation ? 'is-warning' : undefined} />
-        </div>
-      </CardState>
-    </Card>
-  );
-}
-
-function Stat({ value, label, tone }) {
-  return (
-    <div className="nsd-stat">
-      <span className={`nsd-stat__value${tone ? ` ${tone}` : ''}`}>{value}</span>
-      <span className="nsd-stat__label">{label}</span>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ Advisor + quick actions */
-
-function AdvisorAndActions({ profile, prefs, unread, wallet }) {
+function AdvisorSection({ profile }) {
   const advisor = profile.data?.student?.assignedAdvisor;
-  const prefsAt = prefs.data?.preferences?.updatedAt;
-  const items = [
-    { to: '/preferences', icon: 'sliders', label: 'Preferences', meta: prefsAt ? `sent ${shortDate(prefsAt)}` : prefs.data?.open ? 'not sent' : '' },
-    { to: '/academic-history', icon: 'grad', label: 'Academic history and transcript' },
-    { to: '/my-extra-hours', icon: 'wallet', label: 'Extra hours and wallet', meta: wallet != null ? money(wallet) : '' },
-    { to: '/notifications', icon: 'bell', label: unread ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'No unread notifications' },
-  ];
   return (
-    <Card className="nsd-card">
+    <section className="nsd-side__section">
       <CardState loading={profile.loading} error={profile.error}>
         <div className="asd-advisor">
-          {advisor ? <Avatar name={advisor.fullName} size={38} /> : <span className="asd-advisor__none" aria-hidden="true" />}
+          {advisor ? <Avatar name={advisor.fullName} size={40} /> : <span className="asd-advisor__none" aria-hidden="true" />}
           <span className="asd-advisor__text">
-            <span className="asd-advisor__name">{advisor?.fullName ?? 'No advisor yet'}</span>
-            <span className="asd-advisor__role">{advisor ? 'Your advisor' : 'The coordinator will assign one'}</span>
+            <span className="asd-advisor__role">{advisor ? 'Your advisor' : 'No advisor yet'}</span>
+            <span className="asd-advisor__name">{advisor?.fullName ?? 'The coordinator will assign one'}</span>
           </span>
           {advisor?.email && (
-            <a href={`mailto:${advisor.email}`} className="nsd-link">
-              Email
+            <a href={`mailto:${advisor.email}`} className="asd-advisor__mail" aria-label={`Email ${advisor.fullName}`}>
+              <Icon name="mail" size={16} />
             </a>
           )}
         </div>
       </CardState>
-      <h2 className="nsd-card__title">Quick actions</h2>
-      <ul className="nsd-actions asd-actions">
+    </section>
+  );
+}
+
+function ComingUp({ termInfo, prefsOpen }) {
+  const term = termInfo.data?.term;
+  const deadline = termInfo.data?.advisingDeadline;
+  const open = termInfo.data?.advisingOpen;
+  const left = daysLeft(deadline);
+  return (
+    <section className="nsd-side__section">
+      <h2 className="nsd-panel__title">Coming up</h2>
+      <CardState loading={termInfo.loading} error={termInfo.error}>
+        {!term ? (
+          <p className="nsd-muted">No current term yet.</p>
+        ) : (
+          <ul className="nsd-events">
+            {deadline && (
+              <li className="nsd-event">
+                <DateTile date={deadline} />
+                <span className="nsd-event__body">
+                  <span className="nsd-event__title">{open ? 'Advising deadline' : 'Advising closed'}</span>
+                  <span className="nsd-event__meta">
+                    {open
+                      ? `After it, your schedule can't change and slot changes close. ${left <= 1 ? 'Closes today.' : `${left} days left.`}`
+                      : 'Your schedule can no longer be changed this term.'}
+                  </span>
+                  {open && prefsOpen && (
+                    <Link to="/preferences" className="nsd-link nsd-event__link">
+                      Update preferences →
+                    </Link>
+                  )}
+                </span>
+              </li>
+            )}
+            <TermEndEvents term={term} />
+          </ul>
+        )}
+      </CardState>
+    </section>
+  );
+}
+
+function QuickActions({ prefs, wallet, processed }) {
+  const prefsAt = prefs.data?.preferences?.updatedAt;
+  const items = [
+    processed && { to: '/my-schedule', icon: 'download', label: 'Download or print my schedule' },
+    processed && { to: '/my-schedule?calendar=open', icon: 'calendar', label: 'Sync to Google Calendar' },
+    { to: '/preferences', icon: 'sliders', label: 'Preferences', meta: prefsAt ? `sent ${shortDate(prefsAt)}` : prefs.data?.open ? 'not sent' : '' },
+    { to: '/academic-history', icon: 'grad', label: 'Academic history' },
+    { to: '/my-extra-hours', icon: 'wallet', label: 'Extra hours and wallet', meta: wallet != null ? money(wallet) : '' },
+  ].filter(Boolean);
+  return (
+    <section className="nsd-side__section">
+      <h2 className="nsd-panel__title">Quick actions</h2>
+      <ul className="nsd-actions">
         {items.map((a) => (
           <li key={a.label}>
             <Link to={a.to} className="nsd-action">
               <Icon name={a.icon} size={16} />
               <span>{a.label}</span>
-              <span className="asd-action__meta">{a.meta}</span>
-              <Icon name="chevRight" size={14} />
+              {a.meta && <span className="asd-action__meta">{a.meta}</span>}
             </Link>
           </li>
         ))}
       </ul>
-    </Card>
+    </section>
   );
 }
