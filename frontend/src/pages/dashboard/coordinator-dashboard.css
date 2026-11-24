@@ -1,0 +1,78 @@
+/* Coordinator Home: header with the dates as a timeline, where things stand, and Needs attention in two columns.
+   It sits inside the shared HomeCard (home-dashboard.css). Tokens only. */
+.cd { display: flex; flex-direction: column; gap: var(--space-5); }
+
+/* ---------- 1. header ---------- */
+.cd-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-5); padding-bottom: var(--space-4); border-bottom: 1px solid var(--border); }
+.cd-head__title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.cd-head__title h1 { margin: 0; font: 800 26px/1.15 var(--font-sans); letter-spacing: -0.02em; color: var(--text); }
+.cd-head__term p { margin: 4px 0 0; font: 400 13px var(--font-sans); color: var(--muted); }
+
+.cd-line { min-width: 0; padding: 0 6px; }
+.cd-line__track { position: relative; height: 62px; margin: 0 40px 0 6px; }
+.cd-line__rail { position: absolute; left: 0; right: 0; top: 40px; height: 2px; background: var(--border); }
+.cd-line__point { position: absolute; top: 0; height: 62px; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); }
+.cd-line__point i { position: absolute; top: 35px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--muted); box-sizing: border-box; }
+.cd-line__point.is-today i { background: var(--primary); border-color: var(--primary); }
+.cd-line__point.is-today b { position: absolute; top: 50px; font: 700 11.5px var(--font-sans); color: var(--primary); white-space: nowrap; }
+.cd-line__point.is-deadline i { background: var(--warning); border-color: var(--warning); }
+.cd-line__label { display: flex; flex-direction: column; align-items: center; gap: 1px; font: 400 11.5px var(--font-sans); color: var(--muted); white-space: nowrap; text-align: center; }
+.cd-line__label b { font: 700 12px var(--font-sans); color: var(--text); }
+.cd-line__point.is-deadline .cd-line__label b { color: var(--warning); }
+.cd-line__point.is-end .cd-line__label { align-items: flex-end; transform: translateX(calc(-50% + 6px)); text-align: right; }
+.cd-line__note { margin: 6px 40px 0 0; font: 400 11.5px var(--font-sans); color: var(--muted); text-align: right; }
+
+/* ---------- 2. where things stand ---------- */
+.cd-stand { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); margin: 0; padding-bottom: var(--space-4); border-bottom: 1px solid var(--border); }
+.cd-stand__col { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0 var(--space-5); border-left: 1px solid var(--border); }
+.cd-stand__col:first-child { padding-left: 0; border-left: none; }
+.cd-stand dt { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cd-stand dd { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.cd-stand__value { font: 400 14px var(--font-sans); color: var(--text); }
+.cd-stand__value strong { font: 800 22px var(--font-sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.cd-stand__note { font: 400 12.5px var(--font-sans); color: var(--muted); }
+.cd-bar { display: flex; gap: 2px; height: 7px; border-radius: var(--radius-pill); overflow: hidden; background: var(--surface-alt); }
+.cd-bar span { min-width: 4px; }
+.cd-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 400 12px var(--font-sans); color: var(--muted); }
+.cd-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cd-legend i { width: 7px; height: 7px; border-radius: 50%; }
+.cd-bar .is-done, .cd-legend .is-done { background: var(--success); }
+.cd-bar .is-review, .cd-legend .is-review { background: var(--info); }
+.cd-bar .is-work, .cd-legend .is-work { background: var(--warning); }
+.cd-bar .is-none, .cd-legend .is-none { background: var(--border-strong); }
+
+/* ---------- 3. needs attention (the one white panel) ---------- */
+.cd-attn { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); overflow: hidden; }
+.cd-attn__head { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.cd-attn__head h2 { margin: 0; font: 700 15px var(--font-sans); color: var(--text); }
+.cd-attn__head span { font: 400 12.5px var(--font-sans); color: var(--muted); }
+.cd-attn__empty { padding: 18px 16px; }
+.cd-attn__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.cd-attn__col { min-width: 0; }
+.cd-attn__col + .cd-attn__col { border-left: 1px solid var(--border); }
+
+.cd-group { display: flex; align-items: baseline; gap: 8px; padding: 9px 16px; background: var(--surface-alt); border-bottom: 1px solid var(--border); font: 400 12.5px var(--font-sans); color: var(--muted); }
+.cd-group b { font: 700 13px var(--font-sans); color: var(--text); }
+.cd-dot { align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+.cd-dot.is-danger { background: var(--danger); }
+.cd-dot.is-warning { background: var(--warning); }
+.cd-rows { margin: 0; padding: 0; list-style: none; }
+.cd-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid var(--border); }
+.cd-rows:last-child .cd-row:last-child { border-bottom: none; }
+.cd-row__n { font: 800 18px/1 var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; }
+.cd-row__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cd-row__text b { font: 600 14px var(--font-sans); color: var(--text); }
+.cd-row__text span { font: 400 12.5px/1.45 var(--font-sans); color: var(--muted); overflow-wrap: anywhere; }
+.cd-row__text em { font-style: normal; }
+.cd-row__text em.is-late { color: var(--warning); font-weight: 700; }
+.cd-row__go { font: 600 13px var(--font-sans); color: var(--primary); text-decoration: none; white-space: nowrap; }
+.cd-row__go:hover { text-decoration: underline; }
+
+@media (max-width: 900px) {
+  .cd-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .cd-line { grid-column: 1 / -1; grid-row: 2; overflow-x: auto; }
+  .cd-line__track { min-width: 480px; }
+  .cd-stand { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .cd-stand__col { padding: 0; border-left: none; }
+  .cd-attn__col + .cd-attn__col { border-left: none; border-top: 1px solid var(--border); }
+}
