@@ -485,12 +485,19 @@ export const getMandatoryCandidates = asyncHandler(async (req, res) => {
       a.courseCode.localeCompare(b.courseCode),
   );
 
+  // Req 64: only the student's own advisor may request a removal, so the page can grey the button out for anyone else
+  const assigned = student.student.assignedAdvisor;
+  const canRequestRemoval =
+    req.user.role === ROLES.ADVISOR && String(assigned?._id ?? assigned) === String(req.user._id);
+
   const { page, limit, skip } = paging(req.query, { defaultLimit: 100 });
   res.json({
     items: candidates.slice(skip, skip + limit),
     total: candidates.length,
     page,
     limit,
+    canRequestRemoval,
+    advisor: assigned?.fullName ? { fullName: assigned.fullName } : null,
   });
 });
 // ---------------------------------------------------------------- GET /api/academic/:studentId/eligibility   (req 59)
