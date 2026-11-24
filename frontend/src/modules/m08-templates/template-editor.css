@@ -1,0 +1,673 @@
+/* Module 8: the schedule template editor page (/templates/new, /templates/:id/edit). Tokens only. */
+.m08-ed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* ---------- Header (no card) ---------- */
+.m08-ed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.m08-ed-title {
+  margin: 0;
+  font: 700 24px var(--font-sans);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.m08-ed-title__group {
+  color: var(--primary);
+}
+
+/* ---------- Cards ---------- */
+.m08-ed-card {
+  gap: var(--space-4);
+}
+.m08-ed-h2 {
+  margin: 0;
+  font: 700 16px var(--font-sans);
+  color: var(--text);
+}
+.m08-ed-muted {
+  margin: 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+
+/* ---------- Groups: two columns with a 1px divider ---------- */
+.m08-ed-split {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  min-height: 160px;
+}
+.m08-ed-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-right: var(--space-4);
+  border-right: 1px solid var(--border);
+  min-width: 0;
+}
+.m08-ed-week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-left: var(--space-4);
+  min-width: 0;
+}
+.m08-ed-week__empty {
+  margin: auto;
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+.m08-ed-week .ot-sched {
+  overflow-x: auto;
+}
+.m08-ed-week__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m08-ed-sum {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+}
+.m08-ed-sum .is-ok {
+  color: var(--success);
+  font-weight: 600;
+}
+.m08-ed-sum .is-bad {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* the radio lists */
+.m08-ed-part {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.m08-ed-part__label {
+  padding: 0;
+  margin-bottom: 6px;
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m08-ed-radios {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m08-ed-radio + .m08-ed-radio {
+  border-top: 1px solid var(--border);
+}
+.m08-ed-radio label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.m08-ed-radio.is-selected label {
+  background: var(--surface-alt);
+}
+.m08-ed-radio.is-off label {
+  cursor: not-allowed;
+}
+.m08-ed-radio input {
+  margin: 3px 0 0;
+  flex: none;
+  accent-color: var(--primary);
+}
+.m08-ed-radio input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m08-ed-radio__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font: 400 14px var(--font-sans);
+  color: var(--text);
+}
+.m08-ed-radio.is-off .m08-ed-radio__top {
+  color: var(--muted);
+}
+.m08-ed-radio__when {
+  color: var(--muted);
+}
+.m08-ed-radio__status {
+  font: 600 12px var(--font-sans);
+}
+.m08-ed-radio__status.is-success {
+  color: var(--success);
+}
+.m08-ed-radio__status.is-purple {
+  color: var(--purple);
+}
+.m08-ed-radio__status.is-warning {
+  color: var(--warning);
+}
+.m08-ed-radio__status.is-muted {
+  color: var(--muted);
+}
+
+.m08-ed-take {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.m08-ed-take__label {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m08-ed-take__list {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+}
+.m08-ed-take__list > div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-3);
+}
+.m08-ed-take__list > div + div {
+  border-top: 1px solid var(--border);
+}
+.m08-ed-take__list dt {
+  font-weight: 700;
+  color: var(--text);
+}
+.m08-ed-take__list dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  font: 400 14px var(--font-sans);
+  color: var(--muted);
+}
+.m08-ed-take__list strong {
+  color: var(--text);
+}
+.m08-ed-take__when {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.m08-ed-take__note {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+.m08-ed-dupbox {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  max-width: 740px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font: 400 14px var(--font-sans);
+}
+.m08-ed-dupbox > svg {
+  flex: none;
+}
+.m08-ed-dupbox__text {
+  flex: 1 1 200px;
+  color: var(--text);
+}
+.m08-ed-dupbox__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m08-ed-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+.m08-ed-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m08-ed-facts dt {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m08-ed-facts dd {
+  margin: 0;
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+
+/* ---------- Courses ---------- */
+.m08-ed-courses__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m08-ed-divider {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: var(--space-1) calc(-1 * var(--space-4));
+}
+
+/* ---------- The groups that can't be used: one folded line per type ---------- */
+.m08-ed-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+  cursor: pointer;
+}
+.m08-ed-more:hover {
+  color: var(--text);
+}
+.m08-ed-more:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m08-ed-blocked {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.m08-ed-blocked li {
+  padding: 5px var(--space-2);
+  border-top: 1px solid var(--border);
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m08-ed-part {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- "When you save: 7CS1 moves to Tutorial 6 (…)" ---------- */
+.m08-ed-changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.m08-ed-changes li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font: 500 12px var(--font-sans);
+  color: var(--info);
+}
+.m08-ed-changes svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* ---------- Footer (under the card) ---------- */
+.m08-ed-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* ---------- Smaller screens ---------- */
+@media (max-width: 900px) {
+  .m08-ed-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m08-ed-pick {
+    padding-right: 0;
+    padding-bottom: var(--space-4);
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .m08-ed-pick:empty {
+    display: none;
+  }
+  .m08-ed-week {
+    padding-left: 0;
+    padding-top: var(--space-4);
+  }
+}
+@media (max-width: 600px) {
+  .m08-ed-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m08-ed-foot {
+    flex-direction: column-reverse;
+  }
+  .m08-ed-foot .ot-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ---------- The chosen courses: one open at a time ---------- */
+.m08-ed-acc {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+}
+.m08-ed-acc__item + .m08-ed-acc__item {
+  border-top: 1px solid var(--border);
+}
+.m08-ed-acc__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-right: var(--space-2);
+}
+.m08-ed-acc__item.is-open .m08-ed-acc__head {
+  background: var(--surface-alt);
+}
+.m08-ed-acc__item:first-child .m08-ed-acc__head {
+  border-radius: var(--radius-list) var(--radius-list) 0 0;
+}
+.m08-ed-acc__btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.m08-ed-acc__btn > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.m08-ed-acc__btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+.m08-ed-acc__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m08-ed-acc__title {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  font: 400 14px var(--font-sans);
+}
+.m08-ed-acc__title strong {
+  flex: none;
+}
+.m08-ed-acc__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m08-ed-acc__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 12px var(--font-sans);
+}
+.m08-ed-acc__status.is-ok {
+  color: var(--success);
+}
+.m08-ed-acc__status.is-todo {
+  color: var(--warning);
+}
+.m08-ed-acc__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+
+/* ---------- Top row: Term 260 · Major 160 · Semester 180 · Group 100 · "→ 7CS4", left-aligned ---------- */
+.m08-ed-top {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.m08-ed-row {
+  display: grid;
+  grid-template-columns: 260px 160px 180px 100px;
+  justify-content: start;
+  align-items: end;
+  gap: var(--space-3);
+}
+.m08-ed-row > div {
+  min-width: 0;
+}
+
+/* ---------- "+ Add course": a searchable menu as wide as the left column ---------- */
+.m08-cp {
+  position: relative;
+  flex: none;
+}
+.m08-cp__pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  box-shadow: var(--shadow-popover);
+  overflow: hidden;
+}
+.m08-cp__pop.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.m08-cp__search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--surface);
+}
+.m08-cp__search input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: none;
+  background: none;
+  font: 400 14px var(--font-sans);
+  color: var(--text);
+}
+.m08-cp__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 6px 6px;
+  list-style: none;
+}
+.m08-cp__list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m08-cp__group {
+  display: block;
+  padding: 8px 8px 4px;
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m08-cp__opt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 34px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font: 400 14px var(--font-sans);
+  color: var(--text);
+  cursor: pointer;
+}
+.m08-cp__opt:hover,
+.m08-cp__opt.is-active {
+  background: var(--surface-alt);
+}
+.m08-cp__opt.is-off {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.m08-cp__opt.is-off:hover {
+  background: none;
+}
+.m08-cp__code {
+  flex: none;
+}
+.m08-cp__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m08-cp__h {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.m08-cp__none {
+  padding: var(--space-3) 8px;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+
+/* ---------- Course rows: one fixed height ---------- */
+.m08-ed-acc__btn {
+  height: 56px;
+  align-items: center;
+}
+.m08-ed-acc__status {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- The page fits the screen (from 900px wide): header and footer fixed, each column scrolls ---------- */
+@media (min-width: 901px) {
+  .m08-ed {
+    flex: none;
+    height: calc(100vh - 2 * var(--space-5)); /* the app's main area pads 20px above and below */
+    min-height: 520px;
+  }
+  .m08-ed > * {
+    flex: none;
+  }
+  .m08-ed > .m08-ed-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .m08-ed-card > * {
+    flex: none;
+  }
+  .m08-ed-card > .m08-ed-split {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .m08-ed-pick,
+  .m08-ed-week {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .m08-ed-pick {
+    padding-bottom: var(--space-2);
+  }
+  /* the week fills its column: equal day rows (at least 56px) that never change height as groups are picked */
+  .m08-ed-week .ot-sched {
+    flex: 1 0 auto;
+    grid-template-rows: auto repeat(6, minmax(56px, 1fr));
+  }
+  .m08-ed-week .ot-sched__cell,
+  .m08-ed-week .ot-sched__off {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: hidden;
+  }
+  .m08-ed-week .ot-sched__block {
+    flex: 1 1 auto;
+    max-height: 72px;
+  }
+}
+@media (max-width: 900px) {
+  .m08-ed-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .m08-ed-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- "+ Add course" open: blur the left column behind the menu (the week stays sharp) ---------- */
+.m08-ed-pick > * {
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+.m08-ed-pick.is-picking > :not(.m08-cp) {
+  filter: blur(2px);
+  opacity: 0.55;
+  pointer-events: none;
+  user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m08-ed-pick > * {
+    transition: none;
+  }
+}

@@ -150,3 +150,6 @@ button.ot-tri-option:focus-visible { outline: 2px solid var(--primary); outline-
 @media (prefers-reduced-motion: reduce) {
   .ot-triage__rows, .ot-triage__pager, .ot-triage__error { transition: none; }
 }
+
+/* Optional list sub-headings (TriageLayout groupOf) */
+.ot-tri-group { padding: var(--space-3) var(--space-4) var(--space-1); font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); background: var(--surface); }

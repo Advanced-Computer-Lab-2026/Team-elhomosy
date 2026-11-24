@@ -1,141 +1,458 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  Alert, Button, Checkbox, DataTable, EmptyState, FilterBar, NameCell, PageHeader, Pagination, SearchBar, Tag,
-} from '../../../components/ui';
-import useUrlFilters from '../../../hooks/useUrlFilters';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Alert, Avatar, Button, Checkbox, DataTable, EmptyState, FlowSteps, Icon, PageHeader, Pagination, SearchBar, Select, Spinner, Tabs, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
-import { fetchGroupStudents } from '../api';
-import AssignGroupModal from '../components/AssignGroupModal';
-
-const FILTER_KEYS = ['major', 'semester', 'group'];
-const SEMESTERS = Array.from({ length: 10 }, (_, i) => String(i + 1));
+import { assignStudents, fetchGroupStudents, fetchTemplates } from '../api';
+import { NORMAL_FLOW, parseStudyGroup } from '../flow';
+import GroupMenu from '../components/GroupMenu';
+import '../study-groups.css';
 
 /**
- * Student groups (Module 8, req 30, coordinator): every normal student and the study group they follow this term.
- * Search, filter (major, semester, study group or "No group"), tick students, then "Assign to group…" puts them in
- * one study group: their processed schedule becomes that group's template. Filters live in the URL
- * (?major=CS&semester=7&group=7CS1), so the Templates page can link here for one group.
+ * Study groups (Module 8, req 30, coordinator): put this term's normal students in a study group. A study group is a
+ * PUBLISHED template of one major + semester; a student in it follows its timetable, and moving a student moves
+ * their seats with them (the server does it, all or nothing).
+ * One card in two columns:
+ *   left   the majors and their semesters that have normal students, with "n without a group" / "All in groups"
+ *   right  the chosen major + semester: search, tabs "Needs a group" · 5CS1 · 5CS2, the students, and per row
+ *          "Put in group ▾" / "Move ▾"; ticking rows shows a bar to put / move them all at once
+ * The choice is in the URL (?major=CS&semester=5&tab=5CS1). ?group=7CS1 (the Templates page's "Students" link)
+ * opens that group's tab.
  */
+
+const NEEDS = 'none'; // the "Needs a group" tab
+const PAGE_SIZE = 20;
+const MAJORS = [
+  { id: 'CS', name: 'Computer Science' },
+  { id: 'DMET', name: 'Digital Media' },
+];
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Every normal student of the term (the list API pages at 100), with the term. */
+async function fetchAllStudents() {
+  const first = await fetchGroupStudents('page=1&limit=100');
+  const pages = Math.ceil(first.total / 100);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => fetchGroupStudents(`page=${i + 2}&limit=100`)));
+  return { items: [first, ...rest].flatMap((p) => p.items), term: first.term };
+}
+
 export default function StudentGroupsPage() {
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
-  const [data, setData] = useState({ items: [], total: 0, groups: [], term: null });
+  const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const [students, setStudents] = useState([]);
+  const [templates, setTemplates] = useState([]); // published templates of the term = the study groups
+  const [term, setTerm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [picked, setPicked] = useState(() => new Map()); // id -> student, kept across pages and filters
-  const [assignOpen, setAssignOpen] = useState(false);
   const [reload, setReload] = useState(0);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [picked, setPicked] = useState(() => new Set()); // student ids ticked on this tab
+  const [saving, setSaving] = useState(null); // what is being saved: 'bar:<groupId>' or 'row:<studentId>'
+  const [assignError, setAssignError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError('');
-    fetchGroupStudents(queryString)
-      .then((d) => !cancelled && setData(d))
+    Promise.all([fetchAllStudents(), fetchTemplates({ status: 'published', limit: 100 })])
+      .then(([s, t]) => {
+        if (cancelled) return;
+        setStudents(s.items);
+        setTerm(s.term);
+        setTemplates(t.items);
+      })
       .catch((err) => !cancelled && setError(errorMessage(err)))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [queryString, reload]);
+  }, [reload]);
 
-  const filterDefs = useMemo(
-    () => [
-      { id: 'major', label: 'Major', options: ['CS', 'DMET'], multiple: true },
-      { id: 'semester', label: 'Semester', options: SEMESTERS, multiple: true },
-      { id: 'group', label: 'Study group', multiple: true, options: [{ value: 'none', label: 'No group' }, ...data.groups] },
-    ],
-    [data.groups]
+  // ---------------------------------------------------------------- the left list (counts on the client)
+  const sections = useMemo(
+    () =>
+      MAJORS.map((m) => {
+        const ofMajor = students.filter((s) => s.major === m.id);
+        const semesters = [...new Set(ofMajor.map((s) => s.semester))].sort((a, b) => a - b);
+        return {
+          ...m,
+          rows: semesters.map((sem) => {
+            const list = ofMajor.filter((s) => s.semester === sem);
+            return { major: m.id, semester: String(sem), total: list.length, without: list.filter((s) => !s.currentGroup).length };
+          }),
+        };
+      }).filter((sec) => sec.rows.length > 0),
+    [students]
+  );
+  const allRows = sections.flatMap((sec) => sec.rows);
+  const stillNeed = students.filter((s) => !s.currentGroup).length;
+
+  // ?group=7CS1 (from the Templates page) -> ?major=CS&semester=7&tab=7CS1
+  const fromGroup = parseStudyGroup(params.get('group'));
+  useEffect(() => {
+    if (!fromGroup) return;
+    const label = params.get('group');
+    setParams({ major: fromGroup.major, semester: fromGroup.semester, tab: label }, { replace: true });
+  }, [fromGroup, params, setParams]);
+
+  // The chosen major + semester: the URL's, else the first one with students without a group, else the first one
+  const urlRow = allRows.find((r) => r.major === params.get('major') && r.semester === params.get('semester'));
+  const current = urlRow ?? allRows.find((r) => r.without > 0) ?? allRows[0] ?? null;
+  const major = current?.major ?? params.get('major');
+  const semester = current?.semester ?? params.get('semester');
+
+  const groups = useMemo(
+    () => templates.filter((t) => t.major === major && String(t.semester) === semester).sort((a, b) => a.groupNumber - b.groupNumber),
+    [templates, major, semester]
+  );
+  const here = useMemo(() => students.filter((s) => s.major === major && String(s.semester) === semester), [students, major, semester]);
+  const countIn = (label) => here.filter((s) => s.currentGroup === label).length;
+  const needing = here.filter((s) => !s.currentGroup);
+
+  // The tab: the URL's, else "Needs a group" when it has students, else the first group
+  const urlTab = params.get('tab');
+  const tab = urlTab === NEEDS || groups.some((g) => g.studyGroup === urlTab) ? urlTab : needing.length > 0 || groups.length === 0 ? NEEDS : groups[0].studyGroup;
+
+  const setUrl = useCallback(
+    (changes) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('group');
+          Object.entries(changes).forEach(([k, v]) => (v == null ? next.delete(k) : next.set(k, v)));
+          return next;
+        },
+        { replace: true }
+      ),
+    [setParams]
   );
 
-  const toggle = (s) =>
-    setPicked((cur) => {
-      const next = new Map(cur);
-      if (next.has(s._id)) next.delete(s._id);
-      else next.set(s._id, s);
-      return next;
-    });
-  const pageAllPicked = data.items.length > 0 && data.items.every((s) => picked.has(s._id));
+  // A new major + semester, tab or search starts on page 1 with nothing ticked
+  const scope = `${major}|${semester}|${tab}|${search}`;
+  const lastScope = useRef(scope);
+  useEffect(() => {
+    if (lastScope.current === scope) return;
+    lastScope.current = scope;
+    setPage(1);
+    setPicked(new Set());
+    setAssignError('');
+  }, [scope]);
+
+  const chooseRow = (r) => {
+    setSearch('');
+    setUrl({ major: r.major, semester: r.semester, tab: null });
+  };
+
+  // ---------------------------------------------------------------- the table
+  const q = search.trim().toLowerCase();
+  const onTab = here.filter((s) => (tab === NEEDS ? !s.currentGroup : s.currentGroup === tab));
+  const matching = q ? onTab.filter((s) => [s.fullName, s.studentId, s.email].some((v) => v?.toLowerCase().includes(q))) : onTab;
+  const pageRows = matching.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const allPicked = pageRows.length > 0 && pageRows.every((s) => picked.has(s._id));
   const togglePage = () =>
     setPicked((cur) => {
-      const next = new Map(cur);
-      data.items.forEach((s) => (pageAllPicked ? next.delete(s._id) : next.set(s._id, s)));
+      const next = new Set(cur);
+      pageRows.forEach((s) => (allPicked ? next.delete(s._id) : next.add(s._id)));
+      return next;
+    });
+  const toggle = (id) =>
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
 
-  const hasFilters = search || Object.keys(filters).length > 0;
-  const pickedList = [...picked.values()];
+  const groupOption = (g) => ({ id: g._id, label: `${g.studyGroup} · ${plural(countIn(g.studyGroup), 'student')}` });
 
+  // ---------------------------------------------------------------- assign (req 30, the same call as before)
+  const assign = async (group, ids, key) => {
+    setSaving(key);
+    setAssignError('');
+    try {
+      await assignStudents(group._id, ids);
+      const moved = students.filter((s) => ids.includes(s._id));
+      const isMove = moved.some((s) => s.currentGroup);
+      toast(
+        moved.length === 1
+          ? `${moved[0].fullName} ${isMove ? 'moved to' : 'put in'} ${group.studyGroup}`
+          : `${plural(moved.length, 'student')} ${isMove ? 'moved to' : 'put in'} ${group.studyGroup}`
+      );
+      // counts, pills and rows follow from the students' new group: no reload. The tab stays where it is (an
+      // emptied "Needs a group" tab shows its "everyone has a group" message instead of jumping away).
+      if (!params.get('tab')) setUrl({ tab });
+      setStudents((cur) => cur.map((s) => (ids.includes(s._id) ? { ...s, currentGroup: group.studyGroup } : s)));
+      setPicked(new Set());
+    } catch (err) {
+      setAssignError(errorMessage(err)); // e.g. a group is full: nobody moved, the selection stays
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  // ---------------------------------------------------------------- render
+  const termAside = term?.name ? <span className="m08-sg-term">{term.name}</span> : null;
+  const header = (
+    <>
+      <PageHeader title="Study groups" actions={termAside} />
+      <FlowSteps steps={NORMAL_FLOW} current={1} label="Normal students' scheduling steps" />
+    </>
+  );
+
+  if (error) {
+    return (
+      <>
+        {header}
+        <Alert tone="danger" title="Could not load the students">
+          {error}{' '}
+          <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
+            Try again
+          </Button>
+        </Alert>
+      </>
+    );
+  }
+
+  if (!loading && allRows.length === 0) {
+    return (
+      <>
+        {header}
+        <div className="m08-sg m08-sg--empty">
+          <EmptyState icon="users" title="No normal students this term" description="Normal students appear here once they are enrolled for the current term." />
+        </div>
+      </>
+    );
+  }
+
+  const label = `${major} · semester ${semester}`;
+  const isNeeds = tab === NEEDS;
+  const busy = saving !== null;
+  const rowLabel = (r) => `${r.major} · semester ${r.semester} · ${r.without ? `${r.without} without a group` : 'all in groups'}`;
+
+  const tabs = [
+    {
+      id: NEEDS,
+      label: (
+        <span className="m08-sg-tab">
+          Needs a group
+          <span className="m08-sg-pill is-warning">{needing.length}</span>
+        </span>
+      ),
+    },
+    ...groups.map((g) => ({ id: g.studyGroup, label: g.studyGroup, count: countIn(g.studyGroup) })),
+  ];
+
+  let empty;
+  if (q) {
+    empty = (
+      <EmptyState
+        icon="search"
+        title={`No students match '${search.trim()}'`}
+        description={`Try another name or ID in ${label}.`}
+        action={
+          <Button size="sm" onClick={() => setSearch('')}>
+            Clear search
+          </Button>
+        }
+      />
+    );
+  } else if (isNeeds) {
+    empty = (
+      <div className="m08-sg-ok">
+        <EmptyState icon="checkCircle" title={`Everyone in ${major} semester ${semester} has a group`} description="New students show here when they need one." />
+      </div>
+    );
+  } else {
+    empty = <EmptyState icon="users" title={`No students in ${tab} yet`} description="Put students in this group from the Needs a group tab." />;
+  }
+
+  const pickedHere = [...picked];
   return (
     <>
-      <PageHeader
-        title="Student groups"
-        subtitle={`Normal students and the study group they follow${data.term ? ` in ${data.term.name}` : ''}. A student's schedule is their group's timetable.`}
-        actions={
-          <Button variant="primary" icon="userPlus" onClick={() => setAssignOpen(true)} disabled={picked.size === 0}>
-            {picked.size ? `Assign ${picked.size} to a group…` : 'Assign to a group…'}
-          </Button>
-        }
-      />
+      {header}
 
-      <div style={{ display: 'flex' }}>
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
+      <div className="m08-sg">
+        {/* ---- left: majors and semesters ---- */}
+        <nav className="m08-sg-side" aria-label="Majors and semesters">
+          {loading ? (
+            <Spinner />
+          ) : (
+            <>
+              <div className="m08-sg-phone">
+                <Select
+                  label="Major and semester"
+                  options={allRows.map((r) => ({ value: `${r.major}|${r.semester}`, label: rowLabel(r) }))}
+                  value={`${major}|${semester}`}
+                  onChange={(v) => chooseRow(allRows.find((r) => `${r.major}|${r.semester}` === v))}
+                />
+              </div>
+              <div className="m08-sg-list">
+                {sections.map((sec) => (
+                  <section key={sec.id} className="m08-sg-sec" aria-label={sec.name}>
+                    <h2 className="m08-sg-sec__title">{`${sec.name} · ${sec.id}`}</h2>
+                    <ul>
+                      {sec.rows.map((r) => {
+                        const on = r.major === major && r.semester === semester;
+                        return (
+                          <li key={r.semester}>
+                            <button type="button" className={`m08-sg-row${on ? ' is-on' : ''}`} aria-current={on ? 'true' : undefined} onClick={() => chooseRow(r)}>
+                              <span className="m08-sg-row__text">
+                                <span className="m08-sg-row__name">{`Semester ${r.semester}`}</span>
+                                <span className="m08-sg-row__sub">{plural(r.total, 'student')}</span>
+                              </span>
+                              {r.without > 0 ? (
+                                <span className="m08-sg-pill is-warning">{`${r.without} without a group`}</span>
+                              ) : (
+                                <span className="m08-sg-all">
+                                  <Icon name="check" size={13} />
+                                  All in groups
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+                <p className="m08-sg-side__foot">{`${stillNeed} of ${students.length} students still need a group`}</p>
+              </div>
+            </>
+          )}
+        </nav>
+
+        {/* ---- right: the chosen major + semester ---- */}
+        <section className="m08-sg-main" aria-label={label}>
+          {loading ? (
+            <Spinner />
+          ) : groups.length === 0 ? (
+            <>
+              <div className="m08-sg-head">
+                <div>
+                  <h2 className="m08-sg-title">{label}</h2>
+                  <p className="m08-sg-sub">{`${plural(here.length, 'student')} · no study groups yet`}</p>
+                </div>
+              </div>
+              <EmptyState
+                icon="grid"
+                title={`No study groups for ${major} semester ${semester} yet`}
+                description="Study groups come from templates. Create one first."
+                action={
+                  <Button variant="primary" icon="plus" as={Link} to={`/templates/new?${new URLSearchParams({ ...(term?._id ? { term: term._id } : {}), major, semester })}`}>
+                    Create a template
+                  </Button>
+                }
+              />
+            </>
+          ) : (
+            <>
+              <div className="m08-sg-head">
+                <div className="m08-sg-head__text">
+                  <h2 className="m08-sg-title">{label}</h2>
+                  <p className="m08-sg-sub">{`${plural(here.length, 'student')} · ${plural(groups.length, 'study group')} (${groups.map((g) => g.studyGroup).join(', ')})`}</p>
+                </div>
+                <div className="m08-sg-search">
+                  <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" shortcut={false} />
+                </div>
+              </div>
+
+              <div className="m08-sg-tabs">
+                <Tabs tabs={tabs} value={tab} onChange={(id) => setUrl({ tab: id })} label={`Study groups of ${label}`} />
+              </div>
+
+              {assignError && (
+                <Alert tone="danger" title="Not saved">
+                  {assignError}
+                </Alert>
+              )}
+
+              {picked.size > 0 && (
+                <div className="m08-sg-bar" role="region" aria-label="Selected students">
+                  <span className="m08-sg-bar__count">
+                    <strong>{`${picked.size} selected`}</strong>
+                    <span>{isNeeds ? 'Put them in' : 'Move them to'}</span>
+                  </span>
+                  <span className="m08-sg-bar__groups">
+                    {groups
+                      .filter((g) => g.studyGroup !== tab)
+                      .map((g) => (
+                        <Button
+                          key={g._id}
+                          variant="secondary"
+                          className="m08-sg-bar__group"
+                          disabled={busy}
+                          loading={saving === `bar:${g._id}`}
+                          onClick={() => assign(g, pickedHere, `bar:${g._id}`)}
+                        >
+                          <strong>{g.studyGroup}</strong>
+                          {` · ${plural(countIn(g.studyGroup), 'student')}`}
+                        </Button>
+                      ))}
+                  </span>
+                  <button type="button" className="m08-sg-bar__clear" onClick={() => setPicked(new Set())} disabled={busy}>
+                    Clear
+                  </button>
+                </div>
+              )}
+
+              <div className="m08-sg-table">
+                <DataTable
+                  caption={`${label}: ${isNeeds ? 'students without a group' : `students in ${tab}`}`}
+                  rows={pageRows}
+                  roomy
+                  rowClassName={(s) => (picked.has(s._id) ? 'is-picked' : undefined)}
+                  columns={[
+                    {
+                      key: 'pick',
+                      width: 40,
+                      header: <Checkbox aria-label="Select every student on this tab" checked={allPicked} onChange={togglePage} disabled={pageRows.length === 0} />,
+                      render: (s) => <Checkbox aria-label={`Select ${s.fullName}`} checked={picked.has(s._id)} onChange={() => toggle(s._id)} />,
+                    },
+                    {
+                      key: 'name',
+                      header: 'Student',
+                      render: (s) => (
+                        <span className="m08-sg-who">
+                          <Avatar name={s.fullName} size={36} />
+                          <span className="m08-sg-who__text">
+                            <span className="m08-sg-who__name" title={s.fullName}>
+                              {s.fullName}
+                            </span>
+                            <span className="m08-sg-who__mail" title={s.email}>
+                              {s.email}
+                            </span>
+                          </span>
+                        </span>
+                      ),
+                    },
+                    { key: 'studentId', header: 'ID', render: (s) => <span className="ot-mono">{s.studentId}</span> },
+                    {
+                      key: 'action',
+                      header: <span className="ot-sr-only">Action</span>,
+                      align: 'right',
+                      render: (s) => (
+                        <GroupMenu
+                          label={isNeeds ? 'Put in group' : 'Move'}
+                          ariaLabel={`${isNeeds ? 'Put in group' : 'Move'}: ${s.fullName}`}
+                          groups={groups.filter((g) => g.studyGroup !== s.currentGroup).map(groupOption)}
+                          disabled={busy}
+                          loading={saving === `row:${s._id}`}
+                          onPick={(id) => assign(groups.find((g) => g._id === id), [s._id], `row:${s._id}`)}
+                        />
+                      ),
+                    },
+                  ]}
+                  empty={empty}
+                />
+              </div>
+
+              {matching.length > PAGE_SIZE && <Pagination page={page} total={matching.length} pageSize={PAGE_SIZE} onChange={setPage} />}
+
+              <p className="m08-sg-note">Each student follows their group&apos;s timetable. Moving a student moves their seats with them.</p>
+            </>
+          )}
+        </section>
       </div>
-
-      <FilterBar filters={filterDefs} values={filters} onChange={setFilters} resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`} />
-
-      {picked.size > 0 && (
-        <div className="ot-row" style={{ justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 14 }}>
-            <strong>{picked.size}</strong> selected: {pickedList.slice(0, 4).map((s) => s.fullName).join(', ')}
-            {picked.size > 4 ? ` and ${picked.size - 4} more` : ''}
-          </span>
-          <Button size="sm" variant="ghost" icon="x" onClick={() => setPicked(new Map())}>
-            Clear selection
-          </Button>
-        </div>
-      )}
-
-      {error && <Alert tone="danger" title="Could not load the students">{error}</Alert>}
-
-      <DataTable
-        caption="Normal students and their study groups"
-        loading={loading}
-        rows={data.items}
-        columns={[
-          {
-            key: 'pick',
-            header: <Checkbox aria-label="Select every student on this page" checked={pageAllPicked} onChange={togglePage} />,
-            width: 40,
-            render: (s) => <Checkbox aria-label={`Select ${s.fullName}`} checked={picked.has(s._id)} onChange={() => toggle(s)} />,
-          },
-          { key: 'name', header: 'Student', render: (s) => <NameCell name={s.fullName} sub={s.email} /> },
-          { key: 'studentId', header: 'ID', render: (s) => <span className="ot-mono">{s.studentId}</span> },
-          { key: 'major', header: 'Major' },
-          { key: 'semester', header: 'Sem' },
-          { key: 'group', header: 'Study group', render: (s) => (s.currentGroup ? <Tag>{s.currentGroup}</Tag> : <span className="ot-muted">No group</span>) },
-        ]}
-        empty={
-          <EmptyState
-            title="No students match"
-            description={hasFilters ? 'Try another search or clear a filter.' : 'Normal students will appear here.'}
-            action={hasFilters ? <Button size="sm" onClick={() => { setSearch(''); setFilters({}); }}>Clear filters</Button> : null}
-          />
-        }
-      />
-
-      <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
-
-      <AssignGroupModal
-        open={assignOpen}
-        onClose={() => setAssignOpen(false)}
-        picked={pickedList}
-        termId={data.term?._id}
-        onDone={() => {
-          setAssignOpen(false);
-          setPicked(new Map());
-          setReload((n) => n + 1);
-        }}
-      />
     </>
   );
 }
