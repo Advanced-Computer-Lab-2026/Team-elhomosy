@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { PageHeader, Card, Alert, Spinner, Button, ConfirmDialog, Modal, TextField, useToast } from '../../../components/ui';
-import { useAuth } from '../../../context/AuthContext';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Alert, Button, ConfirmDialog, Modal, TextField, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's weekly grid (with its optional tag / clashWith)
 import {
@@ -10,25 +9,24 @@ import {
   processAdvisingSchedule,
   reopenAdvisingSchedule,
   REOPEN_REASON_MAX,
-  scheduleStatusLabel,
 } from '../advisingSchedules';
-import { FactsStrip, ReviewList, reviewCounts, weekSessions } from '../components/ScheduleReview';
-import StudentScheduleSteps, { scheduleStepLinks, studentStepCrumbs } from '../components/StudentScheduleSteps';
+import { ReviewList, reviewCounts, weekSessions } from './ScheduleReview';
+import { JourneyFooter } from '../../m05-advisors/journey/JourneyParts';
+import { fetchMandatoryCandidates } from '../../m10-academic/api';
+import { fetchExtraHoursRequests } from '../../m08-templates/api';
 import '../advising-schedules.css';
 
 /**
- * MODULE 9 (reqs 79-82): one advising student's schedule for the current term.
- *   header  "Advising students › <Name> › Review & process", h1 "Review & process", the one action for the status:
- *           Draft: (Assign groups) + Mark ready (80) · Ready: Process (81) · Processed: Reopen with a reason (82)
- *   steps   the student's journey (Choose courses › Assign groups › Review & process), status badge included
+ * MODULE 9 (reqs 79-82): step 3 "Review & process" of an advising student's schedule
+ * (/advising-students/:id/schedule/review; the header, status and stepper come from the journey, ScheduleJourney).
+ *   card    Weekly schedule (n courses · x of allowance h) · "Before it can be marked ready / processed": the
+ *           validation issues (79) and processing blockers (81), each with the step where it is fixed
+ *   footer  Back (Assign groups) · the one action for the status, disabled with the reason:
+ *           Draft: Mark ready (80) · Ready: Process (81) · Processed: Reopen with a reason (82)
  * ?reopen=1 (the "Reopen draft" button on steps 1 and 2) opens the reopen dialog straight away.
- *   card    facts strip · Weekly schedule (n courses · x of allowance h) · "Before it can be marked ready /
- *           processed": the validation issues (79) and processing blockers (81), each with where to fix it
  * Advisors can only open their own students' schedules (the API answers 403 otherwise).
  */
-export default function AdvisingScheduleDetailsPage() {
-  const { id } = useParams();
-  const { user } = useAuth();
+export default function ReviewStep({ scheduleId: id, reload, links, isCoordinator, studentId, data: journey }) {
   const toast = useToast();
   const [schedule, setSchedule] = useState(null);
   const [error, setError] = useState('');
@@ -38,6 +36,38 @@ export default function AdvisingScheduleDetailsPage() {
   const [reason, setReason] = useState(''); // req 82
   const [reasonError, setReasonError] = useState('');
   const [params, setParams] = useSearchParams();
+
+  // Reqs 64, 83: this student's requests still waiting (shown under "Waiting on others"; they don't block on their own)
+  const [requestWaits, setRequestWaits] = useState([]);
+  const sid = journey?.student?.student?.studentId;
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      fetchMandatoryCandidates(studentId).catch(() => ({ items: [] })),
+      sid ? fetchExtraHoursRequests(`search=${encodeURIComponent(sid)}&limit=100`).catch(() => ({ items: [] })) : { items: [] },
+    ]).then(([cand, eh]) => {
+      if (!alive) return;
+      const rows = (cand.items ?? [])
+        .filter((c) => c.removal?.status === 'Pending')
+        .map((c) => ({ key: `removal-${c.courseCode}`, type: 'removal', text: `Removal of ${c.courseCode} is waiting for the coordinator`, kind: 'Waiting · removal request', icon: 'clock', fix: 'removals' }));
+      (eh.items ?? [])
+        .filter((r) => String(r.student?._id) === String(studentId) && (r.status === 'pending' || (r.status === 'approved' && !['Paid', 'Deferred to Next Installment'].includes(r.settlementStatus))))
+        .forEach((r) =>
+          rows.push({
+            key: `eh-${r._id}`,
+            type: 'extra_hours_request',
+            text: `${r.reference ?? 'Extra-hours request'} (+${r.totalHours} h) is ${r.status === 'pending' ? 'waiting for the coordinator' : 'approved, waiting for the student to pay'}`,
+            kind: r.status === 'pending' ? 'Waiting · extra-hours approval' : 'Waiting · payment',
+            icon: 'clock',
+            fix: 'extraHours',
+          })
+        );
+      setRequestWaits(rows);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [studentId, sid]);
   const wantsReopen = params.get('reopen') === '1';
 
   const openReopen = () => {
@@ -61,6 +91,7 @@ export default function AdvisingScheduleDetailsPage() {
       const { schedule: fresh } = await call();
       setSchedule(fresh);
       toast(successMessage);
+      reload?.(); // the header's status and the stepper follow
     } catch (err) {
       setActionError(errorMessage(err));
       load(); // the schedule may have changed meanwhile: show its current issues
@@ -105,31 +136,42 @@ export default function AdvisingScheduleDetailsPage() {
   if (error && !schedule) {
     return (
       <>
-        <PageHeader title="Review & process" />
-        <Alert tone="danger" title="Could not open this schedule">
-          {error}{' '}
-          <Button size="sm" variant="secondary" onClick={load}>
-            Try again
-          </Button>
-        </Alert>
+        <section className="m05-jr-card">
+          <Alert tone="danger" title="Could not open this schedule">
+            {error}{' '}
+            <Button size="sm" variant="secondary" onClick={load}>
+              Try again
+            </Button>
+          </Alert>
+        </section>
+        <JourneyFooter back={links[1]} />
       </>
     );
   }
-  if (!schedule) return <Spinner />;
+  if (!schedule) {
+    return (
+      <>
+        <section className="m05-jr-card" role="status" aria-label="Loading">
+          <span className="m05-jr-skel" style={{ width: '40%', height: 20 }} />
+          <span className="m05-jr-skel" style={{ width: '100%', height: 320, marginTop: 12 }} />
+        </section>
+        <JourneyFooter back={links[1]} />
+      </>
+    );
+  }
 
   const s = schedule;
   const st = s.student;
   const v = s.validation;
   const counts = reviewCounts(s);
   const sessions = weekSessions(s.entries);
-  const isCoordinator = user?.role === 'coordinator';
-  const stepLinks = scheduleStepLinks({ studentId: st?._id, scheduleId: s._id, isCoordinator });
-  const links = {
-    draft: stepLinks[0], // step 1: courses (prerequisites, mandatory, credit hours)
-    assign: stepLinks[1], // step 2: groups (missing groups, clashes, capacity)
+  const fixLinks = {
+    draft: links[0], // step 1: courses (prerequisites, mandatory, credit hours)
+    assign: links[1], // step 2: groups (missing groups, clashes, capacity)
     slotChanges: `/slot-change-requests?${new URLSearchParams({ status: 'pending', ...(st?.studentId ? { search: st.studentId } : {}) })}`,
     // only the Coordinator's extra-hours list has a search; an Advisor's lists their own students
     extraHours: isCoordinator && st?.studentId ? `/extra-hours-requests?search=${encodeURIComponent(st.studentId)}` : '/extra-hours-requests',
+    removals: `/removal-requests?${new URLSearchParams({ ...(st?.studentId ? { search: st.studentId } : {}) })}`,
     profile: isCoordinator ? `/students/${st?._id}` : `/advising-students/${st?._id}`,
   };
   const items = (n) => `${n} item${n === 1 ? '' : 's'}`;
@@ -154,7 +196,7 @@ export default function AdvisingScheduleDetailsPage() {
     actions = (
       <>
         {missingGroups && (
-          <Button variant="secondary" icon="layers" as={Link} to={links.assign}>
+          <Button variant="secondary" icon="layers" as={Link} to={fixLinks.assign}>
             Assign groups
           </Button>
         )}
@@ -189,26 +231,14 @@ export default function AdvisingScheduleDetailsPage() {
     );
   }
 
+  // the disabled action's reason, as visible text in the footer (the same as its title)
+  let actionNote = null;
+  if (s.status === 'draft' && !v.canMarkReady) actionNote = `Fix the ${items(counts.fix)} listed above first`;
+  else if (s.status === 'ready_for_review' && !v.canProcess) actionNote = processBlocked;
+  else if (s.status === 'processed' && !v.canReopen) actionNote = 'This schedule can no longer be reopened';
+
   return (
     <>
-      <PageHeader
-        title="Review & process"
-        breadcrumbs={studentStepCrumbs({ student: st, isCoordinator, step: 2 })}
-        actions={<span className="m09-sd-actions">{actions}</span>}
-        className="m09-sd-head"
-      />
-      <StudentScheduleSteps
-        student={st}
-        termName={s.term?.name}
-        statusLabel={st?.workflow?.status ?? scheduleStatusLabel(s.status)}
-        scheduleId={s._id}
-        here={2}
-        scheduleStatus={s.status}
-        courseCount={s.entries.length}
-        groupsComplete={!v.issues.some((x) => x.type === 'missing_slot')}
-        isCoordinator={isCoordinator}
-      />
-
       {error && <Alert tone="danger">{error}</Alert>}
       {actionError && (
         <Alert tone="danger" title="The action was not done">
@@ -275,9 +305,7 @@ export default function AdvisingScheduleDetailsPage() {
         />
       </Modal>
 
-      <Card className="m09-sd">
-        <FactsStrip schedule={s} />
-
+      <section className="m05-jr-card m09-sd">
         <section className="m09-sd-section" aria-labelledby="m09-sd-week">
           <div className="m09-sd-section__head">
             <h2 id="m09-sd-week" className="m09-sd-h2">
@@ -298,10 +326,19 @@ export default function AdvisingScheduleDetailsPage() {
         {s.status !== 'processed' && (
           <>
             <hr className="m09-sd-divider" />
-            <ReviewList schedule={s} links={links} />
+            <ReviewList
+              schedule={s}
+              links={fixLinks}
+              // extra-hours requests the server already lists as blockers are not repeated
+              extraWaits={(v.blockers ?? []).some((b) => b.type === 'extra_hours') ? requestWaits.filter((w) => w.type !== 'extra_hours_request') : requestWaits}
+            />
           </>
         )}
-      </Card>
+      </section>
+
+      <JourneyFooter back={links[1]} note={actionNote}>
+        {actions}
+      </JourneyFooter>
     </>
   );
 }

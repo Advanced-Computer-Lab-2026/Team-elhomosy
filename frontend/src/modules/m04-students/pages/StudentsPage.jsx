@@ -211,7 +211,8 @@ export default function StudentsPage() {
           caption="Students"
           loading={loading}
           rows={data.items}
-          onRowClick={(s) => navigate(`/students/${s._id}`)}
+          // An advising student opens the same advising details page Advisors use (Coordinator only; the Admin keeps /students/:id)
+          onRowClick={(s) => navigate(s.studentType === 'advising' && user?.role === 'coordinator' ? `/advising-students/${s._id}` : `/students/${s._id}`)}
           rowClassName={(s) => (s.isActive === false ? 'm04-row--off' : '')}
           columns={[
             { key: 'name', header: 'Student', render: (s) => <StudentNameCell name={s.fullName} email={s.email} active={s.isActive !== false} /> },

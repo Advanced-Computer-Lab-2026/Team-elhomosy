@@ -38,7 +38,7 @@ export default function AssignAdvisorModal({ student, open, onClose, onDone }) {
     setSaving(true);
     try {
       const { student: updated } = await assignAdvisor(student._id, advisorId, reason.trim());
-      toast(`${student.fullName} is now advised by ${updated.student.assignedAdvisor.fullName}.`);
+      toast(`${updated.student.assignedAdvisor.fullName} is now ${student.fullName.split(' ')[0]}'s advisor`);
       onDone?.();
       onClose();
     } catch (err) {

@@ -1,5 +1,5 @@
 import OfferingsPage from './pages/OfferingsPage';
-import AssignGroupsPage from './pages/AssignGroupsPage';
+import { FromAssignGroups } from '../m05-advisors/journey/OldScheduleRedirects';
 import { Navigate } from 'react-router-dom';
 
 /**
@@ -11,7 +11,8 @@ import { Navigate } from 'react-router-dom';
  */
 const routes = [
   { path: '/offerings', element: <OfferingsPage />, roles: ['admin'] },
-  { path: '/assign-groups', element: <AssignGroupsPage />, roles: ['advisor', 'coordinator'] }, // reqs 75-78
+  // Reqs 75-78 live on step 2 of the student's schedule journey (/advising-students/:id/schedule/groups)
+  { path: '/assign-groups', element: <FromAssignGroups />, roles: ['advisor', 'coordinator'] },
   // Reqs 40-42 now live on My schedule (/my-schedule): pick a class in the week to ask for a change; requests are listed under it.
   { path: '/schedule-changes', element: <Navigate to="/my-schedule" replace />, roles: ['advising_student'] },
 ];

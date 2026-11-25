@@ -43,12 +43,22 @@
   gap: 2px;
 }
 .m08-sg-sec__title {
-  margin: 0 0 8px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 10px;
   padding: 0 var(--space-3);
-  font: 700 12px var(--font-sans);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font: 700 17px var(--font-sans);
+  color: var(--text);
+}
+/* the major's code, small and muted after its name */
+.m08-sg-sec__code {
+  font: 600 13px var(--font-sans);
   color: var(--muted);
+}
+.m08-sg-sec + .m08-sg-sec {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
 }
 .m08-sg-row {
   display: flex;

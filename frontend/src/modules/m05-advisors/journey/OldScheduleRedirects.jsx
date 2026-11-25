@@ -1,0 +1,52 @@
+import { useEffect, useState } from 'react';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
+import { Spinner } from '../../../components/ui';
+import { fetchAdvisingSchedule } from '../../m09-schedules/advisingSchedules';
+
+/**
+ * Old advising-scheduling URLs (bookmarks, notifications, other pages) -> the student's schedule journey
+ * (/advising-students/:id/schedule/courses | groups | review).
+ *   /advising-students/:studentId/draft-schedule, /students/:studentId/draft-schedule -> .../schedule/courses
+ *   /advising-students/:id/preferences                                              -> .../schedule/courses (req 58 is there)
+ *   /assign-groups?schedule|open|draft=<scheduleId>                                  -> .../schedule/groups
+ *   /assign-groups                                                                   -> /advising-students?status=needs-action
+ *   /advising-schedules/:scheduleId (?reopen=1 kept)                                -> .../schedule/review
+ *   /advising-schedules                                                              -> /advising-students
+ * A schedule id is turned into its student with the existing GET /schedules/advising-schedules/:id.
+ */
+
+/** /advising-students/:studentId/draft-schedule, /students/:studentId/draft-schedule, /advising-students/:id/preferences */
+export function ToCoursesStep() {
+  const { studentId, id } = useParams();
+  return <Navigate replace to={`/advising-students/${studentId ?? id}/schedule/courses`} />;
+}
+
+/** A schedule id -> its student's step page; while looking it up, a spinner; if it fails, the list. */
+function ScheduleToStep({ scheduleId, step, keep = '' }) {
+  const [to, setTo] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchAdvisingSchedule(scheduleId)
+      .then(({ schedule }) => alive && setTo(schedule?.student?._id ? `/advising-students/${schedule.student._id}/schedule/${step}${keep}` : '/advising-students'))
+      .catch(() => alive && setTo('/advising-students'));
+    return () => {
+      alive = false;
+    };
+  }, [scheduleId, step, keep]);
+  return to ? <Navigate replace to={to} /> : <Spinner />;
+}
+
+/** /assign-groups (?schedule=, ?open=, ?draft=) */
+export function FromAssignGroups() {
+  const params = new URLSearchParams(useLocation().search);
+  const id = params.get('schedule') ?? params.get('open') ?? params.get('draft');
+  if (!id) return <Navigate replace to="/advising-students?status=needs-action" />;
+  return <ScheduleToStep scheduleId={id} step="groups" />;
+}
+
+/** /advising-schedules/:id (?reopen=1 kept) */
+export function FromAdvisingSchedule() {
+  const { id } = useParams();
+  const reopen = new URLSearchParams(useLocation().search).get('reopen') === '1';
+  return <ScheduleToStep scheduleId={id} step="review" keep={reopen ? '?reopen=1' : ''} />;
+}

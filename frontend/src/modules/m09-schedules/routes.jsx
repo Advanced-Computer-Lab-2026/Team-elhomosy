@@ -2,8 +2,7 @@ import { Navigate, useParams } from 'react-router-dom';
 import MySchedulePage from './pages/MySchedulePage';
 import RemovalRequestsPage from './pages/RemovalRequestsPage';
 import RemovalRequestDetailsPage from './pages/RemovalRequestDetailsPage';
-import AdvisingSchedulesPage from './pages/AdvisingSchedulesPage';
-import AdvisingScheduleDetailsPage from './pages/AdvisingScheduleDetailsPage';
+import { FromAdvisingSchedule } from '../m05-advisors/journey/OldScheduleRedirects';
 
 /**
  * Module 9 pages. Only the Module 9 owner edits this file.
@@ -25,8 +24,9 @@ const routes = [
   { path: '/my-courses/:courseId', element: <CourseRedirect />, roles: ['normal_student', 'advising_student'] },
   { path: '/removal-requests', element: <RemovalRequestsPage />, roles: ['advisor', 'coordinator'] }, // reqs 65-67
   { path: '/removal-requests/:id', element: <RemovalRequestDetailsPage />, roles: ['advisor', 'coordinator'] }, // req 68
-  { path: '/advising-schedules', element: <AdvisingSchedulesPage />, roles: ['advisor', 'coordinator'] }, // reqs 79-82
-  { path: '/advising-schedules/:id', element: <AdvisingScheduleDetailsPage />, roles: ['advisor', 'coordinator'] }, // reqs 79-82
+  // Reqs 79-82 live on step 3 of the student's schedule journey (/advising-students/:id/schedule/review)
+  { path: '/advising-schedules', element: <Navigate to="/advising-students" replace />, roles: ['advisor', 'coordinator'] },
+  { path: '/advising-schedules/:id', element: <FromAdvisingSchedule />, roles: ['advisor', 'coordinator'] },
 ];
 
 export default routes;

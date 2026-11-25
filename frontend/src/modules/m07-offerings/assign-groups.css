@@ -395,3 +395,17 @@
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
+
+/* req 78: removing a chosen group */
+.m07-linkbtn.is-danger {
+  color: var(--danger);
+}
+.m07-chosen__actions {
+  display: inline-flex;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+.m07-choose__remove {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+}

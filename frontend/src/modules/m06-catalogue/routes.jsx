@@ -1,6 +1,6 @@
 import TermsPage from './pages/TermsPage';
 import CoursesPage from './pages/CoursesPage';
-import DraftSchedulePage from './pages/DraftSchedulePage';
+import { ToCoursesStep } from '../m05-advisors/journey/OldScheduleRedirects';
 /**
  * Module 6 pages. Only the Module 6 owner edits this file.
  * roles: [] = any logged-in user. Use 'student', 'advisor', 'coordinator', 'admin',
@@ -11,8 +11,9 @@ import DraftSchedulePage from './pages/DraftSchedulePage';
 const routes = [
   { path: '/terms', element: <TermsPage />, roles: ['admin'] },
   { path: '/courses', element: <CoursesPage />, roles: ['admin'] },
-  { path: '/advising-students/:studentId/draft-schedule', element: <DraftSchedulePage />, roles: ['advisor', 'coordinator'] },
-  { path: '/students/:studentId/draft-schedule', element: <DraftSchedulePage />, roles: ['coordinator'] },
+  // Reqs 62-63, 70-74 live on step 1 of the student's schedule journey (/advising-students/:id/schedule/courses)
+  { path: '/advising-students/:studentId/draft-schedule', element: <ToCoursesStep />, roles: ['advisor', 'coordinator'] },
+  { path: '/students/:studentId/draft-schedule', element: <ToCoursesStep />, roles: ['coordinator'] },
  
 ];
 

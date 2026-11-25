@@ -7,18 +7,11 @@ const DEADLINES = [
   { field: 'swapDeadline', name: 'Normal-student swap deadline', text: 'Last day for normal students to swap their whole schedule group.' },
 ];
 
-/** The right-hand part of a period row: "Week X of Y" + bar, "Finished" or "Starts in N days". */
+/** The right-hand part of a period row: "Week X of Y", "Finished" or "Starts in N days" (at the far right). */
 function PeriodStatus({ p }) {
   if (p.state === 'finished') return <span className="m06-trow__when">Finished</span>;
   if (p.state === 'future') return <span className="m06-trow__when">{`Starts in ${p.startsIn} day${p.startsIn === 1 ? '' : 's'}`}</span>;
-  return (
-    <span className="m06-trow__progress">
-      <span className="m06-trow__when m06-trow__when--strong">{`Week ${p.week} of ${p.weeks}`}</span>
-      <span className="m06-bar" role="progressbar" aria-label="Weeks passed" aria-valuemin={0} aria-valuemax={p.weeks} aria-valuenow={p.week}>
-        <span style={{ width: `${Math.round(p.progress * 100)}%` }} />
-      </span>
-    </span>
-  );
+  return <span className="m06-trow__when m06-trow__when--strong">{`Week ${p.week} of ${p.weeks}`}</span>;
 }
 
 /**

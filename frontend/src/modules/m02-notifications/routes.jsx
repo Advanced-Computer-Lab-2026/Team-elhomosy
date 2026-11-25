@@ -19,7 +19,7 @@ const routes = [
   { path: '/probation-warnings', element: <ProbationWarningsPage />, roles: ['advisor', 'coordinator', 'admin'] }, // req 118
   { path: '/my-graduation-plan', element: <MyGraduationPlanPage />, roles: ['advising_student'] }, // reqs 114, 115
   // Req 121: reminders are automatic notifications and a dashboard card. Old reminder notifications linked here.
-  { path: '/deadline-reminders', element: <Navigate to="/advising-schedules" replace />, roles: ['advisor', 'coordinator'] },
+  { path: '/deadline-reminders', element: <Navigate to="/advising-students" replace />, roles: ['advisor', 'coordinator'] },
 ];
 
 export default routes;

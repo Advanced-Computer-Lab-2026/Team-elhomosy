@@ -65,7 +65,8 @@ export const NAV_BY_ROLE = {
     section("Overview"),
     home, // pending work (req 122)
     section("People"),
-    { id: "students", label: "Students", icon: "users", to: "/students", match: STUDENT_PAGES }, // reqs 6-9, 14
+    { id: "students", label: "All students", icon: "users", to: "/students", match: ["/students"] }, // reqs 6-9, 14
+    { id: "advising-students", label: "Advising students", icon: "users", to: "/advising-students", match: ["/advising-students"] }, // reqs 50-53; each student's 3-step schedule journey (reqs 62-82)
     { id: "advisors", label: "Advisors", icon: "userPlus", to: "/advisors" }, // reqs 11-13
     section("Decisions"),
     slotChanges,
@@ -76,9 +77,6 @@ export const NAV_BY_ROLE = {
     section("Normal scheduling"), // in the order the work is done
     { id: "templates", label: "Templates", icon: "grid", to: "/templates" }, // 1. one timetable per study group (reqs 28-29)
     { id: "student-groups", label: "Study groups", icon: "users", to: "/student-groups" }, // 2. put students into groups (req 30)
-    section("Advising scheduling"), // in the order the work is done
-    { id: "assign-groups", label: "Assign groups", icon: "layers", to: "/assign-groups" }, // 1. pick lecture/tutorial/lab per course (reqs 75-78)
-    { id: "advising-schedules", label: "Advising schedules", icon: "checkCircle", to: "/advising-schedules" }, // 2. review, mark ready, process (reqs 79-82)
     section("Reminders"),
     probation,
     ...records,
@@ -87,9 +85,7 @@ export const NAV_BY_ROLE = {
     section("Overview"),
     home, // my students, sorted by what needs my action
     section("Students"),
-    { id: "my-students", label: "Advising students", icon: "users", to: "/advising-students", match: STUDENT_PAGES }, // reqs 50-53
-    { id: "assign-groups", label: "Assign groups", icon: "layers", to: "/assign-groups" }, // reqs 75-78
-    { id: "advising-schedules", label: "Advising schedules", icon: "checkCircle", to: "/advising-schedules" }, // reqs 79-82
+    { id: "my-students", label: "Advising students", icon: "users", to: "/advising-students", match: STUDENT_PAGES }, // reqs 50-53, 62-82 (one page: shown without a header)
     section("Requests"),
     slotChanges,
     removals,
