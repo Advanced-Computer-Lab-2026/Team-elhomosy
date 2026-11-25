@@ -123,6 +123,7 @@ export default function AdvisingStudentView({ id }) {
   const [schedule, setSchedule] = useState(undefined); // undefined = loading, null = none
   const [scheduleError, setScheduleError] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false); // Coordinator: the schedule processing history pop-up (req 123)
   const [draft, setDraft] = useState(undefined); // the draft-schedule response (own advisor only); null = not readable
   const [prefs, setPrefs] = useState(undefined); // req 58: { preferences } (null when none submitted)
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -315,8 +316,6 @@ export default function AdvisingStudentView({ id }) {
   const current = student.advisor ? sorted.find((h) => h.advisor?._id === student.advisor._id && h.action !== 'unassigned') : null;
 
   const sessions = schedule ? toWeekSessions(schedule) : [];
-  const credits = (schedule?.courses ?? []).reduce((sum, c) => sum + (c.credits || 0), 0);
-  const courseCount = schedule?.courses?.length ?? 0;
 
   const bachelor =
     eligibility?.bachelorEligible == null
@@ -456,9 +455,14 @@ export default function AdvisingStudentView({ id }) {
             <h2 id="m05-sd-week" className="m05-sd-h2">
               Weekly schedule
             </h2>
-            {sessions.length > 0 && (
-              <span className="m05-sd-muted">{[`${courseCount} course${courseCount === 1 ? '' : 's'}`, `${credits} credit hours`, schedule.term?.name].filter(Boolean).join(' · ')}</span>
-            )}
+            <div className="m05-sd-week__meta">
+              {isCoordinator && (
+                <Button size="sm" variant="secondary" icon="clock" onClick={() => setActivityOpen(true)}>
+                  History
+                </Button>
+              )}
+              {sessions.length > 0 && schedule.term?.name && <span className="m05-sd-muted">{schedule.term.name}</span>}
+            </div>
           </div>
           {scheduleError && <Alert tone="danger" title="Could not load the schedule">{scheduleError}</Alert>}
           {!scheduleError && schedule === undefined && <span className="m05-sd-skel" style={{ width: '100%', height: 300, borderRadius: 16 }} />}
@@ -480,7 +484,18 @@ export default function AdvisingStudentView({ id }) {
       <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} name={student.fullName} preferences={prefs?.preferences ?? null} />
 
       {/* Req 123: this student's processing and reopening history (Coordinator) */}
-      {isCoordinator && <StudentActivityHistory studentId={student._id} />}
+      {isCoordinator && (
+        <Modal
+          open={activityOpen}
+          onClose={() => setActivityOpen(false)}
+          icon="clock"
+          title="Processing history"
+          description={`Every time ${firstName(student)}'s schedule was processed or reopened, by whom and why`}
+          width={620}
+        >
+          <StudentActivityHistory studentId={student._id} compact />
+        </Modal>
+      )}
 
       <AdvisorHistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} history={sorted} />
       {isCoordinator && (

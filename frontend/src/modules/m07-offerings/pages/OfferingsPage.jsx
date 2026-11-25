@@ -121,7 +121,7 @@ export default function OfferingsPage() {
             width="100%"
           />
         }
-        search={<SearchBar value={search} onSearch={setSearch} placeholder="Search by code or name" shortcut={false} />}
+        search={<SearchBar value={search} onSearch={setSearch} placeholder="Search by Code or Name" label="Search offerings by course code or name" shortcut={false} />}
         filters={{ defs: [STATUS_FILTER], values: filters, onChange: keepTerm }}
         activeFilters={filters.status?.length ? 1 : 0}
         items={list.data.items}

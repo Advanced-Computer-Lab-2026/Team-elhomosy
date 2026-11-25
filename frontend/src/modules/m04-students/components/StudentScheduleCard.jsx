@@ -65,8 +65,7 @@ export default function StudentScheduleCard({ student, compact = false, action =
                 {hasSchedule && statusBadge}
                 {hasSchedule && (
                   <span className="m04-sched__meta">
-                    {schedule.term?.name && <>{schedule.term.name} · </>}
-                    {schedule.courses.length} course{schedule.courses.length === 1 ? '' : 's'}
+                    {schedule.term?.name}
                   </span>
                 )}
               </div>
@@ -92,10 +91,7 @@ export default function StudentScheduleCard({ student, compact = false, action =
               <h2 className="m04-sched__title">Weekly schedule</h2>
               {hasSchedule && (
                 <span className="m04-sched__meta">
-                  {schedule.term?.name && <>{schedule.term.name} · </>}
-                  <b>
-                    {schedule.courses.length} course{schedule.courses.length === 1 ? '' : 's'} · {credits} credit hours
-                  </b>
+                  {schedule.term?.name}
                   {statusBadge}
                 </span>
               )}

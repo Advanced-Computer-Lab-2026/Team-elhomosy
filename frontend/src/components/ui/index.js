@@ -6,6 +6,7 @@ export { default as Button } from "./Button";
 export { default as IconButton } from "./IconButton";
 export { default as RowActions } from "./RowActions";
 export { default as Badge, StatusBadge } from "./Badge";
+export { default as RequestHeader } from "./RequestHeader";
 export { default as Tag } from "./Tag";
 export { default as ReqChip } from "./ReqChip";
 export { default as Avatar } from "./Avatar";

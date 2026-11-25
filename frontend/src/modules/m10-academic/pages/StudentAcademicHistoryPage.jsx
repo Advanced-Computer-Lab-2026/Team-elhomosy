@@ -5,13 +5,13 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { BackLink, PageHeader } from "../../../components/ui";
+import { Alert, BackLink, PageHeader } from "../../../components/ui";
 import { useAuth } from "../../../context/AuthContext";
 import AcademicHistoryView from "../components/AcademicHistoryView";
-import EligibilityCards from "../components/EligibilityCards";
 import BachelorProjectControl from "../components/BachelorProjectControl";
 import { fetchEligibility } from "../api";
 import ExitExamCard from "../components/ExitExamCard";
+import "../academic-record.css";
 /**
  * MODULE 10 (reqs 54, 55, 56, 59, 60, 61, 103, 106): an advising student's academic history, for advisors and coordinators.
  *   /advising-students/:id/academic-history   (link from Module 5's student page; advisor, coordinator)
@@ -71,41 +71,40 @@ export default function StudentAcademicHistoryPage() {
 
   const student = history?.student;
 
+  const stats = eligibility && (
+    <div className="m10-s-stats">
+      <div className="m10-s-stat">
+        <span>Advising reason</span>
+        <strong>{eligibility.advisingReason ?? "—"}</strong>
+      </div>
+      <div className="m10-s-stat">
+        <span>Credit-hour allowance</span>
+        <strong>{eligibility.creditAllowance != null ? `${eligibility.creditAllowance} hrs` : "—"}</strong>
+      </div>
+    </div>
+  );
+
   return (
-    <>
+    <div className="m10-s-sheet">
       <div className="ot-backhead">
         <BackLink to={parentOf(underStudents, id)} label={student?.fullName ?? "Student"} />
-        <PageHeader
-          title="Academic history"
-          subtitle={student ? `${student.fullName} · ${student.studentId}` : undefined}
-        />
+        <PageHeader title="Academic history" actions={stats || undefined} />
       </div>
-      {eligibilityError && (
-        <div
-          className="ot-card"
-          style={{
-            padding: "16px",
-            color: "var(--danger)",
-            marginBottom: "16px",
-          }}
-        >
-          {eligibilityError}
-        </div>
-      )}
-      {eligibility && (
-        <div className="ot-col" style={{ marginBottom: "16px" }}>
-          <EligibilityCards eligibility={eligibility} />
-          <BachelorProjectControl
-            studentId={id}
-            eligibility={eligibility}
-            onChanged={() => setReloadKey((k) => k + 1)}
-          />
+      {eligibilityError && <Alert tone="danger">{eligibilityError}</Alert>}
 
-          <ExitExamCard studentId={id} />
-        </div>
-      )}
-
-      <AcademicHistoryView studentId={id} staff onLoaded={setHistory} />
-    </>
+      <AcademicHistoryView
+        studentId={id}
+        staff
+        onLoaded={setHistory}
+        planExtras={
+          eligibility && (
+            <>
+              <ExitExamCard studentId={id} />
+              <BachelorProjectControl studentId={id} eligibility={eligibility} onChanged={() => setReloadKey((k) => k + 1)} />
+            </>
+          )
+        }
+      />
+    </div>
   );
 }

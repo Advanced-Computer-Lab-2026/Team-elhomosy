@@ -1,24 +1,22 @@
 /* MODULE 8: the open extra-hours request (ExtraHoursTriage), as in the "Extra hours" design canvas. Tokens only. */
 
-/* Section labels: the same small uppercase label as the removal requests (Decision, Why...) */
-.m08-eh .ot-tri-label { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 
 /* Withdrawn: one quiet line under the title */
 .m08-eh-note { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); }
 .m08-eh-note strong { font-weight: 600; color: var(--text); }
 
 /* Eligibility: one row per rule; the hour limit has a bar (standard + requested, against the most allowed) */
-.m08-eh-checks { display: flex; flex-direction: column; gap: 14px; }
-.m08-eh-check { display: flex; gap: 14px; align-items: flex-start; font-size: 15px; color: var(--text); }
-.m08-eh-check__icon { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--success-bg); color: var(--success); }
-.m08-eh-check--bad { padding: 16px 18px; border-radius: var(--radius-card); background: var(--danger-bg); }
-.m08-eh-check--bad .m08-eh-check__icon { background: var(--surface); color: var(--danger); }
+.m08-eh-checks { display: flex; flex-direction: column; gap: 10px; }
+.m08-eh-check { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; color: var(--text); }
+.m08-eh-check__icon { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--success-bg); color: var(--success); }
+.m08-eh-check--bad { color: var(--danger); }
+.m08-eh-check--bad .m08-eh-check__icon { background: var(--danger-bg); color: var(--danger); }
 .m08-eh-check__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .m08-eh-check__body strong { font-weight: 600; }
-.m08-eh-bar { display: flex; height: 10px; max-width: 520px; border-radius: 5px; overflow: hidden; background: var(--border); }
-.m08-eh-check--bad .m08-eh-bar { background: var(--surface); height: 12px; }
+.m08-eh-bar { display: flex; height: 8px; max-width: 520px; border-radius: 5px; overflow: hidden; background: var(--border); }
+.m08-eh-check--bad .m08-eh-bar { background: var(--border); }
 .m08-eh-bar__std { background: var(--primary); }
-.m08-eh-bar__req { background: var(--accent-soft); }
+.m08-eh-bar__req { background: repeating-linear-gradient(135deg, var(--primary) 0 2px, var(--surface) 2px 5px); }
 .m08-eh-bar__used { background: var(--info); } /* hours the student's other active requests already use (live checks) */
 .m08-eh-bar__over { background: var(--danger); }
 .m08-eh-legend { display: flex; gap: 16px; flex-wrap: wrap; max-width: 520px; font-size: 13px; color: var(--muted); }
@@ -26,5 +24,67 @@
 .m08-eh-legend__over { margin-left: auto; color: var(--danger); font-weight: 600; }
 .m08-eh-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
 
-/* Live checks (pending): why Approve is off */
-.m08-eh-blocked { margin: 10px 0 0; padding: 10px 14px; border-radius: var(--radius-list); background: var(--danger-bg); color: var(--danger); font: 500 14px/1.5 var(--font-sans); }
+
+
+/* ---------- the open request, as in the Extra hours design: sections with small labels and thin lines ---------- */
+.m08-ehx { display: flex; flex-direction: column; }
+.m08-ehx__sec { display: flex; flex-direction: column; gap: 10px; padding: var(--space-4) 0; border-bottom: 1px solid var(--border); }
+.m08-ehx__sec.is-last { border-bottom: none; }
+.m08-ehx__eyebrow { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m08-ehx__eyebrow--row { display: flex; align-items: center; gap: 10px; }
+.m08-ehx__pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: var(--radius-pill); font: 600 12px var(--font-sans); letter-spacing: 0; text-transform: none; }
+.m08-ehx__pill.is-ok { background: var(--success-bg); color: var(--success); }
+.m08-ehx__pill.is-bad { background: var(--danger-bg); color: var(--danger); }
+
+/* the cost table: no card, just a heading row */
+.m08-ehx__table { width: 100%; border-collapse: collapse; font: 400 13.5px var(--font-sans); color: var(--text); }
+.m08-ehx__table th { padding: 6px 12px 8px 0; border-bottom: 1px solid var(--border); text-align: left; font: 700 11px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.m08-ehx__table td { padding: 10px 12px 10px 0; vertical-align: middle; }
+.m08-ehx__table .is-num { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; }
+.m08-ehx__table td:first-child b { font-size: 13px; }
+
+/* the decision steps */
+.m08-ehx-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 4px 0 0; padding: 0; list-style: none; }
+.m08-ehx-step { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-right: 10px; --tone: var(--muted); }
+.m08-ehx-step.is-done { --tone: var(--success); }
+.m08-ehx-step.is-bad { --tone: var(--danger); }
+.m08-ehx-step__track { display: flex; align-items: center; margin: 0 -10px 8px 0; }
+.m08-ehx-step__dot { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--surface); color: var(--muted); }
+.m08-ehx-step.is-done .m08-ehx-step__dot { border-color: var(--success); background: var(--success-bg); color: var(--success); }
+.m08-ehx-step.is-bad .m08-ehx-step__dot { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+.m08-ehx-step.is-now .m08-ehx-step__dot { border: 2px dashed var(--warning); color: var(--warning); }
+.m08-ehx-step__line { flex: 1; height: 2px; margin: 0 8px; border-radius: var(--radius-pill); background: var(--border); }
+.m08-ehx-step__line.is-dashed { background: repeating-linear-gradient(90deg, var(--warning) 0 6px, transparent 6px 11px); }
+.m08-ehx-step__title { font: 700 13.5px var(--font-sans); color: var(--text); }
+.m08-ehx-step__who { font: 500 12.5px var(--font-sans); color: var(--text); }
+.m08-ehx-step__when { font: 400 12.5px var(--font-sans); color: var(--muted); }
+.m08-ehx-step__note { font: 400 12.5px var(--font-sans); color: var(--muted); }
+.m08-ehx-step__note.is-warn { color: var(--warning); font-weight: 600; }
+.m08-ehx-reply { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; font: 400 13.5px/1.5 var(--font-sans); color: var(--text); }
+.m08-ehx-reply > span { font: 400 12.5px var(--font-sans); color: var(--muted); }
+
+/* the decision bar: why Approve is off, then who the reply goes to */
+.m08-ehx-hint { display: flex; flex-direction: column; gap: 4px; }
+.m08-ehx-hint__blocked { display: inline-flex; align-items: center; gap: 6px; color: var(--danger); font-weight: 500; }
+@media (max-width: 720px) { .m08-ehx-steps { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); } }
+
+/* the total, under the Subtotal column */
+.m08-ehx__table tbody td { border-bottom: 1.5px solid var(--border-strong); }
+.m08-ehx__table tfoot td { padding-top: 12px; }
+.m08-ehx__course { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.m08-ehx__course b { font-size: 13px; }
+/* within the hour limit: the line and its bar, with no tick (the checks below have theirs) */
+.m08-eh-limit { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; color: var(--text); }
+.m08-eh-limit strong { font-weight: 600; }
+.m08-ehx__table .is-total-label { text-align: right; font: 600 13px var(--font-sans); color: var(--muted); }
+.m08-ehx__table .is-total b { font: 800 15px var(--font-sans); }
+
+/* the part's name at the left, its content at the right (like the removal requests) */
+.m08-ehx__sec { display: grid; grid-template-columns: 176px minmax(0, 1fr); column-gap: var(--space-4); row-gap: 10px; }
+.m08-ehx__sec > .m08-ehx__eyebrow { grid-column: 1; padding-top: 2px; }
+.m08-ehx__sec > :not(.m08-ehx__eyebrow) { grid-column: 2; min-width: 0; }
+.m08-ehx__eyebrow--row { flex-direction: column; align-items: flex-start; gap: 8px; }
+@media (max-width: 720px) {
+  .m08-ehx__sec { grid-template-columns: minmax(0, 1fr); }
+  .m08-ehx__sec > .m08-ehx__eyebrow, .m08-ehx__sec > :not(.m08-ehx__eyebrow) { grid-column: 1; }
+}

@@ -2,8 +2,14 @@
    The shared house style (header fact, canvas, tabs, status text…) is in house.css, imported first; this file only
    has this page's rules. Two tabs: "To pay" (one block per request awaiting a choice) and "Past requests". */
 
-/* ---------- This page's canvas width ---------- */
-.m03-eh.m03-x { max-width: 980px; }
+/* ---------- This page's canvas: up to 1000px wide, aligned left like the other pages, with the title and the amount in its top row ---------- */
+.m03-eh.m03-x { width: 100%; max-width: 1000px; box-sizing: border-box; }
+/* a fieldset's gap doesn't reach its legend, so the step question gets its own space above the options */
+.m03-x-choice > legend.m03-x-step { margin-bottom: 14px; }
+.m03-eh-pagehead .ot-pagehead__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.m03-eh-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-4); padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.m03-eh-head__title { font: 600 32px/1.15 var(--font-sans); letter-spacing: -.025em; color: var(--text); }
+.m03-eh-head .m03-x-fact { margin-right: 0; }
 
 /* ---------- To pay: the focal section with the thick teal rule ---------- */
 .m03-x-sec { display: flex; flex-direction: column; gap: 28px; padding-left: 24px; border-left: 4px solid var(--primary); }
@@ -112,4 +118,11 @@
   .m03-x-record { grid-template-columns: minmax(0, 1fr) auto; }
   .m03-x-record__how { grid-column: 1 / -1; grid-row: 2; }
   .m03-x-bigbtn.ot-btn { width: 100%; }
+}
+
+/* the title row on small screens */
+@media (max-width: 640px) {
+  .m03-eh-head { flex-direction: column; align-items: flex-start; }
+  .m03-eh-head__title { font-size: 26px; }
+  .m03-eh-head .m03-x-fact { align-items: flex-start; }
 }

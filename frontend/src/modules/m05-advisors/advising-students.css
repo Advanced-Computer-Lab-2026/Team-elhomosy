@@ -310,3 +310,15 @@ strong.m05-as-adv {
     padding-right: var(--space-2);
   }
 }
+
+/* "Your next step": a real button, the same width on every row */
+.m05-as-nextbtn.ot-btn {
+  width: 150px;
+}
+.m05-as-action {
+  width: auto;
+}
+/* the status column is centred: its badge stack too */
+.m05-as-status {
+  align-items: center;
+}

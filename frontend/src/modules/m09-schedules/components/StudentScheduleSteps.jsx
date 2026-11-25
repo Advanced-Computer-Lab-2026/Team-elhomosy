@@ -43,8 +43,9 @@ export function scheduleStepLinks({ studentId }) {
  * scheduleStatus / courseCount / groupsComplete -> the state (see scheduleSteps) · isCoordinator
  * compact: only the steps (no name / status line), e.g. inside a pane whose header already shows the student
  */
-export default function StudentScheduleSteps({ student, termName, statusLabel, scheduleId, here, scheduleStatus, courseCount, groupsComplete, isCoordinator, compact = false }) {
-  const state = scheduleSteps({ scheduleStatus, courseCount, groupsComplete });
+// lockedAll (optional): every step locked with this reason as its title, e.g. "Assign an advisor first"
+export default function StudentScheduleSteps({ student, termName, statusLabel, scheduleId, here, scheduleStatus, courseCount, groupsComplete, isCoordinator, compact = false, lockedAll = null }) {
+  const state = lockedAll ? { current: -1, done: [false, false, false], locked: [lockedAll, lockedAll, lockedAll] } : scheduleSteps({ scheduleStatus, courseCount, groupsComplete });
   const links = scheduleStepLinks({ studentId: student?._id, scheduleId, isCoordinator });
   return (
     <section className={`m09-ss${compact ? ' is-compact' : ''}`} aria-label={`${student?.fullName ?? 'Student'}'s schedule steps`}>

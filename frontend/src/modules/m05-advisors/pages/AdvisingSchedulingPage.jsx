@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Avatar, Button, EmptyState, Icon, IconButton, PageHeader, SearchBar, Select } from '../../../components/ui';
+import { Alert, Avatar, Button, EmptyState, FilterButton, Icon, IconButton, PageHeader, SearchBar, StatusBadge } from '../../../components/ui';
 import useOverlay from '../../../components/ui/useOverlay';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { buildQueue, fetchAdvisingData } from '../journey/queue';
 import ScheduleJourney from '../journey/ScheduleJourney';
+import StudentScheduleSteps from '../../m09-schedules/components/StudentScheduleSteps';
+import PreferencesModal from '../components/PreferencesModal';
+import { fetchStudentPreferences } from '../../m08-templates/api';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
 import useAdvisorFilterOptions from '../useAdvisorFilterOptions';
 import '../advising-scheduling.css';
@@ -78,7 +81,11 @@ export default function AdvisingSchedulingPage() {
   const rows = useMemo(() => queue?.groups.flatMap((g) => g.rows) ?? [], [queue]);
   const selected = rows.find((r) => r.student._id === studentId) ?? null;
   const selectedStudent = selected?.student ?? data?.students.find((s) => s._id === studentId) ?? null;
-  const layout = pinned;
+  // Step 2 (Assign groups) needs the room: the queue collapses to the rail there WITHOUT touching the saved choice;
+  // ☰ / « on that step only change it for now. Any other step restores the user's choice.
+  const [override, setOverride] = useState(null);
+  useEffect(() => setOverride(null), [step, studentId]);
+  const layout = override ?? (step === 'groups' ? 'rail' : pinned);
 
   // No student chosen: open the first one in the first to-do group (replace: the bare URL is not a stop on Back)
   const autoPicked = useRef(false);
@@ -109,8 +116,11 @@ export default function AdvisingSchedulingPage() {
   // dock open / collapse; focus follows to the other button (the one pressed is gone after the swap)
   const focusNext = useRef(null);
   const choose = (v) => {
-    setPinned(v);
-    writeLayout(v);
+    if (step === 'groups') setOverride(v); // a temporary choice on step 2 (not remembered)
+    else {
+      setPinned(v);
+      writeLayout(v);
+    }
     setOverlay(false);
     setTip(null);
     focusNext.current = v === 'expanded' ? '[aria-label="Collapse student list"]' : '.m05-ws-rail__menu';
@@ -119,16 +129,24 @@ export default function AdvisingSchedulingPage() {
     if (!focusNext.current) return;
     document.querySelector(focusNext.current)?.focus();
     focusNext.current = null;
-  }, [pinned]);
+  }, [layout]);
 
   /* ------------------------------------------------------------------ the grouped list (expanded and overlay) */
   const queueBody = (where) => (
     <>
       <div className="m05-ws-queue__tools">
-        <SearchBar value={search} onSearch={setSearch} placeholder={isCoordinator ? 'Search students' : 'Search my students'} label="Search the queue" shortcut={false} />
-        {isCoordinator && (
-          <Select label="Advisor" options={[{ value: '', label: 'All advisors' }, ...advisorOptions]} value={advisor} onChange={setAdvisor} width="100%" />
-        )}
+        <div className="m05-ws-queue__searchrow">
+          <SearchBar value={search} onSearch={setSearch} placeholder={isCoordinator ? 'Search students' : 'Search my students'} label={isCoordinator ? 'Search the queue by student name or ID' : 'Search my students by name or ID'} shortcut={false} />
+          {isCoordinator && (
+            // the Advisor filter sits next to the search (a filter icon: this column is narrow); one advisor at a time
+            <FilterButton
+              iconOnly
+              defs={[{ id: 'advisor', label: 'Advisor', options: advisorOptions, multiple: false }]}
+              values={{ advisor: advisor ? [advisor] : [] }}
+              onChange={(next) => setAdvisor(next.advisor?.[0] ?? '')}
+            />
+          )}
+        </div>
       </div>
       <div className="m05-ws-queue__list" ref={where === 'side' ? listRef : undefined}>
         {!queue && !error && (
@@ -253,23 +271,8 @@ export default function AdvisingSchedulingPage() {
         />
       ) : null;
   } else if (isCoordinator && selectedStudent && !selectedStudent.advisor) {
-    // Needs an advisor: nobody can build the schedule yet, so the pane offers the assignment instead of the steps
-    main = (
-      <div className="m05-ws-noadv">
-        <h2>{selectedStudent.fullName}</h2>
-        <p className="m05-ws-noadv__meta">{selectedStudent.studentId}</p>
-        <EmptyState
-          icon="userPlus"
-          title="Assign an advisor first"
-          description="The advisor builds the schedule. Once assigned, the student moves to Choose courses."
-          action={
-            <Button variant="primary" icon="userPlus" onClick={() => setAssigning(true)}>
-              Assign advisor
-            </Button>
-          }
-        />
-      </div>
-    );
+    // Needs an advisor: the same journey header + all steps locked + ONE compact "next step" box (no tall empty state)
+    main = <UnassignedPane student={selectedStudent} onAssign={() => setAssigning(true)} />;
   } else {
     main = <ScheduleJourney key={studentId} studentId={studentId} step={step} embedded onChanged={refresh} />;
   }
@@ -335,6 +338,59 @@ export default function AdvisingSchedulingPage() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * The Coordinator's view of an UNASSIGNED student: the journey's own header (name, status, "Unassigned", the two
+ * buttons), the steps all locked, then one compact "Next step: Assign an advisor" box with the existing Assign flow.
+ */
+function UnassignedPane({ student, onAssign }) {
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefs, setPrefs] = useState(undefined);
+  useEffect(() => {
+    let alive = true;
+    fetchStudentPreferences(student._id)
+      .then((d) => alive && setPrefs(d?.preferences ?? null))
+      .catch(() => alive && setPrefs(null));
+    return () => {
+      alive = false;
+    };
+  }, [student._id]);
+  const first = student.fullName?.split(' ')[0] ?? 'The student';
+  return (
+    <div className="m05-jr m05-jr--embedded m05-ws-unassigned">
+      <header className="m05-jr-ehead">
+        <div className="m05-jr-ehead__who">
+          <div className="m05-jr-ehead__title">
+            <h2>{student.fullName}</h2>
+            <StatusBadge status={student.workflow?.status || 'Not Started'} />
+            <span className="m05-jr-ehead__pill is-warning">Unassigned</span>
+          </div>
+          <p className="m05-jr-ehead__meta">{[student.major === 'UNDECLARED' ? 'Undeclared' : student.major, `semester ${student.currentSemester}`].join(' · ')}</p>
+        </div>
+        <div className="m05-jr-ehead__actions">
+          <Button variant="secondary" icon="sliders" onClick={() => setPrefsOpen(true)}>
+            Preferences
+          </Button>
+          <Button variant="secondary" icon="user" as={Link} to={`/advising-students/${student._id}`}>
+            Student profile
+          </Button>
+        </div>
+      </header>
+      <StudentScheduleSteps compact student={{ _id: student._id, fullName: student.fullName }} here={-1} lockedAll="Assign an advisor first" />
+      <div className="m05-ws-next">
+        <div>
+          <span className="m05-ws-next__label">Next step</span>
+          <strong>Assign an advisor</strong>
+          <span className="m05-ws-next__text">{`The advisor builds the schedule. Once assigned, ${first} moves to Choose courses.`}</span>
+        </div>
+        <Button variant="primary" icon="userPlus" onClick={onAssign}>
+          Assign advisor
+        </Button>
+      </div>
+      <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} name={student.fullName} preferences={prefs ?? null} />
     </div>
   );
 }

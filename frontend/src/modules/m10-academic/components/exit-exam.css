@@ -23,3 +23,9 @@
 /* the plan's status on the left, "View plan" at the row's right edge, on one line */
 .m10-ee__plan { flex-direction: row !important; align-items: center !important; justify-content: space-between; align-self: stretch; gap: 12px !important; }
 .m10-ee__planlink { margin-right: -8px; }
+
+/* the label at the left, its value at the right (like the removal requests) */
+.m10-ee-title { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m10-ee__row { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: var(--space-4); }
+.m10-ee dt { padding-top: 2px; font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 720px) { .m10-ee__row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }

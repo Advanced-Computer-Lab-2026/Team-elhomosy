@@ -328,13 +328,16 @@ export function TriageDetail({ crumb, title, subtitle, status, decision, childre
           <Icon name="arrowLeft" size={15} /> Back to the list
         </button>
         {crumb && <div className="ot-tri-crumb">{crumb}</div>}
-        <div className="ot-tri-head">
-          <div className="ot-tri-head__text">
-            <h2 className="ot-tri-head__title">{title}</h2>
-            {subtitle && <p className="ot-tri-head__sub">{subtitle}</p>}
+        {/* the title block is optional: pages can put the request's facts in their own card instead */}
+        {title && (
+          <div className="ot-tri-head">
+            <div className="ot-tri-head__text">
+              <h2 className="ot-tri-head__title">{title}</h2>
+              {subtitle && <p className="ot-tri-head__sub">{subtitle}</p>}
+            </div>
+            {status && <div className="ot-tri-head__status">{status}</div>}
           </div>
-          {status && <div className="ot-tri-head__status">{status}</div>}
-        </div>
+        )}
         <div className="ot-tri-body">{children}</div>
       </div>
       {decision && <div className="ot-tri-decide">{decision}</div>}

@@ -216,7 +216,8 @@ export default function CoursesPage() {
 
   const anyFilter = FILTER_IDS.some((id) => values[id].length > 0);
   const catalogueEmpty = !anyFilter && search === '' && total === 0;
-  const showing = catalogueTotal != null ? `Showing ${total} of ${catalogueTotal} course${catalogueTotal === 1 ? '' : 's'}` : '';
+  // "Showing 12 of 76 courses" only while a search / filter narrows the list; else just "76 courses"
+  const showing = catalogueTotal == null ? '' : total === catalogueTotal ? `${catalogueTotal} course${catalogueTotal === 1 ? '' : 's'}` : `Showing ${total} of ${catalogueTotal} course${catalogueTotal === 1 ? '' : 's'}`;
 
   return (
     <>
@@ -236,7 +237,7 @@ export default function CoursesPage() {
 
       <div className="m06-courses">
         <div className="m06-toolbar">
-          <SearchBar placeholder="Search by course code or name" value={search} onSearch={(text) => update({ search: text })} />
+          <SearchBar placeholder="Search by Code or Name" label="Search courses by code or name" value={search} onSearch={(text) => update({ search: text })} />
           {QUICK.map((def) => (
             <InlineChipFilter key={def.id} def={def} selected={values[def.id]} onChange={(v) => update({ [def.id]: v })} listAll className="m06-tool" />
           ))}

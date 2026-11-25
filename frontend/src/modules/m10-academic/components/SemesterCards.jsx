@@ -65,9 +65,9 @@ export function termGroups(sections, current) {
 }
 
 /** One course row, shared by the Terms and Mandatory subjects tabs. */
-export function CourseRow({ row, note }) {
+export function CourseRow({ row, note, flat = false }) {
   return (
-    <li className={`m10-x-row${isFailed(row) ? ' is-failed' : ''}`}>
+    <li className={`m10-x-row${isFailed(row) && !flat ? ' is-failed' : ''}`}>
       <span className="m10-x-row__code">{row.courseCode}</span>
       <span className="m10-x-row__main">
         <span className="m10-x-row__name">{row.displayName ?? row.courseName}</span>
@@ -79,20 +79,25 @@ export function CourseRow({ row, note }) {
   );
 }
 
-export default function SemesterCards({ sections, current, mustRetake, transcripts, value, onChange }) {
+export default function SemesterCards({ sections, current, mustRetake, transcripts, value, onChange, variant }) {
+  const staff = variant === 'staff'; // staff view: totals under the rows instead of the GPA line under the term name
   const toast = useToast();
   const [busy, setBusy] = useState(false);
 
+  if (staff) current = null; // the staff Transcript lists past terms only: the running term is on the Current tab
   if (!current && sections.length === 0) {
     return (
       <section className="m10-x-sec">
-        <EmptyState icon="book" title="No courses yet" description="Your terms appear here once you are registered for courses." />
+        <EmptyState icon="book" title="No graded terms yet" description={staff ? 'Past terms appear here once their results are out.' : 'Your terms appear here once you are registered for courses.'} />
       </section>
     );
   }
 
   const groups = termGroups(sections, current);
-  const selectedId = value === 'current' && current ? 'current' : sections.some((s) => s.id === value) ? value : current ? 'current' : sections[0].id;
+  // the student's own page opens on the running term; the staff view opens on the latest graded term (it has the totals and the PDF)
+  const latestRegular = sections.find((s) => !s.key.endsWith('makeup')) ?? sections[0];
+  const fallbackId = current && !(staff && sections.length) ? 'current' : latestRegular.id;
+  const selectedId = value === 'current' && current ? 'current' : sections.some((s) => s.id === value) ? value : fallbackId;
   const isCurrent = selectedId === 'current';
   const term = isCurrent ? { label: current.label, gpa: null, creditHours: current.creditHours, rows: current.rows, academicYear: yearOf(current.label) } : sections.find((s) => s.id === selectedId);
   const canDownload = !isCurrent && Boolean(transcripts[term.academicYear]);
@@ -110,10 +115,11 @@ export default function SemesterCards({ sections, current, mustRetake, transcrip
   };
 
   return (
-    <section className="m10-x-sec" aria-label="Courses by term">
+    <section className={`m10-x-sec${staff ? ' m10-x-sec--flat' : ''}`} aria-label="Courses by term">
       <div className="m10-x-sec__head m10-x-sec__head--row">
         <div className="m10-x-termhead">
           <TermPicker groups={groups} value={selectedId} onChange={onChange} variant="heading" />
+          {!staff && (
           <p>
             {isCurrent ? (
               `${hours(term.creditHours)}. Term GPA once results are out.`
@@ -123,6 +129,7 @@ export default function SemesterCards({ sections, current, mustRetake, transcrip
               </>
             )}
           </p>
+          )}
         </div>
         {canDownload ? (
           <Button icon="download" loading={busy} onClick={download}>
@@ -138,11 +145,23 @@ export default function SemesterCards({ sections, current, mustRetake, transcrip
       {term.rows.length ? (
         <ul className="m10-x-rows">
           {term.rows.map((r) => (
-            <CourseRow key={r.id} row={r} note={noteOf(r, mustRetake)} />
+            <CourseRow key={r.id} row={r} note={staff ? null : noteOf(r, mustRetake)} flat={staff} />
           ))}
         </ul>
       ) : (
         <EmptyState icon="book" title="No courses in this term" />
+      )}
+      {staff && !isCurrent && term.rows.length > 0 && (
+        <div className="m10-s-total">
+          <span>
+            <small>Total</small>
+            <b>{term.creditHours} h</b>
+          </span>
+          <span>
+            <small>GPA</small>
+            <b className={term.gpa >= PROBATION_GPA ? 'm10-x-warn' : ''}>{formatGpa(term.gpa)}</b>
+          </span>
+        </div>
       )}
     </section>
   );

@@ -535,15 +535,6 @@
 }
 
 /* ---------- Slot-change request (right side of the triage) ---------- */
-/* the student, under the title: initials, name, ID · major · semester, profile link */
-.m05-sc-student { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface-alt); }
-.m05-sc-student__row { display: flex; align-items: center; gap: 12px; }
-/* the student's note, in their words, under their name (same card, thin line above) */
-.m05-sc-student__note { margin: 0; padding: 10px 4px 2px 12px; border-top: 1px solid var(--border); box-shadow: inset 3px 0 0 var(--primary); font: italic 400 14px/1.5 var(--font-sans); color: var(--text); }
-.m05-sc-student__avatar { display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--accent-soft); color: var(--primary); font: 700 13px var(--font-sans); }
-.m05-sc-student__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; font: 400 13px var(--font-sans); color: var(--muted); }
-.m05-sc-student__text b { font: 700 15px var(--font-sans); color: var(--text); }
-.m05-sc-student__link { margin-left: auto; }
 
 /* current group -> new group: two blocks that look the same */
 .m05-sc-move { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: var(--space-3); }
@@ -579,3 +570,16 @@
 .m05-sc-opt__when { font-weight: 400; }
 .m05-sc-opt__ok { font: 500 12.5px var(--font-sans); color: var(--success); }
 .m05-sc-opt__bad { font: 500 12.5px var(--font-sans); color: var(--danger); }
+
+/* ---------- the review: current group (red) -> new group (blue) ---------- */
+.m05-sc-move__labelrow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.m05-sc-move__tag { font: 600 12px var(--font-sans); color: var(--danger); }
+.m05-sc-move > .m05-sc-move__side.is-leaving { border: 1.5px solid var(--danger); }
+.m05-sc-ok { color: var(--success); font-weight: 500; }
+.m05-sc-pick__trigger.is-picked { border-style: solid; border: 1.5px solid var(--info); background: color-mix(in srgb, var(--info) 6%, var(--surface)); box-shadow: none; }
+.m05-sc-pick__trigger.is-picked .m05-sc-pick__chev { color: var(--info); }
+.m05-sc-legend { display: inline-flex; align-items: center; gap: 14px; font: 400 12px var(--font-sans); color: var(--muted); }
+.m05-sc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.m05-sc-legend i { width: 13px; height: 13px; border-radius: 3px; border: 2px solid var(--muted); box-sizing: border-box; background: var(--surface); }
+.m05-sc-legend i.is-leaving { border-color: var(--danger); }
+.m05-sc-legend i.is-arriving { border-color: var(--info); }

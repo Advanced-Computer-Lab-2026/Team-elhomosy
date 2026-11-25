@@ -92,7 +92,7 @@ export default function RemovalRequestsPage() {
   return (
     <TriageLayout
       title={data.term ? `Removals · ${data.term.name}` : 'Removals'}
-      search={<SearchBar value={search} onSearch={setSearch} placeholder="Search" />}
+      search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search removal requests by student ID, course code or advisor" />}
       filters={{
         defs: filterDefs,
         values: filters,

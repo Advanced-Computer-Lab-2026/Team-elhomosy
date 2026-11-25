@@ -488,3 +488,8 @@
   .m04-more__note { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .m04-profile__actions { flex: none; flex-wrap: nowrap; }
 }
+
+/* Students list: the Advisor column (normal students show their group instead) */
+.m04-advisor { font: 400 14px var(--font-sans); color: var(--text); }
+.m04-advisor.is-none { color: var(--warning); font-weight: 600; }
+.m04-advisor.is-muted { color: var(--muted); font-size: 13px; }
