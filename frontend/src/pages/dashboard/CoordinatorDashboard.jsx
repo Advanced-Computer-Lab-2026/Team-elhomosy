@@ -2,19 +2,19 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Icon } from '../../components/ui';
 import api, { errorMessage } from '../../api/client';
-import { AllClear, HomeCard, HomeSkeleton, Pill, dayMonth, daysUntil, plural, todayLong } from './HomeParts';
+import { AllClear, HomeCard, HomeSkeleton, dayMonth, daysUntil, plural } from './HomeParts';
 import './coordinator-dashboard.css';
 
 /**
- * Coordinator Home ("today" focus), in ONE card:
- *   1. Header: the term + "Advising open" + today's date on the left, the term's dates as a small timeline in the
- *      middle (Today → next reminder to advisors → advising / swap deadline → teaching ends), the bell on the right.
- *   2. Where things stand (no actions): advising schedules by status (one bar), advisors, normal students in a group.
- *   3. Needs attention, one white panel in two columns, one row per KIND of work (never one row per student, so it
- *      stays short however many students there are):
- *        left   Requests to review   one row per inbox: how many, how long the oldest has waited (oldest first)
- *        right  Advising students    no advisor yet · drafts not sent · advisors over capacity
- *               Normal students      not in a study group yet
+ * Coordinator Home, built to fit one screen without scrolling:
+ *   1. A teal band: "Welcome, <name>", the term + "Advising open", the bell, and the term's dates as a timeline
+ *      (Today -> next reminder to advisors -> advising / swap deadline -> teaching ends).
+ *   2. Where things stand (no actions): advising schedules by status (one bar) with the advisors, and normal
+ *      students in a group.
+ *   3. Needs your attention, in two columns, one row per KIND of work (never one row per student):
+ *        01 Decide     the decision inboxes: how many, how long the oldest has waited (oldest first)
+ *        02 Assign     advising students without an advisor, normal students without a study group
+ *        03 Follow up  drafts not sent to students, advisors over capacity
  * Each number appears once. Groups with nothing to do are hidden.
  */
 
@@ -23,17 +23,17 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // The Coordinator's decision inboxes: what still waits for a decision, and where it opens
 const INBOXES = [
-  { id: 'removals', label: 'Mandatory-course removals', url: '/schedules/removal-requests', params: { status: 'Pending' }, to: '/removal-requests' },
-  { id: 'slot', label: 'Slot changes', url: '/advisors/slot-change-requests', params: { status: 'pending' }, to: '/slot-change-requests' },
-  { id: 'extra', label: 'Extra hours', url: '/templates/extra-hours', params: { decision: 'pending' }, to: '/extra-hours-requests' },
-  { id: 'plans', label: 'Graduation plans', url: '/academic/graduation-plans', params: { status: 'Submitted' }, to: '/graduation-plans' },
-  { id: 'exams', label: 'Exit exams', url: '/academic/exit-exams', params: { status: 'Pending' }, to: '/exit-exams' },
+  { id: 'removals', label: 'Mandatory-course removals', desc: 'Dropping a required course', url: '/schedules/removal-requests', params: { status: 'Pending' }, to: '/removal-requests' },
+  { id: 'slot', label: 'Slot changes', desc: 'Advisors can also decide these', url: '/advisors/slot-change-requests', params: { status: 'pending' }, to: '/slot-change-requests' },
+  { id: 'extra', label: 'Extra hours', desc: 'Includes payment and refunds', url: '/templates/extra-hours', params: { decision: 'pending' }, to: '/extra-hours-requests' },
+  { id: 'plans', label: 'Graduation plans', desc: 'Accept or reject', url: '/academic/graduation-plans', params: { status: 'Submitted' }, to: '/graduation-plans' },
+  { id: 'exams', label: 'Exit exams', desc: 'Replaces a failed course', url: '/academic/exit-exams', params: { status: 'Pending' }, to: '/exit-exams' },
 ];
 
 const sentAt = (r) => r.createdAt ?? r.submittedAt ?? r.requestedAt ?? null;
 const daysAgo = (d) => Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / DAY));
 const cohortOf = (s) => `${s.major === 'UNDECLARED' ? 'Undeclared' : s.major ?? ''} ${s.currentSemester ?? s.semester ?? ''}`.trim();
-/** "CS 7 ×5 · CS 5 ×3 · DMET 3", the biggest groups first, at most `max` of them */
+/** "CS 7 x5 · CS 5 x3 · DMET 3", the biggest groups first, at most `max` of them */
 function cohorts(items, max = 4) {
   const counts = items.reduce((acc, s) => acc.set(cohortOf(s), (acc.get(cohortOf(s)) ?? 0) + 1), new Map());
   const list = [...counts].sort((a, b) => b[1] - a[1]);
@@ -76,79 +76,103 @@ async function loadHome() {
 
 /* ------------------------------------------------------------------ the dates as a timeline */
 
-/** points: [{ key, label, date, tone: 'today' | 'deadline' | 'plain' }], placed by date from today to the last one */
-function DateLine({ points, note }) {
+/** points: [{ key, label, date, tone: 'plain' | 'deadline', hint? }], placed by date from today to the last one */
+function Timeline({ points }) {
   const now = Date.now();
   const shown = points.filter((p) => p.date && new Date(p.date).getTime() >= now - DAY).sort((a, b) => new Date(a.date) - new Date(b.date));
-  if (!shown.length) return <div className="cd-line" />;
+  if (!shown.length) return null;
   const end = new Date(shown[shown.length - 1].date).getTime();
   const span = Math.max(DAY, end - now);
-  // place by date, but keep at least ~18% between points so labels never collide
+  // place by date, but keep at least ~20% between points so the labels never collide, and the last one at 100%
   const raw = shown.map((p) => Math.min(100, Math.max(0, ((new Date(p.date).getTime() - now) / span) * 100)));
   const pos = [];
-  raw.forEach((x, i) => pos.push(i === 0 ? Math.max(x, 0) : Math.max(x, pos[i - 1] + 18)));
-  const over = Math.max(0, pos[pos.length - 1] - 100);
-  const scaled = pos.map((x) => (over ? x * (100 / pos[pos.length - 1]) : x));
+  raw.forEach((x, i) => pos.push(i === 0 ? Math.max(x, 20) : Math.max(x, pos[i - 1] + 20)));
+  const scale = pos[pos.length - 1] > 100 ? 100 / pos[pos.length - 1] : 1;
+  const at = pos.map((x) => x * scale);
+  // the rail is lit from today up to the first deadline
+  const lit = at[Math.max(0, shown.findIndex((p) => p.tone === 'deadline'))];
+
+  const all = [{ key: 'today', label: 'Today', when: dayMonth(new Date()), left: 0, tone: 'today' }].concat(
+    shown.map((p, i) => {
+      const days = daysUntil(p.date);
+      return {
+        key: p.key,
+        label: p.label,
+        when: `${dayMonth(p.date)} · ${days === 0 ? 'today' : `in ${plural(days, 'day')}`}`,
+        left: at[i],
+        tone: p.tone,
+        hint: p.hint,
+        last: i === shown.length - 1,
+      };
+    })
+  );
 
   return (
-    <div className="cd-line">
-      <div className="cd-line__track">
-        <span className="cd-line__rail" />
-        <span className="cd-line__point is-today" style={{ left: 0 }}>
-          <i />
-          <b>Today</b>
+    <div className="cd-tl" role="list" aria-label="Dates of the term">
+      <span className="cd-tl__rail" />
+      <span className="cd-tl__lit" style={{ width: `${lit}%` }} />
+      {all.map((p) => (
+        <span key={p.key} role="listitem" title={p.hint} className={`cd-tl__pt is-${p.tone}${p.left === 0 ? ' is-first' : ''}${p.last ? ' is-last' : ''}`} style={{ left: `${p.left}%` }}>
+          <b className="cd-tl__name">{p.label}</b>
+          <span className="cd-tl__dotwrap">
+            <i />
+          </span>
+          <span className="cd-tl__when">{p.when}</span>
         </span>
-        {shown.map((p, i) => {
-          const left = Math.max(scaled[i], 14);
-          const days = daysUntil(p.date);
-          return (
-            <span key={p.key} className={`cd-line__point is-${p.tone}${left > 88 ? ' is-end' : ''}`} style={{ left: `${left}%` }}>
-              <span className="cd-line__label">
-                <b>{p.label}</b>
-                <span>
-                  {dayMonth(p.date)} · {days === 0 ? 'today' : plural(days, 'day')}
-                </span>
-              </span>
-              <i />
-            </span>
-          );
-        })}
-      </div>
-      {note && <p className="cd-line__note">{note}</p>}
+      ))}
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ needs attention */
+/* ------------------------------------------------------------------ needs your attention */
 
-function Group({ title, hint, tone, rows }) {
-  if (!rows.length) return null;
+/** One kind of work: a number, what it is, then how long the oldest has waited or its deadline, and the action. */
+function Row({ r }) {
   return (
-    <>
-      <div className="cd-group">
-        <span className={`cd-dot is-${tone}`} aria-hidden="true" />
-        <b>{title}</b>
-        <span>{hint}</span>
-      </div>
-      <ul className="cd-rows">
-        {rows.map((r) => (
-          <li key={r.key} className="cd-row">
-            <b className="cd-row__n">{r.n}</b>
-            <span className="cd-row__text">
-              <b>{r.title}</b>
-              <span>{r.sub}</span>
-            </span>
-            <Link to={r.to} className="cd-row__go">
-              {r.action}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </>
+    <li className={`cd-row${r.age ? ' has-age' : ''}`}>
+      <b className="cd-row__n">{r.n}</b>
+      <span className="cd-row__text" title={r.hint ?? r.sub}>
+        <b>{r.title}</b>
+        {r.sub && <span>{r.sub}</span>}
+      </span>
+      {r.age && (
+        <span className="cd-age">
+          <span className="cd-age__line">
+            <b className={r.age.late ? 'is-late' : ''}>{plural(r.age.days, 'day')}</b>
+            <span>· since {dayMonth(r.age.since)}</span>
+          </span>
+          <span className="cd-age__track">
+            <span className={r.age.late ? 'is-late' : ''} style={{ width: `${Math.max(6, Math.min(100, (r.age.days / 14) * 100))}%` }} />
+          </span>
+        </span>
+      )}
+      {r.due && <span className="cd-due">Due {dayMonth(r.due)}</span>}
+      <Link to={r.to} className="cd-btn">
+        {r.action}
+      </Link>
+    </li>
   );
 }
 
-export default function CoordinatorDashboard() {
+function Group({ index, title, aside, rows }) {
+  if (!rows.length) return null;
+  return (
+    <div className="cd-group">
+      <div className="cd-group__head">
+        <span className="cd-group__no">{String(index).padStart(2, '0')}</span>
+        <h3>{title}</h3>
+        {aside}
+      </div>
+      <ul className="cd-rows">
+        {rows.map((r) => (
+          <Row key={r.key} r={r} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export default function CoordinatorDashboard({ user }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
@@ -210,13 +234,13 @@ export default function CoordinatorDashboard() {
   const assignedSum = advisors.reduce((n, a) => n + (a.assignedCount ?? 0), 0);
   const inGroup = Math.max(0, allNormal - noGroup.total);
   const bar = [
-    { key: 'done', n: processed },
+    { key: 'done', n: processed, label: 'processed' },
     { key: 'review', n: inReview, label: 'in student review' },
     { key: 'work', n: working, label: 'in progress' },
     { key: 'none', n: notStarted, label: 'not started' },
   ];
 
-  // ---- needs attention
+  // ---- needs your attention
   const requestRows = inbox
     .filter((q) => q.n > 0)
     .sort((a, b) => (a.oldest ?? Infinity) - (b.oldest ?? Infinity))
@@ -224,16 +248,12 @@ export default function CoordinatorDashboard() {
       key: q.id,
       n: q.n,
       title: q.label,
-      sub: q.oldest ? (
-        <>
-          Oldest waiting <em className={daysAgo(q.oldest) >= 7 ? 'is-late' : ''}>{plural(daysAgo(q.oldest), 'day')}</em> · since {dayMonth(q.oldest)}
-        </>
-      ) : (
-        'Waiting for your decision'
-      ),
+      sub: q.desc,
+      age: q.oldest ? { days: daysAgo(q.oldest), since: q.oldest, late: daysAgo(q.oldest) >= 7 } : null,
       action: 'Review',
       to: q.to,
     }));
+  const openRequests = requestRows.reduce((n, r) => n + r.n, 0);
 
   const drafts = (work.summary?.byAdvisor ?? [])
     .filter((g) => g.advisor)
@@ -243,20 +263,34 @@ export default function CoordinatorDashboard() {
   const draftTotal = drafts.reduce((n, d) => n + d.n, 0);
   const over = advisors.filter((a) => a.assignedCount > CAPACITY).sort((a, b) => b.assignedCount - a.assignedCount);
 
-  const advisingRows = [
+  const assignRows = [
     noAdvisor.total > 0 && {
       key: 'no-advisor',
       n: noAdvisor.total,
-      title: noAdvisor.total === 1 ? 'Student without an advisor' : 'Students without an advisor',
-      sub: `Can't start a schedule · ${cohorts(noAdvisor.items)}`,
+      title: noAdvisor.total === 1 ? 'Advising student, no advisor' : 'Advising students, no advisor',
+      hint: `Can't start a schedule · ${cohorts(noAdvisor.items)}`,
+      due: advisingDate,
       action: 'Assign',
       to: '/students?type=advising&advisor=none',
     },
+    noGroup.total > 0 && {
+      key: 'no-group',
+      n: noGroup.total,
+      title: noGroup.total === 1 ? 'Normal student, no study group' : 'Normal students, no study group',
+      hint: `No schedule until placed · ${cohorts(noGroup.items)}`,
+      action: 'Assign',
+      to: '/student-groups?tab=none',
+    },
+  ].filter(Boolean);
+  const assignTotal = assignRows.reduce((n, r) => n + r.n, 0);
+
+  const followRows = [
     draftTotal > 0 && {
       key: 'drafts',
       n: draftTotal,
       title: draftTotal === 1 ? 'Draft not sent to the student' : 'Drafts not sent to students',
-      sub: drafts.every((d) => d.n === 1) ? `${names(drafts.map((d) => d.name))} · one each` : names(drafts.map((d) => `${d.name} ${d.n}`)),
+      hint: drafts.every((d) => d.n === 1) ? `${names(drafts.map((d) => d.name))} · one each` : names(drafts.map((d) => `${d.name} ${d.n}`)),
+      due: advisingDate,
       action: 'See drafts',
       to: '/advising-scheduling',
     },
@@ -270,123 +304,116 @@ export default function CoordinatorDashboard() {
     },
   ].filter(Boolean);
 
-  const normalRows = [
-    noGroup.total > 0 && {
-      key: 'no-group',
-      n: noGroup.total,
-      title: noGroup.total === 1 ? 'Student without a study group' : 'Students without a study group',
-      sub: `No schedule until placed · ${cohorts(noGroup.items)}`,
-      action: 'Assign',
-      to: '/student-groups?tab=none',
-    },
-  ].filter(Boolean);
-
-  const itemCount = requestRows.length + advisingRows.length + normalRows.length;
+  const itemCount = requestRows.length + assignRows.length + followRows.length;
+  const hasRight = assignRows.length > 0 || followRows.length > 0;
+  const advisorNote = advisors.length
+    ? `${advisors.length} ${advisors.length === 1 ? 'advisor' : 'advisors'} · about ${Math.round(assignedSum / advisors.length)} students each`
+    : 'No advisors yet';
+  // numbered 01, 02, 03 over the groups that are shown
+  let k = 0;
+  const noDecide = requestRows.length ? ++k : 0;
+  const noAssign = assignRows.length ? ++k : 0;
+  const noFollow = followRows.length ? ++k : 0;
 
   return (
-    <HomeCard fill>
-      <div className="cd">
-        {/* 1. header: term · dates as a timeline · bell */}
-        <header className="cd-head">
-          <div className="cd-head__term">
-            <div className="cd-head__title">
-              <h1>{term ? `${term.season} ${term.academicYear}` : 'No current term'}</h1>
-              {term && (advisingOpen ? <Pill tone="accent">Advising open</Pill> : <Pill tone="neutral">Advising closed</Pill>)}
-            </div>
-            <p>{todayLong()}</p>
+    <div className="cd">
+      {/* 1. the band: welcome, term, bell, and the dates as a timeline */}
+      <header className="cd-band">
+        <div className="cd-band__top">
+          <div>
+            <h1>{user?.fullName ? `Welcome, ${user.fullName}` : 'Welcome'}</h1>
+            <p className="cd-band__term">
+              <b>{term ? `${term.season} ${term.academicYear}` : 'No current term'}</b>
+              {term && <span className={`cd-pill${advisingOpen ? '' : ' is-closed'}`}>{advisingOpen ? 'Advising open' : 'Advising closed'}</span>}
+            </p>
           </div>
-          <DateLine
-            points={[
-              { key: 'reminder', label: 'Reminder to advisors', date: reminderOn, tone: 'plain' },
-              { key: 'advising', label: sameDay ? 'Advising + swap deadline' : 'Advising deadline', date: advisingDate, tone: 'deadline' },
-              ...(sameDay ? [] : [{ key: 'swap', label: 'Swap deadline', date: swapDate, tone: 'deadline' }]),
-              { key: 'teaching', label: 'Teaching ends', date: term?.teachingEnd, tone: 'plain' },
-            ]}
-            note={reminderBefore ? `Advisors with open schedules get the reminder automatically, ${plural(reminderBefore, 'day')} before the deadline` : null}
-          />
-          <Link to="/notifications" className="ot-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+          <Link to="/notifications" className="cd-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
             <Icon name="bell" size={17} />
-            {unread > 0 && <span className="ot-bell__dot" />}
+            {unread > 0 && <span className="cd-bell__dot" />}
           </Link>
-        </header>
+        </div>
+        <Timeline
+          points={[
+            {
+              key: 'reminder',
+              label: 'Reminder to advisors',
+              date: reminderOn,
+              tone: 'plain',
+              hint: reminderBefore ? `Advisors with open schedules get the reminder automatically, ${plural(reminderBefore, 'day')} before the deadline` : undefined,
+            },
+            { key: 'advising', label: sameDay ? 'Advising + swap deadline' : 'Advising deadline', date: advisingDate, tone: 'deadline' },
+            ...(sameDay ? [] : [{ key: 'swap', label: 'Swap deadline', date: swapDate, tone: 'deadline' }]),
+            { key: 'teaching', label: 'Teaching ends', date: term?.teachingEnd, tone: 'plain' },
+          ]}
+        />
+      </header>
 
-        {/* 2. where things stand */}
-        <dl className="cd-stand">
-          <div className="cd-stand__col is-wide">
-            <dt>Advising schedules</dt>
-            <dd>
-              <span className="cd-stand__value">
-                <strong>{processed}</strong> of {total} processed
-              </span>
-              <span className="cd-bar" role="img" aria-label={bar.map((b) => `${b.n} ${b.label ?? 'processed'}`).join(', ')}>
-                {bar
-                  .filter((b) => b.n > 0)
-                  .map((b) => (
-                    <span key={b.key} className={`is-${b.key}`} style={{ flexGrow: b.n }} />
-                  ))}
-              </span>
-              <span className="cd-legend">
-                {bar
-                  .filter((b) => b.label && b.n > 0)
-                  .map((b) => (
-                    <span key={b.key}>
-                      <i className={`is-${b.key}`} />
-                      {b.n} {b.label}
-                    </span>
-                  ))}
-              </span>
-            </dd>
+      {/* 2. where things stand */}
+      <div className="cd-stand">
+        <section className="cd-stand__col" aria-label="Advising schedules">
+          <div className="cd-stand__line">
+            <span>
+              <strong>{processed}</strong> of {total} advising schedules processed
+            </span>
+            <span className="cd-stand__note">{advisorNote}</span>
           </div>
-          <div className="cd-stand__col">
-            <dt>Advisors</dt>
-            <dd>
-              <span className="cd-stand__value">
-                <strong>{advisors.length}</strong> {advisors.length === 1 ? 'advisor' : 'advisors'}
-              </span>
-              <span className="cd-stand__note">
-                {advisors.length ? `About ${Math.round(assignedSum / advisors.length)} students each` : 'Add advisors to start advising'}
-              </span>
-            </dd>
+          <span className="cd-bar" role="img" aria-label={bar.map((b) => `${b.n} ${b.label}`).join(', ')}>
+            {bar
+              .filter((b) => b.n > 0)
+              .map((b) => (
+                <span key={b.key} className={`is-${b.key}`} style={{ flexGrow: b.n }} />
+              ))}
+          </span>
+          <span className="cd-legend">
+            {bar
+              .filter((b) => b.n > 0)
+              .map((b) => (
+                <span key={b.key} className={`is-${b.key}`}>
+                  {b.n} {b.label}
+                </span>
+              ))}
+          </span>
+        </section>
+        <section className="cd-stand__col" aria-label="Normal students">
+          <div className="cd-stand__line">
+            <span>
+              <strong>{inGroup}</strong> of {allNormal} normal students in a group
+            </span>
           </div>
-          <div className="cd-stand__col">
-            <dt>Normal students in a group</dt>
-            <dd>
-              <span className="cd-stand__value">
-                <strong>{inGroup}</strong> of {allNormal}
-              </span>
-              <span className="cd-stand__note">Schedules come from the group templates</span>
-            </dd>
-          </div>
-        </dl>
-
-        {/* 3. needs attention */}
-        <section className="cd-attn" aria-labelledby="cd-attn-title">
-          <div className="cd-attn__head">
-            <h2 id="cd-attn-title">Needs attention</h2>
-            {itemCount > 0 && <span>{plural(itemCount, 'item')} · oldest first</span>}
-          </div>
-          {itemCount === 0 ? (
-            <div className="cd-attn__empty">
-              <AllClear text="Nothing is waiting on you today" link={{ label: 'Pending work ›', to: '/pending-work' }} />
-            </div>
-          ) : (
-            <div className="cd-attn__cols">
-              {requestRows.length > 0 && (
-                <div className="cd-attn__col">
-                  <Group title="Requests to review" hint="Only you can decide these" tone="danger" rows={requestRows} />
-                </div>
-              )}
-              {(advisingRows.length > 0 || normalRows.length > 0) && (
-                <div className="cd-attn__col">
-                  <Group title="Advising students" hint="Due by the advising deadline" tone="warning" rows={advisingRows} />
-                  <Group title="Normal students" hint="Group schedules" tone="neutral" rows={normalRows} />
-                </div>
-              )}
-            </div>
-          )}
+          <span className="cd-bar" role="img" aria-label={`${inGroup} of ${allNormal} normal students are in a group`}>
+            <span className="is-teal" style={{ flexGrow: inGroup }} />
+            <span className="is-none" style={{ flexGrow: Math.max(0, allNormal - inGroup) }} />
+          </span>
+          <span className="cd-stand__note">Schedules come from the group templates</span>
         </section>
       </div>
-    </HomeCard>
+
+      {/* 3. needs your attention */}
+      <section className="cd-attn" aria-labelledby="cd-attn-title">
+        <div className="cd-attn__head">
+          <h2 id="cd-attn-title">Needs your attention</h2>
+          {itemCount > 0 && <span>{plural(itemCount, 'item')} · oldest first</span>}
+        </div>
+        {itemCount === 0 ? (
+          <div className="cd-attn__empty">
+            <AllClear text="Nothing is waiting on you today" link={{ label: 'Pending work ›', to: '/pending-work' }} />
+          </div>
+        ) : (
+          <div className="cd-attn__cols">
+            {requestRows.length > 0 && (
+              <div className="cd-attn__col">
+                <Group index={noDecide} title="Decide" aside={<span className="cd-chip is-purple">{plural(openRequests, 'open request')}</span>} rows={requestRows} />
+              </div>
+            )}
+            {hasRight && (
+              <div className="cd-attn__col">
+                <Group index={noAssign} title="Assign" aside={<span className="cd-chip is-purple">{plural(assignTotal, 'student')}</span>} rows={assignRows} />
+                <Group index={noFollow} title="Follow up" rows={followRows} />
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
-

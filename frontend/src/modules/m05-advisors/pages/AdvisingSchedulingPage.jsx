@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Avatar, Button, EmptyState, Icon, IconButton, PageHeader, SearchBar, StatusBadge } from '../../../components/ui';
+import { Alert, Avatar, Button, EmptyState, FilterButton, Icon, IconButton, PageHeader, SearchBar, StatusBadge } from '../../../components/ui';
 import useOverlay from '../../../components/ui/useOverlay';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
@@ -135,22 +135,18 @@ export default function AdvisingSchedulingPage() {
   const queueBody = (where) => (
     <>
       <div className="m05-ws-queue__tools">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label={isCoordinator ? 'Search the queue by student name or ID' : 'Search my students by name or ID'} shortcut={false} />
-        {isCoordinator && (
-          // one compact pill under the search: "Advisor: All ▾"
-          <label className="m05-ws-advsel">
-            <span>Advisor:</span>
-            <select value={advisor} onChange={(e) => setAdvisor(e.target.value)} aria-label="Advisor">
-              <option value="">All</option>
-              {advisorOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <Icon name="chevDown" size={14} />
-          </label>
-        )}
+        <div className="m05-ws-queue__searchrow">
+          <SearchBar value={search} onSearch={setSearch} placeholder={isCoordinator ? 'Search students' : 'Search my students'} label={isCoordinator ? 'Search the queue by student name or ID' : 'Search my students by name or ID'} shortcut={false} />
+          {isCoordinator && (
+            // the Advisor filter sits next to the search (a filter icon: this column is narrow); one advisor at a time
+            <FilterButton
+              iconOnly
+              defs={[{ id: 'advisor', label: 'Advisor', options: advisorOptions, multiple: false }]}
+              values={{ advisor: advisor ? [advisor] : [] }}
+              onChange={(next) => setAdvisor(next.advisor?.[0] ?? '')}
+            />
+          )}
+        </div>
       </div>
       <div className="m05-ws-queue__list" ref={where === 'side' ? listRef : undefined}>
         {!queue && !error && (

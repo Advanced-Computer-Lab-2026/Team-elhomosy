@@ -384,7 +384,7 @@ export default function StudentGroupsPage() {
                   <h2 className="m08-sg-title">{label}</h2>
                 </div>
                 <div className="m08-sg-search">
-                  <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search students by name or student ID" shortcut={false} />
+                  <SearchBar value={search} onSearch={setSearch} placeholder="Search Name or ID" label="Search students by name or student ID" shortcut={false} />
                 </div>
               </div>
 

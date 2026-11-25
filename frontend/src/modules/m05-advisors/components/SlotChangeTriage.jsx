@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useBackLink } from '../../../hooks/useCameFrom';
 import {
   Button,
@@ -8,6 +7,7 @@ import {
   EmptyState,
   Icon,
   Quote,
+  RequestHeader,
   StatusBadge,
   TriageDetail,
   TriageMessage,
@@ -19,7 +19,7 @@ import useDismiss from '../../../hooks/useDismiss';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { decideSlotChange, fetchSlotChangeAlternatives, fetchSlotChangeRequest } from '../api';
-import { formatDateTime, groupShort, majorLabel, slotStatusLabel, slotTypeLabel } from '../utils';
+import { formatDate, groupShort, majorLabel, slotStatusLabel, slotTypeLabel } from '../utils';
 
 const NOTE_MAX = 500;
 
@@ -28,22 +28,32 @@ const sessionsLine = (group, rooms = true) =>
   (group?.sessions ?? []).map((s) => `${s.day.slice(0, 3)} ${s.startTime} – ${s.endTime}${rooms ? ` · ${s.room}` : ''}`).join(', ');
 
 
-/** The student's week: their other classes plus `slot` (the chosen new group dashed, or the current one). */
-function previewSessions(data, slot, isNew) {
+/**
+ * The student's week: their other classes, plus the current group outlined in red and, once one is chosen, the new
+ * group outlined in blue (the legend above the grid says which is which).
+ */
+function previewSessions(data, current, picked) {
   const codes = [...new Set([...data.weekSessions.map((s) => s.code), data.course.code])];
   const color = (code) => codes.indexOf(code) % 5;
   const week = data.weekSessions.map((s) => ({ ...s, color: color(s.code) }));
-  if (!slot) return week;
-  const moved = slot.sessions.map((s) => ({
-    ...s,
-    code: data.course.code,
-    name: data.course.name,
-    type: data.slotType,
-    color: color(data.course.code),
-    ...(isNew && { variant: 'option', groupNumber: slot.groupNumber }),
-  }));
-  return [...week, ...moved];
+  const mark = (slot, variant) =>
+    (slot?.sessions ?? []).map((s) => ({
+      ...s,
+      code: data.course.code,
+      name: data.course.name,
+      type: data.slotType,
+      color: color(data.course.code),
+      variant,
+      groupNumber: slot.groupNumber,
+    }));
+  return [...week, ...mark(current, 'leaving'), ...(picked ? mark(picked, 'arriving') : [])];
 }
+
+/** "Morning" before noon, otherwise "Afternoon" (from the group's first session), or null when there are no times. */
+const partOfDay = (g) => {
+  const hour = Number(String(g?.sessions?.[0]?.startTime ?? '').split(':')[0]);
+  return Number.isFinite(hour) && g?.sessions?.length ? (hour < 12 ? 'Morning' : 'Afternoon') : null;
+};
 
 /** One short line about a group: seats left, full, or what it clashes with. */
 const seatNote = (g) =>
@@ -73,7 +83,10 @@ function GroupPicker({ label, placeholder, groups, short, value, onChange }) {
           <>
             <span className="m05-sc-move__group">{short(picked)}</span>
             <span className="m05-sc-move__when">{sessionsLine(picked)}</span>
-            <span className="m05-sc-move__meta is-ok">{seatNote(picked)}</span>
+            <span className="m05-sc-move__meta">
+              {picked.assignedCount} of {picked.maxCapacity} seats
+              <span className="m05-sc-ok">{` · ${[partOfDay(picked), 'no clash'].filter(Boolean).join(' · ')}`}</span>
+            </span>
           </>
         ) : (
           <span className="m05-sc-pick__placeholder">{placeholder}</span>
@@ -112,10 +125,11 @@ function GroupPicker({ label, placeholder, groups, short, value, onChange }) {
 
 /**
  * MODULE 5, reqs 46-48: one slot-change request in the triage view.
- *  - 46: what the student asked to change and when, then the student (name, ID, major, semester, profile link),
- *        and their note (hidden when they wrote none)
- *  - 47: the current group -> the new group (GroupPicker: every other group of the same course and type with its
- *        seats left, or full / clashing, which can't be picked), and the student's week with the chosen group dashed
+ *  - 46: the shared request header (RequestHeader): the student with the status, "View profile", ID · major ·
+ *        semester · sent date, and their note (nothing shows when they wrote none), then the course
+ *  - 47: the current group (red, "Requested to leave") -> the new group (blue; GroupPicker: every other group of the
+ *        same course and type, full or clashing ones can't be picked), and the student's week with the current group
+ *        outlined in red and the chosen one in blue
  *  - 48: approve (moves the seat) or reject, with an optional reply. `onDecided()` moves on to the next request.
  * Groups use their short names everywhere: T1, L2, Lab3.
  */
@@ -201,38 +215,35 @@ export default function SlotChangeTriage({ id, onDecided }) {
 
   // The dates sit under the title; there is no separate timeline.
   const when = [
-    `Sent ${formatDateTime(r.createdAt)}`,
-    decided && `${approved ? 'Approved' : 'Rejected'}${r.reviewedBy ? ` by ${r.reviewedBy.fullName}` : ''} ${formatDateTime(r.reviewedAt)}`,
-    r.status === 'withdrawn' && `Withdrawn ${formatDateTime(r.withdrawnAt)}`,
+    `Sent ${formatDate(r.createdAt)}`,
+    decided && `${approved ? 'Approved' : 'Rejected'}${r.reviewedBy ? ` by ${r.reviewedBy.fullName}` : ''} ${formatDate(r.reviewedAt)}`,
+    r.status === 'withdrawn' && `Withdrawn ${formatDate(r.withdrawnAt)}`,
   ].filter(Boolean);
 
-  // the student, right under the title: who they are, a link to their profile, and their note in their own words
-  // (part of the same card, under a thin line; nothing shows when they wrote no note)
-  const studentCard = s && (
-    <div className="m05-sc-student">
-      <div className="m05-sc-student__row">
-        <span className="m05-sc-student__text">
-          <b>{s.fullName}</b>
-          <span>
-            <span className="ot-mono">{s.studentId ?? '—'}</span> · {majorLabel(s.major)} · Semester {s.currentSemester ?? '—'}
-          </span>
-        </span>
-        {studentLink && (
-          <Button size="sm" variant="ghost" as={Link} to={studentLink} state={backLink} iconRight="arrowRight" className="m05-sc-student__link">
-            View profile
-          </Button>
-        )}
-      </div>
-      {r.note && (
-        <blockquote className="m05-sc-student__note">"{r.note}"</blockquote>
-      )}
-    </div>
+  // the shared request header: who, the status, the profile link, ID · major · semester · when it was sent, their note
+  const header = (
+    <RequestHeader
+      name={s?.fullName ?? 'Student'}
+      status={<StatusBadge status={slotStatusLabel(r.status)} />}
+      profile={studentLink ? { to: studentLink, state: backLink } : null}
+      meta={[
+        s?.studentId && <span className="ot-mono">{s.studentId}</span>,
+        s?.major && majorLabel(s.major),
+        s?.currentSemester && `Semester ${s.currentSemester}`,
+        ...when,
+      ]}
+      note={r.note}
+      course={{ code: r.course?.code, name: r.course?.name }}
+    />
   );
 
   // A group as one compact block (not a card): T1, its times, its seats.
-  const groupBlock = (g, label) => (
-    <div className="m05-sc-move__side">
-      <span className="m05-sc-move__label">{label}</span>
+  const groupBlock = (g, label, leaving = false) => (
+    <div className={`m05-sc-move__side${leaving ? ' is-leaving' : ''}`}>
+      <span className="m05-sc-move__labelrow">
+        <span className="m05-sc-move__label">{label}</span>
+        {leaving && <span className="m05-sc-move__tag">Requested to leave</span>}
+      </span>
       <span className="m05-sc-move__group">{short(g)}</span>
       <span className="m05-sc-move__when">{sessionsLine(g) || '—'}</span>
       {g?.maxCapacity ? (
@@ -253,24 +264,19 @@ export default function SlotChangeTriage({ id, onDecided }) {
     <DecisionBar note={note} onNote={setNote} maxLength={NOTE_MAX} placeholder={`Reply to ${firstName} (optional)`} error={saveError}>
       <Button onClick={() => setConfirm('reject')}>Reject</Button>
       <Button variant="primary" disabled={!selected} data-triage-approve onClick={() => setConfirm('approve')}>
-        {selected ? `Approve ${short(selected)}` : `Choose a ${typeLower} to approve`}
+        {selected ? `Approve move to ${short(selected)}` : `Choose a ${typeLower} to approve`}
       </Button>
     </DecisionBar>
   );
 
   return (
     <>
-      <TriageDetail
-        title={`${r.course?.code ?? ''} Slot Change`}
-        subtitle={[r.course?.name, r.term?.name, ...when].filter(Boolean).join(' · ')}
-        status={<StatusBadge status={slotStatusLabel(r.status)} />}
-        decision={decision}
-      >
-        {studentCard}
+      <TriageDetail decision={decision}>
+        {header}
 
         {pending ? (
           <>
-            <TriageSection title={`Move to another ${typeLower}`}>
+            <TriageSection>
               {altsError && <p className="ot-tri-text" style={{ color: 'var(--danger)' }}>{altsError}</p>}
               {!alts && !altsError && <span className="ot-muted">Loading the other groups…</span>}
               {alts && alts.alternatives.length === 0 ? (
@@ -278,7 +284,7 @@ export default function SlotChangeTriage({ id, onDecided }) {
               ) : (
                 alts && (
                   <div className="m05-sc-move">
-                    {groupBlock(current, 'Current')}
+                    {groupBlock(current, 'Current', true)}
                     {arrow}
                     <GroupPicker
                       label={`New ${typeLower}`}
@@ -294,13 +300,29 @@ export default function SlotChangeTriage({ id, onDecided }) {
             </TriageSection>
 
             {alts && (
-              <TriageSection title={selected ? `Week with ${short(selected)}` : `Current week (${short(current)})`}>
+              <TriageSection
+                title="Weekly schedule"
+                aside={
+                  <span className="m05-sc-legend">
+                    <span>
+                      <i className="is-leaving" />
+                      Current {typeLower}
+                    </span>
+                    <span>
+                      <i className="is-arriving" />
+                      New {typeLower}
+                    </span>
+                  </span>
+                }
+              >
                 <div style={{ overflowX: 'auto' }}>
-                  <WeekGrid sessions={previewSessions(alts, selected ?? current, Boolean(selected))} compact rowHeight={38} />
+                  <WeekGrid sessions={previewSessions(alts, current, selected)} compact rowHeight={38} />
                 </div>
-                <span className="ot-muted" style={{ fontSize: 13 }}>
-                  {selected ? `The dashed block is ${short(selected)}; everything else stays as it is.` : `Choose a ${typeLower} above to preview the change.`}
-                </span>
+                {!selected && (
+                  <span className="ot-muted" style={{ fontSize: 13 }}>
+                    Choose a {typeLower} above to preview the change.
+                  </span>
+                )}
               </TriageSection>
             )}
           </>

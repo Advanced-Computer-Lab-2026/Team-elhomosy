@@ -169,3 +169,19 @@ button.ot-tri-option:focus-visible { outline: 2px solid var(--primary); outline-
 .ot-tri-result.is-bad .ot-tri-result__icon { background: var(--danger-bg); }
 .ot-tri-answer { display: flex; flex-direction: column; gap: 4px; } /* the reply under a decision (not the reply input, .ot-tri-reply) */
 .ot-tri-answer p { margin: 0; font: 400 15px/1.55 var(--font-sans); color: var(--text); }
+
+/* ---- RequestHeader: the top of every decision page's request ---- */
+.ot-rh { display: flex; flex-direction: column; gap: var(--space-3); }
+.ot-rh__head { display: flex; flex-direction: column; gap: 4px; padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+.ot-rh__head.is-open { padding-bottom: 0; border-bottom: none; }
+.ot-rh__top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.ot-rh__name { margin: 0; font: 700 19px/1.2 var(--font-sans); letter-spacing: -0.01em; color: var(--text); }
+.ot-rh__profile { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font: 600 13px var(--font-sans); color: var(--primary); text-decoration: none; white-space: nowrap; }
+.ot-rh__profile:hover { text-decoration: underline; }
+.ot-rh__meta { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+.ot-rh__note { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--text); }
+.ot-rh__note svg { flex: none; margin-top: 3px; color: var(--muted); }
+.ot-rh__course { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0; font: 600 14px var(--font-sans); color: var(--text); }
+.ot-rh__course b { font-size: 13px; }
+.ot-rh__course-extra { font-weight: 400; font-size: 13px; color: var(--muted); }
+

@@ -28,10 +28,30 @@
   border-right: 1px solid var(--border);
 }
 .m05-ws-queue__tools {
+  position: relative; /* the Advisor filter's dropdown opens under the search row, as wide as the column */
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4) var(--space-4) var(--space-3);
+}
+.m05-ws-queue__searchrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.m05-ws-queue__searchrow .ot-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.m05-ws-queue__searchrow .ot-fbtn-wrap {
+  position: static;
+}
+.m05-ws-queue__searchrow .ot-fmenu {
+  top: calc(100% - 6px);
+  left: var(--space-3);
+  right: var(--space-3);
+  width: auto;
+  max-height: min(480px, 62vh);
 }
 .m05-ws-queue__list {
   flex: 1;
@@ -498,44 +518,4 @@
     flex-direction: column;
     align-items: stretch;
   }
-}
-/* the Coordinator's Advisor filter: one pill under the search, "Advisor: All ▾" */
-.m05-ws-advsel {
-  position: relative;
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 36px;
-  max-width: 100%;
-  padding: 0 30px 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  font: 500 13px var(--font-sans);
-  color: var(--muted);
-  cursor: pointer;
-}
-.m05-ws-advsel select {
-  min-width: 0;
-  max-width: 160px;
-  border: 0;
-  background: none;
-  font: 600 13px var(--font-sans);
-  color: var(--text);
-  appearance: none;
-  cursor: pointer;
-  text-overflow: ellipsis;
-}
-.m05-ws-advsel select:focus {
-  outline: none;
-}
-.m05-ws-advsel:focus-within {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-.m05-ws-advsel svg {
-  position: absolute;
-  right: 12px;
-  pointer-events: none;
 }

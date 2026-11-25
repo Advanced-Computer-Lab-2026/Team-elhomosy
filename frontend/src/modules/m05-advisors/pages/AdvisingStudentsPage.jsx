@@ -278,7 +278,7 @@ function AdvisingStudentsList() {
 
       <div className="m05-as-toolbar">
         <div className="m05-as-search">
-          <SearchBar value={search} onSearch={(v) => update({ search: v })} placeholder="Search name or ID" label="Search advising students by name, student ID or email" />
+          <SearchBar value={search} onSearch={(v) => update({ search: v })} placeholder="Search Name or ID" label="Search advising students by name, student ID or email" />
         </div>
         <SegmentedControl
           shape="pill"

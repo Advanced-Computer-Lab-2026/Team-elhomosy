@@ -122,7 +122,7 @@ export default function UserAccountsPage() {
         </div>
 
         <div className="m03-ua-toolbar">
-          <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search by full name, GUC email or student ID" />
+          <SearchBar value={search} onSearch={setSearch} placeholder="Search by Name, Email, ID" label="Search by full name, GUC email or student ID" />
           <div className="m03-x-options" role="radiogroup" aria-label="Account status">
             <span className="m03-x-options__label">Status</span>
             {STATUS_OPTIONS.map((o, i) => (

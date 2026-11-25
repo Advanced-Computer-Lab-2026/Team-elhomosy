@@ -68,8 +68,9 @@ export const NAV_BY_ROLE = {
     section("Overview"),
     home, // pending work (req 122)
     section("People"),
-    { id: "students", label: "All students", icon: "users", to: "/students", match: ["/students"] }, // reqs 6-9, 14
-    { id: "advising-students", label: "Advising students", icon: "users", to: "/advising-students", match: ["/advising-students"] }, // reqs 50-53 (the directory)
+    // one Students entry for the coordinator: the advising-only directory (/advising-students) is covered by the
+    // Student type filter here, and its pages (preferences, academic history) still highlight this entry
+    { id: "students", label: "All students", icon: "users", to: "/students", match: STUDENT_PAGES }, // reqs 6-9, 14
     { id: "advisors", label: "Advisors", icon: "userPlus", to: "/advisors" }, // reqs 11-13
     section("Decisions"),
     slotChanges,
@@ -82,6 +83,8 @@ export const NAV_BY_ROLE = {
     section("Normal scheduling"), // in the order the work is done
     { id: "templates", label: "Templates", icon: "grid", to: "/templates" }, // 1. one timetable per study group (reqs 28-29)
     { id: "student-groups", label: "Study groups", icon: "users", to: "/student-groups" }, // 2. put students into groups (req 30)
+    section("Advising scheduling"), // one link, right below Normal scheduling: the queue of advising schedules still open (reqs 79-82)
+    advisingScheduling,
     section("Reminders"),
     probation,
     ...records,

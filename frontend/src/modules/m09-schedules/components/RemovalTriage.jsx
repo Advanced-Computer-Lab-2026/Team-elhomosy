@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBackLink } from '../../../hooks/useCameFrom';
-import { Button, DecisionBar, DecisionConfirm, Icon, Note, StatusBadge, TriageDetail, TriageMessage, useToast } from '../../../components/ui';
+import { Button, DecisionBar, DecisionConfirm, Icon, Note, RequestHeader, StatusBadge, TriageDetail, TriageMessage, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
-import { fetchRemovalRequest, decideRemovalRequest, DECISION_NOTE_MAX, formatDateTime, majorLabel, reasonTypeLabel, roleLabel } from '../removalRequests';
+import { fetchRemovalRequest, decideRemovalRequest, DECISION_NOTE_MAX, formatDate, formatDateTime, majorLabel, reasonTypeLabel, roleLabel } from '../removalRequests';
 import { scheduleStatusLabel } from '../advisingSchedules';
 
 const MAKEUPS_ALLOWED = 2;
@@ -20,7 +20,7 @@ function attemptName(label = '') {
   const makeup = /^(\w+) makeup \((\w+)\) (\d{4}\/\d{4})$/.exec(label);
   if (makeup) return { name: `${ORDINAL[makeup[2]] ?? makeup[2]} makeup`, term: `${makeup[1]} ${makeup[3]}`, makeup: true };
   const regular = /^(\w+) (\d{4}\/\d{4})$/.exec(label);
-  if (regular) return { name: `${regular[1]} exam`, term: label, makeup: false };
+  if (regular) return { name: 'Exam', term: label, makeup: false };
   return { name: label, term: '', makeup: /makeup/i.test(label) };
 }
 
@@ -37,39 +37,18 @@ function attemptSummary(history = []) {
 }
 
 /**
- * The check behind the Advisor's reason, shown next to "Why the removal is mandatory":
- *  - makeup eligibility: makeups used out of 2, and whether one is left (Eligible)
- *  - over 157 hours: the completed hours against 157
- *  - restricted course pair: nothing on the record shows it, so nothing is drawn
+ * The check behind the Advisor's reason, as { ok, text } (null when the record can't show it):
+ *  - makeup eligibility: makeups used out of 2 (Eligible while one is left)
+ *  - over 157 hours: the completed hours against 157 (Eligible when over)
+ *  - restricted course pair: nothing on the record shows it
  */
-function ReasonCheck({ type, student, history }) {
+function eligibilityOf(type, student, history) {
   if (type === 'wrong_designation_makeup' && history) {
     const used = Math.min(history.filter((a) => attemptName(a.label).makeup).length, MAKEUPS_ALLOWED);
-    const ok = used < MAKEUPS_ALLOWED;
-    return (
-      <span className="m09-rm-check">
-        <span className="m09-rm-pips" aria-hidden="true">
-          {Array.from({ length: MAKEUPS_ALLOWED }, (_, i) => (
-            <span key={i} className={i < used ? 'is-used' : ''} />
-          ))}
-        </span>
-        <b>
-          {used} of {MAKEUPS_ALLOWED} makeups used
-        </b>
-        <span className={`m09-rm-tag ${ok ? 'is-ok' : 'is-bad'}`}>{ok ? 'Eligible' : 'Not eligible'}</span>
-      </span>
-    );
+    return { ok: used < MAKEUPS_ALLOWED, text: `has used ${used} of ${MAKEUPS_ALLOWED} makeups` };
   }
   if (type === 'deferral_over_157_hours' && student?.completedHours != null) {
-    const ok = student.completedHours > HOURS_LIMIT;
-    return (
-      <span className="m09-rm-check">
-        <b>
-          {student.completedHours} of {HOURS_LIMIT} hours completed
-        </b>
-        <span className={`m09-rm-tag ${ok ? 'is-ok' : 'is-bad'}`}>{ok ? 'Eligible' : 'Not eligible'}</span>
-      </span>
-    );
+    return { ok: student.completedHours > HOURS_LIMIT, text: `has completed ${student.completedHours} credit hours (the limit is ${HOURS_LIMIT})` };
   }
   return null;
 }
@@ -144,6 +123,7 @@ export default function RemovalTriage({ id, onDecided }) {
   if (error || !request) return <TriageMessage error={error} />;
 
   const r = request;
+  const course = r.course ?? { code: r.courseCode ?? '—', name: null, creditHours: null }; // a request whose course was deleted still opens
   const s = r.student;
   const m = r.mandatory;
   const pending = r.status === 'Pending';
@@ -169,6 +149,12 @@ export default function RemovalTriage({ id, onDecided }) {
     : r.status === 'Approved'
       ? { key: 'next', name: askedStep, term: r.term?.name, tone: 'is-passed', result: 'Approved: no longer mandatory', icon: 'check' }
       : null;
+
+  // "CSEN 202 is mandatory: Ali failed the exam and the first makeup, and has used 1 of 2 makeups."
+  const check = eligibilityOf(r.reasonType, s, m?.history);
+  const summary = attemptSummary(history);
+  const lowerFirst = (t) => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
+  const sentence = [`${course.code} is mandatory: ${firstName}`, lowerFirst(summary)].filter(Boolean).join(' ') + (check ? `, and ${check.text}.` : '.');
 
   const ask = (decision) => {
     if (!note.trim()) {
@@ -203,7 +189,7 @@ export default function RemovalTriage({ id, onDecided }) {
       <DecisionBar
         hint={
           <span>
-            Reply to <b>{advisorName}</b> (required)
+            Reply to <b>{advisorName}</b> · required
           </span>
         }
         note={note}
@@ -229,91 +215,77 @@ export default function RemovalTriage({ id, onDecided }) {
 
   return (
     <>
-      <TriageDetail
-        title={`${r.course.code} Removal Request`}
-        subtitle={[
-          r.course.name ?? 'Not in the catalogue',
-          r.course.creditHours != null && `${r.course.creditHours} credit hours`,
-          r.term?.name,
-          `Sent ${formatDateTime(r.createdAt)}`,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        status={<StatusBadge status={pending ? 'Pending Approval' : r.status} />}
-        decision={decision}
-      >
-        {/* the student: no card, a line under it */}
-        <div className="m09-rm-student">
-          <span className="m09-rm-student__text">
-            <b>{s?.fullName ?? 'Unknown student'}</b>
-            <span>
-              <span className="ot-mono">{s?.studentId ?? '—'}</span> · {majorLabel(s?.major)} · Semester {s?.currentSemester ?? '—'}
-            </span>
-          </span>
-          {studentLink && (
-            <Link className="m09-rm-link" to={studentLink} state={backLink}>
-              View profile <Icon name="arrowRight" size={14} />
-            </Link>
+      <TriageDetail decision={decision}>
+        <div className="m09-rm">
+        {/* the student: name, status, View profile, then ID · major · semester */}
+        <RequestHeader
+          name={s?.fullName ?? 'Unknown student'}
+          status={<StatusBadge status={pending ? 'Pending Approval' : r.status} />}
+          profile={studentLink ? { to: studentLink, state: backLink } : null}
+          meta={[s?.studentId && <span className="ot-mono">{s.studentId}</span>, s?.major && majorLabel(s.major), s?.currentSemester && `Semester ${s.currentSemester}`]}
+          divider={false}
+        />
+
+        {/* the request: the course, then who asked and when */}
+        <section className="m09-rq">
+          <span className="m09-rq__eyebrow">Request</span>
+          <h3 className="m09-rq__title">{course.name ?? course.code} Removal</h3>
+          <p className="m09-rq__sub">
+            <span className="ot-mono">{course.code}</span>
+            {course.creditHours != null && ` · ${course.creditHours} credit hours`} · Requested by <b>{advisorName}</b>, on {formatDate(r.createdAt)}
+          </p>
+        </section>
+
+        <div className="m09-rows">
+          {/* why the course is mandatory, and whether the Advisor's reason holds */}
+          <div className="m09-row">
+            <div className="m09-row__label">
+              <span className="m09-rq__eyebrow">Eligibility</span>
+              {check && <span className={`m09-rm-tag ${check.ok ? 'is-ok' : 'is-bad'}`}>{check.ok ? 'Eligible' : 'Not eligible'}</span>}
+            </div>
+            <div className="m09-row__body">
+              {!m ? (
+                <Note>The student's academic record could not be read.</Note>
+              ) : m.isCandidate ? (
+                <>
+                  <p className="m09-row__text">{sentence}</p>
+                  <AttemptPath history={history} next={next} />
+                </>
+              ) : (
+                <Note>Not currently a mandatory candidate: {m.explanation}</Note>
+              )}
+            </div>
+          </div>
+
+          {/* the Advisor's reason */}
+          <div className="m09-row">
+            <div className="m09-row__label">
+              <span className="m09-rq__eyebrow">Advisor's reason</span>
+              {reasonTag && <span className="m09-rm-tag is-teal">{reasonTag}</span>}
+            </div>
+            <div className="m09-row__body">
+              <b className="m09-row__lead">{reasonMain}</b>
+              {r.reason ? <p className="m09-row__text">{r.reason}</p> : <span className="ot-muted">No written reason.</span>}
+            </div>
+          </div>
+
+          {!pending && r.status !== 'Withdrawn' && (
+            <div className="m09-row">
+              <div className="m09-row__label">
+                <span className="m09-rq__eyebrow">Decision</span>
+              </div>
+              <div className="m09-row__body">
+                <b className="m09-row__lead">
+                  {r.status} by {r.reviewedBy?.fullName ?? '—'}
+                  {r.reviewedBy ? ` (${roleLabel(r.reviewedBy.role)})` : ''}
+                </b>
+                <span className="ot-muted">{formatDateTime(r.reviewedAt)}</span>
+                {r.coordinatorNotes && <p className="m09-row__text">{r.coordinatorNotes}</p>}
+              </div>
+            </div>
           )}
         </div>
-
-        {/* the Advisor's reason */}
-        <section className="m09-rm-block">
-          <span className="m09-rm-eyebrow">Advisor's reason</span>
-          <span className="m09-rm-type">
-            {reasonMain}
-            {reasonTag && <span className="m09-rm-tag is-teal">{reasonTag}</span>}
-          </span>
-          {r.reason ? (
-            <blockquote className="m09-rm-quote">
-              <span className="m09-rm-quote__mark" aria-hidden="true">
-                ”
-              </span>
-              <span>{r.reason}</span>
-            </blockquote>
-          ) : (
-            <span className="ot-muted">No written reason.</span>
-          )}
-          <span className="m09-rm-by">
-            <b>{advisorName}</b> · Advisor · {formatDateTime(r.createdAt)}
-          </span>
-        </section>
-
-        {/* why it's mandatory */}
-        <section className="m09-rm-block is-last">
-          <div className="m09-rm-whyhead">
-            <span className="m09-rm-whyhead__text">
-              <h3>Why the removal is mandatory</h3>
-              {m?.isCandidate && history.length > 0 && <span>{attemptSummary(history)}</span>}
-            </span>
-            <ReasonCheck type={r.reasonType} student={s} history={m?.history} />
-          </div>
-          {!m ? (
-            <Note>The student's academic record could not be read.</Note>
-          ) : m.isCandidate ? (
-            <AttemptPath history={history} next={next} />
-          ) : (
-            <Note>Not currently a mandatory candidate: {m.explanation}</Note>
-          )}
-        </section>
-
-        {!pending && r.status !== 'Withdrawn' && (
-          <section className="m09-rm-block is-last">
-            <span className="m09-rm-eyebrow">Decision</span>
-            <span className="m09-rm-by">
-              <b>{r.reviewedBy?.fullName ?? '—'}</b>
-              {r.reviewedBy ? ` · ${roleLabel(r.reviewedBy.role)}` : ''} · {formatDateTime(r.reviewedAt)}
-            </span>
-            {r.coordinatorNotes && (
-              <blockquote className="m09-rm-quote">
-                <span className="m09-rm-quote__mark" aria-hidden="true">
-                  ”
-                </span>
-                <span>{r.coordinatorNotes}</span>
-              </blockquote>
-            )}
-          </section>
-        )}
+        </div>
       </TriageDetail>
 
       <DecisionConfirm
@@ -322,13 +294,13 @@ export default function RemovalTriage({ id, onDecided }) {
         onConfirm={submit}
         loading={busy}
         tone={confirm === 'Approved' ? 'primary' : 'danger'}
-        title={confirm === 'Approved' ? `Approve removing ${r.course.code}?` : `Reject removing ${r.course.code}?`}
+        title={confirm === 'Approved' ? `Approve removing ${course.code}?` : `Reject removing ${course.code}?`}
         confirmLabel={confirm === 'Approved' ? 'Approve removal' : 'Reject request'}
       >
         <p style={{ margin: 0 }}>
           {confirm === 'Approved'
-            ? `${r.course.code} stops being mandatory for ${s?.fullName ?? 'the student'} this term and is taken out of their draft or ready-for-review schedule, if it is there.`
-            : `${r.course.code} stays mandatory for ${s?.fullName ?? 'the student'}.`}
+            ? `${course.code} stops being mandatory for ${s?.fullName ?? 'the student'} this term and is taken out of their draft or ready-for-review schedule, if it is there.`
+            : `${course.code} stays mandatory for ${s?.fullName ?? 'the student'}.`}
         </p>
         <p style={{ margin: 0 }} className="ot-muted">
           Your reply: "{note.trim()}"
