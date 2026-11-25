@@ -96,11 +96,21 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover, highlight
   const fg = `var(--course-${s.color + 1}-fg)`;
   const hovered = s.groupKey && s.groupKey === hoverKey;
   const when = `${s.day} ${s.startTime}–${s.endTime} · ${s.room}`;
+  // 'leaving' / 'arriving': a group being moved out of / into (a slot-change review): drawn as a normal block, outlined
+  // in red / blue
+  const moving = s.variant === 'leaving' || s.variant === 'arriving';
+  const special = Boolean(s.variant) && !moving;
 
   let style = { background: bg, color: fg };
   const course = s.name ? `${s.code} ${s.name}` : s.code;
   let title = `${course} ${TYPE_SHORT[s.type]} · ${when}`;
-  if (s.variant === 'option') {
+  if (s.variant === 'leaving') {
+    style = { background: bg, color: fg, border: '2px solid var(--danger)' };
+    title = `${title} · Current group, requested to leave`;
+  } else if (s.variant === 'arriving') {
+    style = { background: 'var(--surface)', color: fg, border: '2px solid var(--info)' };
+    title = `${title} · New group`;
+  } else if (s.variant === 'option') {
     style = { background: hovered ? bg : 'var(--surface)', color: fg, border: `1.5px dashed ${fg}` };
     title = `Choose ${s.code} ${TYPE_SHORT[s.type]} ${s.groupNumber} · ${when}`;
   } else if (s.variant === 'swap') {
@@ -119,7 +129,7 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover, highlight
   if (hovered && s.variant !== 'blocked') style = { ...style, boxShadow: '0 0 0 2px var(--primary)' };
   if (stacked) style = { ...style, height: 'auto', flex: '1 1 auto', padding: '3px 6px' };
 
-  const label = s.variant ? `${TYPE_SHORT[s.type]} ${s.groupNumber}` : s.tag ?? TYPE_SHORT[s.type];
+  const label = special ? `${TYPE_SHORT[s.type]} ${s.groupNumber}` : s.tag ?? TYPE_SHORT[s.type];
   const oneLine = { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
   const content = twoLine ? (
     <>
@@ -131,8 +141,8 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover, highlight
   ) : (
     <>
       <div className="ot-row" style={{ gap: 4, justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-        <span className="ot-sched__code">{s.variant ? label : s.code}</span>
-        {!s.variant && <span className="ot-sched__type">{label}</span>}
+        <span className="ot-sched__code">{special ? label : s.code}</span>
+        {!special && <span className="ot-sched__type">{label}</span>}
         {s.variant === 'blocked' && <Icon name="alert" size={12} />}
         {s.variant === 'swap' && <Icon name="swap" size={12} />}
       </div>

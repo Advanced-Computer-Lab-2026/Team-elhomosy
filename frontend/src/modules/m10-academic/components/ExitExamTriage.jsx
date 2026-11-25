@@ -11,6 +11,7 @@ import {
   DecisionSummary,
   Icon,
   StatusBadge,
+  RequestHeader,
   TriageDetail,
   TriageMessage,
   TriageSection,
@@ -156,31 +157,19 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
   const eligible = context?.failedRemaining === 1 && candidate?.courseCode === r.courseCode;
   return (
     <>
-      <TriageDetail
-        title={`${s?.fullName ?? "Student"}'s exit exam`}
-        subtitle={`sent by ${advisorName} · requested ${dateLabel(r.createdAt)}`}
-        status={<StatusBadge status={r.status} />}
-        decision={decision}
-      >
-        {/* the student: the same card as the other request pages */}
-        {s && (
-          <div className="m05-sc-student">
-            <div className="m05-sc-student__row">
-              <span className="m05-sc-student__text">
-                <b>{s.fullName}</b>
-                <span>
-                  <span className="ot-mono">{s.student?.studentId ?? "—"}</span>
-                  {s.student?.major ? ` · ${majorLabel(s.student.major)}` : ""}
-                </span>
-              </span>
-              {profileLink && (
-                <Button size="sm" variant="ghost" as={Link} to={profileLink} state={backLink} iconRight="arrowRight" className="m05-sc-student__link">
-                  View profile
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
+      <TriageDetail decision={decision}>
+        {/* the shared request header: who, the status, View profile, ID · major · semester · sent by whom and when */}
+        <RequestHeader
+          name={s?.fullName ?? "Student"}
+          status={<StatusBadge status={r.status} />}
+          profile={profileLink ? { to: profileLink, state: backLink } : null}
+          meta={[
+            s?.student?.studentId && <span className="ot-mono">{s.student.studentId}</span>,
+            s?.student?.major && majorLabel(s.student.major),
+            s?.student?.currentSemester && `Semester ${s.student.currentSemester}`,
+            `Sent ${dateLabel(r.createdAt)}${isCoordinator ? ` by ${advisorName}` : ""}`,
+          ]}
+        />
 
         {/* req 108: the course, and why it can't be placed in the next Winter, Spring or Summer term */}
         <TriageSection title={<span className="m10-ee-title">Request</span>}>
