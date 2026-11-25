@@ -1,0 +1,54 @@
+/* Module 2: My notifications (req 5). Tokens only.
+   The house style used by Graduation plan (m02-gp-*) and My extra hours: one white sheet, text tabs with counts,
+   hairline rows. Unread rows are clearly marked (soft teal row, teal bar, bold title). */
+
+/* ---------- The sheet ---------- */
+.m02-nt { display: flex; flex-direction: column; gap: 22px; padding: 30px var(--space-8) 34px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
+.m02-nt-muted { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); }
+
+/* tabs (text, soft teal on the open one) + "Mark all as read" on the same line */
+.m02-nt-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+.m02-nt-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -14px; }
+.m02-nt-tab { border: 0; background: transparent; padding: 8px 14px; border-radius: var(--radius-sm); font: 400 15px var(--font-sans); color: var(--text); cursor: pointer; transition: background-color .15s; }
+.m02-nt-tab:hover { background: var(--surface-alt); }
+.m02-nt-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--nav-active-text); font-weight: 600; }
+.m02-nt-tab__count { font-weight: 400; color: var(--muted); }
+.m02-nt-tab[aria-selected="true"] .m02-nt-tab__count { color: inherit; }
+.m02-nt-link { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 0; font: 600 13px var(--font-sans); color: var(--primary); cursor: pointer; white-space: nowrap; }
+.m02-nt-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.m02-nt-link:disabled { color: var(--muted); cursor: default; text-decoration: none; }
+.m02-nt-tab:focus-visible, .m02-nt-link:focus-visible, .m02-nt-row__main:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Hairline rows ---------- */
+.m02-nt-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+/* every row: the text | a fixed right column with the time, so the times line up */
+.m02-nt-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px; align-items: center; border-bottom: 1px solid var(--border); transition: background-color .15s ease; }
+.m02-nt-row:hover { background: var(--surface-alt); }
+.m02-nt-row__main { display: grid; grid-template-columns: 10px 20px minmax(0, 1fr); align-items: center; gap: 4px 12px; width: 100%; padding: 14px 8px 14px 12px; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.m02-nt-row__side { display: flex; justify-content: flex-end; padding-right: 12px; } /* the time, centred in the row's height */
+/* the dot and the icon are centred in the row's height, like the time */
+.m02-nt-dot { width: 8px; height: 8px; border-radius: 50%; }
+.m02-nt-row__icon { display: inline-flex; color: var(--muted); opacity: .7; }
+.m02-nt-row__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.m02-nt-row__title { font: 400 15px var(--font-sans); color: var(--muted); }
+.m02-nt-row__msg { font: 400 13.5px var(--font-sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m02-nt-row__time { font: 400 13px var(--font-sans); color: var(--muted); white-space: nowrap; }
+
+/* unread: soft teal row, a teal bar on the left, dark bold title, teal icon, dot and time */
+.m02-nt-row.is-unread { background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface)); box-shadow: inset 3px 0 0 var(--primary); }
+.m02-nt-row.is-unread:hover { background: color-mix(in srgb, var(--accent-soft) 65%, var(--surface)); }
+.m02-nt-row.is-unread .m02-nt-dot { background: var(--primary); }
+.m02-nt-row.is-unread .m02-nt-row__icon { color: var(--primary); opacity: 1; }
+.m02-nt-row.is-unread .m02-nt-row__title { font-weight: 700; color: var(--text); }
+.m02-nt-row.is-unread .m02-nt-row__msg { color: var(--nav-text); }
+.m02-nt-row.is-unread .m02-nt-row__time { font-weight: 600; color: var(--primary); }
+
+/* ---------- The pop-up ---------- */
+.m02-nt-body { max-height: 55vh; overflow-y: auto; white-space: pre-line; font: 400 14px/1.65 var(--font-sans); color: var(--text); }
+.m02-nt-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.m02-nt-foot__read { font: 400 13px var(--font-sans); color: var(--muted); }
+
+@media (max-width: 760px) {
+  .m02-nt { padding: 22px var(--space-4) 26px; border-radius: var(--radius-card); }
+  .m02-nt-row { grid-template-columns: minmax(0, 1fr) 104px; }
+}

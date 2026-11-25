@@ -1,15 +1,32 @@
-import { Button, KeyValue, Modal } from '../../../components/ui';
+import { Link } from 'react-router-dom';
+import { Button, Modal } from '../../../components/ui';
+import { NAV_BY_ROLE } from '../../../config/navigation';
+import '../notifications.css';
 
 /**
- * Large pop-up with the full content of one notification (req 5). Opening it never leaves the page.
- * notification: { title, message, details?, sender?, createdAt, isRead, readAt } · icon: Icon name for its type
+ * Pop-up with the full content of one notification (req 5). Opening it never leaves the page.
+ * notification: { title, message, details?, sender?, link?, createdAt, isRead, readAt } · icon: Icon name for its type
+ * Each fact is shown once: who sent it and when under the title, the text, then "Read …" in the footer.
+ * It closes with the × (or Escape / a click outside). When the notification points to a page, the footer offers
+ * "Go to <that page>" (the page's name as the sidebar shows it).
  */
 const longDate = (d) =>
   new Date(d).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const shortDate = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+// Sidebar page names by path, e.g. '/preferences' -> 'Preferences', for the "Go to …" button.
+const PAGE_NAMES = Object.fromEntries(
+  Object.values(NAV_BY_ROLE)
+    .flat()
+    .filter((item) => item.to)
+    .map((item) => [item.to, item.label])
+);
+const pageName = (link) => PAGE_NAMES[link] ?? (link === '/profile' ? 'My profile' : null);
 
 export default function NotificationModal({ notification: n, icon = 'bell', onClose }) {
   if (!n) return null;
   const sender = n.sender || 'GUC Scheduling';
+  const goTo = n.link ? pageName(n.link) : null;
 
   return (
     <Modal
@@ -18,27 +35,19 @@ export default function NotificationModal({ notification: n, icon = 'bell', onCl
       title={n.title}
       icon={icon}
       description={`From ${sender} · ${longDate(n.createdAt)}`}
-      width={720}
+      width={640}
       footer={
-        <Button variant="primary" onClick={onClose}>
-          Close
-        </Button>
+        <div className="m02-nt-foot">
+          <span className="m02-nt-foot__read">{n.readAt ? `Read ${shortDate(n.readAt)}` : 'Read now'}</span>
+          {n.link && (
+            <Button as={Link} to={n.link} variant="primary" iconRight="arrowRight" onClick={onClose}>
+              {goTo ? `Go to ${goTo}` : 'Open page'}
+            </Button>
+          )}
+        </div>
       }
     >
-      <div style={{ maxHeight: '55vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        {n.details && (
-          <p style={{ margin: 0, font: '600 15px var(--font-sans)', color: 'var(--text)' }}>{n.message}</p>
-        )}
-        <div style={{ whiteSpace: 'pre-line', font: '400 14px/1.6 var(--font-sans)', color: 'var(--text)' }}>
-          {n.details || n.message}
-        </div>
-      </div>
-
-      <div className="ot-grid ot-grid--3" style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
-        <KeyValue label="From" icon="user" value={sender} />
-        <KeyValue label="Received" icon="clock" value={longDate(n.createdAt)} />
-        <KeyValue label="Status" icon="checkCircle" value={n.isRead && n.readAt ? `Read on ${longDate(n.readAt)}` : 'Read now'} />
-      </div>
+      <div className="m02-nt-body">{n.details || n.message}</div>
     </Modal>
   );
 }
