@@ -355,7 +355,7 @@ export default function StudentGroupsPage() {
                   <p className="m08-sg-sub">{`${plural(here.length, 'student')} · ${plural(groups.length, 'study group')} (${groups.map((g) => g.studyGroup).join(', ')})`}</p>
                 </div>
                 <div className="m08-sg-search">
-                  <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" shortcut={false} />
+                  <SearchBar value={search} onSearch={setSearch} placeholder="Search Name or ID" shortcut={false} />
                 </div>
               </div>
 

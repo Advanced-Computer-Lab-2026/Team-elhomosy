@@ -236,7 +236,7 @@ export default function CoursesPage() {
 
       <div className="m06-courses">
         <div className="m06-toolbar">
-          <SearchBar placeholder="Search by course code or name" value={search} onSearch={(text) => update({ search: text })} />
+          <SearchBar placeholder="Search by Code or Name" value={search} onSearch={(text) => update({ search: text })} />
           {QUICK.map((def) => (
             <InlineChipFilter key={def.id} def={def} selected={values[def.id]} onChange={(v) => update({ [def.id]: v })} listAll className="m06-tool" />
           ))}

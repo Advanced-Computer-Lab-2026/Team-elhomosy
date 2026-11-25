@@ -245,7 +245,7 @@ export default function SubmittedGraduationPlans() {
             <SearchBar
               value={search}
               onSearch={setSearch}
-              placeholder="Search by student ID or advisor name/email..."
+              placeholder="Search by ID, Advisor"
             />
             <FilterBar
               filters={filtersForCoordinator}

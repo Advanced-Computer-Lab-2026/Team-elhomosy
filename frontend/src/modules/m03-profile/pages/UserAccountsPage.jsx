@@ -75,7 +75,7 @@ export default function UserAccountsPage() {
 
       {/* search and the Filters button on one row */}
       <div className="ot-searchrow">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by full name, GUC email or student ID" />
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search by Name, Email, ID" />
         <FilterBar
           filters={FILTERS}
           values={filters}
