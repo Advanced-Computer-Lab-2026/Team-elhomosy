@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { Alert, BackLink, Button, ConfirmDialog, Icon, PageHeader, useToast } from '../../../components/ui';
+import { Alert, BackLink, Button, ConfirmDialog, Icon, PageHeader, StatusBadge, useToast } from '../../../components/ui';
 import PreferencesModal from '../components/PreferencesModal';
 import { rankedKinds } from '../../m08-templates/preferences';
 import { useAuth } from '../../../context/AuthContext';
@@ -25,8 +25,16 @@ import './journey.css';
  */
 
 
-export default function ScheduleJourney() {
-  const { id, step } = useParams();
+/**
+ * Standalone (old route) or embedded in Advising scheduling (embedded: no BackLink / page header, a compact student
+ * header instead). studentId / step: from the props when embedded, else from the URL.
+ * onChanged: called after anything that can move the student in the work queue (a step's change, Save draft,
+ * Mark ready, Process). headerActions: extra buttons for the compact header (e.g. the Coordinator's Assign advisor).
+ */
+export default function ScheduleJourney({ studentId, step: stepProp, embedded = false, onChanged, headerActions = null } = {}) {
+  const params = useParams();
+  const id = studentId ?? params.id;
+  const step = stepProp ?? params.step;
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
   const here = STEP_PATHS.indexOf(step);
@@ -63,6 +71,14 @@ export default function ScheduleJourney() {
     setData(null);
     load();
   }, [load]);
+  // a step's change (it reloads, or sets the new draft) also refreshes the work queue around an embedded journey
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const reload = useCallback(() => load().then(() => onChangedRef.current?.()), [load]);
+  const setDataAndNotify = useCallback((d) => {
+    setData(d);
+    onChangedRef.current?.();
+  }, []);
 
   // Coordinator: whose draft this is (the draft API has only the advisor's id), for the info line and the guard
   const [advisorName, setAdvisorName] = useState(null);
@@ -111,15 +127,16 @@ export default function ScheduleJourney() {
     fn?.();
   };
 
-  if (here === -1) return <Navigate replace to={`/advising-students/${id}/schedule/courses`} />;
+  if (here === -1) return <Navigate replace to={`/advising-scheduling/${id}/courses`} />;
 
-  const back = <BackLink to="/advising-students" label="Advising students" />;
+  const back = embedded ? null : <BackLink to="/advising-students" label="Advising students" />;
+  const rootClass = embedded ? 'm05-jr m05-jr--embedded' : 'm05-jr';
 
   if (error && !data) {
     return (
-      <div className="m05-jr">
+      <div className={rootClass}>
         {back}
-        <PageHeader title="Schedule" />
+        {!embedded && <PageHeader title="Schedule" />}
         <Alert tone="danger" title="Could not open this schedule">
           {error}{' '}
           <Button size="sm" variant="secondary" onClick={load}>
@@ -134,7 +151,7 @@ export default function ScheduleJourney() {
   }
   if (!data) {
     return (
-      <div className="m05-jr" role="status" aria-label="Loading">
+      <div className={rootClass} role="status" aria-label="Loading">
         {back}
         <span className="m05-jr-skel" style={{ width: 320, height: 30 }} />
         <span className="m05-jr-skel" style={{ width: 380, height: 16 }} />
@@ -150,7 +167,9 @@ export default function ScheduleJourney() {
   const groupsComplete = Boolean(schedule) && entries.length > 0 && !(data.issues ?? []).some((i) => i.type === 'missing_slot');
   const links = scheduleStepLinks({ studentId: id });
   const profile = `/advising-students/${id}`;
-  const stepProps = { data, setData, reload: load, studentId: id, isCoordinator, links };
+  // embedded: Save draft stays here (the queue refreshes) instead of going to the student's page
+  const onSaved = embedded ? () => reload() : undefined;
+  const stepProps = { data, setData: setDataAndNotify, reload, studentId: id, isCoordinator, links, onSaved };
 
   let content;
   if (here === 0) content = <ChooseCoursesStep {...stepProps} />;
@@ -170,8 +189,33 @@ export default function ScheduleJourney() {
   else content = <ReviewStep {...stepProps} scheduleId={schedule._id} />;
 
   return (
-    <div className="m05-jr">
+    <div className={rootClass}>
       {back}
+      {embedded ? (
+        // Advising scheduling: a compact header for the selected student (the page header is the workspace's)
+        <header className="m05-jr-ehead">
+          <div className="m05-jr-ehead__who">
+            <div className="m05-jr-ehead__title">
+              <h2>{student.fullName}</h2>
+              {s.workflow?.status && <StatusBadge status={s.workflow.status} />}
+              {s.academicStanding === 'probation' && <span className="m05-jr-ehead__pill">On probation</span>}
+            </div>
+            <p className="m05-jr-ehead__meta">
+              {/* the ID is in the queue and on the profile; the hours are on step 1's credit line */}
+              {[s.major === 'UNDECLARED' ? 'Undeclared' : s.major, `semester ${s.currentSemester}`].join(' · ')}
+            </p>
+          </div>
+          <div className="m05-jr-ehead__actions">
+            {headerActions}
+            <Button variant="secondary" icon="sliders" onClick={() => setPrefsOpen(true)}>
+              Preferences
+            </Button>
+            <Button variant="secondary" icon="user" as={Link} to={profile}>
+              Student profile
+            </Button>
+          </div>
+        </header>
+      ) : (
       <PageHeader
         className="m05-jr-head"
         // "draft schedule" while it is still a draft (or not started); once it is ready / processed, "schedule"
@@ -188,6 +232,7 @@ export default function ScheduleJourney() {
           </>
         }
       />
+      )}
       <EditGuardContext.Provider value={guard}>
       <StudentScheduleSteps
         compact

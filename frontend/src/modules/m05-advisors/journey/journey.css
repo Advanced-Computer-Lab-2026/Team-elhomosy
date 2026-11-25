@@ -169,3 +169,139 @@
   flex: 1 0 auto;
   align-content: start;
 }
+
+/* ---------- embedded in Advising scheduling (the pane scrolls, not the page) ---------- */
+.m05-jr--embedded {
+  flex: 1;
+  min-height: 100%;
+}
+/* the step's card is the workspace card already: no second frame */
+.m05-jr--embedded .m06-cc-card,
+.m05-jr--embedded .m05-jr-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+/* the sticky footer spans the pane (it pads 24px left / right) */
+.m05-jr--embedded .m05-jr-foot {
+  bottom: 0;
+  margin: auto calc(-1 * var(--space-6)) 0;
+  padding: var(--space-3) var(--space-6);
+  background: var(--surface);
+}
+.m05-jr-ehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.m05-jr-ehead__who {
+  min-width: 0;
+}
+.m05-jr-ehead__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m05-jr-ehead__title h2 {
+  margin: 0;
+  font: 700 20px var(--font-sans);
+  color: var(--text);
+}
+.m05-jr-ehead__pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  font: 600 12px var(--font-sans);
+  color: var(--danger);
+}
+.m05-jr-ehead__meta {
+  margin: 4px 0 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m05-jr-ehead__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+@media (max-width: 1023px) {
+  .m05-jr--embedded .m05-jr-foot {
+    margin: auto calc(-1 * var(--space-4)) 0;
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* ---------- small parts the steps share (JourneyParts: Chip, MiniBar) ---------- */
+.m05-jr-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font: 600 11px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m05-jr-chip.is-warning {
+  background: var(--warning-bg);
+  border-color: transparent;
+  color: var(--warning);
+}
+.m05-jr-chip.is-info {
+  background: var(--info-bg);
+  border-color: transparent;
+  color: var(--info);
+}
+.m05-jr-chip.is-success {
+  background: var(--success-bg);
+  border-color: transparent;
+  color: var(--success);
+}
+.m05-jr-chip.is-danger {
+  background: var(--danger-bg);
+  border-color: transparent;
+  color: var(--danger);
+}
+.m05-jr-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.m05-jr-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.m05-jr-bar.is-warning > span {
+  background: var(--warning);
+}
+.m05-jr-bar.is-danger > span {
+  background: var(--danger);
+}
+.m05-jr-bar.is-success > span {
+  background: var(--success);
+}
+
+/* the compact header: name + badges left (they wrap there), the two buttons always on the right of the same row */
+.m05-jr-ehead {
+  flex-wrap: nowrap;
+}
+.m05-jr-ehead__who {
+  flex: 1;
+}
+.m05-jr-ehead__actions {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .m05-jr-ehead {
+    flex-wrap: wrap;
+  }
+}

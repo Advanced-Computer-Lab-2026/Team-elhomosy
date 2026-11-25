@@ -4,7 +4,7 @@ import { Icon, StatusBadge } from '../../../components/ui';
 import '../student-steps.css';
 
 /**
- * The advising scheduling journey for ONE student (/advising-students/:id/schedule/courses | groups | review):
+ * The advising scheduling journey for ONE student (/advising-scheduling/:id/courses | groups | review):
  *   1 Choose courses (Module 6) › 2 Assign groups (Module 7) › 3 Review & process (Module 9)
  * One look everywhere: done = filled primary circle + check · the page you are on = primary outline circle + bold
  * label · later steps = grey number · locked = grey with the reason as the tooltip.
@@ -33,9 +33,9 @@ export function scheduleSteps({ scheduleStatus, courseCount = 0, groupsComplete 
 
 export const STEP_PATHS = ['courses', 'groups', 'review'];
 
-/** The three pages of this student's schedule (the same for Advisors and the Coordinator). */
+/** The three pages of this student's schedule (the same for Advisors and the Coordinator), in Advising scheduling. */
 export function scheduleStepLinks({ studentId }) {
-  return STEP_PATHS.map((p) => `/advising-students/${studentId}/schedule/${p}`);
+  return STEP_PATHS.map((p) => `/advising-scheduling/${studentId}/${p}`);
 }
 
 /**

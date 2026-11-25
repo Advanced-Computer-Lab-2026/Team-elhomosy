@@ -4,9 +4,7 @@ import { ActiveChips, Alert, Avatar, Button, DataTable, EmptyState, FilterButton
 import { useAuth } from '../../../context/AuthContext';
 import { MAJORS, ADVISING_REASON_LABELS, ADVISING_WORKFLOW_STATUSES, PENDING_REQUEST_TYPE_LABELS } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
-import { fetchAdvisingStudents } from '../api';
-import { fetchAdvisingSchedules } from '../../m09-schedules/advisingSchedules';
-import { fetchDrafts } from '../../m07-offerings/api';
+import { fetchAdvisingData } from '../journey/queue';
 import { createDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
 import { viewerNextStep } from '../journey/continueAction';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
@@ -20,28 +18,8 @@ const PAGE_SIZE = 20;
 const MORE_KEYS = ['advisor', 'major', 'semester', 'reason', 'pendingType'];
 const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
-/** Every page of a list API that pages at 100. */
-async function allPages(fetchPage) {
-  const first = await fetchPage(1);
-  const pages = Math.ceil((first.total ?? 0) / 100);
-  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => fetchPage(i + 2)));
-  return [first, ...rest].flatMap((p) => p.items);
-}
-
-/**
- * Every advising student, plus what decides the "Continue" button: the current term's schedules (status, courses)
- * and the drafts' group progress. The last two are optional: if one fails, Continue falls back to the student's page.
- */
-async function fetchAll() {
-  const [students, schedules, drafts] = await Promise.all([
-    allPages((page) => fetchAdvisingStudents(`page=${page}&limit=100`)),
-    allPages((page) => fetchAdvisingSchedules(`page=${page}&limit=100`)).catch(() => null),
-    fetchDrafts()
-      .then((d) => d.items)
-      .catch(() => null),
-  ]);
-  return { students, schedules, drafts };
-}
+// the students + schedules + drafts loader is shared with Advising scheduling (journey/queue.js)
+const fetchAll = fetchAdvisingData;
 
 // "Needs action" (the default view) = the students with an action for the viewer in "Your next step".
 

@@ -234,7 +234,7 @@ export default function AdvisingStudentView({ id }) {
   const isCoordinator = user?.role === 'coordinator';
   const mine = Boolean(student.advisor?._id) && student.advisor._id === user?._id;
   const canEdit = mine || (isCoordinator && Boolean(student.advisor)); // who may work on the schedule
-  const draftLink = canEdit ? `/advising-students/${student._id}/schedule/courses` : null;
+  const draftLink = canEdit ? `/advising-scheduling/${student._id}/courses` : null;
 
   // ---- the schedule box: where the schedule is + ONE Continue button (the Advising students list's rule)
   const ds = draft?.schedule ?? null;

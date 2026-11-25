@@ -6,7 +6,7 @@ import { errorMessage } from '../../../api/client';
 import { fetchDraft } from '../api';
 import { TYPE_LABEL } from '../groupText';
 import CourseChooser from './CourseChooser';
-import { JourneyFooter, LockedNotice } from '../../m05-advisors/journey/JourneyParts';
+import { Chip, JourneyFooter, LockedNotice, MiniBar } from '../../m05-advisors/journey/JourneyParts';
 import '../assign-groups.css';
 
 /**
@@ -23,17 +23,7 @@ import '../assign-groups.css';
 const TYPES = ['lecture', 'tutorial', 'lab'];
 const STATUS = { ready_for_review: 'Ready for Student Review', processed: 'Processed' };
 
-function ProgressLine({ done, total }) {
-  const percent = total ? Math.round((done / total) * 100) : 0;
-  return (
-    <div className="m07-progress">
-      <strong>{`${done} of ${total} course${total === 1 ? '' : 's'} ready`}</strong>
-      <span className="m07-progress__bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="Courses ready">
-        <span style={{ width: `${percent}%` }} />
-      </span>
-    </div>
-  );
-}
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** A closed course: code + name, what is chosen / missing, one secondary button. */
 function ClosedCourse({ entry, onOpen, readOnly = false }) {
@@ -80,7 +70,8 @@ function Skeleton() {
   );
 }
 
-export default function AssignGroupsStep({ scheduleId, reload, links, data, studentId }) {
+// onSaved (optional): after Save draft, instead of going to the student's page (Advising scheduling stays on the step)
+export default function AssignGroupsStep({ scheduleId, reload, links, data, studentId, onSaved }) {
   const navigate = useNavigate();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
@@ -92,7 +83,8 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
     try {
       await saveDraftSchedule(studentId, data?.term?._id);
       toast('Draft saved. You can continue it later.');
-      navigate(`/advising-students/${studentId}`, { replace: true }); // the student's page; Back can't reopen the saved step
+      if (onSaved) onSaved();
+      else navigate(`/advising-students/${studentId}`, { replace: true }); // the student's page; Back can't reopen the saved step
     } catch (err) {
       setSaveError(errorMessage(err));
     } finally {
@@ -162,6 +154,16 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
   const missing = entries.reduce((n, e) => n + TYPES.filter((t) => e.needs?.[t] && !e[t]).length, 0);
   const nextTitle = isDraft && !finished ? `${missing} slot${missing === 1 ? '' : 's'} missing` : undefined;
 
+  // one compact line on top: how many courses are ready + a clash chip that scrolls to the first clashing course
+  const ready = schedule.completeCourses;
+  const clashes = (data?.issues ?? []).filter((i) => i.type === 'clash');
+  const toClash = () => {
+    const code = clashes[0]?.courseCode;
+    const el = code && document.querySelector(`.m07-ag-course[data-code="${CSS.escape(code)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.querySelector('button, a')?.focus({ preventScroll: true });
+  };
   return (
     <>
       <section className="m05-jr-card m07-ag-step">
@@ -173,23 +175,34 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
           />
         )}
 
-        <ProgressLine done={schedule.completeCourses} total={entries.length} />
+        <div className="m07-ag-summary">
+          <strong>{`${ready} of ${plural(entries.length, 'course')} ready`}</strong>
+          <MiniBar value={ready} max={entries.length} label="Courses ready" tone={finished ? 'success' : 'primary'} />
+          {clashes.length === 0 ? (
+            <Chip tone="neutral">Clashes: none</Chip>
+          ) : (
+            <button type="button" className="m07-ag-clash" onClick={toClash} title={clashes[0].message}>
+              {clashes.length === 1 ? '1 clash' : `${clashes.length} clashes`}
+            </button>
+          )}
+        </div>
 
         <div className="m07-courses">
-          {entries.map((e) =>
-            isDraft && e.course._id === openCourse ? (
-              <CourseChooser
-                key={e.course._id}
-                scheduleId={schedule._id}
-                entry={e}
-                hasNext={Boolean(nextAfter(entries, e.course._id))}
-                onCancel={() => setOpenCourse(null)}
-                onSaved={(updated) => afterSave(e.course._id, updated)}
-              />
-            ) : (
-              <ClosedCourse key={e.course._id} entry={e} readOnly={!isDraft} onOpen={() => setOpenCourse(e.course._id)} />
-            )
-          )}
+          {entries.map((e) => (
+            <div key={e.course._id} className="m07-ag-course" data-code={e.course.code}>
+              {isDraft && e.course._id === openCourse ? (
+                <CourseChooser
+                  scheduleId={schedule._id}
+                  entry={e}
+                  hasNext={Boolean(nextAfter(entries, e.course._id))}
+                  onCancel={() => setOpenCourse(null)}
+                  onSaved={(updated) => afterSave(e.course._id, updated)}
+                />
+              ) : (
+                <ClosedCourse entry={e} readOnly={!isDraft} onOpen={() => setOpenCourse(e.course._id)} />
+              )}
+            </div>
+          ))}
         </div>
       </section>
 

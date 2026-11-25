@@ -258,7 +258,7 @@ export default function CoordinatorDashboard() {
       title: draftTotal === 1 ? 'Draft not sent to the student' : 'Drafts not sent to students',
       sub: drafts.every((d) => d.n === 1) ? `${names(drafts.map((d) => d.name))} · one each` : names(drafts.map((d) => `${d.name} ${d.n}`)),
       action: 'See drafts',
-      to: '/advising-schedules',
+      to: '/advising-scheduling',
     },
     over.length > 0 && {
       key: 'capacity',

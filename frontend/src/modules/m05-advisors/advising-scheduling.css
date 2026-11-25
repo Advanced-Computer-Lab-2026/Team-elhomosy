@@ -1,0 +1,456 @@
+/* MODULE 5: Advising scheduling (pages/AdvisingSchedulingPage.jsx): the work queue + the embedded journey */
+
+/* the page fills the shell's main area: header, 8px, then ONE card down to the bottom (no page scroll on desktop) */
+.m05-ws {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.m05-ws-card {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+/* ---------- left: the queue ---------- */
+.m05-ws-queue {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+.m05-ws-queue__tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+.m05-ws-queue__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-2) var(--space-3);
+}
+.m05-ws-queue__foot {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+}
+.m05-ws-group + .m05-ws-group {
+  margin-top: var(--space-3);
+}
+.m05-ws-group__title {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  font: 600 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m05-ws-group__title span {
+  margin-left: 4px;
+  font-weight: 500;
+}
+.m05-ws-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m05-ws-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-2) + 3px);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  text-decoration: none;
+}
+.m05-ws-row:hover {
+  background: var(--bg);
+}
+.m05-ws-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.m05-ws-row.is-selected {
+  background: var(--accent-soft);
+  border-left-color: var(--primary);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+}
+.m05-ws-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.m05-ws-row__name {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m05-ws-row__meta {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* waiting on others: muted, still clickable (the journey is read-only there) */
+.m05-ws-row.is-muted .m05-ws-row__name {
+  font-weight: 500;
+  color: var(--muted);
+}
+.m05-ws-none {
+  margin: var(--space-3) var(--space-2);
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m05-ws-skel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+.m05-ws-skel span {
+  height: 36px;
+  border-radius: var(--radius-xs);
+  background: var(--bg);
+}
+
+/* ---------- right: the journey ---------- */
+.m05-ws-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5) var(--space-6) 0;
+  display: flex;
+  flex-direction: column;
+}
+.m05-ws-main > .ot-empty,
+.m05-ws-main > .m05-ws-noadv {
+  margin: auto 0;
+}
+.m05-ws-link {
+  font: 600 14px var(--font-sans);
+  color: var(--primary);
+  text-decoration: none;
+}
+.m05-ws-link:hover {
+  text-decoration: underline;
+}
+.m05-ws-noadv {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.m05-ws-noadv h2 {
+  margin: 0;
+  font: 700 20px var(--font-sans);
+}
+.m05-ws-noadv__meta {
+  margin: 0 0 var(--space-4);
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+
+/* the collapsed queue bar: only under 1024px */
+.m05-ws-bar {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .m05-ws-card,
+  .m05-ws-card.is-rail {
+    display: flex;
+    flex-direction: column;
+  }
+  .m05-ws-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    font: 600 14px var(--font-sans);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+  .m05-ws-bar span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m05-ws-bar svg {
+    flex: none;
+    transition: transform 0.15s;
+  }
+  .m05-ws-bar[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+  .m05-ws-bar:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+  /* the queue is only the overlay here (from the bar) */
+  .m05-ws-queue,
+  .m05-ws-rail {
+    display: none;
+  }
+  .m05-ws-main {
+    flex: 1;
+    padding: var(--space-4) var(--space-4) 0;
+  }
+  .m05-ws-overlay {
+    width: min(260px, 100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m05-ws-bar svg {
+    transition: none;
+  }
+}
+
+/* ---------- the rail: a student is chosen ---------- */
+.m05-ws-card.is-rail {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.m05-ws-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding: var(--space-3) 0;
+  border-right: 1px solid var(--border);
+}
+.m05-ws-rail__menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font: 600 14px/1 var(--font-sans);
+  color: var(--text);
+  cursor: pointer;
+}
+.m05-ws-rail__menu:hover {
+  background: var(--surface-alt);
+}
+.m05-ws-rail__menu:focus-visible,
+.m05-ws-ava:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m05-ws-rail__rule {
+  flex: none;
+  width: 24px;
+  height: 1px;
+  margin: var(--space-3) 0;
+  background: var(--border);
+}
+.m05-ws-rail__list {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 0;
+}
+.m05-ws-rail__list::-webkit-scrollbar {
+  display: none;
+}
+.m05-ws-ava {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  border-radius: 50%;
+  text-decoration: none;
+}
+.m05-ws-ava .ot-avatar {
+  font-weight: 600;
+}
+.m05-ws-ava.is-muted {
+  opacity: 0.5;
+}
+.m05-ws-ava.is-muted:hover,
+.m05-ws-ava.is-muted:focus-visible {
+  opacity: 1;
+}
+/* the chosen student: a 2px primary ring with a 2px white gap */
+.m05-ws-ava.is-selected {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
+  opacity: 1;
+}
+.m05-ws-ava__dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  box-sizing: content-box;
+  background: var(--muted);
+}
+.m05-ws-ava__dot.is-primary {
+  background: var(--primary);
+}
+.m05-ws-ava__dot.is-info {
+  background: var(--info);
+}
+.m05-ws-ava__dot.is-warning {
+  background: var(--warning);
+}
+.m05-ws-ava__dot.is-danger {
+  background: var(--danger);
+}
+.m05-ws-ava__dot.is-muted {
+  background: var(--border);
+}
+/* the tooltip: fixed beside the hovered / focused avatar (outside the rail's scroll box) */
+.m05-ws-tip {
+  position: fixed;
+  z-index: 60;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--text);
+  font: 500 12px var(--font-sans);
+  color: var(--surface);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- the list's head (Collapse / Keep open / Close) ---------- */
+.m05-ws-queue__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) 0 var(--space-4);
+  font: 600 13px var(--font-sans);
+  color: var(--text);
+}
+.m05-ws-queue__headbtns {
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* ---------- the overlay: the full queue sliding over the content from the left ---------- */
+.m05-ws-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(15, 15, 20, 0.45); /* the same scrim as the shared Modal (.ot-overlay); there is no token for it */
+}
+.m05-ws-overlay {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 31;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  box-shadow: var(--shadow-modal);
+  animation: m05-ws-slide 0.16s ease-out;
+}
+.m05-ws-overlay:focus {
+  outline: none;
+}
+@keyframes m05-ws-slide {
+  from {
+    transform: translateX(-16px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m05-ws-overlay {
+    animation: none;
+  }
+}
+
+/* under 1024px the rail gives way to the top bar (after the rail's own rules, so this wins) */
+@media (max-width: 1023px) {
+  .m05-ws-rail {
+    display: none;
+  }
+}
+
+/* « / » : collapse the list to the rail, pin the drawer open again */
+.m05-ws-qbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  font: 600 15px/1 var(--font-sans);
+  color: var(--muted);
+  cursor: pointer;
+}
+.m05-ws-qbtn:hover {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+.m05-ws-qbtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* the rail's empty space opens the drawer */
+.m05-ws-rail {
+  cursor: pointer;
+}
+.m05-ws-rail a,
+.m05-ws-rail button {
+  cursor: pointer;
+}
+
+/* the docked queue opens / collapses in place: the column's width slides (the content shifts right) */
+.m05-ws-card {
+  transition: grid-template-columns 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m05-ws-card {
+    transition: none;
+  }
+}
+/* the slide-over panel and its scrim exist only under 1024px */
+@media (min-width: 1024px) {
+  .m05-ws-scrim,
+  .m05-ws-overlay {
+    display: none;
+  }
+}

@@ -72,3 +72,19 @@ export function LockedNotice({ text, reviewTo, canReopen }) {
     </div>
   );
 }
+
+/** A small status chip: tone = neutral | muted | warning | info | success | danger */
+export function Chip({ tone = 'neutral', children }) {
+  return <span className={`m05-jr-chip is-${tone}`}>{children}</span>;
+}
+
+/** A 6px bar: primary, warning at 90% or more, danger when over (tone: fixed, e.g. a progress bar). */
+export function MiniBar({ value, max, label, tone: fixed }) {
+  const ratio = max > 0 ? value / max : 0;
+  const tone = fixed ?? (value > max ? 'danger' : ratio >= 0.9 ? 'warning' : 'primary');
+  return (
+    <span className={`m05-jr-bar is-${tone}`} role="progressbar" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-label={label}>
+      <span style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+    </span>
+  );
+}

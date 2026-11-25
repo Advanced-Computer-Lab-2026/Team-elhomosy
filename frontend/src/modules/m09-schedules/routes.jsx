@@ -25,7 +25,7 @@ const routes = [
   { path: '/removal-requests', element: <RemovalRequestsPage />, roles: ['advisor', 'coordinator'] }, // reqs 65-67
   { path: '/removal-requests/:id', element: <RemovalRequestDetailsPage />, roles: ['advisor', 'coordinator'] }, // req 68
   // Reqs 79-82 live on step 3 of the student's schedule journey (/advising-students/:id/schedule/review)
-  { path: '/advising-schedules', element: <Navigate to="/advising-students" replace />, roles: ['advisor', 'coordinator'] },
+  { path: '/advising-schedules', element: <Navigate to="/advising-scheduling" replace />, roles: ['advisor', 'coordinator'] },
   { path: '/advising-schedules/:id', element: <FromAdvisingSchedule />, roles: ['advisor', 'coordinator'] },
 ];
 

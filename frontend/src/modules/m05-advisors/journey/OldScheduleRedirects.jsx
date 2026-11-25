@@ -11,14 +11,21 @@ import { fetchAdvisingSchedule } from '../../m09-schedules/advisingSchedules';
  *   /assign-groups?schedule|open|draft=<scheduleId>                                  -> .../schedule/groups
  *   /assign-groups                                                                   -> /advising-students?status=needs-action
  *   /advising-schedules/:scheduleId (?reopen=1 kept)                                -> .../schedule/review
- *   /advising-schedules                                                              -> /advising-students
+ *   /advising-schedules                                                              -> /advising-scheduling
  * A schedule id is turned into its student with the existing GET /schedules/advising-schedules/:id.
  */
 
 /** /advising-students/:studentId/draft-schedule, /students/:studentId/draft-schedule, /advising-students/:id/preferences */
 export function ToCoursesStep() {
   const { studentId, id } = useParams();
-  return <Navigate replace to={`/advising-students/${studentId ?? id}/schedule/courses`} />;
+  return <Navigate replace to={`/advising-scheduling/${studentId ?? id}/courses`} />;
+}
+
+/** /advising-students/:id/schedule/:step (the journey's old URL) -> /advising-scheduling/:id/:step, the ONE journey URL */
+export function ToWorkspace() {
+  const { id, step } = useParams();
+  const { search } = useLocation();
+  return <Navigate replace to={`/advising-scheduling/${id}/${step ?? 'courses'}${search}`} />;
 }
 
 /** A schedule id -> its student's step page; while looking it up, a spinner; if it fails, the list. */
@@ -27,7 +34,7 @@ function ScheduleToStep({ scheduleId, step, keep = '' }) {
   useEffect(() => {
     let alive = true;
     fetchAdvisingSchedule(scheduleId)
-      .then(({ schedule }) => alive && setTo(schedule?.student?._id ? `/advising-students/${schedule.student._id}/schedule/${step}${keep}` : '/advising-students'))
+      .then(({ schedule }) => alive && setTo(schedule?.student?._id ? `/advising-scheduling/${schedule.student._id}/${step}${keep}` : '/advising-students'))
       .catch(() => alive && setTo('/advising-students'));
     return () => {
       alive = false;

@@ -151,7 +151,7 @@ function Group({ title, tone, rows, links, note, noteFor }) {
       </h3>
       <ul className="m09-sd-rows">
         {rows.map((r, i) => (
-          <li key={r.key} className="m09-sd-row">
+          <li key={r.key} className="m09-sd-row" data-type={r.type}>
             <span className={`m09-sd-tile is-${tone}`} aria-hidden="true">
               <Icon name={r.icon} size={18} />
             </span>
@@ -191,7 +191,7 @@ export function ReviewList({ schedule, links, extraWaits = [] }) {
       {fixes.length === 0 && waits.length === 0 ? (
         <p className="m09-sd-ok">
           <Icon name="checkCircle" size={18} />
-          {`Nothing to fix. Ready to be ${goal === 'marked ready' ? 'marked ready for student review' : 'processed'}.`}
+          {goal === 'marked ready' ? 'Nothing to fix. Ready to mark ready for student review.' : 'Nothing to fix. Ready to process.'}
         </p>
       ) : (
         <>

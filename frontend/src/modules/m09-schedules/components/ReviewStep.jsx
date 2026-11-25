@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Alert, Button, ConfirmDialog, Modal, TextField, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's weekly grid (with its optional tag / clashWith)
@@ -192,24 +192,17 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
   // The one action for the current status (reqs 80, 81, 82). A blocked action stays visible, disabled, with the reason.
   let actions = null;
   if (s.status === 'draft') {
-    const missingGroups = v.issues.some((x) => x.type === 'missing_slot');
+    // the footer is Back + this one action; the reason it is disabled is its tooltip (the fixes are listed above)
     actions = (
-      <>
-        {missingGroups && (
-          <Button variant="secondary" icon="layers" as={Link} to={fixLinks.assign}>
-            Assign groups
-          </Button>
-        )}
-        <Button
-          variant="primary"
-          icon="check"
-          disabled={!v.canMarkReady || busy}
-          title={v.canMarkReady ? undefined : `Fix the ${items(counts.fix)} listed under the schedule first`}
-          onClick={() => setDialog('ready')}
-        >
-          Mark ready for student review
-        </Button>
-      </>
+      <Button
+        variant="primary"
+        icon="check"
+        disabled={!v.canMarkReady || busy}
+        title={v.canMarkReady ? undefined : `Fix ${items(counts.fix)} first`}
+        onClick={() => setDialog('ready')}
+      >
+        Mark ready for student review
+      </Button>
     );
   } else if (s.status === 'ready_for_review') {
     actions = (
@@ -217,7 +210,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
         variant="primary"
         icon="checkCircle"
         disabled={!v.canProcess || busy}
-        title={v.canProcess ? undefined : processBlocked}
+        title={v.canProcess ? undefined : slotChanges || extraHours ? processBlocked : `Fix ${items(counts.fix)} first`}
         onClick={() => setDialog('process')}
       >
         Process schedule
@@ -233,8 +226,21 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
 
   // the disabled action's reason, as visible text in the footer (the same as its title)
   let actionNote = null;
-  if (s.status === 'draft' && !v.canMarkReady) actionNote = `Fix the ${items(counts.fix)} listed above first`;
-  else if (s.status === 'ready_for_review' && !v.canProcess) actionNote = processBlocked;
+  // only one visible reason stays: processing blocked by requests waiting on others (a link to that row)
+  if (s.status === 'ready_for_review' && !v.canProcess && (slotChanges || extraHours)) {
+    // the reason is a link to its row in "Before it can be processed" (the first blocker, else the section)
+    const toBlocker = () => {
+      const type = slotChanges ? 'slot_change' : extraHours ? 'extra_hours' : null;
+      const el = (type && document.querySelector(`.m09-sd-row[data-type="${type}"]`)) || document.getElementById('m09-sd-review');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.querySelector?.('a, button')?.focus({ preventScroll: true });
+    };
+    actionNote = (
+      <button type="button" className="m09-sd-blocked" onClick={toBlocker}>
+        {processBlocked}
+      </button>
+    );
+  }
   else if (s.status === 'processed' && !v.canReopen) actionNote = 'This schedule can no longer be reopened';
 
   return (
@@ -306,6 +312,19 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
       </Modal>
 
       <section className="m05-jr-card m09-sd">
+        {/* "Before it can be marked ready / processed" first: what blocks the action, above the timetable */}
+        {s.status !== 'processed' && (
+          <>
+            <ReviewList
+              schedule={s}
+              links={fixLinks}
+              // extra-hours requests the server already lists as blockers are not repeated
+              extraWaits={(v.blockers ?? []).some((b) => b.type === 'extra_hours') ? requestWaits.filter((w) => w.type !== 'extra_hours_request') : requestWaits}
+            />
+            <hr className="m09-sd-divider" />
+          </>
+        )}
+
         <section className="m09-sd-section" aria-labelledby="m09-sd-week">
           <div className="m09-sd-section__head">
             <h2 id="m09-sd-week" className="m09-sd-h2">
@@ -323,17 +342,6 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
           )}
         </section>
 
-        {s.status !== 'processed' && (
-          <>
-            <hr className="m09-sd-divider" />
-            <ReviewList
-              schedule={s}
-              links={fixLinks}
-              // extra-hours requests the server already lists as blockers are not repeated
-              extraWaits={(v.blockers ?? []).some((b) => b.type === 'extra_hours') ? requestWaits.filter((w) => w.type !== 'extra_hours_request') : requestWaits}
-            />
-          </>
-        )}
       </section>
 
       <JourneyFooter back={links[1]} note={actionNote}>

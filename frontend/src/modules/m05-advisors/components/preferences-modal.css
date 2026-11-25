@@ -1,6 +1,41 @@
-/* PreferencesModal: a long list scrolls inside the pop-up (the page behind never scrolls) */
-.m05-prefs-body {
-  max-height: 70vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+/* PreferencesModal: the ranked rows inside the pop-up's list box (journey/popup.css) */
+.m05-pref {
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+.m05-pref__rank {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-alt);
+  font: 700 12px var(--font-sans);
+  color: var(--muted);
+}
+.m05-pref__rank.is-first {
+  background: var(--accent-soft);
+  color: var(--primary);
+}
+.m05-pref__main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.m05-pref__main strong {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+.m05-pref__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.m05-pref__note {
+  font: 400 13px/1.45 var(--font-sans);
+  color: var(--text);
+  white-space: pre-wrap;
 }
