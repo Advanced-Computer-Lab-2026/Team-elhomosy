@@ -1,25 +1,45 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, CardHeader, EmptyState, Icon, IconButton, PageHeader, Select, Spinner, Tag, TextField, useToast } from '../../../components/ui';
+import { Alert, Button, EmptyState, Icon, IconButton, PageHeader, Spinner, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
 import { fetchMyPreferences, saveMyPreferences } from '../api';
 import { shortDay } from '../schedule';
-import { KIND, KIND_TITLE, PREFERENCE_KINDS, emptyPreferences, itemText, rankedKinds } from '../preferences';
+import { KIND, emptyPreferences, itemText, rankedKinds } from '../preferences';
+import '../preferences.css';
 
 const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const formatDateTime = (d) =>
   new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const daysLeft = (d) => Math.max(0, Math.ceil((new Date(d) - new Date()) / 86400000));
 
 // Time ranges are picked from the GUC slot times, so they always line up with real classes
 const TIMES = [...new Set(GUC_SLOTS.flatMap((s) => [s.start, s.end]))].sort();
-const RANGE_DAYS = [{ value: 'Any', label: 'Any day' }, ...DAYS];
+const RANGE_DAYS = [{ value: 'Any', label: 'any day' }, ...DAYS.map((d) => ({ value: d, label: d }))];
 const NOTE_MAX = 1000;
+
+// "I would like ..." — each option finishes the sentence. Grouped by what it is about.
+const OPTION_ROWS = [
+  { label: 'A whole day', options: [['desiredDaysOff', 'no classes'], ['avoidedDays', 'fewer classes'], ['preferredDays', 'my classes']] },
+  { label: 'Certain hours', options: [['avoidedTimeRanges', 'no classes'], ['preferredTimeRanges', 'my classes']] },
+  { label: 'My group', options: [['preferredGroups', 'to be in group']] },
+];
+const PHRASE = Object.fromEntries(OPTION_ROWS.flatMap((r) => r.options));
+
+// The title of a kind's row in the ranked list, in the same words as the options
+const LIST_TITLE = {
+  desiredDaysOff: 'No classes on',
+  avoidedDays: 'Fewer classes on',
+  preferredDays: 'My classes on',
+  avoidedTimeRanges: 'No classes during',
+  preferredTimeRanges: 'My classes during',
+  preferredGroups: 'Group',
+};
 
 // The days a day kind can't take because another kind already has them (the backend refuses these too)
 const CONFLICTS = {
-  preferredDays: [['avoidedDays', 'an avoided day'], ['desiredDaysOff', 'a day off']],
-  avoidedDays: [['preferredDays', 'a preferred day']],
-  desiredDaysOff: [['preferredDays', 'a preferred day']],
+  preferredDays: [['avoidedDays', 'fewer classes'], ['desiredDaysOff', 'no classes']],
+  avoidedDays: [['preferredDays', 'my classes']],
+  desiredDaysOff: [['preferredDays', 'my classes']],
 };
 
 /** Saved preferences -> the editable draft (priorityOrder kept as the ranked filled kinds). */
@@ -32,6 +52,50 @@ const bodyOf = (d) => {
   const { updatedAt: _ignored, ...rest } = d;
   return { ...rest, priorityOrder: rankedKinds(d) };
 };
+const joinDays = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
+const overlaps = (r, day, slot) => (r.day === 'Any' || r.day === day) && r.start < slot.end && slot.start < r.end;
+
+/** A sketch of the week the list asks for (read from the draft only). Higher rules win: no classes > no hours > my hours > fewer > my day. */
+function WeekSketch({ draft }) {
+  const cell = (day, slot) => {
+    if (draft.desiredDaysOff.includes(day)) return 'off';
+    if (draft.avoidedTimeRanges.some((r) => overlaps(r, day, slot))) return 'free';
+    if (draft.preferredTimeRanges.some((r) => overlaps(r, day, slot))) return 'hours';
+    if (draft.avoidedDays.includes(day)) return 'fewer';
+    if (draft.preferredDays.includes(day)) return 'day';
+    return '';
+  };
+  return (
+    <section className="pf-week" aria-labelledby="pf-week-title">
+      <div className="pf-week__head">
+        <h3 id="pf-week-title">How your list shapes the week</h3>
+        <span>A sketch, not your timetable</span>
+      </div>
+      <div className="pf-week__grid" aria-hidden>
+        <span />
+        {DAYS.map((d) => (
+          <span key={d} className={`pf-week__day${draft.desiredDaysOff.includes(d) ? ' pf-week__day--strong' : ''}`}>{shortDay(d)}</span>
+        ))}
+        {GUC_SLOTS.map((slot) => (
+          <div key={slot.slot} className="pf-week__row">
+            <span className="pf-week__time">{slot.start}</span>
+            {DAYS.map((d) => {
+              const kind = cell(d, slot);
+              return <span key={d} className={`pf-week__cell${kind ? ` pf-week__cell--${kind}` : ''}`} />;
+            })}
+          </div>
+        ))}
+      </div>
+      <ul className="pf-week__key">
+        <li><span className="pf-week__swatch pf-week__cell--off" />no classes all day</li>
+        <li><span className="pf-week__swatch pf-week__cell--free" />no classes then</li>
+        <li><span className="pf-week__swatch pf-week__cell--hours" />my classes then</li>
+        <li><span className="pf-week__swatch pf-week__cell--day" />my classes that day</li>
+        <li><span className="pf-week__swatch pf-week__cell--fewer" />fewer classes that day</li>
+      </ul>
+    </section>
+  );
+}
 
 /**
  * Scheduling preferences (Module 8, req 57, advising students): what the student would like their timetable to look
@@ -47,14 +111,13 @@ export default function PreferencesPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  // The "Add a preference" form
+  // The "I would like" form
   const [kind, setKind] = useState('desiredDaysOff');
   const [days, setDays] = useState([]);
   const [range, setRange] = useState({ day: 'Any', start: '08:15', end: '11:30' });
   const [group, setGroup] = useState('');
   const [dragging, setDragging] = useState(null);
   const [dragOver, setDragOver] = useState(null);
-  const [noteFocus, setNoteFocus] = useState(false);
 
   useEffect(() => {
     fetchMyPreferences()
@@ -74,16 +137,17 @@ export default function PreferencesPage() {
     setKind(key);
     setDays([]);
   };
+  /** Why a day can't be picked: { full, short } or null. */
   const dayBlocked = (day) => {
-    if (draft[kind].includes(day)) return 'Already in your list';
+    if (draft[kind].includes(day)) return { full: 'Already in your list', short: 'in list' };
     const clash = CONFLICTS[kind]?.find(([other]) => draft[other].includes(day));
-    return clash ? `Already ${clash[1]}` : '';
+    return clash ? { full: `Already "${clash[1]}" in your list`, short: 'taken' } : null;
   };
   const toggleDay = (day) => setDays((cur) => (cur.includes(day) ? cur.filter((d) => d !== day) : [...cur, day]));
 
   const groupNumber = Number(group);
+  const input = KIND[kind].input;
   const addProblem = (() => {
-    const input = KIND[kind].input;
     if (input === 'days') return days.length ? '' : 'Pick at least one day';
     if (input === 'range') return draft[kind].some((r) => sameRange(r, range)) ? 'This time range is already in your list' : '';
     if (group === '') return 'Type a group number';
@@ -91,9 +155,16 @@ export default function PreferencesPage() {
     return draft.preferredGroups.includes(groupNumber) ? `Group ${groupNumber} is already in your list` : '';
   })();
 
+  // What the student is about to add, as a sentence
+  const sentence =
+    input === 'days'
+      ? `${PHRASE[kind]} on ${joinDays(DAYS.filter((d) => days.includes(d)))}`
+      : input === 'range'
+        ? `${PHRASE[kind]} on ${range.day === 'Any' ? 'any day' : range.day} from ${range.start} to ${range.end}`
+        : `${PHRASE[kind]} ${group}`;
+
   const add = () => {
     if (addProblem) return;
-    const input = KIND[kind].input;
     setDraft((d) => {
       const items =
         input === 'days'
@@ -143,17 +214,21 @@ export default function PreferencesPage() {
   };
 
   const deadline = data && formatDate(data.term.advisingDeadline);
+  const left = data && daysLeft(data.term.advisingDeadline);
 
   return (
     <>
       <PageHeader
         title="Scheduling preferences"
-        subtitle={
-          !data
-            ? 'Tell your advisor how you would like your timetable.'
-            : open
-              ? `Editable until the advising deadline, ${deadline}. Preferences are wishes, not guarantees.`
-              : `The advising deadline (${deadline}) has passed, so your preferences can no longer be changed.`
+        subtitle={data && !open ? `The advising deadline (${deadline}) has passed, so your preferences can no longer be changed.` : undefined}
+        actions={
+          data && (
+            <div className="pf-deadline">
+              <span>{open ? 'Open until' : 'Closed on'}</span>
+              <strong>{deadline}</strong>
+              {open && <em>{left === 1 ? '1 day left' : `${left} days left`}</em>}
+            </div>
+          )
         }
       />
 
@@ -161,197 +236,209 @@ export default function PreferencesPage() {
       {!data && !loadError && <Spinner />}
 
       {data && (
-        <div className={open ? 'ot-grid ot-grid--2' : 'ot-col'} style={{ gap: 'var(--space-4)', alignItems: 'start' }}>
+        <div className={`pf-sheet${open ? '' : ' pf-sheet--closed'}`}>
           {open && (
-            <Card>
-              <CardHeader title="Add a preference" icon="plus" />
+            <div className="pf-left">
+              <section className="pf-compose" aria-labelledby="pf-compose-title">
+                <h2 id="pf-compose-title">I would like</h2>
 
-              <div className="ot-grid ot-grid--3" role="radiogroup" aria-label="Preference type">
-                {PREFERENCE_KINDS.map((k) => (
-                  <button
-                    key={k.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={kind === k.key}
-                    className={`ot-listitem ot-listitem--bordered${kind === k.key ? ' ot-listitem--selected' : ''}`}
-                    style={{ cursor: 'pointer', alignItems: 'flex-start' }}
-                    onClick={() => pickKind(k.key)}
-                  >
-                    <span className="ot-listitem__body">
-                      <span className="ot-listitem__title">{k.label}</span>
-                      <span className="ot-listitem__sub">{k.hint}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
+                <div className="pf-options">
+                  {OPTION_ROWS.map((row) => (
+                    <div key={row.label} className="pf-options__row">
+                      <span className="pf-options__label">{row.label}</span>
+                      <div role="radiogroup" aria-label={row.label} className="pf-options__list">
+                        {row.options.map(([key, label]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            role="radio"
+                            aria-checked={kind === key}
+                            className="pf-option"
+                            onClick={() => pickKind(key)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
 
-              {KIND[kind].input === 'days' && (
-                <div className="ot-field">
-                  <span>Which day?</span>
-                  <div className="ot-row" style={{ gap: 'var(--space-2)' }}>
-                    {DAYS.map((day) => {
-                      const blocked = dayBlocked(day);
-                      const on = days.includes(day);
-                      return (
-                        <button
-                          key={day}
-                          type="button"
-                          className={`ot-chip${on ? ' ot-chip--active' : ''}`}
-                          style={{ borderStyle: on ? undefined : 'solid', padding: '0 12px', opacity: blocked ? 0.45 : 1, cursor: blocked ? 'not-allowed' : 'pointer' }}
-                          aria-pressed={on}
-                          disabled={Boolean(blocked)}
-                          title={blocked || day}
-                          onClick={() => toggleDay(day)}
-                        >
-                          {shortDay(day)}
-                        </button>
-                      );
-                    })}
+                {input === 'days' && (
+                  <div className="pf-cont">
+                    <span className="pf-cont__word">on</span>
+                    <div className="pf-days" role="group" aria-label="Which day?">
+                      {DAYS.map((day) => {
+                        const blocked = dayBlocked(day);
+                        const on = days.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            className="pf-day"
+                            aria-pressed={on}
+                            disabled={Boolean(blocked)}
+                            title={blocked ? blocked.full : day}
+                            onClick={() => toggleDay(day)}
+                          >
+                            <span className="pf-day__name">{shortDay(day)}</span>
+                            {blocked && <small>{blocked.short}</small>}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+                )}
+
+                {input === 'range' && (
+                  <p className="pf-cont pf-cont--line">
+                    <span className="pf-cont__word">on</span>
+                    <select className="pf-inline" aria-label="Day" value={range.day} onChange={(e) => setRange((r) => ({ ...r, day: e.target.value }))}>
+                      {RANGE_DAYS.map((d) => (
+                        <option key={d.value} value={d.value}>{d.label}</option>
+                      ))}
+                    </select>
+                    <span className="pf-cont__word">from</span>
+                    <select
+                      className="pf-inline"
+                      aria-label="From"
+                      value={range.start}
+                      onChange={(e) => {
+                        const start = e.target.value;
+                        setRange((r) => ({ ...r, start, end: r.end > start ? r.end : TIMES[TIMES.indexOf(start) + 1] }));
+                      }}
+                    >
+                      {TIMES.slice(0, -1).map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                    <span className="pf-cont__word">to</span>
+                    <select className="pf-inline" aria-label="To" value={range.end} onChange={(e) => setRange((r) => ({ ...r, end: e.target.value }))}>
+                      {TIMES.filter((t) => t > range.start).map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </p>
+                )}
+
+                {input === 'group' && (
+                  <p className="pf-cont pf-cont--line">
+                    <span className="pf-cont__word">number</span>
+                    <input
+                      className="pf-inline pf-inline--number"
+                      aria-label="Group number"
+                      type="number"
+                      min={1}
+                      step={1}
+                      placeholder="3"
+                      value={group}
+                      onChange={(e) => setGroup(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && add()}
+                    />
+                  </p>
+                )}
+
+                <div className="pf-compose__foot">
+                  <span className="pf-sentence" aria-live="polite">
+                    {addProblem || (
+                      <>
+                        I would like <strong>{sentence}</strong>.
+                      </>
+                    )}
+                  </span>
+                  <Button variant="primary" onClick={add} disabled={Boolean(addProblem)}>
+                    Add to my list
+                  </Button>
                 </div>
-              )}
+              </section>
 
-              {KIND[kind].input === 'range' && (
-                <div className="ot-row" style={{ alignItems: 'flex-start' }}>
-                  <Select label="Day" options={RANGE_DAYS} value={range.day} onChange={(day) => setRange((r) => ({ ...r, day }))} />
-                  <Select
-                    label="From"
-                    options={TIMES.slice(0, -1)}
-                    value={range.start}
-                    onChange={(start) => setRange((r) => ({ ...r, start, end: r.end > start ? r.end : TIMES[TIMES.indexOf(start) + 1] }))}
-                  />
-                  <Select label="To" options={TIMES.filter((t) => t > range.start)} value={range.end} onChange={(end) => setRange((r) => ({ ...r, end }))} />
-                </div>
-              )}
-
-              {KIND[kind].input === 'group' && (
-                <TextField
-                  label="Group number"
-                  type="number"
-                  min={1}
-                  step={1}
-                  placeholder="e.g. 3"
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && add()}
-                />
-              )}
-
-              <div className="ot-row" style={{ justifyContent: 'space-between' }}>
-                <span className="ot-muted" style={{ fontSize: 12 }} aria-live="polite">
-                  {addProblem}
-                </span>
-                <Button icon="plus" onClick={add} disabled={Boolean(addProblem)}>
-                  Add to list
-                </Button>
-              </div>
-            </Card>
+              <WeekSketch draft={draft} />
+            </div>
           )}
 
-          <Card>
-            <CardHeader
-              title="My ranked preferences"
-              icon="sliders"
-              action={
-                data.preferences?.updatedAt && (
-                  <span className="ot-muted" style={{ fontSize: 12 }}>
-                    Updated {formatDateTime(data.preferences.updatedAt)}
-                  </span>
-                )
-              }
-            />
+          <section className="pf-right" aria-labelledby="pf-list-title">
+            <div className="pf-list__head">
+              <div className="pf-list__titles">
+                <h2 id="pf-list-title">My ranked list</h2>
+                {data.preferences?.updatedAt && <span>Updated {formatDateTime(data.preferences.updatedAt)}</span>}
+              </div>
+              {open && ranked.length > 0 && <p>Most important first. Drag a row or use the arrows.</p>}
+            </div>
 
             {ranked.length === 0 ? (
               <EmptyState
                 icon="sliders"
                 title={open ? 'No preferences yet' : 'No preferences submitted'}
-                description={open ? 'Add a day off, a time to avoid or a group you would like. Put the most important one first.' : undefined}
+                description={open ? 'Add what matters most first. You can reorder anything later.' : undefined}
               />
             ) : (
-              <>
-                {open && <span className="ot-muted" style={{ fontSize: 12 }}>Most important first. Drag a row or use the arrows to reorder.</span>}
-                <ol className="ot-col" style={{ gap: 'var(--space-2)', listStyle: 'none', margin: 0, padding: 0 }} aria-label="Preferences, most important first">
-                  {ranked.map((key, i) => (
-                    <li
-                      key={key}
-                      className={`ot-listitem ot-listitem--bordered${dragOver === key && dragging !== key ? ' ot-listitem--selected' : ''}`}
-                      style={{ opacity: dragging === key ? 0.5 : 1 }}
-                      draggable={open}
-                      onDragStart={() => setDragging(key)}
-                      onDragEnd={() => {
-                        setDragging(null);
-                        setDragOver(null);
-                      }}
-                      onDragOver={(e) => {
-                        if (!dragging) return;
-                        e.preventDefault();
-                        setDragOver(key);
-                      }}
-                      onDrop={() => onDrop(key)}
-                    >
-                      {open && (
-                        <span className="ot-listitem__grip" style={{ cursor: 'grab' }} aria-hidden>
-                          <Icon name="grip" size={16} />
-                        </span>
-                      )}
-                      <span className={`ot-listitem__rank${i === 0 ? ' ot-listitem__rank--first' : ''}`}>{i + 1}</span>
-                      <span className="ot-listitem__body">
-                        <span className="ot-listitem__title">{KIND_TITLE[key]}</span>
-                        <span className="ot-row" style={{ gap: 6 }}>
-                          {draft[key].map((item, idx) => (
-                            <Tag key={itemText(key, item)} onRemove={open ? () => removeItem(key, idx) : undefined}>
-                              {itemText(key, item)}
-                            </Tag>
-                          ))}
-                        </span>
+              <ol className="pf-rail" aria-label="Preferences, most important first">
+                {ranked.map((key, i) => (
+                  <li
+                    key={key}
+                    className={`pf-rail__item${dragOver === key && dragging !== key ? ' is-over' : ''}${dragging === key ? ' is-dragging' : ''}`}
+                    draggable={open}
+                    onDragStart={() => setDragging(key)}
+                    onDragEnd={() => {
+                      setDragging(null);
+                      setDragOver(null);
+                    }}
+                    onDragOver={(e) => {
+                      if (!dragging) return;
+                      e.preventDefault();
+                      setDragOver(key);
+                    }}
+                    onDrop={() => onDrop(key)}
+                  >
+                    <span className={`pf-rail__num${i === 0 ? ' pf-rail__num--first' : ''}`}>{i + 1}</span>
+                    <span className="pf-rail__body">
+                      <span className="pf-rail__title">{LIST_TITLE[key]}</span>
+                      <span className="pf-rail__items">
+                        {draft[key].map((item, idx) => (
+                          <span key={itemText(key, item)} className="pf-rail__value">
+                            {itemText(key, item)}
+                            {open && (
+                              <button type="button" aria-label={`Remove ${itemText(key, item)}`} onClick={() => removeItem(key, idx)}>
+                                <Icon name="x" size={12} />
+                              </button>
+                            )}
+                          </span>
+                        ))}
                       </span>
-                      {open && (
-                        <span className="ot-row" style={{ gap: 2, flexWrap: 'nowrap' }}>
-                          <IconButton icon="chevDown" label="Move up" style={{ transform: 'rotate(180deg)' }} disabled={i === 0} onClick={() => moveTo(key, i - 1)} />
-                          <IconButton icon="chevDown" label="Move down" disabled={i === ranked.length - 1} onClick={() => moveTo(key, i + 1)} />
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </>
+                    </span>
+                    {open && (
+                      <span className="pf-rail__move">
+                        <IconButton icon="chevDown" label="Move up" style={{ transform: 'rotate(180deg)' }} disabled={i === 0} onClick={() => moveTo(key, i - 1)} />
+                        <IconButton icon="chevDown" label="Move down" disabled={i === ranked.length - 1} onClick={() => moveTo(key, i + 1)} />
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
             )}
 
             {open ? (
-              <div className="ot-field">
-                <label htmlFor="pref-note">Note to advisor (optional)</label>
+              <div className="pf-note">
+                <label htmlFor="pref-note">
+                  Note to your advisor <span>optional</span>
+                </label>
                 <textarea
                   id="pref-note"
                   rows={3}
                   maxLength={NOTE_MAX}
-                  onFocus={() => setNoteFocus(true)}
-                  onBlur={() => setNoteFocus(false)}
                   value={draft.note}
                   onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
-                  onFocus={() => setNoteFocus(true)}
-                  onBlur={() => setNoteFocus(false)}
                   placeholder="Anything your advisor should know, e.g. you work on Thursday afternoons."
-                  style={{
-                    resize: 'vertical',
-                    padding: '10px 12px',
-                    border: `1px solid ${noteFocus ? 'var(--primary)' : 'var(--border)'}`,
-                    boxShadow: noteFocus ? '0 0 0 3px var(--accent-soft)' : 'none',
-                    outline: 'none',
-                    borderRadius: 'var(--radius-control)',
-                    background: 'var(--surface)',
-                    color: 'var(--text)',
-                    font: '400 14px/1.45 var(--font-sans)',
-                  }}
                 />
-                <span className="ot-field__hint" style={{ alignSelf: 'flex-end', fontWeight: 400 }}>
+                <span className="pf-note__count">
                   {draft.note.length}/{NOTE_MAX}
                 </span>
               </div>
             ) : (
               draft.note && (
-                <div className="ot-col" style={{ gap: 4 }}>
-                  <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>Note to advisor</span>
-                  <span style={{ fontSize: 14, whiteSpace: 'pre-wrap' }}>{draft.note}</span>
+                <div className="pf-note pf-note--read">
+                  <span className="pf-note__label">Note to your advisor</span>
+                  <p>{draft.note}</p>
                 </div>
               )
             )}
@@ -359,14 +446,16 @@ export default function PreferencesPage() {
             {saveError && <Alert tone="danger" title="Could not save your preferences">{saveError}</Alert>}
 
             {open && (
-              <div className="ot-row" style={{ justifyContent: 'flex-end' }}>
-                {dirty && <span className="ot-muted" style={{ fontSize: 12 }}>Unsaved changes</span>}
+              <div className="pf-save">
+                {dirty && <span className="pf-save__dirty">Unsaved changes</span>}
                 <Button variant="primary" icon="check" onClick={save} loading={saving} disabled={!dirty || saving}>
                   Save preferences
                 </Button>
               </div>
             )}
-          </Card>
+          </section>
+
+          {!open && <WeekSketch draft={draft} />}
         </div>
       )}
     </>

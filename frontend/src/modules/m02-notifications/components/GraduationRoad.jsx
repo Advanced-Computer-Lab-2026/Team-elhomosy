@@ -8,6 +8,7 @@ import '../graduation-plan.css';
  * Used by the student's own Graduation plan page (viewer="student") and the Coordinator's Graduation plans review
  * (viewer="staff": the same road, worded about "the plan" and "the Advisor").
  *   terms:  [{ season, year, hours, courses: [{ code, name, creditHours }] }] in time order
+ *   subtitle: optional line under the title
  *   exams:  [{ _id, course: { code, name }, status, requestedBy, requestedAt, coordinatorNotes, decidedBy, decidedAt }]
  */
 
@@ -24,7 +25,7 @@ const EXAM_TONE = { Approved: 'is-ok', Rejected: 'is-bad', Pending: 'is-wait' };
 
 /* ------------------------------------------------------------------ exit-exam requests (in the "Now" stop) */
 
-function ExamCard({ r, staff }) {
+export function ExamCard({ r, staff }) {
   const decided = r.status !== 'Pending';
   return (
     <div className={`m02-gp-exam ${EXAM_TONE[r.status] ?? ''}`}>
@@ -54,7 +55,7 @@ function ExamCard({ r, staff }) {
 
 /* ------------------------------------------------------------------ the road */
 
-export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = 'student', title }) {
+export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = 'student', title, subtitle }) {
   const staff = viewer === 'staff';
   const last = terms.at(-1);
   return (
@@ -62,6 +63,7 @@ export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = '
       <h2 id="m02-road-title" className="m02-gp-roadcard__title">
         {title ?? (staff ? 'Road to graduation' : 'Your road to graduation')}
       </h2>
+      {subtitle && <p className="m02-gp-roadcard__sub">{subtitle}</p>}
       {/* now + every term share the width equally, then graduation: the line always reaches the end */}
       <ol className="m02-gp-road" style={{ gridTemplateColumns: `repeat(${terms.length + 1}, minmax(170px, 1fr)) minmax(140px, 0.8fr)` }}>
         <li className="m02-gp-stop">
