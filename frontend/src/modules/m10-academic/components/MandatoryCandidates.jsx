@@ -119,6 +119,13 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
     }
   };
 
+  // Req 64: only the student's own advisor can request a removal (the backend also refuses anyone else).
+  // Older backends don't send the flag, so treat a missing one as allowed and let the backend decide.
+  const canRequest = isAdvisor && data?.canRequestRemoval !== false;
+  const notYoursText = data?.advisor?.fullName
+    ? `Only ${data.advisor.fullName}, this student's advisor, can request a removal.`
+    : "Only this student's own advisor can request a removal.";
+
   const columns = [
     {
       key: "courseCode",
@@ -152,7 +159,12 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
           >
             {r.removal?.status === "Rejected" && <Tag>Removal rejected</Tag>}
             {isAdvisor && (
-              <Button size="sm" onClick={() => openModal(r)}>
+              <Button
+                size="sm"
+                disabled={!canRequest}
+                title={canRequest ? undefined : notYoursText}
+                onClick={() => canRequest && openModal(r)}
+              >
                 Request removal
               </Button>
             )}
@@ -166,6 +178,11 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
     <Card>
       <div className="ot-col">
         {error && <Alert tone="danger">{error}</Alert>}
+        {isAdvisor && data && !canRequest && data.total > 0 && (
+          <Alert tone="info" title="You're not this student's advisor">
+            {notYoursText} You can still see their mandatory courses.
+          </Alert>
+        )}
         {!error && (
           <DataTable
             caption="Mandatory-course candidates"

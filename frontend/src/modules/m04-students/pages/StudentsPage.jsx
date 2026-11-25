@@ -260,7 +260,8 @@ export default function StudentsPage() {
                 </span>
               ),
             },
-            { key: 'action', header: 'Next step', render: renderAction },
+            // the Administrator only reads: no next step for them, so no column
+            ...(isCoordinator ? [{ key: 'action', header: 'Next step', render: renderAction }] : []),
           ]}
           empty={
             <EmptyState

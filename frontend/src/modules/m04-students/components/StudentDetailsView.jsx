@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader, Button, Card, CardHeader, Badge, DataTable, EmptyState, Alert, Spinner } from '../../../components/ui';
+import { PageHeader, Icon, Button, Card, CardHeader, Badge, DataTable, EmptyState, Alert, Spinner, Modal } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { ASSIGNMENT_ACTION_LABELS, formatDate } from '../../m05-advisors/utils';
 import AssignAdvisorModal from '../../m05-advisors/components/AssignAdvisorModal';
+import AdvisorHistoryTimeline from '../../m05-advisors/components/AdvisorHistoryTimeline';
 import { fetchEligibility } from '../../m10-academic/api';
 import StudentScheduleCard from './StudentScheduleCard';
 import StudentDetailsHeader from './StudentDetailsHeader';
 import StudentFactsStrip from './StudentFactsStrip';
+import StudentProfileCard from './StudentProfileCard';
 import StudentNextStep, { nextStepFor } from './StudentNextStep';
 import StudentActivityHistory from '../../m01-auth/components/StudentActivityHistory';
 import '../students.css';
 
 const ACTION_TONES = { assigned: 'success', reassigned: 'info', unassigned: 'warning' };
+
+/** "Semester 1-6 courses not completed: MATH 301, PHYSp 301, …" -> "semester 1-6 courses not completed (32 left)" */
+function shortReason(reason) {
+  if (!reason) return null;
+  const [head, list] = reason.split(/:\s*/, 2);
+  if (!list) return reason;
+  const left = list.split(',').filter((x) => x.trim()).length;
+  return `${head.charAt(0).toLowerCase()}${head.slice(1)} (${left} left)`;
+}
 
 /**
  * One student's details page, shared by:
@@ -30,6 +41,8 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [assigning, setAssigning] = useState(false);
+  const [scheduleHistory, setScheduleHistory] = useState(false); // the Processing history pop-up (Coordinator, Administrator)
+  const [advisorHistoryOpen, setAdvisorHistoryOpen] = useState(false); // the Administrator's read-only Advisor history pop-up
   const [eligibility, setEligibility] = useState(null);
 
   const load = useCallback(() => {
@@ -102,6 +115,156 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
     onAssignAdvisor: isCoordinator && isAdvising ? () => setAssigning(true) : null,
   });
 
+  // Coordinator or advisor + advising student: the profile layout (the history tables move into pop-ups)
+  const coordinatorView = isCoordinator && isAdvising;
+  const advisorView = role === 'advisor' && isAdvising;
+  const adminView = role === 'admin' && isAdvising;
+  const seesHistory = coordinatorView || adminView; // reqs 14, 123: advisor + processing history
+  const isMine = student.advisor?._id === user?._id;
+  const lastAssigned = (data.advisorHistory ?? []).find((h) => h.action !== 'unassigned' && h.advisor?._id === student.advisor?._id);
+  const advisorSince = student.advisor && lastAssigned ? formatDate(lastAssigned.createdAt) : null;
+
+  // Normal students: one profile card on top (name, ID, email, program, semester, group, GPA, hours) and a compact
+  // schedule. They have no advisor, draft, preferences or history buttons, so nothing else is needed.
+  if (!isAdvising) {
+    return (
+      <div className="m04-details">
+        <StudentProfileCard student={student} breadcrumbs={crumbs} />
+        <StudentNextStep next={next} workflow={wf} />
+        <StudentScheduleCard student={student} compact />
+      </div>
+    );
+  }
+
+  // Coordinator or advisor + advising student: the profile card (actions on top: Academic history, Preferences), a facts
+  // line (Advisor since … | Bachelor), then the schedule with the allowance meter and "Review draft schedule".
+  //  - Coordinator: "Reassign" next to the advisor (its pop-up shows the advisor history) and "Processing history".
+  //  - Administrator: read-only. "Advisor history" (a pop-up) instead of Reassign, and "Processing history"; no Academic
+  //    history, Preferences or draft buttons (those pages are the Coordinator's and advisors').
+  //  - Advisor: no history at all (reqs 14 and 123 give the advisor and processing histories to the Coordinator and
+  //    Administrator only); the draft button shows for their own students only.
+  if (coordinatorView || advisorView || adminView) {
+    const bachelor =
+      eligibility?.bachelorEligible == null
+        ? null
+        : eligibility.bachelorEligible
+          ? { value: 'Eligible', note: /^Eligible \((.+)\)$/.exec(eligibility.bachelorEligibility ?? '')?.[1] }
+          : { value: 'Not yet', note: shortReason(eligibility.bachelorReasons?.[0]) };
+    return (
+      <div className="m04-details">
+        <StudentProfileCard
+          student={student}
+          breadcrumbs={crumbs}
+          actions={
+            adminView ? null : (
+            <>
+              <Button size="sm" icon="grad" as={Link} to={historyLink}>
+                Academic history
+              </Button>
+              <Button size="sm" icon="sliders" as={Link} to={`/advising-students/${student._id}/preferences`}>
+                Preferences
+              </Button>
+            </>
+            )
+          }
+        >
+          <span className="m04-more">
+            Advisor{' '}
+            {student.advisor ? (
+              <>
+                <b>
+                  {student.advisor.fullName}
+                  {advisorView && isMine ? ' (you)' : ''}
+                </b>
+                {advisorSince && <span>since {advisorSince}</span>}
+              </>
+            ) : (
+              <b>Unassigned</b>
+            )}
+            {coordinatorView && (
+              <button type="button" className="m04-more__link" onClick={() => setAssigning(true)}>
+                <Icon name={student.advisor ? 'swap' : 'userPlus'} size={13} />
+                {student.advisor ? 'Reassign' : 'Assign an advisor'}
+              </button>
+            )}
+            {adminView && data.advisorHistory?.length > 0 && (
+              <button type="button" className="m04-more__link" onClick={() => setAdvisorHistoryOpen(true)}>
+                <Icon name="clock" size={13} />
+                Advisor history
+              </button>
+            )}
+          </span>
+          {bachelor && (
+            <span className="m04-more m04-more--fill">
+              Bachelor project <b>{bachelor.value}</b>
+              {bachelor.note && (
+                <span className="m04-more__note" title={bachelor.note}>
+                  · {bachelor.note}
+                </span>
+              )}
+            </span>
+          )}
+        </StudentProfileCard>
+
+        <StudentNextStep next={next} workflow={wf} />
+
+        <StudentScheduleCard
+          student={student}
+          compact
+          allowance={eligibility}
+          action={
+            <>
+              {seesHistory && (
+                <Button size="sm" icon="clock" onClick={() => setScheduleHistory(true)} title="Every time this schedule was processed or reopened">
+                  Processing history
+                </Button>
+              )}
+              {draftLink && (
+                <Button size="sm" variant="primary" icon="calendar" as={Link} to={draftLink}>
+                  Review draft schedule
+                </Button>
+              )}
+            </>
+          }
+        />
+
+        {adminView && (
+          <Modal
+            open={advisorHistoryOpen}
+            onClose={() => setAdvisorHistoryOpen(false)}
+            icon="users"
+            title="Advisor history"
+            description={`Who has advised ${student.fullName.split(' ')[0]}, newest first`}
+            width={480}
+          >
+            <AdvisorHistoryTimeline history={data.advisorHistory ?? []} label={null} />
+          </Modal>
+        )}
+
+        <Modal
+          open={seesHistory && scheduleHistory}
+          onClose={() => setScheduleHistory(false)}
+          icon="clock"
+          title="Processing history"
+          description={`Every time ${student.fullName.split(' ')[0]}'s schedule was processed or reopened, by whom and why`}
+          width={620}
+        >
+          <StudentActivityHistory studentId={student._id} compact />
+        </Modal>
+
+        {coordinatorView && (
+          <AssignAdvisorModal
+            student={student}
+            history={data.advisorHistory}
+            open={assigning}
+            onClose={() => setAssigning(false)}
+            onDone={load}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="m04-details">
       <StudentDetailsHeader
@@ -139,6 +302,8 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
 
       <StudentScheduleCard student={student} />
 
+      {/* (The coordinator's advising-student view returns earlier: advisor history inside Reassign advisor, schedule
+          history in the Processing history pop-up.) Advisors and administrators keep both tables here. */}
       {isAdvising && (
         <Card>
           <CardHeader title="Advisor history" icon="clock" />
@@ -159,9 +324,17 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
       )}
 
       {/* Req 123: this student's processing and reopening history (Coordinator and Administrator only) */}
-      {['coordinator', 'admin'].includes(role) && isAdvising && <StudentActivityHistory studentId={student._id} />}
+      {role === 'admin' && isAdvising && <StudentActivityHistory studentId={student._id} />}
 
-      {isCoordinator && isAdvising && <AssignAdvisorModal student={student} open={assigning} onClose={() => setAssigning(false)} onDone={load} />}
+      {isCoordinator && isAdvising && (
+        <AssignAdvisorModal
+          student={student}
+          history={data.advisorHistory}
+          open={assigning}
+          onClose={() => setAssigning(false)}
+          onDone={load}
+        />
+      )}
     </div>
   );
 }
