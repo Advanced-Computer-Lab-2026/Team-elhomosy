@@ -230,6 +230,7 @@ export default function SubmittedGraduationPlans() {
     <div className="ot-col">
       <PageHeader
         title="Submitted graduation plans"
+        showBell={false}
         subtitle={
           isCoordinator
             ? "Submitted plans across all advising students."

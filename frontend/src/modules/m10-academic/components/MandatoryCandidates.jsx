@@ -199,10 +199,6 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
             }
           />
         )}
-        <Note>
-          Failed and unattended courses are mandatory unless an approved removal
-          applies.
-        </Note>
       </div>
 
       <Modal

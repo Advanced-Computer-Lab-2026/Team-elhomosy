@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
-  Card,
+  Icon,
   Modal,
   Note,
   Select,
@@ -66,7 +66,6 @@ export default function ExitExamCard({ studentId }) {
 
   if (!data) return null;
   const { request, candidate } = data;
-  if (!request && !(isAdvisor && candidate)) return null;
 
   const open = (kind) => {
     setModal(kind);
@@ -107,70 +106,62 @@ export default function ExitExamCard({ studentId }) {
     }
   };
 
+  const TONE = { Approved: "success", Rejected: "danger", Pending: "warning" };
+  const ICON = { Approved: "check", Rejected: "x", Pending: "clock" };
+
   let body;
   if (!request) {
-    body = (
-      <div
-        className="ot-row"
-        style={{
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "var(--space-3)",
-        }}
-      >
-        <Note>
-          {candidate.courseCode} ({candidate.courseName}) is the student's only
-          remaining failed course. If it cannot be placed in a next term,
-          request an exit exam.
-        </Note>
-        <Button variant="primary" icon="file" onClick={() => open("request")}>
-          Request exit exam
-        </Button>
-      </div>
-    );
-  } else {
-    body = (
-      <div className="ot-col">
-        <div
-          className="ot-row"
-          style={{ gap: "var(--space-2)", flexWrap: "wrap" }}
-        >
-          <Tag>{request.courseCode}</Tag>
-          <Tag>{request.status}</Tag>
+    body =
+      isAdvisor && candidate ? (
+        <div className="m10-xe__empty">
+          <p className="m10-xe__text">
+            {candidate.courseCode} ({candidate.courseName}) is the student's only remaining failed course. If it cannot
+            be placed in a next term, request an exit exam.
+          </p>
+          <Button variant="primary" icon="file" onClick={() => open("request")}>
+            Request exit exam
+          </Button>
         </div>
-        {request.reason && (
-          <Note>
-            {reasonLabel(request.reasonType) && (
-              <strong>{reasonLabel(request.reasonType)}. </strong>
-            )}
-            {request.reason}
-          </Note>
-        )}
-        {request.coordinatorNotes && (
-          <Note>
-            <strong>Coordinator's response: </strong>
-            {request.coordinatorNotes}
-          </Note>
-        )}
+      ) : (
+        <p className="m10-xe__text is-muted">No exit-exam request.</p>
+      );
+  } else {
+    const tone = TONE[request.status] ?? "neutral";
+    body = (
+      <>
+        <div className="m10-xe__status">
+          <span className={`m10-xe__icon is-${tone}`}>
+            <Icon name={ICON[request.status] ?? "clock"} size={18} />
+          </span>
+          <strong className={`m10-xe__word is-${tone}`}>{request.status}</strong>
+          <Tag>{request.courseCode}</Tag>
+        </div>
+        <div className="m10-xe__cols">
+          <div>
+            <span className="m10-xe__label">Coordinator's response</span>
+            <p className="m10-xe__text">
+              {request.coordinatorNotes || (request.status === "Pending" ? "Waiting for the Coordinator." : "No note.")}
+            </p>
+          </div>
+          <div>
+            <span className="m10-xe__label">Advisor's suggestion</span>
+            <p className="m10-xe__text is-small">
+              {reasonLabel(request.reasonType) && <b>{reasonLabel(request.reasonType)}. </b>}
+              {request.reason || "No explanation."}
+            </p>
+          </div>
+        </div>
         {request.status === "Approved" && (
-          <Note>
-            {request.courseCode} can stay unassigned in the graduation plan: it
-            is covered by the exit exam.
-          </Note>
+          <p className="m10-xe__hint">
+            {request.courseCode} can stay unassigned in the graduation plan: it is covered by the exit exam.
+          </p>
         )}
         {request.status === "Rejected" && isAdvisor && (
-          <Note>
-            Place {request.courseCode} in a valid term before submitting the
-            graduation plan.
-          </Note>
+          <p className="m10-xe__hint">Place {request.courseCode} in a valid term before submitting the graduation plan.</p>
         )}
         {request.status === "Pending" && isCoordinator && (
           <div className="ot-row" style={{ gap: "var(--space-2)" }}>
-            <Button
-              variant="primary"
-              icon="check"
-              onClick={() => open("Approved")}
-            >
+            <Button variant="primary" icon="check" onClick={() => open("Approved")}>
               Approve
             </Button>
             <Button variant="danger" icon="x" onClick={() => open("Rejected")}>
@@ -178,16 +169,16 @@ export default function ExitExamCard({ studentId }) {
             </Button>
           </div>
         )}
-      </div>
+      </>
     );
   }
 
   return (
     <>
-      <Card>
-        <div style={{ fontWeight: 700, marginBottom: 8 }}>Exit exam</div>
+      <section className="m10-xe" aria-label="Exit exam">
+        <span className="m10-gp__label">Exit exam</span>
         {body}
-      </Card>
+      </section>
 
       <Modal
         open={modal !== null}

@@ -228,3 +228,76 @@
   .m10-x-row--plain .m10-x-row__hours { display: block; }
   .m10-x-headline { align-items: flex-start; }
 }
+
+/* staff view of one student's academic history: one sheet with the header, the tabs and the open tab */
+.m10-s-sheet { display: flex; flex-direction: column; gap: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); padding: var(--space-5) var(--space-6) var(--space-6); }
+.m10-s-sheet .ot-backhead { margin: 0; padding: 0 0 var(--space-4); border-bottom: 1px solid var(--border); }
+.m10-s-stats { display: flex; align-items: center; gap: var(--space-5); }
+.m10-s-stat { display: flex; flex-direction: column; gap: 2px; }
+.m10-s-stat + .m10-s-stat { padding-left: var(--space-5); border-left: 1px solid var(--border); }
+.m10-s-stat span { font: 700 10px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m10-s-stat strong { font: 600 17px var(--font-sans); color: var(--text); }
+.m10-s-view { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.m10-s-tabs { margin-left: -6px; }
+.m10-s-body { min-width: 0; }
+.m10-s-body > .ot-card { border: 0; box-shadow: none; padding: 0; background: none; }
+.m10-s-sec { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.m10-s-h2 { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m10-x-sec--flat { padding-left: 0; border-left: 0; }
+.m10-s-total { display: flex; justify-content: flex-end; gap: var(--space-6); padding-top: var(--space-3); border-top: 1.5px solid var(--text); }
+.m10-s-total span { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.m10-s-total small { font: 700 10px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m10-s-total b { font: 600 15px var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; }
+.m10-s-total b.m10-x-warn { color: #B7791F; }
+.m10-s-band th { text-align: left; padding: 8px 12px; background: var(--surface-alt); font: 700 12px var(--font-sans); color: var(--text); }
+@media (max-width: 720px) {
+  .m10-s-sheet { padding: var(--space-4); }
+  .m10-s-stats { flex-wrap: wrap; gap: var(--space-3); }
+}
+/* graduation plan road + exit exam (staff Academic history, last tab) */
+.m10-gp { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.m10-gp__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.m10-gp__top-right { display: inline-flex; align-items: center; gap: var(--space-3); }
+.m10-gp__label { font: 700 10px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m10-gp__scroll { overflow-x: auto; padding-bottom: var(--space-2); }
+.m10-gp__road { display: grid; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; min-width: min-content; }
+.m10-gp__step { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.m10-gp__step > strong { font: 600 14px var(--font-sans); color: var(--text); }
+.m10-gp__term { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.m10-gp__term span { font: 400 12px var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.m10-gp__note { font: 400 12px/1.4 var(--font-sans); color: var(--muted); }
+.m10-gp__head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.m10-gp__head::after { content: ""; flex: 1; height: 2px; background: var(--border); }
+.m10-gp__step.is-end .m10-gp__head::after { display: none; }
+.m10-gp__step.is-now .m10-gp__head::after { background: var(--primary); }
+.m10-gp__dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--primary); background: var(--surface); color: var(--primary); font: 600 13px var(--font-sans); }
+.m10-gp__dot.is-done { background: var(--primary); color: var(--surface); }
+.m10-gp__dot.is-end { border-color: var(--border); color: var(--muted); }
+.m10-gp__step.tone-2 .m10-gp__dot { border-color: var(--info); color: var(--info); }
+.m10-gp__chips { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.m10-gp__chip { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 10px; font: 400 11px var(--font-sans); background: var(--accent-soft); color: var(--text); }
+.m10-gp__chip b { font: 700 11px var(--font-sans); color: var(--nav-active-text); }
+.m10-gp__chip span { color: var(--muted); }
+.m10-gp__step.tone-1 .m10-gp__chip { background: var(--success-bg); }
+.m10-gp__step.tone-2 .m10-gp__chip { background: var(--info-bg); }
+.m10-gp__step.tone-2 .m10-gp__chip b { color: var(--info); }
+
+.m10-xe { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.m10-xe__status { display: flex; align-items: center; gap: var(--space-3); }
+.m10-xe__icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; }
+.m10-xe__icon.is-danger { background: var(--danger-bg); color: var(--danger); }
+.m10-xe__icon.is-success { background: var(--success-bg); color: var(--success); }
+.m10-xe__icon.is-warning { background: var(--warning-bg); color: var(--warning); }
+.m10-xe__word { font: 700 26px/1 var(--font-sans); letter-spacing: -.02em; }
+.m10-xe__word.is-danger { color: var(--danger); }
+.m10-xe__word.is-success { color: var(--success); }
+.m10-xe__word.is-warning { color: var(--warning); }
+.m10-xe__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.m10-xe__label { display: block; margin-bottom: 4px; font: 600 12px var(--font-sans); color: var(--text); }
+.m10-xe__text { margin: 0; font: 400 15px/1.45 var(--font-sans); color: var(--text); }
+.m10-xe__text.is-small { font-size: 13px; color: var(--muted); }
+.m10-xe__text.is-small b { color: var(--text); }
+.m10-xe__text.is-muted { color: var(--muted); font-size: 14px; }
+.m10-xe__hint { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-xe__empty { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+@media (max-width: 720px) { .m10-xe__cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); } }

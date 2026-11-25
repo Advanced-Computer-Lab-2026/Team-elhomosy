@@ -65,6 +65,9 @@ export default function BachelorProjectControl({
     }
   };
 
+  // not eligible yet: nothing to do here, so no box (the reasons are not repeated)
+  if (!bachelorEligible) return null;
+
   let body;
   if (!bachelorEligible) {
     body = (
