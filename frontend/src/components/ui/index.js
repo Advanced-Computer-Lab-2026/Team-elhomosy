@@ -33,6 +33,7 @@ export { default as DataTable, NameCell } from "./DataTable";
 export { default as Pagination } from "./Pagination";
 
 export { default as PageHeader } from "./PageHeader";
+export { default as BackLink, useBackHref, useSavedParent } from "./BackLink";
 export { default as FlowSteps } from "./FlowSteps";
 export { default as Sidebar } from "./Sidebar";
 export { default as AppShell } from "./AppShell";

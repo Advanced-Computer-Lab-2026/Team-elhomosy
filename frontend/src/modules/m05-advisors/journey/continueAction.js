@@ -31,11 +31,11 @@ export const isAdvisorsTurn = (student, schedule) => !schedule || /^advisor must
 /**
  * The Advising students list's "Your next step": an action ONLY when the next step belongs to the viewer
  * (an Advisor: their own students; the Coordinator: any student). Everything else: null (an empty cell).
- * -> { label, to? , create? (start the draft first), assign? (Coordinator: assign an advisor) } | { needsAdvisor } | null
+ * -> { label, to? , create? (start the draft first), assign? (Coordinator: assign an advisor) } | null
  */
 export function viewerNextStep({ student, schedule, draft, userId, role }) {
   const links = scheduleStepLinks({ studentId: student._id });
-  if (!student.advisor) return role === 'coordinator' ? { label: 'Assign advisor', assign: true } : { needsAdvisor: true };
+  if (!student.advisor) return role === 'coordinator' ? { label: 'Assign advisor', assign: true } : null; // an advisor: nothing to do
   if (role === 'advisor' && student.advisor._id !== userId) return null; // another advisor's student
   const status = student.workflow?.status ?? '';
   if (status === 'Change Request Pending') {

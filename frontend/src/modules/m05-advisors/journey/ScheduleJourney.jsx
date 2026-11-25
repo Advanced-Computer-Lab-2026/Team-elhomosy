@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, ConfirmDialog, Icon, Modal, PageHeader, useToast } from '../../../components/ui';
-import PreferencesView from '../../m08-templates/components/PreferencesView';
+import { Alert, BackLink, Button, ConfirmDialog, Icon, PageHeader, useToast } from '../../../components/ui';
+import PreferencesModal from '../components/PreferencesModal';
 import { rankedKinds } from '../../m08-templates/preferences';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
@@ -35,6 +35,8 @@ export default function ScheduleJourney() {
   const [error, setError] = useState('');
   const navigate = useNavigate();
   const toast = useToast();
+  // the view-only redirect runs once per student, even when React StrictMode runs the load effect twice
+  const redirectedFor = useRef(null);
 
   const load = useCallback(
     () =>
@@ -44,9 +46,12 @@ export default function ScheduleJourney() {
           setError('');
         })
         .catch((err) => {
-          // another advisor's student: back to their page, view only (no "not allowed" page)
+          // an advisor who can't edit this schedule (an unassigned student, or another advisor's): back to the
+          // student's page, view only (no "not allowed" page). replace: Back doesn't return to this blocked URL.
           if (err?.response?.status === 403 && user?.role === 'advisor') {
-            toast('You can view this student but not edit their schedule.', { tone: 'info', icon: 'info' });
+            if (redirectedFor.current === id) return;
+            redirectedFor.current = id;
+            toast('You can view this student but not edit their schedule.', { tone: 'info', icon: 'info', id: 'schedule-view-only' });
             navigate(`/advising-students/${id}`, { replace: true });
             return;
           }
@@ -108,11 +113,7 @@ export default function ScheduleJourney() {
 
   if (here === -1) return <Navigate replace to={`/advising-students/${id}/schedule/courses`} />;
 
-  const back = (
-    <Link to="/advising-students" className="m05-jr-back">
-      ← Advising students
-    </Link>
-  );
+  const back = <BackLink to="/advising-students" label="Advising students" />;
 
   if (error && !data) {
     return (
@@ -124,7 +125,7 @@ export default function ScheduleJourney() {
           <Button size="sm" variant="secondary" onClick={load}>
             Try again
           </Button>{' '}
-          <Button size="sm" variant="ghost" as={Link} to={isCoordinator ? `/students/${id}` : `/advising-students/${id}`}>
+          <Button size="sm" variant="ghost" as={Link} to={`/advising-students/${id}`}>
             Student profile
           </Button>
         </Alert>
@@ -206,20 +207,7 @@ export default function ScheduleJourney() {
       {content}
       </EditGuardContext.Provider>
 
-      <Modal
-        open={prefsOpen}
-        onClose={() => setPrefsOpen(false)}
-        icon="sliders"
-        title={`${student.fullName}'s preferences`}
-        description={
-          data.preferences?.updatedAt
-            ? `Submitted ${new Date(data.preferences.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · most important first`
-            : undefined
-        }
-        width={560}
-      >
-        <PreferencesView preferences={data.preferences ?? null} />
-      </Modal>
+      <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} name={student.fullName} preferences={data.preferences ?? null} />
 
       <ConfirmDialog
         open={askEdit}

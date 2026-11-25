@@ -119,6 +119,11 @@ function chainFrom(from) {
   return chain;
 }
 
+/** The URL (filters kept) of the page at `pathname` among the pages this one was opened through, or null (BackLink). */
+export function originAt(from, pathname) {
+  return chainFrom(from).find((o) => pathOf(o.to) === pathname)?.to ?? null;
+}
+
 /**
  * The breadcrumbs a page shows, given the ones it asks for and where the user came from (and where that page came
  * from, and so on):

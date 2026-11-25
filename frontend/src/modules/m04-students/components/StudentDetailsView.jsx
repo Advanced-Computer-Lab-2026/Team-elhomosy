@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader, Icon, Button, Card, CardHeader, Badge, DataTable, EmptyState, Alert, Spinner, Modal } from '../../../components/ui';
+import { PageHeader, BackLink, Icon, Button, Card, CardHeader, Badge, DataTable, EmptyState, Alert, Spinner, Modal } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import { ASSIGNMENT_ACTION_LABELS, formatDate } from '../../m05-advisors/utils';
@@ -76,14 +76,15 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
       alive = false;
     };
   }, [advisingId, academicStanding, semester]);
-  const crumbs = [list, { label: student?.fullName ?? 'Student' }];
+  const back = <BackLink to={list.to} label={list.label} />; // level 1: back to the list, with its filters
 
   if (error) {
     return (
-      <>
-        <PageHeader title="Student" breadcrumbs={crumbs} />
+      <div className="m04-details">
+        {back}
+        <PageHeader title="Student" />
         <Alert tone="danger">{error}</Alert>
-      </>
+      </div>
     );
   }
   if (!student) return <Spinner />;
@@ -129,7 +130,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
   if (!isAdvising) {
     return (
       <div className="m04-details">
-        <StudentProfileCard student={student} breadcrumbs={crumbs} />
+        <StudentProfileCard student={student} back={back} />
         <StudentNextStep next={next} workflow={wf} />
         <StudentScheduleCard student={student} compact />
       </div>
@@ -154,7 +155,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
       <div className="m04-details">
         <StudentProfileCard
           student={student}
-          breadcrumbs={crumbs}
+          back={back}
           actions={
             adminView ? null : (
             <>
@@ -267,9 +268,9 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
 
   return (
     <div className="m04-details">
+      {back}
       <StudentDetailsHeader
         student={student}
-        breadcrumbs={crumbs}
         actions={
           <>
             {isCoordinator && isAdvising && (

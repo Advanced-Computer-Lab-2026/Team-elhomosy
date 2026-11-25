@@ -1,0 +1,6 @@
+/* PreferencesModal: a long list scrolls inside the pop-up (the page behind never scrolls) */
+.m05-prefs-body {
+  max-height: 70vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

@@ -237,7 +237,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
       setSaving(true);
       await saveDraftSchedule(studentId, term._id);
       toast('Draft saved. You can continue it later.');
-      navigate(isCoordinator ? `/students/${studentId}` : `/advising-students/${studentId}`);
+      navigate(`/advising-students/${studentId}`, { replace: true }); // the student's page; Back can't reopen the saved step
     } catch (err) {
       setSaveError(errorMessage(err));
     } finally {

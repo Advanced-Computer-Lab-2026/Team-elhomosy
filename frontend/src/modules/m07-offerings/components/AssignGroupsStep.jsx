@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Alert, Button, Icon, useToast } from '../../../components/ui';
 import { saveDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
 import { errorMessage } from '../../../api/client';
@@ -80,7 +80,7 @@ function Skeleton() {
   );
 }
 
-export default function AssignGroupsStep({ scheduleId, reload, links, data, studentId, isCoordinator }) {
+export default function AssignGroupsStep({ scheduleId, reload, links, data, studentId }) {
   const navigate = useNavigate();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
@@ -92,7 +92,7 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
     try {
       await saveDraftSchedule(studentId, data?.term?._id);
       toast('Draft saved. You can continue it later.');
-      navigate(isCoordinator ? `/students/${studentId}` : `/advising-students/${studentId}`);
+      navigate(`/advising-students/${studentId}`, { replace: true }); // the student's page; Back can't reopen the saved step
     } catch (err) {
       setSaveError(errorMessage(err));
     } finally {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader, SearchBar, FilterBar, DataTable, Pagination, EmptyState, Button, Alert, Tabs } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
@@ -41,6 +41,8 @@ const TAB_IDS = ['all', WAIT.YOU, WAIT.ADVISOR, WAIT.STUDENT, WAIT.DONE];
  */
 export default function StudentsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromHere = { from: location.pathname + location.search }; // a child's BackLink returns to this list as it is
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
   const [params, setParams] = useSearchParams();
@@ -175,7 +177,7 @@ export default function StudentsPage() {
           {a.label}
         </Button>
       ) : (
-        <Button size="sm" variant={a.primary ? 'primary' : 'secondary'} className="m04-action" as={Link} to={a.to}>
+        <Button size="sm" variant={a.primary ? 'primary' : 'secondary'} className="m04-action" as={Link} to={a.to} state={fromHere}>
           {a.label}
         </Button>
       );
@@ -212,7 +214,7 @@ export default function StudentsPage() {
           loading={loading}
           rows={data.items}
           // An advising student opens the same advising details page Advisors use (Coordinator only; the Admin keeps /students/:id)
-          onRowClick={(s) => navigate(s.studentType === 'advising' && user?.role === 'coordinator' ? `/advising-students/${s._id}` : `/students/${s._id}`)}
+          onRowClick={(s) => navigate(s.studentType === 'advising' && user?.role === 'coordinator' ? `/advising-students/${s._id}` : `/students/${s._id}`, { state: fromHere })}
           rowClassName={(s) => (s.isActive === false ? 'm04-row--off' : '')}
           columns={[
             { key: 'name', header: 'Student', render: (s) => <StudentNameCell name={s.fullName} email={s.email} active={s.isActive !== false} /> },

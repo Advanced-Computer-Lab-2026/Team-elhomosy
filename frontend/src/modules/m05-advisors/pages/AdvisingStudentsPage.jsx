@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ActiveChips, Alert, Avatar, Button, DataTable, EmptyState, FilterButton, Icon, PageHeader, Pagination, SearchBar, SegmentedControl, StatusBadge, useToast } from '../../../components/ui';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ActiveChips, Alert, Avatar, Button, DataTable, EmptyState, FilterButton, PageHeader, Pagination, SearchBar, SegmentedControl, StatusBadge, useToast } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { MAJORS, ADVISING_REASON_LABELS, ADVISING_WORKFLOW_STATUSES, PENDING_REQUEST_TYPE_LABELS } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
@@ -62,6 +62,8 @@ export default function AdvisingStudentsPage() {
 const listParam = (params, key) => (params.get(key) ? params.get(key).split(',') : []);
 
 function AdvisingStudentsList() {
+  const location = useLocation();
+  const fromHere = { from: location.pathname + location.search }; // a child's BackLink returns to this list as it is
   const navigate = useNavigate();
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -172,7 +174,7 @@ function AdvisingStudentsList() {
     try {
       await createDraftSchedule(s._id);
       toast(`${s.fullName}'s draft started`);
-      navigate(s.next.to);
+      navigate(s.next.to, { state: fromHere });
     } catch (err) {
       toast(errorMessage(err), { tone: 'danger' });
       setStarting(null);
@@ -184,14 +186,6 @@ function AdvisingStudentsList() {
   const nextStepCell = (s) => {
     const n = s.next;
     if (!n) return null;
-    if (n.needsAdvisor) {
-      return (
-        <span className="m05-as-needs" title="The coordinator assigns advisors">
-          <Icon name="info" size={14} />
-          Needs an advisor
-        </span>
-      );
-    }
     const label = n.label;
     if (n.assign) {
       return (
@@ -208,11 +202,23 @@ function AdvisingStudentsList() {
       );
     }
     return (
-      <Link className="m05-as-next" to={n.to} {...stop}>
+      <Link className="m05-as-next" to={n.to} state={fromHere} {...stop}>
         {label}
       </Link>
     );
   };
+
+  // ------------------------------------------------------------ the Advisor: "You" (the viewer's own), "Unassigned" (orange text), or the name
+  const advisorOf = (s) =>
+    !s.advisor ? (
+      <span className="m05-as-adv m05-as-adv--none">Unassigned</span>
+    ) : s.advisor._id === user?._id ? (
+      <strong className="m05-as-adv">You</strong>
+    ) : (
+      <span className="m05-as-adv" title={s.advisor.fullName}>
+        {s.advisor.fullName}
+      </span>
+    );
 
   // ------------------------------------------------------------ columns
   const columns = [
@@ -229,11 +235,14 @@ function AdvisingStudentsList() {
             <span className="m05-as-who__mail" title={s.email}>
               {s.email}
             </span>
+            {/* phones: the Advisor goes under the name (its column is hidden there) */}
+            <span className="m05-as-who__adv">{advisorOf(s)}</span>
           </span>
         </span>
       ),
     },
     { key: 'studentId', header: 'ID', render: (s) => <span className="ot-mono m05-as-id">{s.studentId}</span> },
+    { key: 'advisor', header: 'Advisor', render: advisorOf },
     {
       key: 'status',
       header: 'Workflow status',
@@ -346,7 +355,7 @@ function AdvisingStudentsList() {
               caption="Advising students"
               rows={pageRows}
               roomy
-              onRowClick={(s) => navigate(`/advising-students/${s._id}`)}
+              onRowClick={(s) => navigate(`/advising-students/${s._id}`, { state: fromHere })}
               columns={columns}
               empty={empty}
             />

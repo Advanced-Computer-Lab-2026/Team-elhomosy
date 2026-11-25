@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert, Button, DataTable, Drawer, EmptyState, Icon, Modal, PageHeader, StatusBadge, useToast } from '../../../components/ui';
+import { Alert, BackLink, useSavedParent, Button, DataTable, EmptyState, Icon, Modal, PageHeader, StatusBadge, useToast } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
@@ -13,7 +13,7 @@ import { createDraftSchedule, fetchDraftSchedule } from '../../m06-catalogue/dra
 import StudentScheduleSteps from '../../m09-schedules/components/StudentScheduleSteps';
 import { fetchStudentPreferences } from '../../m08-templates/api';
 import { rankedKinds } from '../../m08-templates/preferences';
-import PreferencesView from '../../m08-templates/components/PreferencesView';
+import PreferencesModal from './PreferencesModal';
 import { continueAction } from '../journey/continueAction';
 import { ASSIGNMENT_ACTION_LABELS, formatDate, majorLabel, reasonLabel } from '../utils';
 import AssignAdvisorModal from './AssignAdvisorModal';
@@ -28,7 +28,7 @@ import '../advising-student.css';
  * student's processing history (req 123).
  *   header  "Advising students ›" · name · status · On probation · "Updated …" · (Reassign advisor) · Academic history
  *   card    the schedule box (blocking step or where the schedule is, the student's steps, ONE Continue button with the
- *           same rule as the Advising students list), "Student" (the email is a link; Preferences, req 58, in a drawer)
+ *           same rule as the Advising students list), "Student" (the email is a link; Preferences, req 58, in a pop-up)
  *           and "Academic standing" lists, the week
  * Same data as before: the student + advisor history (req 53), eligibility (Module 10, req 59), the schedule (req 31),
  * the draft (only the student's own advisor may read it), the preferences (req 58).
@@ -55,6 +55,9 @@ function scheduleTextOf(student, { hasSchedule, mine }) {
   let explain = '';
   if (/slot-change request/i.test(step)) explain = `${name}'s schedule stays on hold until ${who} ${mine ? 'accept or reject' : 'accepts or rejects'} the request.`;
   else if (/mark (the schedule|it) ready/i.test(step)) explain = `${name} can't review the schedule until ${who} ${mine ? 'mark' : 'marks'} it ready.`;
+  else if (/choose the courses/i.test(step)) explain = mine ? `Choose ${name}'s courses to start the draft.` : `${Who} still has to choose ${name}'s courses.`;
+  else if (/choose the groups/i.test(step)) explain = mine ? 'Choose a group for every course so the draft can be marked ready.' : `${Who} still has to choose the groups.`;
+  else if (/^advisor must fix/i.test(step)) explain = mine ? 'Fix the issues listed on the review step so the draft can be marked ready.' : `${Who} still has to fix the draft's issues.`;
   else if (/finish the draft|choose/i.test(step)) explain = mine ? 'Choose the remaining courses and groups so the draft can be marked ready.' : `${Who} still has to choose the remaining courses and groups.`;
   else if (/create the draft/i.test(step)) explain = `${name} has no schedule until ${who} ${mine ? 'create' : 'creates'} the draft.`;
   else if (/^student /i.test(step)) explain = `${name} is checking the schedule and may ask for slot changes.`;
@@ -113,6 +116,7 @@ function Skeleton() {
 
 export default function AdvisingStudentView({ id }) {
   const { user } = useAuth();
+  const fromAllStudents = Boolean(useSavedParent('/students')) && user?.role === 'coordinator';
   const [data, setData] = useState(null);
   const [error, setError] = useState(null); // { message, notFound }
   const [eligibility, setEligibility] = useState(null);
@@ -193,11 +197,8 @@ export default function AdvisingStudentView({ id }) {
     };
   }, [sid]);
 
-  const back = (
-    <Link to="/advising-students" className="m05-sd-back">
-      Advising students ›
-    </Link>
-  );
+  // Level 1: back to the list it was opened from: "All students" (the Coordinator's row click there), else "Advising students"
+  const back = fromAllStudents ? <BackLink to="/students" label="All students" /> : <BackLink to="/advising-students" label="Advising students" />;
 
   if (error) {
     return (
@@ -257,13 +258,6 @@ export default function AdvisingStudentView({ id }) {
         Assign advisor
       </Button>
     );
-  } else if (!student.advisor) {
-    boxButton = (
-      <span className="m05-sd-needs" title="The coordinator assigns advisors">
-        <Icon name="info" size={15} />
-        Needs an advisor
-      </span>
-    );
   } else if (canEdit && draft !== undefined) {
     if (next.create) {
       boxButton = (
@@ -305,8 +299,15 @@ export default function AdvisingStudentView({ id }) {
     }
   }
   const prefCount = prefs?.preferences ? rankedKinds(prefs.preferences).length : 0;
-  // another advisor's student: view only (no steps, no button)
-  const viewOnly = user?.role === 'advisor' && Boolean(student.advisor) && !mine;
+  // An advisor who can't edit this schedule (an unassigned student, or another advisor's): view only, so no steps and
+  // no button, just one line saying who can
+  const viewOnly = user?.role === 'advisor' && !mine;
+  // ONE sentence for a view-only viewer (it replaces the usual explanation under the blocking step)
+  const viewOnlyLine = !viewOnly
+    ? null
+    : student.advisor
+      ? `${student.advisor.fullName} is ${firstName(student)}'s advisor, so only they or a coordinator can work on this schedule.`
+      : `No one can work on ${firstName(student)}'s schedule until the coordinator assigns an advisor.`;
 
   // the current advisor's latest assignment, from the history (req 14)
   const history = data.advisorHistory ?? [];
@@ -348,7 +349,7 @@ export default function AdvisingStudentView({ id }) {
             <Button
               icon="grad"
               as={Link}
-              to={isCoordinator ? `/students/${student._id}/academic-history` : `/advising-students/${student._id}/academic-history?from=advising-students`}
+              to={/* its BackLink returns here, for both roles */ `/advising-students/${student._id}/academic-history`}
             >
               Academic history
             </Button>
@@ -361,9 +362,11 @@ export default function AdvisingStudentView({ id }) {
           <div className="m05-sd-block__text">
             <span className="m05-sd-block__label">{box.label}</span>
             <strong className="m05-sd-block__step">{box.line}</strong>
-            {box.explain && <span className="m05-sd-muted">{box.explain}</span>}
-            {/* another advisor's student: the one sentence above already names who acts; only when it doesn't, say whose student it is */}
-            {viewOnly && !box.explain && <span className="m05-sd-muted">{`${student.advisor.fullName}'s student.`}</span>}
+            {viewOnlyLine ? (
+              <span className="m05-sd-muted">{viewOnlyLine}</span>
+            ) : (
+              box.explain && <span className="m05-sd-muted">{box.explain}</span>
+            )}
             {!viewOnly && (
               <StudentScheduleSteps
                 compact
@@ -474,14 +477,7 @@ export default function AdvisingStudentView({ id }) {
         </section>
       </section>
 
-      <Drawer
-        open={prefsOpen}
-        onClose={() => setPrefsOpen(false)}
-        title={`${firstName(student)}'s preferences`}
-        description={prefs?.preferences?.updatedAt ? `Submitted ${formatDate(prefs.preferences.updatedAt)} · most important first` : undefined}
-      >
-        <PreferencesView preferences={prefs?.preferences ?? null} />
-      </Drawer>
+      <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} name={student.fullName} preferences={prefs?.preferences ?? null} />
 
       {/* Req 123: this student's processing and reopening history (Coordinator) */}
       {isCoordinator && <StudentActivityHistory studentId={student._id} />}

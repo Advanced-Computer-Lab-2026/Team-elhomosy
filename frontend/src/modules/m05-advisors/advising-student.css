@@ -5,20 +5,6 @@
   gap: var(--space-3);
   min-width: 0;
 }
-.m05-sd-back {
-  align-self: flex-start;
-  font: 500 13px var(--font-sans);
-  color: var(--muted);
-  text-decoration: none;
-}
-.m05-sd-back:hover {
-  color: var(--text);
-}
-.m05-sd-back:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
 .m05-sd-muted {
   font: 400 14px var(--font-sans);
   color: var(--muted);
@@ -256,14 +242,6 @@
 }
 .m05-sd-viewonly {
   font-size: 13px;
-}
-.m05-sd-needs {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: 500 14px var(--font-sans);
-  color: var(--muted);
 }
 
 /* the email is a link (opens a new mail) */

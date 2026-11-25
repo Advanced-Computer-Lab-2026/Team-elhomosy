@@ -31,7 +31,7 @@ import { ExtraHoursRequest, EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES } from '../sr
 import { FinancialRecord, SETTLEMENT_OPTIONS, PAYMENT_METHODS, FINANCIAL_STATUSES } from '../src/models/FinancialRecord.js';
 import { SchedulingPreference } from '../src/models/SchedulingPreference.js';
 import { DAYS, GUC_SLOTS, PROBATION_GPA, PENDING_REQUEST_TYPES } from '../src/constants/enums.js';
-import { validateSchedule, WORKFLOW } from '../src/services/m09-schedule-rules.js';
+import { validateSchedule, draftBlockingStep, WORKFLOW } from '../src/services/m09-schedule-rules.js';
 import { syncSlotChangeWorkflow } from '../src/services/slotChangeWorkflow.js';
 import { sessionsOverlap } from '../src/services/offeringRules.js';
 import { logActivity } from '../src/utils/activity.js';
@@ -72,18 +72,22 @@ const TEMPLATES = [
   ['DMET', 3, 1], ['DMET', 3, 2], ['DMET', 5, 1], ['DMET', 7, 1], ['DMET', 7, 2], ['DMET', 7, 3],
 ].map(([major, semester, groupNumber, draft]) => ({ major, semester, groupNumber, published: !draft }));
 
-// 4. normal students: 6 more per major + semester, 4 of them in a group (~70%), 2 without one
+// 4. normal students: each cohort that has a template is topped up to COHORT_SIZE students (main seed + demo), ~70%
+//    of them in a study group (spread over ALL the cohort's groups: the least-filled first), ~30% without one
 const FIRST = ['Youssef', 'Mariam', 'Omar', 'Nour', 'Ahmed', 'Hana', 'Mohamed', 'Laila', 'Khaled', 'Salma', 'Mostafa', 'Farah', 'Amr', 'Rana', 'Tarek', 'Malak', 'Hassan', 'Jana', 'Karim', 'Habiba', 'Ali', 'Dina', 'Ziad', 'Yasmin', 'Seif', 'Nadine', 'Adham', 'Reem', 'Marwan', 'Aya', 'Hossam', 'Rawan', 'Sherif', 'Menna', 'Ibrahim', 'Nada'];
 const LAST = ['Abdelaziz', 'Elsayed', 'Fathy', 'Gaber', 'Hamdy', 'Ismail', 'Lotfy', 'Mahmoud', 'Nasr', 'Ragab', 'Shaker', 'Soliman', 'Tawfik', 'Zaki', 'Badawy', 'Darwish', 'Emam', 'Farouk'];
 const COMBOS = [['CS', 3], ['CS', 5], ['CS', 7], ['DMET', 3], ['DMET', 5], ['DMET', 7]];
 const ID_PREFIX = { 3: '64', 5: '61', 7: '58', 9: '55' };
-const DEMO_NORMAL = COMBOS.flatMap(([major, semester], c) =>
-  Array.from({ length: 6 }, (_, i) => {
-    const n = c * 6 + i;
-    const fullName = `${FIRST[n % FIRST.length]} ${LAST[(n * 7 + c) % LAST.length]}`;
-    return { fullName, studentId: `${ID_PREFIX[semester]}-${17100 + n}`, major, semester, inGroup: i < 4, gpa: Number((1.3 + ((n * 37) % 20) / 10).toFixed(2)) };
-  })
-);
+const COHORT_SIZE = { '3CS': 9, '5CS': 9, '7CS': 10, '3DMET': 9, '5DMET': 9, '7DMET': 9 };
+const IN_GROUP_SHARE = 0.7;
+const MAX_PER_COHORT = 10; // demo IDs: <prefix>-171cc (c = cohort, i = 0..9), names unique across all of them
+const DEMO_ID = /-171\d\d$/;
+/** The i-th demo student of cohort c (deterministic: same name and ID on every run). */
+function demoNormal([major, semester], c, i) {
+  const n = c * MAX_PER_COHORT + i;
+  const fullName = `${FIRST[n % FIRST.length]} ${LAST[(n * 7 + c) % LAST.length]}`;
+  return { fullName, studentId: `${ID_PREFIX[semester]}-${17100 + n}`, major, semester, gpa: Number((1.3 + ((n * 37) % 20) / 10).toFixed(2)) };
+}
 
 // 5. advisors (the 5 from the main seed + one new one)
 const ADVISORS = ['Dr. Heba Youssef', 'Dr. Ahmed Mansour', 'Dr. Omar Sherif', 'Dr. Mariam Khaled', 'Dr. Karim Adel', 'Dr. Nadia Fawzy'];
@@ -92,9 +96,9 @@ const ADVISORS = ['Dr. Heba Youssef', 'Dr. Ahmed Mansour', 'Dr. Omar Sherif', 'D
 //    course retaken as mandatory). failed = failed / unattended courses in their history (Spring 2025/2026).
 const DEMO_ADVISING = [
   // ---- Dr. Ahmed Mansour
-  { fullName: 'Yassin Abdelhamid', studentId: '61-18201', major: 'CS', semester: 5, gpa: 2.4, reasons: ['transfer'], advisor: 'Dr. Ahmed Mansour', plan: 'not_started', prefs: true },
-  { fullName: 'Nourhan Ezzat', studentId: '58-18202', major: 'CS', semester: 7, gpa: 3.85, reasons: ['probation'], advisor: 'Dr. Ahmed Mansour', plan: 'draft_complete', failed: [['CSEN 301', 'failed']], courses: ['!CSEN 301', 'CSEN 701', 'CSEN 703', 'DMET 502'], note: 'exactly at the 21 h limit (probation)' },
-  { fullName: 'Khaled Ragheb', studentId: '61-18203', major: 'CS', semester: 5, gpa: 2.1, reasons: ['more_than_two_failed'], advisor: 'Dr. Ahmed Mansour', plan: 'change_pending', failed: [['MATH 401', 'failed'], ['CSEN 401', 'failed'], ['ELCT 401', 'unattended']], courses: ['CSEN 501', 'MATH 501'], prefs: true },
+  { fullName: 'Yassin Abdelhamid', studentId: '61-18201', major: 'CS', semester: 5, gpa: 2.4, reasons: ['transfer'], advisor: 'Dr. Heba Youssef', plan: 'not_started', prefs: true },
+  { fullName: 'Nourhan Ezzat', studentId: '58-18202', major: 'CS', semester: 7, gpa: 3.85, reasons: ['probation'], advisor: 'Dr. Ahmed Mansour', plan: 'draft_complete', failed: [['ELCT 301', 'failed']], courses: ['!ELCT 301', 'CSEN 701', 'CSEN 703', 'DMET 502'], note: 'exactly at the 21 h limit (probation)' },
+  { fullName: 'Khaled Ragheb', studentId: '61-18203', major: 'CS', semester: 5, gpa: 2.1, reasons: ['more_than_two_failed'], advisor: 'Dr. Karim Adel', plan: 'change_pending', failed: [['MATH 401', 'failed'], ['CSEN 401', 'failed'], ['ELCT 401', 'unattended']], courses: ['CSEN 501', 'MATH 501'], prefs: true },
   // ---- Dr. Mariam Khaled
   { fullName: 'Hagar Mansour', studentId: '64-18204', major: 'UNDECLARED', semester: 3, gpa: 2.6, reasons: ['undeclared_major'], advisor: 'Dr. Mariam Khaled', plan: 'draft_empty', prefs: true },
   { fullName: 'Bassel Ghoneim', studentId: '61-18205', major: 'DMET', semester: 5, gpa: 2.0, reasons: ['transfer'], advisor: 'Dr. Mariam Khaled', plan: 'ready', courses: ['CSEN 501', 'MATH 501', 'DMET 502'], eh: 'approved' },
@@ -110,11 +114,12 @@ const DEMO_ADVISING = [
   // ---- Dr. Karim Adel
   { fullName: 'Ahmed Zaghloul', studentId: '61-18213', major: 'CS', semester: 5, gpa: 2.8, reasons: ['more_than_two_failed'], advisor: 'Dr. Karim Adel', plan: 'draft_missing', failed: [['CSEN 301', 'failed'], ['MATH 401', 'failed'], ['ELCT 401', 'failed']], courses: ['!CSEN 301', 'CSEN 501', 'MATH 501'], removal: [['CSEN 301', 'Pending']], prefs: true },
   { fullName: 'Esraa Sobhy', studentId: '64-18214', major: 'DMET', semester: 3, gpa: 2.3, reasons: ['transfer'], advisor: 'Dr. Karim Adel', plan: 'ready', courses: ['CSEN 301', 'ELCT 301'], slot: 'approved', eh: 'deferred' },
-  { fullName: 'Mohanad Saad', studentId: '64-18215', major: 'CS', semester: 3, gpa: 2.0, reasons: ['unattended_courses'], advisor: 'Dr. Karim Adel', plan: 'change_pending', failed: [['CSEN 202', 'unattended']], courses: ['CSEN 301', 'ELCT 301'] },
+  { fullName: 'Mohanad Saad', studentId: '64-18215', major: 'CS', semester: 3, gpa: 2.0, reasons: ['unattended_courses'], advisor: 'Dr. Karim Adel', plan: 'change_pending', failed: [['EDPT 201', 'unattended']], courses: ['CSEN 301', 'ELCT 301'] },
   // ---- Dr. Nadia Fawzy (new advisor)
   { fullName: 'Alaa Shafik', studentId: '61-18216', major: 'CS', semester: 5, gpa: 2.6, reasons: ['more_than_two_failed'], advisor: 'Dr. Nadia Fawzy', plan: 'draft_empty', failed: [['MATH 401', 'failed'], ['CSEN 401', 'failed'], ['CSIS 402', 'failed']], prefs: true, note: 'MATH 401 is mandatory but not offered this term' },
   { fullName: 'Omnia Sabry', studentId: '58-18217', major: 'DMET', semester: 7, gpa: 2.2, reasons: ['transfer'], advisor: 'Dr. Nadia Fawzy', plan: 'pending_approval', courses: ['CSEN 701', 'DMET 703'], eh: 'pending' },
-  { fullName: 'Hesham Barakat', studentId: '64-18218', major: 'CS', semester: 3, gpa: 2.4, reasons: ['unattended_courses'], advisor: 'Dr. Nadia Fawzy', plan: 'ready', failed: [['CSEN 202', 'unattended']], courses: ['CSEN 301', 'ELCT 301'], slot: 'rejected', eh: 'rejected', prefs: true },
+  { fullName: 'Hesham Barakat', studentId: '64-18218', major: 'CS', semester: 3, gpa: 2.4, reasons: ['unattended_courses'], advisor: 'Dr. Nadia Fawzy', plan: 'ready', failed: [['EDPT 201', 'unattended']], courses: ['CSEN 301', 'ELCT 301'], slot: 'rejected', eh: 'rejected', prefs: true },
+  { fullName: 'Mai Abdelghany', studentId: '61-18221', major: 'CS', semester: 5, gpa: 2.5, reasons: ['more_than_two_failed'], advisor: 'Dr. Nadia Fawzy', plan: 'draft_issue', failed: [['CSEN 301', 'failed'], ['MATH 401', 'failed'], ['CSEN 403', 'failed']], courses: ['!CSEN 301', 'CSEN 501', 'DMET 502'], prefs: true, note: 'req 79: all groups chosen, 1 issue (DMET 502 needs CSEN 301): "Advisor must fix 1 issue before marking it ready"' },
   { fullName: 'Nermeen Tolba', studentId: '61-18219', major: 'DMET', semester: 5, gpa: 2.7, reasons: ['transfer'], advisor: 'Dr. Nadia Fawzy', plan: 'processed', courses: ['CSEN 501', 'MATH 501'] },
   // ---- Unassigned (the coordinator's "Assign advisor" demo; with Nada Essam from the main seed that makes 2)
   { fullName: 'Abdelrahman Hosni', studentId: '64-18220', major: 'CS', semester: 3, gpa: 2.9, reasons: ['transfer'], advisor: null, plan: 'not_started' },
@@ -132,7 +137,7 @@ const PREFERENCE_SETS = [
   { preferredDays: ['Sunday', 'Tuesday'], desiredDaysOff: ['Thursday'], preferredTimeRanges: [{ day: 'Any', start: '10:00', end: '15:15' }], note: 'I work part-time on Thursday afternoons.', priorityOrder: ['desiredDaysOff', 'preferredTimeRanges', 'preferredDays'] },
   { avoidedDays: ['Saturday'], avoidedTimeRanges: [{ day: 'Any', start: '15:45', end: '17:15' }], note: 'Long commute on Saturdays.', priorityOrder: ['avoidedDays', 'avoidedTimeRanges'] },
   { preferredGroups: [1], preferredDays: ['Monday', 'Wednesday'], desiredDaysOff: ['Saturday'], note: 'I want to stay with my friends in group 1.', priorityOrder: ['preferredGroups', 'desiredDaysOff', 'preferredDays'] },
-  { preferredTimeRanges: [{ day: 'Any', start: '08:15', end: '13:15' }], avoidedDays: ['Thursday'], desiredDaysOff: ['Thursday'], note: 'Mornings only, please.', priorityOrder: ['preferredTimeRanges', 'desiredDaysOff', 'avoidedDays', 'preferredTimeRanges'.slice(0, 0) || 'avoidedDays'].filter((v, i, a) => a.indexOf(v) === i) },
+  { preferredTimeRanges: [{ day: 'Any', start: '08:15', end: '13:15' }], avoidedDays: ['Thursday'], desiredDaysOff: ['Thursday'], note: 'Mornings only, please.', priorityOrder: ['preferredTimeRanges', 'desiredDaysOff', 'avoidedDays'] },
 ];
 
 /* ============================================================== helpers ============================================================== */
@@ -161,6 +166,12 @@ async function confirm(dbName) {
 
 /** A staff or student account, found by email; created (with the seed password) when it doesn't exist. */
 async function upsertUser(doc) {
+  // students: the student ID is the natural key; a name already used by another account gets the ID in its email
+  if (doc.student?.studentId) {
+    const byId = await User.findOne({ 'student.studentId': doc.student.studentId });
+    if (byId) return byId;
+    if (await User.exists({ email: doc.email })) doc = { ...doc, email: doc.email.replace('@', `.${doc.student.studentId.replace('-', '')}@`) };
+  }
   const existing = await User.findOne({ email: doc.email });
   if (existing) return existing;
   const created = await User.create({ ...doc, password: env.SEED_PASSWORD }); // create (not insert) so the password is hashed
@@ -215,9 +226,6 @@ function topUpGroups(offering, course, type, want, used) {
   return n;
 }
 
-/** "Advisor must finish the draft schedule (n items left)" / "... mark the schedule ready": the draft builder's wording. */
-const stepsLeft = (issues) =>
-  issues.length ? `Advisor must finish the draft schedule (${issues.length} item${issues.length === 1 ? '' : 's'} left)` : 'Advisor must mark the schedule ready';
 
 /* ============================================================== the run ============================================================== */
 
@@ -307,12 +315,24 @@ async function run() {
   const templateByLabel = Object.fromEntries(existingTemplates.filter((t) => t.isPublished).map((t) => [t.studyGroup, t]));
 
   /* ---------- 4. normal students (~70% in a study group) ---------- */
-  const comboCount = {};
-  for (const s of DEMO_NORMAL) {
-    const key = `${s.semester}${s.major}`;
-    const groups = Object.values(templateByLabel).filter((t) => t.major === s.major && t.semester === s.semester).sort((a, b) => a.groupNumber - b.groupNumber);
-    const idx = (comboCount[key] = (comboCount[key] ?? -1) + 1);
-    const template = s.inGroup && groups.length ? groups[idx % groups.length] : null;
+  const demoNormals = [];
+  for (const [c, combo] of COMBOS.entries()) {
+    const [major, semester] = combo;
+    const groups = Object.values(templateByLabel).filter((t) => t.major === major && t.semester === semester).sort((a, b) => a.groupNumber - b.groupNumber);
+    if (!groups.length) continue; // no published template: nothing to top up
+    const size = COHORT_SIZE[`${semester}${major}`];
+    const cohort = await User.find({ role: 'student', 'student.studentType': 'normal', 'student.major': major, 'student.currentSemester': semester }).select('student').lean();
+    const base = cohort.filter((u) => !DEMO_ID.test(u.student.studentId ?? ''));
+    const demoCount = Math.min(MAX_PER_COHORT, Math.max(0, size - base.length));
+    const inGroupNeeded = Math.max(0, Math.round(size * IN_GROUP_SHARE) - base.filter((u) => u.student.studyGroup).length);
+    const perGroup = Object.fromEntries(groups.map((g) => [g.studyGroup, cohort.filter((u) => u.student.studyGroup === g.studyGroup).length]));
+    for (let i = 0; i < demoCount; i++) demoNormals.push({ ...demoNormal(combo, c, i), inGroup: i < inGroupNeeded, groups, perGroup });
+  }
+  for (const s of demoNormals) {
+    if (await User.exists({ 'student.studentId': s.studentId })) continue; // already added on an earlier run
+    // the least-filled of the cohort's groups (ties: the lowest group number)
+    const template = s.inGroup ? [...s.groups].sort((a, b) => s.perGroup[a.studyGroup] - s.perGroup[b.studyGroup] || a.groupNumber - b.groupNumber)[0] : null;
+    if (template) s.perGroup[template.studyGroup] += 1;
     const user = await upsertUser({
       fullName: s.fullName,
       email: email(s.fullName),
@@ -416,7 +436,7 @@ async function run() {
         bump('scheduleactivities');
       }
       if (row.plan === 'reopened') {
-        await logActivity({ student: user, action: 'reopened', scheduleVersion: 2, performedBy: coordinator, reason: 'The student’s mandatory-course removal was approved, so the schedule needs one course less.' });
+        await logActivity({ student: user, action: 'reopened', scheduleVersion: 2, performedBy: coordinator, reason: 'CSEN 501 (unattended last term) must be added back as a mandatory course.' });
         bump('scheduleactivities');
       }
     }
@@ -595,7 +615,7 @@ async function run() {
     else {
       const { issues } = await validateSchedule(schedule, fresh);
       status = 'Draft';
-      blockingStep = stepsLeft(issues);
+      blockingStep = draftBlockingStep(schedule, issues); // the draft builder's own rule
     }
     const types = [...(pendingEh ? [PENDING_REQUEST_TYPES.EXTRA_HOURS] : []), ...(pendingRemoval ? [PENDING_REQUEST_TYPES.MANDATORY_REMOVAL] : [])];
     await User.updateOne(
@@ -629,6 +649,20 @@ async function run() {
   }
   if (added['groups (inside offerings)']) console.log(`  groups (inside offerings)  +${added['groups (inside offerings)']}`);
 
+  console.log('\nNormal students per cohort (all, incl. the main seed):');
+  for (const [major, semester] of [...COMBOS, ['DMET', 9], ['CS', 9]]) {
+    const cohort = await User.find({ role: 'student', 'student.studentType': 'normal', 'student.major': major, 'student.currentSemester': semester }).select('student.studyGroup').lean();
+    if (!cohort.length) continue;
+    const by = {};
+    for (const u of cohort) by[u.student.studyGroup ?? 'no group'] = (by[u.student.studyGroup ?? 'no group'] ?? 0) + 1;
+    const tpl = await ScheduleTemplate.find({ term: term._id, major, semester }).sort({ groupNumber: 1 }).lean();
+    console.log(`  ${`${semester}${major}`.padEnd(6)} ${String(cohort.length).padStart(2)} students  ${Object.entries(by).sort().map(([k, v]) => `${k} ${v}`).join(' · ').padEnd(44)} templates: ${tpl.map((t) => t.studyGroup + (t.isPublished ? '' : ' (draft)')).join(', ') || 'none'}`);
+  }
+  console.log('\nAdvising students per advisor (all, incl. the main seed):');
+  for (const a of [...(await User.find({ role: 'advisor', 'advisor.inAdvisingSystem': true }).lean()), { _id: null, fullName: 'Unassigned' }]) {
+    console.log(`  ${a.fullName.padEnd(20)} ${await User.countDocuments({ role: 'student', 'student.studentType': 'advising', 'student.assignedAdvisor': a._id })}`);
+  }
+
   const pw = env.SEED_PASSWORD;
   const accounts = [
     ['admin', 'admin@guc.edu.eg', 'terms, catalogue, offerings (DMET 502 / 704 new), full + nearly-full tutorial'],
@@ -636,7 +670,7 @@ async function run() {
     ...ADVISORS.map((n) => ['advisor', advisorByName[n].email, `${n}: their advising students across every status`]),
     ['advising student', email('Bassel Ghoneim'), 'ready for review: My schedule + slot-change request'],
     ['advising student', email('Rania Fouad'), 'processed schedule, paid extra hours, bachelor-eligible'],
-    ['normal student', email(DEMO_NORMAL[0].fullName), 'in a study group: weekly schedule + swap'],
+    ['normal student', (await User.findOne({ 'student.studentId': demoNormal(COMBOS[2], 2, 0).studentId }))?.email ?? '-', 'in a study group (7CS): weekly schedule + swap'],
   ];
   console.log(`\nLogins (password: ${pw}):`);
   console.log('  role               email                                   show');

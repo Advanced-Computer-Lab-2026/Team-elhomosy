@@ -48,6 +48,7 @@ export function weekSessions(entries = []) {
 /* ------------------------------------------------------------------ review list */
 
 const KIND = {
+  no_courses: { label: 'No courses', icon: 'book', fix: 'draft' },
   missing_mandatory: { label: 'Missing mandatory course', icon: 'book', fix: 'draft' },
   missing_slot: { label: 'Missing groups', icon: 'layers', fix: 'assign' },
   prerequisite: { label: 'Prerequisite', icon: 'grad', fix: 'draft' },

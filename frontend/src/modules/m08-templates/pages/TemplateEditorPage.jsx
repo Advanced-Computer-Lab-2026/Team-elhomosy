@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, Button, Card, ConfirmDialog, Icon, Select, Spinner, TextField, useToast } from '../../../components/ui';
+import { Alert, BackLink, Button, Card, ConfirmDialog, Icon, Select, Spinner, TextField, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchTemplate } from '../api';
 import { shortDay } from '../schedule';
@@ -50,6 +50,7 @@ export default function TemplateEditorPage() {
   if (id && !template) {
     return (
       <div className="m08-ed">
+        <BackLink to="/templates" label="Templates" />
         <header className="m08-ed-head">
           <h1 className="m08-ed-title">Edit template</h1>
           <Button variant="secondary" icon="x" as={Link} to="/templates">
@@ -152,14 +153,21 @@ function TemplateEditor({ template, defaults }) {
     return () => document.removeEventListener('click', onClick, true);
   }, [dirty]);
 
+  // replace: after a save, so the browser's Back can't reopen the submitted form
   const leave = useCallback(
-    (to) => {
+    (to, { replace = false } = {}) => {
       bypass.current = true;
       if (to === 'back') {
         window.history.go(guarded.current ? -2 : -1);
         return;
       }
-      navigate(to, { replace: guarded.current });
+      if (replace && guarded.current) {
+        // drop this page's extra entry (see above) first, then replace the editor's own entry with the list
+        window.addEventListener('popstate', () => navigate(to, { replace: true }), { once: true });
+        window.history.back();
+        return;
+      }
+      navigate(to, { replace: replace || guarded.current });
     },
     [navigate]
   );
@@ -221,7 +229,7 @@ function TemplateEditor({ template, defaults }) {
     const result = await ed.save(asPublished);
     if (!result) return;
     toast(result.message);
-    leave(templatesLink({ ...ed.form, groupNumber: String(result.saved.groupNumber) }));
+    leave(templatesLink({ ...ed.form, groupNumber: String(result.saved.groupNumber) }), { replace: true });
   };
 
   // ------------------------------------------------------------ header
@@ -232,6 +240,8 @@ function TemplateEditor({ template, defaults }) {
 
   return (
     <div className="m08-ed">
+      {/* the list as it was left (state / trail), else this study group's term + major + semester */}
+      <BackLink to={backToList} label="Templates" />
       <header className="m08-ed-head">
         <h1 className="m08-ed-title">
           {ed.editing ? 'Edit template ' : 'New template '}

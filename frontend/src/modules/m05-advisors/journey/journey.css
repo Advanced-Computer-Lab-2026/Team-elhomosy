@@ -5,20 +5,6 @@
   gap: var(--space-3);
   min-width: 0;
 }
-.m05-jr-back {
-  align-self: flex-start;
-  font: 500 13px var(--font-sans);
-  color: var(--muted);
-  text-decoration: none;
-}
-.m05-jr-back:hover {
-  color: var(--text);
-}
-.m05-jr-back:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
 .m05-jr-sub {
   font: 400 14px var(--font-sans);
   color: var(--muted);

@@ -16,10 +16,11 @@ const initials = (name = '') =>
  * Top of a student's details page (Module 4 /students/:id), in one card: initials, name, the ID and the email,
  * then program, semester and study group, then the GPA (with whether they're clear of probation) and completed hours.
  * Used for normal students, and for advising students when the Coordinator opens them.
+ *   back      the page's BackLink, at the top left (instead of breadcrumbs)
  *   actions   the page's buttons, at the right end of the card's facts line (the bell stays alone at the top)
  *   children  a line of extra facts under the card's main row (e.g. Advisor · Reassign | Bachelor)
  */
-export default function StudentProfileCard({ student, breadcrumbs = [], actions = null, children = null }) {
+export default function StudentProfileCard({ student, back = null, breadcrumbs = [], actions = null, children = null }) {
   const [unread, setUnread] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -48,7 +49,8 @@ export default function StudentProfileCard({ student, breadcrumbs = [], actions 
   return (
     <div className="m04-profile-wrap">
       <div className="m04-profile-top">
-        {crumbs.length > 0 && (
+        {back}
+        {!back && crumbs.length > 0 && (
           <nav className="ot-crumbs" aria-label="Breadcrumb">
             {crumbs.map((b, i) => (
               <Fragment key={b.label}>
