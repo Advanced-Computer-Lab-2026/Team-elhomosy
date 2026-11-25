@@ -11,6 +11,7 @@ import StudentScheduleCard from './StudentScheduleCard';
 import StudentDetailsHeader from './StudentDetailsHeader';
 import StudentFactsStrip from './StudentFactsStrip';
 import StudentProfileCard from './StudentProfileCard';
+import NormalStudentView from './NormalStudentView';
 import StudentNextStep, { nextStepFor } from './StudentNextStep';
 import StudentActivityHistory from '../../m01-auth/components/StudentActivityHistory';
 import '../students.css';
@@ -125,15 +126,10 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
   const lastAssigned = (data.advisorHistory ?? []).find((h) => h.action !== 'unassigned' && h.advisor?._id === student.advisor?._id);
   const advisorSince = student.advisor && lastAssigned ? formatDate(lastAssigned.createdAt) : null;
 
-  // Normal students: one profile card on top (name, ID, email, program, semester, group, GPA, hours) and a compact
-  // schedule. They have no advisor, draft, preferences or history buttons, so nothing else is needed.
+  // Normal students: the same layout as the advising student's page (Module 5), with the normal-student rows only
   if (!isAdvising) {
     return (
-      <div className="m04-details">
-        <StudentProfileCard student={student} back={back} />
-        <StudentNextStep next={next} workflow={wf} />
-        <StudentScheduleCard student={student} compact />
-      </div>
+      <NormalStudentView student={student} back={back} isCoordinator={isCoordinator} />
     );
   }
 

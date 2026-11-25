@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { PageHeader, SearchBar, FilterBar, DataTable, Pagination, EmptyState, Button, Alert, Tabs } from '../../../components/ui';
+import { PageHeader, SearchBar, FilterBar, DataTable, Pagination, EmptyState, Button, Alert, Tabs, StatusBadge, Badge } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -12,12 +12,11 @@ import {
 } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
 import { fetchStudents, fetchStudentFilterOptions } from '../api';
-import { ACADEMIC_STANDING_LABELS, STUDENT_TYPE_LABELS, studentTypeLabel } from '../utils';
-import { formatDate, majorLabel } from '../../m05-advisors/utils';
+import { ACADEMIC_STANDING_LABELS, STUDENT_TYPE_LABELS } from '../utils';
+import { majorLabel } from '../../m05-advisors/utils';
 import AssignAdvisorModal from '../../m05-advisors/components/AssignAdvisorModal';
 import StudentNameCell from '../components/StudentNameCell';
-import WorkflowStepper from '../components/WorkflowStepper';
-import { WAIT, actionFor, daysSince, stepsByWait, waitingOn } from '../workflow';
+import { WAIT, actionFor, stepsByWait } from '../workflow';
 import '../students.css';
 
 const FILTER_KEYS = ['type', 'advisor', 'major', 'semester', 'standing', 'status', 'blockingStep', 'active', 'reason', 'pendingType'];
@@ -161,12 +160,6 @@ export default function StudentsPage() {
     { id: WAIT.DONE, label: 'Done', count: counts[WAIT.DONE] },
   ];
 
-  /** "today", "3 days ago" (req 6: last update time); the full date is in the tooltip. */
-  const updatedText = (d) => {
-    const n = daysSince(d);
-    return n == null ? '—' : n === 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`;
-  };
-
   const renderAction = (s) => {
     const a = actionFor(s, isCoordinator);
     if (!a) return null; // no contextual action: the row's chevron opens the student
@@ -195,7 +188,7 @@ export default function StudentsPage() {
 
       {/* Toolbar: search, then Student type and Advisor outside and the rest in Filters (FilterBar's 4+ rule) */}
       <div className="m04-toolbar">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), full name or GUC email" />
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search by ID, Name, Email" />
         <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
       </div>
 
@@ -220,50 +213,29 @@ export default function StudentsPage() {
             { key: 'name', header: 'Student', render: (s) => <StudentNameCell name={s.fullName} email={s.email} active={s.isActive !== false} /> },
             { key: 'studentId', header: 'ID', render: (s) => <span className="ot-mono">{s.studentId}</span> },
             {
-              key: 'program',
-              header: 'Program',
-              render: (s) => (
-                <span className="m04-program">
-                  <span>
-                    {majorLabel(s.major)} · Sem {s.currentSemester}
-                  </span>
-                  {/* req 6: student type and the assigned Advisor; a Normal student shows nothing extra */}
-                  {s.studentType === 'advising' && (
-                    <span className="m04-program__advisor">
-                      {studentTypeLabel(s.studentType)} · {s.advisor ? s.advisor.fullName : 'No advisor yet'}
-                    </span>
-                  )}
-                </span>
-              ),
+              key: 'type',
+              header: 'Type',
+              render: (s) => <span className="m04-advisor">{s.studentType === 'advising' ? 'Advising' : 'Normal'}</span>,
             },
             {
               key: 'workflow',
-              header: 'Workflow · blocking step',
+              header: 'Workflow status',
               render: (s) => {
-                const who = waitingOn(s.workflow.blockingStep);
-                return (
-                  <span className={`m04-wf is-${who === WAIT.YOU ? 'you' : who === WAIT.DONE ? 'done' : 'others'}`}>
-                    <WorkflowStepper student={s} tone={who === WAIT.YOU ? 'you' : 'others'} />
-                    <span className="m04-wf__step" title="Blocking step">
-                      {s.workflow.blockingStep || 'Done, nothing blocking'}
-                    </span>
-                    {/* on narrower screens the Last update column moves here (no sideways scroll) */}
-                    <span className="m04-wf__updated">Updated {updatedText(s.workflow.updatedAt).toLowerCase()}</span>
+                const status = s.workflow.status ?? (s.studentType === 'advising' ? 'Not Started' : null);
+                return status ? (
+                  <span title={s.workflow.blockingStep || 'Nothing blocking'}>
+                    <StatusBadge status={status} />
+                  </span>
+                ) : (
+                  // a normal student with no schedule group yet has no status: say so instead of a dash
+                  <span title={s.workflow.blockingStep || undefined}>
+                    <Badge tone="neutral">No schedule yet</Badge>
                   </span>
                 );
               },
             },
-            {
-              key: 'updated',
-              header: 'Last update',
-              render: (s) => (
-                <span className="m04-updated" title={s.workflow.updatedAt ? formatDate(s.workflow.updatedAt) : undefined}>
-                  {updatedText(s.workflow.updatedAt)}
-                </span>
-              ),
-            },
             // the Administrator only reads: no next step for them, so no column
-            ...(isCoordinator ? [{ key: 'action', header: 'Next step', render: renderAction }] : []),
+            ...(isCoordinator ? [{ key: 'action', header: 'Next step', align: 'center', render: renderAction }] : []),
           ]}
           empty={
             <EmptyState
