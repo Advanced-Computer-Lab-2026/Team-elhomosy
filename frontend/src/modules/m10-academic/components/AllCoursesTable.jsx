@@ -46,7 +46,7 @@ export default function AllCoursesTable({ rows }) {
     <div className="ot-col">
       {/* search and the Filters button on one row */}
       <div className="ot-searchrow">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by course code or name" />
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search courses" label="Search courses by code or name" />
         <FilterBar filters={filterDefs} values={filters} onChange={setFilters} resultLabel={`Showing ${pageRows.length} of ${filtered.length}`} />
       </div>
       <DataTable

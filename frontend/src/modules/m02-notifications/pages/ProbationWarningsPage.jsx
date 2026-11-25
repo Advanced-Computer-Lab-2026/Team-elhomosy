@@ -127,7 +127,7 @@ export default function ProbationWarningsPage() {
 
       {/* search and the Filters button on one row */}
       <div className="ot-searchrow">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search by student ID, full name or GUC email" />
         <FilterBar
           filters={FILTERS}
           values={filters}

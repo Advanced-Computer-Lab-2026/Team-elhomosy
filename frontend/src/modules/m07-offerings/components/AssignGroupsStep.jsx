@@ -1,21 +1,24 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, Icon, useToast } from '../../../components/ui';
+import { Alert, Button, useToast } from '../../../components/ui';
 import { saveDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
 import { errorMessage } from '../../../api/client';
 import { fetchDraft } from '../api';
-import { TYPE_LABEL } from '../groupText';
-import CourseChooser from './CourseChooser';
-import { Chip, JourneyFooter, LockedNotice, MiniBar } from '../../m05-advisors/journey/JourneyParts';
+import CourseGroupsRow from './CourseGroupsRow';
+// the template editor's Groups step, reused: its week grid, its week summary and its m08-ed-* styles (one look on both pages)
+import WeekGrid from '../../m08-templates/components/WeekGrid';
+import { WeekSummary, weekBlocks } from '../../m08-templates/components/GroupsStep';
+import '../../m08-templates/template-editor.css';
+import { JourneyFooter, LockedNotice, useEditGuard } from '../../m05-advisors/journey/JourneyParts';
 import '../assign-groups.css';
 
 /**
  * MODULE 7, reqs 75-78: step 2 "Assign groups" of an advising student's schedule
  * (/advising-students/:id/schedule/groups; the header and stepper come from the journey, ScheduleJourney).
- *   progress  "x of y courses ready" + a thin bar
- *   courses   the course being worked on is open in place (CourseChooser); the others are closed blocks with
- *             what is chosen / missing and one secondary "Choose groups" button (one course open at a time)
- *   footer    Back (Choose courses) · Next: review
+ *   layout    the template editor's Groups step (m08: GroupsStep's WeekGrid / WeekSummary / m08-ed-* styles): left
+ *             "Courses", one course open at a time (CourseGroupsRow: radio lists, "n other … can't be used ›", Remove);
+ *             right "<Name>'s week" + "n courses · h credit hours · no clashes", the group picked last dashed
+ *   footer    Back (Choose courses) · Saved · Save draft · Next: review
  * Marking ready (req 80) is the next step's action. A schedule that is no longer a draft shows ONE alert and
  * read-only courses. reload(): the journey reloads its draft after a save (the stepper follows).
  */
@@ -24,39 +27,6 @@ const TYPES = ['lecture', 'tutorial', 'lab'];
 const STATUS = { ready_for_review: 'Ready for Student Review', processed: 'Processed' };
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-
-/** A closed course: code + name, what is chosen / missing, one secondary button. */
-function ClosedCourse({ entry, onOpen, readOnly = false }) {
-  return (
-    <section className="m07-course" aria-label={`${entry.course.code} ${entry.course.name}`}>
-      <div className="m07-course__head">
-        <span className="m07-course__title">
-          <strong className="ot-mono">{entry.course.code}</strong> {entry.course.name}
-        </span>
-        {!readOnly && (
-          <Button size="sm" variant="secondary" onClick={onOpen}>
-            {entry.complete ? 'Change groups' : 'Choose groups'}
-          </Button>
-        )}
-      </div>
-      <span className="m07-course__needs">
-        {TYPES.filter((t) => entry.needs?.[t]).map((t) =>
-          entry[t] ? (
-            <span key={t} className="m07-need is-ok">
-              <Icon name="check" size={13} />
-              {`${TYPE_LABEL[t]} ${entry[t].groupNumber}`}
-            </span>
-          ) : (
-            <span key={t} className="m07-need is-todo">
-              <span className="m07-need__ring" aria-hidden="true" />
-              {`${TYPE_LABEL[t]} not chosen`}
-            </span>
-          )
-        )}
-      </span>
-    </section>
-  );
-}
 
 function Skeleton() {
   return (
@@ -94,6 +64,8 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
   const [schedule, setSchedule] = useState(null);
   const [error, setError] = useState('');
   const [openCourse, setOpenCourse] = useState(null); // course id open in place
+  const guard = useEditGuard(); // a coordinator is asked once before changing an advisor's draft
+  const [picked, setPicked] = useState(null); // the group picked last: dashed on the week until the next pick
 
   useEffect(() => {
     let cancelled = false;
@@ -138,35 +110,32 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
   const isDraft = schedule.status === 'draft';
   const entries = schedule.entries;
   const finished = entries.length > 0 && entries.every((e) => e.complete);
-  // the next unfinished course AFTER this one (never wrapping back to earlier ones)
-  const nextAfter = (list, courseId) => list.slice(list.findIndex((e) => e.course._id === courseId) + 1).find((e) => !e.complete) ?? null;
 
-  const afterSave = (courseId, updated) => {
-    const current = updated ?? schedule;
-    if (updated) {
-      setSchedule(updated);
-      reload?.(); // the stepper and status follow
-    }
-    setOpenCourse(nextAfter(current.entries, courseId)?.course._id ?? null);
+  const afterSave = (updated, change) => {
+    setSchedule(updated);
+    reload?.(); // the stepper, status and issues follow
+    if (change.picked) setPicked(change.picked);
   };
 
-  // slots still without a group (step 3 lists them as issues): shown in the button's title, the button stays enabled
+  // slots still without a group (step 3 lists them as issues): shown in the Next button's title, the button stays enabled
   const missing = entries.reduce((n, e) => n + TYPES.filter((t) => e.needs?.[t] && !e[t]).length, 0);
   const nextTitle = isDraft && !finished ? `${missing} slot${missing === 1 ? '' : 's'} missing` : undefined;
 
-  // one compact line on top: how many courses are ready + a clash chip that scrolls to the first clashing course
-  const ready = schedule.completeCourses;
+  // the right column: the template editor's week (WeekGrid + its blocks "CSEN 701" / "LEC 1 · H1") and summary
   const clashes = (data?.issues ?? []).filter((i) => i.type === 'clash');
-  const toClash = () => {
-    const code = clashes[0]?.courseCode;
-    const el = code && document.querySelector(`.m07-ag-course[data-code="${CSS.escape(code)}"]`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.querySelector('button, a')?.focus({ preventScroll: true });
-  };
+  const creditHours = entries.reduce((n, e) => n + (e.course.creditHours ?? 0), 0);
+  const weekSessions = [];
+  entries.forEach((e, i) =>
+    TYPES.forEach((t) => {
+      const g = e[t];
+      if (!g) return;
+      g.sessions.forEach((x) => weekSessions.push({ ...x, code: e.course.code, name: e.course.name, type: t, groupNumber: g.groupNumber, color: i % 5, groupKey: String(g._id) }));
+    })
+  );
+  const firstName = data?.student?.fullName?.split(' ')[0] ?? schedule.student?.fullName?.split(' ')[0] ?? 'The student';
   return (
     <>
-      <section className="m05-jr-card m07-ag-step">
+      <section className="m05-jr-card m07-ag3">
         {!isDraft && (
           <LockedNotice
             text={`Groups are locked because this schedule is ${STATUS[schedule.status] ?? schedule.status}.`}
@@ -175,34 +144,37 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
           />
         )}
 
-        <div className="m07-ag-summary">
-          <strong>{`${ready} of ${plural(entries.length, 'course')} ready`}</strong>
-          <MiniBar value={ready} max={entries.length} label="Courses ready" tone={finished ? 'success' : 'primary'} />
-          {clashes.length === 0 ? (
-            <Chip tone="neutral">Clashes: none</Chip>
-          ) : (
-            <button type="button" className="m07-ag-clash" onClick={toClash} title={clashes[0].message}>
-              {clashes.length === 1 ? '1 clash' : `${clashes.length} clashes`}
-            </button>
-          )}
-        </div>
-
-        <div className="m07-courses">
-          {entries.map((e) => (
-            <div key={e.course._id} className="m07-ag-course" data-code={e.course.code}>
-              {isDraft && e.course._id === openCourse ? (
-                <CourseChooser
+        {/* the template editor's Groups layout: courses (one open at a time) | the student's week */}
+        <div className="m08-ed-split">
+          <div className="m08-ed-pick">
+            <div className="m08-ed-courses__head">
+              <h2 className="m08-ed-h2">Courses</h2>
+              <span className="m08-ed-muted">{`${plural(entries.length, 'course')} · ${creditHours} credit hours`}</span>
+            </div>
+            <ul className="m08-ed-acc">
+              {entries.map((e) => (
+                <CourseGroupsRow
+                  key={e.course._id}
                   scheduleId={schedule._id}
                   entry={e}
-                  hasNext={Boolean(nextAfter(entries, e.course._id))}
-                  onCancel={() => setOpenCourse(null)}
-                  onSaved={(updated) => afterSave(e.course._id, updated)}
+                  open={openCourse === e.course._id}
+                  readOnly={!isDraft}
+                  onToggle={() => setOpenCourse((c) => (c === e.course._id ? null : e.course._id))}
+                  onSaved={afterSave}
+                  guard={guard}
                 />
-              ) : (
-                <ClosedCourse entry={e} readOnly={!isDraft} onOpen={() => setOpenCourse(e.course._id)} />
-              )}
+              ))}
+            </ul>
+          </div>
+
+          <div className="m08-ed-week">
+            <div className="m08-ed-week__head">
+              <h2 className="m08-ed-h2">{`${firstName}'s week`}</h2>
+              <WeekSummary ed={{ fullRows: entries, creditHours, clashes }} />
             </div>
-          ))}
+            <WeekGrid sessions={weekBlocks(weekSessions)} compact twoLine rowHeight={64} highlightKeys={picked ? [picked] : undefined} />
+            <p className="m08-ed-muted">The dashed block is the group you just picked. It updates as you choose.</p>
+          </div>
         </div>
       </section>
 

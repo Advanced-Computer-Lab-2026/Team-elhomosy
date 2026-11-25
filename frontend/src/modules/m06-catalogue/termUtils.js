@@ -2,12 +2,15 @@
 // saved as "2026-09-19" is never shown as the 18th or 20th.
 
 const fmt = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+// three-letter months everywhere ("Sep", never the browser's "Sept")
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const mon = (date) => MONTHS[new Date(date).getUTCMonth()];
 
 /** "19 Sep" */
-export const formatDay = (date) => fmt(date, { day: 'numeric', month: 'short' });
+export const formatDay = (date) => `${new Date(date).getUTCDate()} ${mon(date)}`;
 
 /** "19 Sep 2026" */
-export const formatFull = (date) => fmt(date, { day: 'numeric', month: 'short', year: 'numeric' });
+export const formatFull = (date) => `${formatDay(date)} ${new Date(date).getUTCFullYear()}`;
 
 /** ISO string from the API -> "2026-09-19" for <input type="date"> */
 export const toInputDate = (iso) => (iso ? String(iso).slice(0, 10) : '');
@@ -68,7 +71,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const WEEK = 7 * DAY;
 
 /** "Sep" / "19" for a date tile */
-export const monthShort = (date) => fmt(date, { month: 'short' });
+export const monthShort = (date) => mon(date);
 export const dayNumber = (date) => fmt(date, { day: 'numeric' });
 
 /**

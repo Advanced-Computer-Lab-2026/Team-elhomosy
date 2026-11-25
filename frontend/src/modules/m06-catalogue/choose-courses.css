@@ -1097,3 +1097,48 @@
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+/* the Mandatory box's note (right of its header bar) */
+.m06-cc-box__note {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+  text-align: right;
+}
+/* Extra hours / Removal requests: normal secondary buttons, the same size as Preferences / Student profile */
+.m06-cc-hb__chips {
+  align-items: center;
+}
+.m06-cc-hb__wrap {
+  display: inline-flex;
+}
+.m06-cc-hb__wrap .ot-btn:disabled {
+  pointer-events: none; /* the wrapper's title shows the reason */
+}
+/* the Extra-hours pop-up: "Request extra hours" at the top */
+.m06-cc-popask {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  font-size: 12px;
+}
+
+/* "Show details ▾": the shared chevron (16px), centred with the text, turning when the details are open */
+.m06-cc-missing__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.m06-cc-missing__chev {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+.m06-cc-missing__toggle[aria-expanded='true'] .m06-cc-missing__chev {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .m06-cc-missing__chev {
+    transition: none;
+  }
+}
