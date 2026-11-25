@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, Avatar, Button, Checkbox, DataTable, EmptyState, FlowSteps, Icon, PageHeader, Pagination, SearchBar, Select, Spinner, Tabs, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
-import { assignStudents, fetchGroupStudents, fetchTemplates } from '../api';
+import { assignStudents, fetchGroupStudents, fetchTemplate, fetchTemplates } from '../api';
 import { NORMAL_FLOW, parseStudyGroup } from '../flow';
 import GroupMenu from '../components/GroupMenu';
 import '../study-groups.css';
@@ -49,6 +49,25 @@ export default function StudentGroupsPage() {
   const [picked, setPicked] = useState(() => new Set()); // student ids ticked on this tab
   const [saving, setSaving] = useState(null); // what is being saved: 'bar:<groupId>' or 'row:<studentId>'
   const [assignError, setAssignError] = useState('');
+
+  // each published template's free seats (its detail has every group's remaining seats)
+  const [seatsLeft, setSeatsLeft] = useState({});
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      templates.map((t) =>
+        fetchTemplate(t._id)
+          .then((d) => {
+            const groups = (d.entries ?? []).flatMap((e) => [e.lectureGroup, e.tutorialGroup, e.labGroup]).filter(Boolean);
+            return [t._id, groups.length ? Math.min(...groups.map((g) => g.remainingCapacity)) : undefined];
+          })
+          .catch(() => [t._id, undefined])
+      )
+    ).then((pairs) => !cancelled && setSeatsLeft(Object.fromEntries(pairs)));
+    return () => {
+      cancelled = true;
+    };
+  }, [templates]);
 
   useEffect(() => {
     let cancelled = false;
@@ -163,7 +182,18 @@ export default function StudentGroupsPage() {
       return next;
     });
 
-  const groupOption = (g) => ({ id: g._id, label: `${g.studyGroup} · ${plural(countIn(g.studyGroup), 'student')}` });
+  // a study group's free seats = the fewest seats left in any of its groups (template details); "Full" disables it,
+  // and a group with fewer seats than the students being moved is disabled too ("Only 2 seats")
+  const groupOption = (g, needed = 1) => {
+    const seats = seatsLeft[g._id];
+    const tooSmall = seats !== undefined && seats < needed;
+    return {
+      id: g._id,
+      label: `${g.studyGroup} · ${plural(countIn(g.studyGroup), 'student')}`,
+      disabled: tooSmall,
+      note: !tooSmall ? null : seats <= 0 ? 'Full' : `Only ${plural(seats, 'seat')}`,
+    };
+  };
 
   // ---------------------------------------------------------------- assign (req 30, the same call as before)
   const assign = async (group, ids, key) => {
@@ -352,10 +382,9 @@ export default function StudentGroupsPage() {
               <div className="m08-sg-head">
                 <div className="m08-sg-head__text">
                   <h2 className="m08-sg-title">{label}</h2>
-                  <p className="m08-sg-sub">{`${plural(here.length, 'student')} · ${plural(groups.length, 'study group')} (${groups.map((g) => g.studyGroup).join(', ')})`}</p>
                 </div>
                 <div className="m08-sg-search">
-                  <SearchBar value={search} onSearch={setSearch} placeholder="Search Name or ID" shortcut={false} />
+                  <SearchBar value={search} onSearch={setSearch} placeholder="Search Name or ID" label="Search students by name or student ID" shortcut={false} />
                 </div>
               </div>
 
@@ -373,25 +402,16 @@ export default function StudentGroupsPage() {
                 <div className="m08-sg-bar" role="region" aria-label="Selected students">
                   <span className="m08-sg-bar__count">
                     <strong>{`${picked.size} selected`}</strong>
-                    <span>{isNeeds ? 'Put them in' : 'Move them to'}</span>
                   </span>
-                  <span className="m08-sg-bar__groups">
-                    {groups
-                      .filter((g) => g.studyGroup !== tab)
-                      .map((g) => (
-                        <Button
-                          key={g._id}
-                          variant="secondary"
-                          className="m08-sg-bar__group"
-                          disabled={busy}
-                          loading={saving === `bar:${g._id}`}
-                          onClick={() => assign(g, pickedHere, `bar:${g._id}`)}
-                        >
-                          <strong>{g.studyGroup}</strong>
-                          {` · ${plural(countIn(g.studyGroup), 'student')}`}
-                        </Button>
-                      ))}
-                  </span>
+                  {/* ONE dropdown, the same as a row's "Put in group" (it scrolls with many groups) */}
+                  <GroupMenu
+                    label={isNeeds ? 'Put them in a group' : 'Move them to a group'}
+                    ariaLabel={`${isNeeds ? 'Put them in a group' : 'Move them to a group'}: ${plural(picked.size, 'student')}`}
+                    groups={groups.filter((g) => g.studyGroup !== tab).map((g) => groupOption(g, pickedHere.length))}
+                    disabled={busy}
+                    loading={saving === 'bar'}
+                    onPick={(id) => assign(groups.find((g) => g._id === id), pickedHere, 'bar')}
+                  />
                   <button type="button" className="m08-sg-bar__clear" onClick={() => setPicked(new Set())} disabled={busy}>
                     Clear
                   </button>

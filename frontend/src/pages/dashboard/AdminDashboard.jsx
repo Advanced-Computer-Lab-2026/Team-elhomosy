@@ -5,7 +5,7 @@ import api, { errorMessage } from '../../api/client';
 import { TYPE_LABEL, sessionRows } from '../../modules/m07-offerings/groupText';
 import {
   AllClear, AttentionList, HomeCard, HomeColumns, HomeSkeleton, KeyDates, Pill, StatusRow, Stepper, SummaryStrip, TermHeader,
-  dayMonth, daysUntil, plural, teachingWeek, todayLong,
+  dayMonth, plural, teachingWeek, todayLong,
 } from './HomeParts';
 
 const DRAFT_ROWS = 8; // the rest are one click away on the Offerings page
@@ -24,21 +24,6 @@ const whenText = (sessions) =>
   sessionRows(sessions)
     .map((r) => [r.days, r.slot ? `Slot ${r.slot}` : r.time, r.room].join(' · '))
     .join(', ');
-
-/** The next deadline still ahead: { days, note } ("Advising & swap · 15 Dec" when both fall on the same day). */
-function nextDeadline(deadlines) {
-  const list = [
-    { name: 'Advising', date: deadlines.advisingDeadline },
-    { name: 'Swap', date: deadlines.swapDeadline },
-  ]
-    .map((d) => ({ ...d, days: daysUntil(d.date) }))
-    .filter((d) => d.days !== null)
-    .sort((a, b) => a.days - b.days);
-  if (!list.length) return null;
-  const same = list.filter((d) => dayMonth(d.date) === dayMonth(list[0].date));
-  const names = same.length > 1 ? `${same[0].name} & ${same.slice(1).map((d) => d.name.toLowerCase()).join(' & ')}` : list[0].name;
-  return { days: list[0].days, note: `${names} · ${dayMonth(list[0].date)}` };
-}
 
 /* ------------------------------------------------------------------ data */
 
@@ -74,7 +59,7 @@ async function loadHome() {
 
 /**
  * Administrator Home (journey 18 "Prepare a new term"), on the shared Home layout (HomeParts.jsx). One card:
- *   term header -> summary strip (term progress · offerings published · next deadline) -> what is left to open the
+ *   term header -> summary strip (term progress · offerings published; the deadlines are in Key dates) -> what is left to open the
  *   term + the 4 setup steps -> "Needs attention" (draft offerings, full groups) beside "Key dates".
  * No current term: only "No current term" + "Create a term".
  */
@@ -129,11 +114,11 @@ export default function AdminDashboard() {
     const deadlinesSet = Boolean(deadlines.advisingDeadline && deadlines.swapDeadline);
 
     const steps = [
-      { label: 'Term created', done: true, sub: termName },
+      { label: 'Term created', done: true }, // the term's name is the page title
       {
         label: 'Deadlines set',
         done: deadlinesSet,
-        sub: deadlinesSet ? `Advising ${dayMonth(deadlines.advisingDeadline)} · Swap ${dayMonth(deadlines.swapDeadline)}` : 'Advising and swap deadlines',
+        sub: deadlinesSet ? 'Advising and swap' : 'Advising and swap deadlines', // the dates are in Key dates
         explain: 'Set the advising and swap deadlines so students and advisors know when requests close.',
         action: { label: 'Set the deadlines', to: '/terms' },
       },
@@ -147,7 +132,7 @@ export default function AdminDashboard() {
       {
         label: 'Offerings published',
         done: publishedCount > 0 && draftCount === 0,
-        sub: draftCount > 0 ? `${publishedCount} published · ${plural(draftCount, 'draft')} left` : publishedCount > 0 ? `${publishedCount} published` : 'None yet',
+        sub: draftCount > 0 ? `${plural(draftCount, 'draft')} left` : publishedCount > 0 ? 'All published' : 'None yet', // the counts are in the strip above
         ...(draftCount > 0
           ? {
               explain: `${plural(draftCount, 'offering')} ${draftCount === 1 ? 'is' : 'are'} still ${draftCount === 1 ? 'a draft' : 'drafts'}, so coordinators and advisors can't use ${draftCount === 1 ? 'it' : 'them'} for scheduling yet.`,
@@ -164,7 +149,6 @@ export default function AdminDashboard() {
     const left = steps.length - done;
 
     const week = teachingWeek(term.teachingStart, term.teachingEnd);
-    const deadline = nextDeadline(deadlines);
     const totalOfferings = publishedCount + draftCount;
 
     const draftRows = drafts.items.slice(0, DRAFT_ROWS).map((o) => ({
@@ -212,9 +196,6 @@ export default function AdminDashboard() {
               max: totalOfferings,
               barLabel: `${publishedCount} published, ${draftCount} drafts`,
             },
-            deadline
-              ? { label: 'Next deadline', value: deadline.days === 0 ? 'Today' : deadline.days, unit: deadline.days === 0 ? '' : deadline.days === 1 ? 'day' : 'days', note: deadline.note }
-              : { label: 'Next deadline', value: '—', note: deadlinesSet ? 'Both deadlines have passed' : 'No deadlines set yet' },
           ]}
         />
 

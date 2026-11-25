@@ -22,6 +22,7 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  * Optional (the template editor; other pages leave them out and look the same as before):
  *   - highlightKeys: groupKeys drawn with a 2px dashed border in their course colour (e.g. the group just picked)
  *   - twoLine:       each block is "<CODE>" on line 1 and "<tag> · <room>" on line 2 (one line each, ellipsis)
+ *   - className (on a session): an extra class on its block, e.g. a fade-in / fade-out / ghost (Module 7's step 2)
  * compact: smaller cells (the template pop-up); rooms are hidden unless showRooms
  * rowHeight / showRooms: fine-tune (e.g. a tight full schedule that still shows rooms)
  */
@@ -167,13 +168,13 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover, highlight
 
   if (s.variant === 'option' || s.variant === 'swap') {
     return (
-      <button type="button" className="ot-sched__block" data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
+      <button type="button" className={s.className ? `ot-sched__block ${s.className}` : 'ot-sched__block'} data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
         {content}
       </button>
     );
   }
   return (
-    <div className="ot-sched__block" style={style} title={title} aria-label={title} {...hoverProps}>
+    <div className={s.className ? `ot-sched__block ${s.className}` : 'ot-sched__block'} style={style} title={title} aria-label={title} {...hoverProps}>
       {content}
     </div>
   );

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { Alert, Button, Card, EmptyState, Icon, PageHeader, Spinner, useToast } from '../../../components/ui';
+import { Alert, Button, Card, EmptyState, PageHeader, Spinner, useToast } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 // Req 116 (Module 2): calendar sync is a pop-up opened from this page
 import CalendarSyncModal, { hasCalendarResult } from '../../m02-notifications/components/CalendarSyncModal';
@@ -9,8 +9,9 @@ import MyWeekGrid from '../components/MyWeekGrid';
 import { RegisteredCoursesCard } from '../components/MyWeekPanels';
 import { buildWeek } from '../myWeek';
 // Advising students: the registered courses above the week, change requests beside and under it (reqs 32, 40-42)
-import { ChangeRequestPanel, CourseStrip, MyChangeRequests, groupOf } from '../components/AdvisingScheduleParts';
+import { MyChangeRequests, RequestChangeNote, groupOf } from '../components/AdvisingScheduleParts';
 import { fetchMySlotChanges } from '../../m07-offerings/api';
+import RequestChangeModal from '../../m07-offerings/components/RequestChangeModal';
 import '../my-week.css';
 
 /**
@@ -21,8 +22,10 @@ import '../my-week.css';
  *  - 33: select a course (a class in the week or a row beside it; ?course=<id>): its lecture, tutorial and lab are
  *        outlined in the week and the row shows its instructors. Days off are rows in the week itself.
  *  - 49: print / download PDF once the schedule is processed; 116: sync it to Google Calendar
- * Advising students (reqs 40-42 merged in): the registered courses are a strip of cards above the week, a class in the
- * week is picked to ask for a change in the panel beside it, and "My change requests" (with Withdraw) is underneath.
+ * Advising students get the same layout, plus reqs 40-42: while changes are open, clicking a class highlights its course
+ * AND opens Module 7's RequestChangeModal for that lecture / tutorial / lab (a class with a pending request says so
+ * instead); a small "Request a change" note sits under Registered courses; "Change requests" under the week lists the
+ * pending ones (Withdraw) and the answered ones collapsed (req 41: status and the Advisor / Coordinator response).
  * Without a visible schedule the page explains why (req 82: "Your advisor is updating your schedule") and still lists
  * the registered (in-progress) courses from the academic record.
  */
@@ -48,6 +51,7 @@ const NO_SCHEDULE = {
 };
 
 
+const TYPE_NAME = { lecture: 'lecture', tutorial: 'tutorial', lab: 'lab' };
 const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function MySchedulePage() {
@@ -64,7 +68,7 @@ export default function MySchedulePage() {
   const calendarModal = <CalendarSyncModal open={calendarOpen} onClose={() => setCalendarOpen(false)} />;
   const isAdvising = user?.student?.studentType === 'advising';
   const [slotData, setSlotData] = useState(null); // advising: GET /offerings/my-slot-changes
-  const [pickedKey, setPickedKey] = useState(null); // advising: the class picked for a change request
+  const [picked, setPicked] = useState(null); // advising: the class whose change pop-up is open
   const loadSlotChanges = useCallback(() => {
     if (!isAdvising) return;
     fetchMySlotChanges()
@@ -104,7 +108,8 @@ export default function MySchedulePage() {
   }, [toast]);
 
   const week = useMemo(() => buildWeek(schedule), [schedule]);
-  // Normal: a course is always selected (its details show below). Advising: none until one is clicked in the strip.
+  // The course whose classes are highlighted (?course=). Normal: the first course by default (unchanged). Advising:
+  // none until one is clicked, so the first click on a class isn't confused with a pre-selected course.
   const selectedId = week.courses.some((c) => c.id === params.get('course')) ? params.get('course') : isAdvising ? null : week.courses[0]?.id;
   const setParam = (key, value) =>
     setParams(
@@ -175,8 +180,20 @@ export default function MySchedulePage() {
     .filter(Boolean)
     .join(' · ');
 
-  const picked = isAdvising ? week.sessions.find((x) => x.key === pickedKey) ?? null : null;
   const flagOf = (session) => (groupOf(slotData, session)?.pendingRequestId ? 'Change pending' : null);
+  // Advising: a click highlights the course; while changes are open it also opens the change pop-up (req 40)
+  const pickClass = (session) => {
+    select(session.courseId);
+    if (!slotData?.schedule?.canRequest) return;
+    const item = groupOf(slotData, session);
+    if (!item) return;
+    if (item.pendingRequestId) {
+      toast(`You already asked to change this ${TYPE_NAME[session.type]}. You can withdraw it under Change requests.`, { icon: 'info' });
+      document.getElementById('m09-change-requests')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    setPicked({ key: session.key, item });
+  };
 
   const handlePrint = () => window.print();
 
@@ -211,7 +228,7 @@ export default function MySchedulePage() {
   return (
     <div className="ot-page m09-myweek">
       <PageHeader
-        title={isAdvising ? 'My schedule' : 'My week'}
+        title="My week"
         subtitle={subtitle}
         actions={
           processed && (
@@ -231,10 +248,7 @@ export default function MySchedulePage() {
         }
       />
 
-      {/* Advising: the registered courses as a strip above the week */}
-      {isAdvising && <CourseStrip courses={week.courses} selectedId={selectedId} onSelect={select} />}
-
-      {/* The week with the registered courses (Normal) or the change-request panel (Advising) beside it */}
+      {/* The week with the registered courses beside it (advising: plus the small "Request a change" note) */}
       <div className="m09-layout">
         <div className="m09-layout__main">
           <Card className="m09-week-card">
@@ -242,33 +256,20 @@ export default function MySchedulePage() {
               sessions={week.sessions}
               selectedId={selectedId}
               onSelect={select}
-              {...(isAdvising ? { onPick: (x) => setPickedKey(x.key === pickedKey ? null : x.key), pickedKey, flagOf } : {})}
+              {...(isAdvising ? { onPick: pickClass, pickedKey: picked?.key ?? null, flagOf } : {})}
             />
           </Card>
-          {isAdvising && (
-            <div className="m09-week-legend">
-              <span>
-                <Icon name="info" size={13} />
-                Click a class to ask for a change
-              </span>
-            </div>
-          )}
         </div>
-        {isAdvising ? (
-          <ChangeRequestPanel
-            picked={picked}
-            slotData={slotData}
-            onSent={() => {
-              setPickedKey(null);
-              loadSlotChanges();
-            }}
-          />
-        ) : (
+        <div className="m09-layout__side">
           <RegisteredCoursesCard courses={week.courses} selectedId={selectedId} onSelect={select} />
-        )}
+          {isAdvising && <RequestChangeNote slotData={slotData} />}
+        </div>
       </div>
 
-      {isAdvising && <MyChangeRequests requests={slotData?.requests ?? []} onChanged={loadSlotChanges} />}
+      {isAdvising && <MyChangeRequests sectionId="m09-change-requests" requests={slotData?.requests ?? []} onChanged={loadSlotChanges} />}
+      {isAdvising && (
+        <RequestChangeModal open={Boolean(picked)} group={picked?.item ?? null} onClose={() => setPicked(null)} onSent={loadSlotChanges} />
+      )}
 
       <style>{`
         @media print {

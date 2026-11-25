@@ -15,20 +15,20 @@ import {
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { createTerm, fetchTerms, updateTerm } from '../termsApi.js';
-import TermCard, { MoreTerms } from '../components/TermCard.jsx';
-import TermOverview from '../components/TermOverview.jsx';
-import { SEASON_OPTIONS, emptyForm, formFromTerm, yearOptions } from '../termUtils.js';
+import TermPicker from '../components/TermPicker.jsx';
+import TermCalendar, { termCalendarModel } from '../components/TermCalendar.jsx';
+import { SEASON_OPTIONS, emptyForm, formFromTerm, formatDay, yearOptions } from '../termUtils.js';
 import '../terms.css';
 
 const NEW = 'new';
-const VISIBLE_TERMS = 5; // newer terms shown in the strip; older ones go under "More"
 
 /**
  * Academic Terms (Module 6, admin): reqs 16 (create) and 17 (edit).
  * HEADER "Academic Terms" + "+ New term" (opens the form empty).
- * TOP    one strip of term chips, newest first (the newest five, older ones under "More"). It never wraps; on
- *        narrow screens it scrolls sideways. The selected chip has a primary border.
- * BELOW  the selected term in ONE card (TermOverview): name, week of teaching, timeline, periods and deadlines.
+ * ROW    the term picker (‹ · name + status ▾ · ›), "Week X of Y of teaching"; right: "Next deadline: …" + Edit dates
+ *        (+ Set as current for another term).
+ * BELOW  the selected term as ONE calendar (TermCalendar): a card per month, weeks Saturday → Friday, phases,
+ *        marked days and each month's key dates, then a legend. A deadline day opens Edit dates on that date.
  *        "Edit dates" turns it into the existing form (Cancel / Save); "Set as current" asks first.
  * Validation, the current-term logic and the API calls are unchanged.
  */
@@ -162,13 +162,30 @@ export default function TermsPage() {
 
   const isNew = selectedId === NEW;
   // the shared calendar field (components/ui/Calendar.jsx) instead of the browser's date input
-  const date = (field, label) => <DateField label={label} value={form[field] ?? ''} onChange={setField(field)} error={fieldErrors[field]} />;
+  const date = (field, label) => <DateField id={`m06-date-${field}`} label={label} value={form[field] ?? ''} onChange={setField(field)} error={fieldErrors[field]} />;
+
+  // a deadline day on the calendar: the Edit dates form, focused on that date
+  const [focusField, setFocusField] = useState(null);
+  const editDate = (field) => {
+    setEditing(true);
+    setFocusField(field);
+  };
+  useEffect(() => {
+    if (!editing || !focusField) return;
+    const el = document.getElementById(`m06-date-${focusField}`);
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus();
+    setFocusField(null);
+  }, [editing, focusField]);
+  const model = selectedTerm ? termCalendarModel(selectedTerm) : null;
+  const next = model?.upcoming[0] ?? null;
+  const hasDeadlines = Boolean(selectedTerm?.advisingDeadline || selectedTerm?.swapDeadline);
 
   return (
     <>
       <PageHeader
         title="Academic Terms"
-        subtitle="Create terms and set their dates, deadlines and which one is current."
+        className="m06-terms-head"
         actions={
           <Button variant="primary" icon="plus" onClick={startNew} disabled={loading}>
             New term
@@ -189,22 +206,35 @@ export default function TermsPage() {
 
       {!loading && !loadError && (
         <div className="m06-terms">
-          {/* TOP: one strip of term chips, newest first: the newest five, older ones under "More". Never wraps. */}
-          {sortedTerms.length > 0 && (
-            <nav className="m06-terms__strip" aria-label="Academic terms">
-              {sortedTerms.slice(0, VISIBLE_TERMS).map((term) => (
-                <TermCard key={term._id} term={term} selected={term._id === selectedId} onSelect={() => select(term)} />
-              ))}
-              {sortedTerms.length > VISIBLE_TERMS && <MoreTerms terms={sortedTerms.slice(VISIBLE_TERMS)} selectedId={selectedId} onSelect={select} />}
-            </nav>
+          {sortedTerms.length > 0 && !isNew && (
+            <div className="m06-terms__bar">
+              <div className="m06-terms__left">
+                <TermPicker terms={sortedTerms} selectedId={selectedId} onSelect={select} onNew={startNew} />
+                {model?.currentWeek && <span className="m06-terms__week">{`Week ${model.currentWeek} of ${model.teachingWeeks} of teaching`}</span>}
+              </div>
+              {!editing && selectedTerm && (
+                <div className="m06-terms__right">
+                  {next && <span className="m06-terms__next">{`Next deadline: ${formatDay(next.t)} · ${next.when.text}`}</span>}
+                  {!selectedTerm.isCurrent && (
+                    <Button variant="secondary" loading={settingCurrent} onClick={() => setConfirmCurrent(true)}>
+                      Set as current
+                    </Button>
+                  )}
+                  <Button variant="secondary" icon="pencil" onClick={() => setEditing(true)}>
+                    Edit dates
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
 
           <div className="m06-terms__main">
             {actionError && <Alert tone="danger">{actionError}</Alert>}
 
-            {!editing && selectedTerm && (
-              <TermOverview term={selectedTerm} onEdit={() => setEditing(true)} onSetCurrent={() => setConfirmCurrent(true)} settingCurrent={settingCurrent} />
+            {!editing && selectedTerm && !hasDeadlines && (
+              <p className="m06-terms__empty">No deadlines set yet. Add them with Edit dates.</p>
             )}
+            {!editing && selectedTerm && <TermCalendar term={selectedTerm} onEditDate={editDate} />}
 
             {!editing && !selectedTerm && terms.length === 0 && (
               <EmptyState

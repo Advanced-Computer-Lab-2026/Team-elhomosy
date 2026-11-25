@@ -324,3 +324,26 @@
 .m08-sg-table .ot-table th {
   font-size: 12px;
 }
+
+/* GroupMenu: a full group stays listed, greyed, with "Full" on the right */
+.m08-sg-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.m08-sg-menu__item.is-disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.m08-sg-menu__item.is-disabled:hover {
+  background: none;
+}
+.m08-sg-menu__note {
+  font: 600 11px var(--font-sans);
+  color: var(--muted);
+}
+/* the selection bar: "N selected" · the one dropdown · Clear */
+.m08-sg-bar .m08-sg-menuwrap {
+  margin-right: auto;
+}

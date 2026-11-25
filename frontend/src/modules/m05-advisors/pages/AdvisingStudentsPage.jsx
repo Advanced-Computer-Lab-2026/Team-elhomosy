@@ -165,24 +165,25 @@ function AdvisingStudentsList() {
     const n = s.next;
     if (!n) return null;
     const label = n.label;
+    // a real button, the same size on every row (secondary, small, 150px)
     if (n.assign) {
       return (
-        <button type="button" className="m05-as-next" {...stop} onClick={(e) => { e.stopPropagation(); setAssigning(s); }}>
+        <Button size="sm" variant="secondary" className="m05-as-nextbtn" {...stop} onClick={(e) => { e.stopPropagation(); setAssigning(s); }}>
           {label}
-        </button>
+        </Button>
       );
     }
     if (n.create) {
       return (
-        <button type="button" className="m05-as-next" disabled={Boolean(starting)} aria-busy={starting === s._id || undefined} {...stop} onClick={(e) => { e.stopPropagation(); start(s); }}>
-          {starting === s._id ? 'Starting…' : label}
-        </button>
+        <Button size="sm" variant="secondary" className="m05-as-nextbtn" loading={starting === s._id} disabled={Boolean(starting)} {...stop} onClick={(e) => { e.stopPropagation(); start(s); }}>
+          {label}
+        </Button>
       );
     }
     return (
-      <Link className="m05-as-next" to={n.to} state={fromHere} {...stop}>
+      <Button size="sm" variant="secondary" className="m05-as-nextbtn" as={Link} to={n.to} state={fromHere} {...stop}>
         {label}
-      </Link>
+      </Button>
     );
   };
 
@@ -224,6 +225,7 @@ function AdvisingStudentsList() {
     {
       key: 'status',
       header: 'Workflow status',
+      align: 'center', // the badges line up under a centred header
       render: (s) => (
         <span className="m05-as-status">
           {s.workflow?.status ? <StatusBadge status={s.workflow.status} /> : <span className="ot-muted">—</span>}
@@ -276,9 +278,10 @@ function AdvisingStudentsList() {
 
       <div className="m05-as-toolbar">
         <div className="m05-as-search">
-          <SearchBar value={search} onSearch={(v) => update({ search: v })} placeholder="Search Name or ID" />
+          <SearchBar value={search} onSearch={(v) => update({ search: v })} placeholder="Search Name or ID" label="Search advising students by name, student ID or email" />
         </div>
         <SegmentedControl
+          shape="pill"
           label="Which students"
           options={[
             { value: 'all', label: 'All' },

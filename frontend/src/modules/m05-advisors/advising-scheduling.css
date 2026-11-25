@@ -474,3 +474,48 @@
     display: none;
   }
 }
+
+/* the Coordinator's view of an unassigned student: header + locked steps + one compact "next step" box, at the top */
+.m05-ws-unassigned {
+  gap: var(--space-4);
+}
+.m05-jr-ehead__pill.is-warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.m05-ws-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 16px 18px;
+  border-left: 3px solid var(--warning);
+  border-radius: 12px;
+  background: var(--warning-bg);
+}
+.m05-ws-next > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m05-ws-next__label {
+  font: 600 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warning);
+}
+.m05-ws-next strong {
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+}
+.m05-ws-next__text {
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .m05-ws-next {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

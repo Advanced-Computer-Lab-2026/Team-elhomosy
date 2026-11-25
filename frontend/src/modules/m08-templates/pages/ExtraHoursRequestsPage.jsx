@@ -77,7 +77,7 @@ export default function ExtraHoursRequestsPage() {
             </Button>
           )
         }
-        search={isCoordinator ? <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID" /> : null}
+        search={isCoordinator ? <SearchBar value={search} onSearch={setSearch} placeholder="Search student ID" label="Search extra-hours requests by student ID" /> : null}
         filters={{ defs: filterDefs, values: filters, onChange: setFilters }}
         activeFilters={Object.keys(filters).length}
         items={items}

@@ -131,7 +131,6 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const firstName = data.student?.fullName?.split(' ')[0] ?? 'The student';
   const lim = ehOptions?.limits;
   const onProbation = lim?.onProbation ?? data.student?.student?.academicStanding === 'probation';
-  const draftHours = draftRows.reduce((n, r) => n + r.hours, 0);
 
   // ---------------------------------------------------------------- optimistic changes, then the existing calls
   /** Shows the change at once, saves it, then reloads; on failure puts the page back and says why. */
@@ -251,13 +250,13 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   // ---------------------------------------------------------------- render helpers
   const busy = busyId !== null;
   /** Every row action is the same size (156 × 34): Add (primary outline; grey when it can't be added) or Remove. */
-  const action = (kind, { onClick, reason, label, id }) => {
+  const action = (kind, { onClick, reason, label, id, primary = false }) => {
     if (!isDraft) return null;
     return (
       <Button
         size="sm"
-        variant="secondary"
-        className={`m06-cc-btn${kind === 'add' ? ' is-add' : ''}`}
+        variant={primary ? 'primary' : 'secondary'}
+        className={`m06-cc-btn${kind === 'add' && !primary ? ' is-add' : ''}`}
         icon={kind === 'add' ? 'plus' : undefined}
         disabled={Boolean(reason) || busy}
         loading={busyId === id}
@@ -311,8 +310,8 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
     );
   }
 
-  // req 64: a mandatory course in the draft: "Removal requested" (pending), else "Request removal" (Advisor; again after
-  // a rejection), else a lock (the Coordinator)
+  // req 64: a mandatory course in the draft: "Removal requested" (pending), else "Request removal" (the Advisor; again
+  // after a rejection); the Coordinator sees it disabled (the request is the advisor's). Never a direct Remove.
   const mandatoryAction = (r) => {
     const rm = removals.get(r.code);
     if (rm?.status === 'Pending') {
@@ -329,10 +328,13 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         </Button>
       );
     }
+    // the Coordinator: the same button, disabled (only the student's advisor can send the request, req 64); the
+    // reason is the wrapper's tooltip, since a disabled button shows none
     return (
-      <span className="m06-cc-lock" title="Mandatory courses can't be removed from the draft.">
-        <Icon name="lock" size={15} />
-        <span className="ot-sr-only">Mandatory courses can't be removed from the draft.</span>
+      <span className="m06-cc-hb__wrap" title="Only the student's advisor can request a removal">
+        <Button size="sm" variant="secondary" className="m06-cc-btn is-wide" icon="flag" disabled aria-label={`Request removal of ${r.code}: only the student's advisor can request a removal`}>
+          Request removal
+        </Button>
       </span>
     );
   };
@@ -365,6 +367,13 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
 
   // ---------------------------------------------------------------- the hours block's two request chips (reqs 83-96, 64-69)
   const addable = addRows.filter((r) => !waitingCodes.has(r.code));
+  // req 63: mandatory first on screen. The offered mandatory courses (in the draft, or still to add), the other draft
+  // courses, and the optional ones (never blocked: the advisor decides; a muted note says what is still missing)
+  const mandatoryRows = [...draftRows.filter((r) => r.mandatory).map((r) => ({ ...r, inDraft: true })), ...addable.filter((r) => r.mandatory).map((r) => ({ ...r, inDraft: false }))];
+  const otherRows = draftRows.filter((r) => !r.mandatory);
+  const optionalAdd = addable.filter((r) => !r.mandatory);
+  // offered mandatory courses still not in the draft (a pending removal request counts as handled)
+  const mandatoryMissing = isDraft ? addable.filter((r) => r.mandatory && removals.get(r.code)?.status !== 'Pending').length : 0;
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const shownEh = ehRequests.filter((r) => r.status !== 'withdrawn');
   const ehHours = (r) => r.totalHours ?? r.courses.reduce((n, c) => n + (c.creditHours ?? 0), 0);
@@ -397,6 +406,19 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         ? ['success', `${rmCount('Approved')} approved`]
         : ['neutral', 'none'];
 
+  // Extra hours not allowed (probation, or at the maximum): its button is disabled with the reason
+  const ehBlocked = onProbation ? "Students on probation can't get extra hours" : isAdvisor && ehOptions && (lim?.available ?? 0) <= 0 ? `Already at the ${lim?.maxAllowed ?? 34} h maximum` : null;
+  // the pop-up's "Request extra hours": only an advisor, only for a course that doesn't fit, one request at a time
+  const askBlocked = !isDraft
+    ? 'The schedule is not a draft'
+    : !ehOptions
+      ? 'Loading…'
+      : ehOptions.hasPending
+        ? 'A request is already waiting for the coordinator'
+        : blockedCodes.length === 0
+          ? 'Every course fits the hours left'
+          : null;
+
   // "You can add": what to say (and offer) when a course doesn't fit the hours left
   const canAsk = isAdvisor && ehOptions && !onProbation && (lim?.available ?? 0) > 0 && !ehOptions.hasPending && blockedCodes.length > 0;
   const dontFit = `${blockedCodes.length} ${blockedCodes.length === 1 ? "doesn't" : "don't"} fit`;
@@ -427,6 +449,25 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
       subtitle={student.fullName}
       link={{ to: `${chipModal === 'eh' ? '/extra-hours-requests' : '/removal-requests'}?search=${encodeURIComponent(sid ?? '')}`, label: 'Open in Requests ›' }}
     >
+      {chipModal === 'eh' && isAdvisor && !ehBlocked && (
+        <div className="m06-cc-popask">
+          <span title={askBlocked ?? undefined}>
+            <Button
+              variant="primary"
+              size="sm"
+              icon="plus"
+              disabled={Boolean(askBlocked)}
+              onClick={() => {
+                setChipModal(null); // one dialog at a time: the drawer replaces this list
+                setEhOpen(blockedCodes[0]);
+              }}
+            >
+              Request extra hours
+            </Button>
+          </span>
+          {askBlocked && <span className="m06-cc-muted">{askBlocked}</span>}
+        </div>
+      )}
       {chipModal === 'eh' &&
         (shownEh.length === 0 ? (
           <PopupEmpty icon="clock" title={`No extra-hours requests for ${firstNameOf}.`} text="Requests you send from this page appear here." />
@@ -503,15 +544,18 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
             <p>
               <strong tabIndex={0} title={allowanceTip} aria-label={`${used} of ${limit} credit hours. ${allowanceTip}`}>{`${used} of ${limit} credit hours`}</strong>
               <span className={left < 0 ? 'is-over' : 'm06-cc-muted'}>{left < 0 ? ` · ${-left} h over` : ` · ${left} left`}</span>
-              <span className="m06-cc-muted">{extra > 0 ? ` · incl. ${extra} h extra` : ` · ${extra} h extra`}</span>
+              {extra > 0 && <span className="m06-cc-muted">{` · incl. ${extra} h extra`}</span>}
             </p>
             <span className="m06-cc-hb__chips">
-              <button type="button" className={`m06-cc-chip is-${ehChip[0]}`} aria-haspopup="dialog" onClick={() => setChipModal('eh')}>
-                Extra hours <b>{ehChip[1]}</b>
-              </button>
-              <button type="button" className={`m06-cc-chip is-${rmChip[0]}`} aria-haspopup="dialog" onClick={() => setChipModal('removal')}>
-                Removal requests <b>{rmChip[1]}</b>
-              </button>
+              {/* a disabled button shows no tooltip of its own: the reason sits on this wrapper */}
+              <span className="m06-cc-hb__wrap" title={ehBlocked ?? undefined}>
+                <Button variant="secondary" disabled={Boolean(ehBlocked)} aria-haspopup="dialog" aria-label={ehBlocked ? `Extra hours: ${ehBlocked}` : undefined} onClick={() => setChipModal('eh')}>
+                  {ehChip[1] === 'none yet' ? 'Extra hours' : `Extra hours · ${ehChip[1]}`}
+                </Button>
+              </span>
+              <Button variant="secondary" aria-haspopup="dialog" onClick={() => setChipModal('removal')}>
+                {rmChip[1] === 'none' ? 'Removal requests' : `Removal requests · ${rmChip[1]}`}
+              </Button>
             </span>
           </div>
           <MiniBar value={used} max={limit} label="Credit hours used" />
@@ -523,26 +567,41 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
           </Alert>
         )}
 
-        {/* each list is its own box with a header bar. In the draft: mandatory ones first (req 63: "Request removal",
-            req 64), the others can be removed (req 72), then the courses waiting for extra hours (reqs 87/91/92) */}
+        {/* req 63: MANDATORY FIRST. Three boxes: Mandatory (offered this term, in the draft or not yet), Other courses in
+            this draft (+ the ones waiting for extra hours), You can add (blocked until every mandatory course is in) */}
         <div className="m06-cc-boxes">
+          {mandatoryRows.length > 0 && (
+            <section className="m06-cc-box" aria-labelledby="m06-cc-mand">
+              <header className="m06-cc-box__head">
+                <div>
+                  <h2 id="m06-cc-mand">Mandatory</h2>
+                </div>
+                <span className="m06-cc-box__note">Add these first; they use the student's hours before anything else.</span>
+              </header>
+              <ul className="m06-cc-list">
+                {mandatoryRows.map((r) =>
+                  r.inDraft
+                    ? row(r, { node: isDraft ? mandatoryAction(r) : null })
+                    : row(r, {
+                        reason: addReason(r.hours),
+                        node: action('add', { id: r.id, label: `Add ${r.code}`, reason: addReason(r.hours), onClick: () => setMandatory(r.course, true) }),
+                      })
+                )}
+              </ul>
+            </section>
+          )}
+
           <section className="m06-cc-box" aria-labelledby="m06-cc-in">
             <header className="m06-cc-box__head">
               <div>
-                <h2 id="m06-cc-in">
-                  In this draft <span>{`${plural(draftRows.length, 'course')} · ${draftHours} h`}</span>
-                </h2>
+                <h2 id="m06-cc-in">Other courses in this draft</h2>
               </div>
             </header>
-            {draftRows.length === 0 && waitingRows.length === 0 ? (
-              <p className="m06-cc-box__empty">No courses yet. Add them from the list below.</p>
+            {otherRows.length === 0 && waitingRows.length === 0 ? (
+              <p className="m06-cc-box__empty">None yet. Add them from the list below.</p>
             ) : (
               <ul className="m06-cc-list">
-                {draftRows.map((r) =>
-                  row(r, {
-                    node: !isDraft ? null : r.mandatory ? mandatoryAction(r) : action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => removeEntry(r.entry) }),
-                  })
-                )}
+                {otherRows.map((r) => row(r, { node: action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => removeEntry(r.entry) }) }))}
                 {waitingRows.map((w) =>
                   row(
                     { id: w.id, code: w.code, name: w.name, hours: w.hours, mandatory: false, tag: `Extra hours ${w.req.reference ?? ''}`.trim() },
@@ -559,31 +618,30 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
             )}
           </section>
 
-          {/* reqs 70-71: what else the student can take (req 63: an offered mandatory course is added from here) */}
+          {/* reqs 70-71: what else the student can take; req 63: only once the mandatory courses are in */}
           {isDraft && (
             <section className="m06-cc-box" aria-labelledby="m06-cc-add">
               <header className="m06-cc-box__head">
                 <div>
-                  <h2 id="m06-cc-add">
-                    You can add <span>{plural(addable.length, 'course')}</span>
-                  </h2>
-                  {addable.length > 0 && <p>Published this term, in the curriculum, prerequisites met.</p>}
+                  <h2 id="m06-cc-add">You can add</h2>
+                  {optionalAdd.length > 0 && <p>Published this term, in the curriculum, prerequisites met.</p>}
+                  {mandatoryMissing > 0 && <p>{`${plural(mandatoryMissing, 'mandatory course')} not added yet`}</p>}
                 </div>
                 {fitNote}
               </header>
-              {addable.length === 0 ? (
+              {optionalAdd.length === 0 ? (
                 <p className="m06-cc-box__empty">Nothing else fits this student this term.</p>
               ) : (
                 <ul className="m06-cc-list">
-                  {addable.map((r) => {
-                    const reason = addReason(r.hours);
+                  {optionalAdd.map((r) => {
+                    const hoursReason = addReason(r.hours);
                     return row(r, {
-                      reason,
+                      reason: hoursReason,
                       node: action('add', {
                         id: r.id,
                         label: `Add ${r.code}`,
-                        reason,
-                        onClick: () => (r.mandatory ? setMandatory(r.course, true) : addEligible(r.course)),
+                        reason: hoursReason,
+                        onClick: () => addEligible(r.course),
                       }),
                     });
                   })}
@@ -608,7 +666,8 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
                   ))}
                   {' · '}
                   <button type="button" className="m06-cc-missing__toggle" aria-expanded={showMissing} aria-controls="m06-cc-missing-list" onClick={() => setShowMissing((v) => !v)}>
-                    {showMissing ? 'Hide details ▴' : 'Show details ▾'}
+                    {showMissing ? 'Hide details' : 'Show details'}
+                    <Icon name="chevDown" size={16} className="m06-cc-missing__chev" />
                   </button>
                 </span>
               </p>

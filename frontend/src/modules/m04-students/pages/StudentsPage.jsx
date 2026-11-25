@@ -188,7 +188,7 @@ export default function StudentsPage() {
 
       {/* Toolbar: search, then Student type and Advisor outside and the rest in Filters (FilterBar's 4+ rule) */}
       <div className="m04-toolbar">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by ID, Name, Email" />
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search by ID, Name, Email" label="Search by student ID, full name or GUC email" />
         <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
       </div>
 

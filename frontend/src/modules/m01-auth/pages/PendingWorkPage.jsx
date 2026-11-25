@@ -226,7 +226,7 @@ export default function PendingWorkPage({ embedded = false } = {}) {
 
       {/* search and the Filters button on one row */}
       <div className="ot-searchrow">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by ID, Name, Email" />
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search by ID, Name, Email" label="Search by student ID, name or email" />
         <div className="m01-pw-filters">
           <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
         </div>

@@ -118,3 +118,113 @@
   .m10-tp__button { min-width: 0; width: 100%; }
   .m10-hist-gpa__value { font-size: 42px; }
 }
+
+/* =====================================================================================================
+   Academic history, calm layout (2026 redesign). New classes only (m10-x-*); the ones above stay for
+   anything else that still uses them.
+   ===================================================================================================== */
+
+/* header: cumulative GPA in the top right */
+.m10-x-headline { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: var(--space-2); }
+.m10-x-headline__label { font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-headline__value { font: 600 30px/1.1 var(--font-sans); letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.m10-x-headline__standing { font: 600 13px var(--font-sans); cursor: help; }
+.m10-x-headline__standing.is-warning { color: var(--warning); }
+.m10-x-headline__standing.is-success { color: var(--success); }
+
+/* one white sheet: tabs and content on the left, the record on the right */
+.m10-x-sheet { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); padding: 0 var(--space-8); }
+.m10-x-main { display: flex; flex-direction: column; gap: 26px; min-width: 0; padding: 30px 36px 40px 0; border-right: 1px solid var(--border); }
+.m10-x-side { display: flex; flex-direction: column; gap: 30px; min-width: 0; padding: 34px 0 40px 32px; }
+
+/* tabs: words, the open one highlighted in mint */
+.m10-x-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -14px; }
+.m10-x-tabs__tab { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 8px 14px; border-radius: var(--radius-sm); font: 400 15px var(--font-sans); color: var(--text); cursor: pointer; transition: background-color .15s; }
+.m10-x-tabs__tab:hover { background: var(--surface-alt); }
+.m10-x-tabs__tab[aria-selected="true"] { background: var(--accent-soft); color: var(--nav-active-text); font-weight: 600; }
+.m10-x-tabs__tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.m10-x-tabs__count { font: 700 12px var(--font-sans); color: var(--danger); }
+
+/* a tab's content: teal bar on the left, 24px title, one grey line */
+.m10-x-sec { display: flex; flex-direction: column; gap: 18px; padding-left: 22px; border-left: 4px solid var(--primary); min-width: 0; }
+.m10-x-sec__head { display: flex; flex-direction: column; gap: 4px; }
+.m10-x-sec__head--row { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-4); }
+.m10-x-sec__head h2 { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m10-x-sec__head p, .m10-x-termhead p { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); }
+.m10-x-termhead { display: flex; flex-direction: column; gap: 4px; }
+.m10-x-hint { display: inline-flex; align-items: center; gap: 6px; font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-warn { color: #B7791F; }
+.m10-x-muted { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-link { border: 0; background: none; padding: 0; font: 600 12px var(--font-sans); color: var(--primary); cursor: pointer; }
+.m10-x-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* the term name as the dropdown */
+.m10-tp--heading { gap: 0; }
+.m10-tp--heading .m10-tp__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.m10-tp--heading .m10-tp__button { min-width: 0; height: auto; justify-content: flex-start; gap: 10px; padding: 0 0 4px; border: 0; border-bottom: 1.5px solid var(--text); border-radius: 0; background: none; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; }
+.m10-tp--heading .m10-tp__button:hover { border-bottom-color: var(--primary); }
+.m10-tp--heading .m10-tp__button[aria-expanded="true"], .m10-tp--heading .m10-tp__button:focus-visible { box-shadow: none; color: var(--primary); border-bottom-color: var(--primary); }
+.m10-tp--heading .m10-tp__chev { color: inherit; }
+
+/* course rows: code, name (+ note), hours, grade */
+.m10-x-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.m10-x-row { display: grid; grid-template-columns: 100px minmax(0, 1fr) 60px 90px; gap: var(--space-4); align-items: baseline; padding: 15px 4px; border-bottom: 1px solid var(--border); }
+.m10-x-row--plain { grid-template-columns: 100px minmax(0, 1fr) 60px; }
+.m10-x-row.is-failed { padding-left: 12px; box-shadow: inset 3px 0 0 var(--danger); }
+.m10-x-row__code { font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-row__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.m10-x-row__name { font: 500 16px var(--font-sans); color: var(--text); }
+.m10-x-row__note { font: 600 12px var(--font-sans); color: var(--danger); }
+.m10-x-row__sub { font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-row__hours { font: 400 13px var(--font-sans); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* grades and statuses as coloured text, no chips */
+.m10-x-grade { font: 600 16px var(--font-sans); text-align: right; color: var(--text); }
+.m10-x-grade small { font-size: 11px; font-weight: 500; }
+.m10-x-grade.is-danger { color: var(--danger); }
+.m10-x-grade.is-warning { color: #B7791F; }
+.m10-x-grade.is-info { font-size: 13px; font-weight: 400; color: var(--info); }
+.m10-x-status { font: 400 13px var(--font-sans); }
+.m10-x-status.is-success { color: var(--success); }
+.m10-x-status.is-danger { color: var(--danger); }
+.m10-x-status.is-info { color: var(--info); }
+.m10-x-status.is-neutral { color: var(--neutral); }
+.m10-x-cell-name { font-weight: 500; }
+
+/* right column: GPA line + record */
+.m10-x-gpa { display: flex; flex-direction: column; gap: 6px; }
+.m10-x-gpa__head { display: flex; justify-content: space-between; align-items: baseline; font: 400 12px var(--font-sans); color: var(--muted); }
+.m10-x-gpa__ends { display: flex; justify-content: space-between; gap: var(--space-2); font: 400 11px var(--font-sans); color: var(--muted); }
+.m10-x-gpa__ends b { color: var(--text); font-weight: 600; }
+.m10-x-gpa__ends b.m10-x-warn { color: #B7791F; }
+.m10-x-spark { display: block; width: 100%; height: auto; overflow: visible; }
+.m10-x-spark__prob { stroke: #B7791F; stroke-width: 1; stroke-dasharray: 3 4; opacity: .7; }
+.m10-x-spark__probtext { fill: #B7791F; font: 400 10px var(--font-sans); }
+.m10-x-spark__line { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.m10-x-spark__pending { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 1 5; stroke-linecap: round; }
+.m10-x-spark__dot { fill: var(--surface); stroke: var(--primary); stroke-width: 1.5; }
+.m10-x-spark__dot.is-last { fill: var(--primary); }
+.m10-x-spark__now { fill: var(--surface); stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.m10-x-record h2 { margin: 0 0 6px; font: 600 15px var(--font-sans); color: var(--text); }
+.m10-x-record dl { margin: 0; }
+.m10-x-record dl > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: 10px 0; border-top: 1px solid var(--border); font: 400 14px var(--font-sans); }
+.m10-x-record dt { color: var(--muted); }
+.m10-x-record dd { margin: 0; font-weight: 500; color: var(--text); text-align: right; }
+
+/* smaller screens: the record goes under the content */
+@media (max-width: 1080px) {
+  .m10-x-sheet { grid-template-columns: minmax(0, 1fr); padding: 0 var(--space-6); }
+  .m10-x-main { padding: var(--space-8) 0; border-right: 0; border-bottom: 1px solid var(--border); }
+  .m10-x-side { padding: var(--space-8) 0; }
+}
+@media (max-width: 640px) {
+  .m10-x-sheet { padding: 0 var(--space-4); border-radius: var(--radius-card); }
+  .m10-x-sec { padding-left: 14px; }
+  .m10-x-sec__head h2, .m10-tp--heading .m10-tp__button { font-size: 20px; }
+  .m10-x-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .m10-x-row__code { grid-column: 1 / -1; }
+  .m10-x-row__hours { display: none; }
+  .m10-x-row--plain { grid-template-columns: minmax(0, 1fr) auto; }
+  .m10-x-row--plain .m10-x-row__hours { display: block; }
+  .m10-x-headline { align-items: flex-start; }
+}
