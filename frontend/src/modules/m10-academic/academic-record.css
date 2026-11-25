@@ -228,3 +228,31 @@
   .m10-x-row--plain .m10-x-row__hours { display: block; }
   .m10-x-headline { align-items: flex-start; }
 }
+
+/* ---- the title and the GPA inside the card (the shared header keeps only the bell) ---- */
+.m10-x-pagehead .ot-pagehead__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.m10-x-sheet { display: flex; flex-direction: column; padding: 36px var(--space-8) 0; }
+.m10-x-sheethead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-4); padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.m10-x-sheethead__title { font: 600 32px/1.15 var(--font-sans); letter-spacing: -.025em; color: var(--text); }
+.m10-x-sheethead .m10-x-headline { margin-right: 0; }
+.m10-x-sheetbody { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); }
+@media (max-width: 1080px) {
+  .m10-x-sheet { padding: 28px var(--space-6) 0; }
+  .m10-x-sheetbody { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .m10-x-sheet { padding: 22px var(--space-4) 0; }
+  .m10-x-sheethead__title { font-size: 26px; }
+  .m10-x-sheethead { flex-direction: column; align-items: flex-start; }
+}
+
+/* ---- no sideways scrolling: a slimmer right column, and long course names wrap instead of widening the table ---- */
+.m10-x-sheetbody { grid-template-columns: minmax(0, 1fr) 300px; }
+.m10-x-main { padding-right: 28px; }
+.m10-x-side { padding-left: 28px; }
+.m10-x-cell-name { display: block; min-width: 160px; white-space: normal; }
+@media (max-width: 1080px) {
+  .m10-x-sheetbody { grid-template-columns: minmax(0, 1fr); }
+  .m10-x-main { padding-right: 0; }
+  .m10-x-side { padding-left: 0; }
+}

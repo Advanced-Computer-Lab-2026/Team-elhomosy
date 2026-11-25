@@ -471,7 +471,9 @@ export default function MyExtraHoursPage() {
 
   return (
     <>
-      <PageHeader title="My extra hours" actions={ready && requests.length > 0 ? <OwedFact awaiting={awaiting} /> : undefined} />
+      {/* With requests, the title and the amount sit in the card's top row; the shared header keeps only the bell
+          (its h1 stays for screen readers, visually hidden by .m03-eh-pagehead). */}
+      <PageHeader title="My extra hours" className={ready && requests.length > 0 ? 'm03-eh-pagehead' : undefined} />
       {paypalResult && (
         <Alert tone={paypalResult.tone} title={paypalResult.title}>
           {paypalResult.text}
@@ -487,6 +489,12 @@ export default function MyExtraHoursPage() {
 
       {ready && requests.length > 0 && (
         <div className="m03-x m03-eh">
+          <div className="m03-eh-head">
+            <span className="m03-eh-head__title" aria-hidden="true">
+              My extra hours
+            </span>
+            <OwedFact awaiting={awaiting} />
+          </div>
           <div className="m03-x-tabs" role="tablist" aria-label="My extra hours">
             {TABS.map((t) => (
               <button
