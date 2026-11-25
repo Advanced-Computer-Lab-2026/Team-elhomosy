@@ -9,8 +9,9 @@ import { useDismiss } from '../../../hooks';
  * Keyboard: Enter / Space / ArrowDown opens it, ArrowUp / ArrowDown move, Home / End jump, Enter / Space picks,
  * Escape closes. Roles: a button with aria-haspopup="listbox", a listbox, and options (aria-selected).
  *   groups: [{ year, options: [{ id, label, meta }] }]   value: the selected id   onChange(id)
+ *   variant: 'field' (default, a labelled box) or 'heading' (the term name itself is the button, label kept for screen readers)
  */
-export default function TermPicker({ groups, value, onChange, label = 'Term' }) {
+export default function TermPicker({ groups, value, onChange, label = 'Term', variant = 'field' }) {
   const [open, setOpen] = useState(false);
   const flat = groups.flatMap((g) => g.options);
   const [active, setActive] = useState(Math.max(0, flat.findIndex((o) => o.id === value)));
@@ -62,7 +63,7 @@ export default function TermPicker({ groups, value, onChange, label = 'Term' }) 
 
   let index = -1;
   return (
-    <div className="m10-tp" ref={wrapRef}>
+    <div className={variant === 'heading' ? 'm10-tp m10-tp--heading' : 'm10-tp'} ref={wrapRef}>
       <span className="m10-tp__label" id={`${listId}-label`}>
         {label}
       </span>

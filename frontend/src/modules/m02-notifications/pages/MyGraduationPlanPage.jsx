@@ -1,104 +1,46 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Icon, PageHeader, Spinner } from '../../../components/ui';
+import { Alert, PageHeader, Spinner } from '../../../components/ui';
 import api, { errorMessage } from '../../../api/client';
 import { fetchMyExitExams, fetchMyGraduationPlan } from '../api';
 import '../graduation-plan.css';
-import GraduationRoad from '../components/GraduationRoad';
+import GraduationRoad, { ExamCard } from '../components/GraduationRoad';
 
 /**
  * MODULE 2: Graduation plan (advising students).
  *   Req 114: my ACCEPTED graduation plan. It appears only after the Coordinator accepts it; drafts and plans still
  *            under review are never shown here.
  *   Req 115: the status and Coordinator response of my exit-exam request(s).
- * Layout: a dark header (you graduate after <term>, who prepared the plan, the Coordinator's note with its author,
- * the totals), then "Your road to graduation": Now (with the exit-exam requests) → every planned term with its
- * courses → Graduation. Every stop is an equal column that draws its line to the next, so the road always runs to
- * the end, however many terms the plan has. Winter is blue, Spring teal, Summer amber everywhere.
+ * Layout (same calm style as Academic history): the title, and on the right "You graduate after <term>" with the
+ * acceptance date. Then one white sheet with "Your road to graduation": Now (with the exit-exam requests) → every
+ * planned term with its courses → Graduation. With no accepted plan yet, the sheet says so and lists the
+ * exit-exam requests with their status and the Coordinator's response.
  */
 
 const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const initials = (name = '') =>
-  name
-    .replace(/^(Dr|Prof|Eng)\.?\s+/i, '')
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase();
 
 // Within an academic year the terms run Winter, Spring, Summer; each season keeps one colour.
 const SEASON_ORDER = { Winter: 0, Spring: 1, Summer: 2 };
 const sortTerms = (terms = []) =>
   [...terms].sort((a, b) => String(a.year).localeCompare(String(b.year)) || (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9));
 
-
-/* ------------------------------------------------------------------ header */
-
-function Hero({ plan, terms, exams }) {
+/** The top right of the header: when the student graduates, or that no plan is accepted yet. */
+function PlanHeadline({ plan, terms }) {
   if (!plan) {
     return (
-      <section className="m02-gp-hero">
-        <div className="m02-gp-hero__main">
-          <span className="m02-gp-hero__pill">Not accepted yet</span>
-          <span className="m02-gp-hero__title">No accepted graduation plan yet</span>
-          <span className="m02-gp-hero__line">
-            Your advisor prepares your graduation plan and the Coordinator reviews it. It appears here once the Coordinator accepts it.
-          </span>
-        </div>
-      </section>
+      <div className="m02-gp-headline">
+        <span className="m02-gp-headline__label">Graduation plan</span>
+        <span className="m02-gp-headline__value">Not accepted yet</span>
+        <span className="m02-gp-headline__sub">Shown once the Coordinator accepts it</span>
+      </div>
     );
   }
   const last = terms.at(-1);
-  const hours = plan.totalHours ?? terms.reduce((n, t) => n + (t.hours ?? 0), 0);
-  const advisor = plan.advisor?.fullName;
   return (
-    <section className="m02-gp-hero">
-      <div className="m02-gp-hero__main">
-        <span className="m02-gp-hero__pill">
-          <span className="m02-gp-hero__dot" aria-hidden="true" />
-          Plan accepted · {date(plan.acceptedAt)}
-        </span>
-        <span className="m02-gp-hero__title">You graduate after {last ? `${last.season} ${last.year}` : '—'}</span>
-        {advisor && (
-          <span className="m02-gp-hero__line">
-            <span className="m02-gp-hero__avatar">{initials(advisor)}</span>
-            Prepared by <b>{advisor}</b> · your advisor
-          </span>
-        )}
-        {plan.coordinatorNotes && (
-          <figure className="m02-gp-note">
-            <figcaption>
-              <span className="m02-gp-hero__avatar is-light">
-                <Icon name="mail" size={13} />
-              </span>
-              <span>
-                <span className="m02-gp-note__label">Note from the Coordinator</span>
-                <span className="m02-gp-note__meta">with the acceptance · {date(plan.acceptedAt)}</span>
-              </span>
-            </figcaption>
-            <blockquote>"{plan.coordinatorNotes}"</blockquote>
-          </figure>
-        )}
-      </div>
-      <div className="m02-gp-hero__counts">
-        <span>
-          <b>{plan.totalCourses ?? 0}</b>
-          {plan.totalCourses === 1 ? 'course' : 'courses'}
-        </span>
-        <span>
-          <b>{hours} h</b>credit hours
-        </span>
-        <span>
-          <b>{terms.length}</b>
-          {terms.length === 1 ? 'term' : 'terms'}
-        </span>
-        <span>
-          <b>{exams.length}</b>
-          {exams.length === 1 ? 'exit exam' : 'exit exams'}
-        </span>
-      </div>
-    </section>
+    <div className="m02-gp-headline">
+      <span className="m02-gp-headline__label">You graduate after</span>
+      <span className="m02-gp-headline__value">{last ? `${last.season} ${last.year}` : '—'}</span>
+      <span className="m02-gp-headline__sub is-ok">Plan accepted {date(plan.acceptedAt)}</span>
+    </div>
   );
 }
 
@@ -136,7 +78,7 @@ export default function MyGraduationPlanPage() {
 
   return (
     <div className="m02-gp">
-      <PageHeader title="Graduation plan" subtitle="Your path to graduation and your exit-exam requests." />
+      <PageHeader title="Graduation plan" actions={!loading && !error ? <PlanHeadline plan={plan} terms={terms} /> : undefined} />
       {error && (
         <Alert tone="danger" title="Could not load your graduation plan">
           {error}
@@ -148,23 +90,35 @@ export default function MyGraduationPlanPage() {
         </div>
       ) : (
         !error && (
-          <>
-            <Hero plan={plan} terms={terms} exams={exams} />
+          <div className="m02-gp-sheet">
             {plan ? (
-              <GraduationRoad terms={terms} nowLabel={nowLabel} exams={exams} />
+              <section className="m02-gp-sec">
+                <GraduationRoad terms={terms} nowLabel={nowLabel} exams={exams} subtitle="Every remaining course, term by term." />
+              </section>
             ) : (
-              exams.length > 0 && (
-                <section className="m02-gp-roadcard">
-                  <h2 className="m02-gp-roadcard__title">Exit-exam requests</h2>
-                  <div className="m02-gp-examlist">
-                    {exams.map((r) => (
-                      <ExamCard key={r._id} r={r} />
-                    ))}
-                  </div>
+              <>
+                <section className="m02-gp-sec" aria-labelledby="m02-gp-none">
+                  <h2 id="m02-gp-none" className="m02-gp-sec__title">
+                    Your road to graduation
+                  </h2>
+                  <p className="m02-gp-sec__sub">Your plan appears here once the Coordinator accepts it.</p>
                 </section>
-              )
+                {exams.length > 0 && (
+                  <section className="m02-gp-sec" aria-labelledby="m02-gp-exams">
+                    <h2 id="m02-gp-exams" className="m02-gp-sec__title">
+                      Exit-exam requests
+                    </h2>
+                    <p className="m02-gp-sec__sub">The status and the Coordinator's response.</p>
+                    <div className="m02-gp-examlist">
+                      {exams.map((r) => (
+                        <ExamCard key={r._id} r={r} />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
             )}
-          </>
+          </div>
         )
       )}
     </div>

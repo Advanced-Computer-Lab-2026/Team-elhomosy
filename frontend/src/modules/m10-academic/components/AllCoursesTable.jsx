@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { Badge, Button, DataTable, EmptyState, FilterBar, Pagination, SearchBar } from '../../../components/ui';
+import { Button, DataTable, EmptyState, FilterBar, Pagination, SearchBar } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
-import { GradeChip } from './SemesterCards';
+import { GradeText } from './SemesterCards';
 import { RESULT_LABELS, RESULT_TONES } from '../recordLabels';
 
 /**
@@ -54,20 +54,16 @@ export default function AllCoursesTable({ rows }) {
         rows={pageRows}
         rowKey="id"
         columns={[
-          { key: 'termLabel', header: 'Term', width: 200 },
-          { key: 'courseCode', header: 'Code', width: 120, render: (r) => <span className="ot-mono">{r.courseCode}</span> },
-          { key: 'course', header: 'Course', render: (r) => r.displayName ?? r.courseName },
-          { key: 'creditHours', header: 'Credit hours', align: 'right', width: 120 },
-          { key: 'grade', header: 'Grade', width: 140, render: (r) => <GradeChip row={r} /> },
+          { key: 'termLabel', header: 'Term', width: 150 },
+          { key: 'courseCode', header: 'Code', width: 100, render: (r) => <span className="ot-mono">{r.courseCode}</span> },
+          { key: 'course', header: 'Course', render: (r) => <span className="m10-x-cell-name">{r.displayName ?? r.courseName}</span> },
+          { key: 'creditHours', header: 'Hours', align: 'right', width: 70 },
+          { key: 'grade', header: 'Grade', width: 80, render: (r) => <GradeText row={r} /> },
           {
             key: 'status',
             header: 'Status',
-            width: 130,
-            render: (r) => (
-              <Badge tone={RESULT_TONES[r.status] ?? 'neutral'} dot={false}>
-                {RESULT_LABELS[r.status] ?? r.status}
-              </Badge>
-            ),
+            width: 100,
+            render: (r) => <span className={`m10-x-status is-${RESULT_TONES[r.status] ?? 'neutral'}`}>{RESULT_LABELS[r.status] ?? r.status}</span>,
           },
         ]}
         empty={

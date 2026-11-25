@@ -60,3 +60,30 @@
 .m02-gp-pill.is-ok { background: var(--success-bg); color: var(--success); }
 .m02-gp-pill.is-bad { background: var(--danger-bg); color: var(--danger); }
 .m02-gp-pill.is-wait { background: var(--warning-bg); color: var(--warning); }
+
+/* =====================================================================================================
+   Calm layout (2026 redesign, same style as Academic history). The dark header above is no longer used by
+   the student page; it stays for anything else that uses it.
+   ===================================================================================================== */
+.m02-gp-headline { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: var(--space-2); }
+.m02-gp-headline__label { font: 400 13px var(--font-sans); color: var(--muted); }
+.m02-gp-headline__value { font: 600 30px/1.1 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m02-gp-headline__sub { font: 600 13px var(--font-sans); color: var(--muted); }
+.m02-gp-headline__sub.is-ok { color: var(--success); }
+
+.m02-gp-sheet { display: flex; flex-direction: column; gap: 32px; padding: 32px var(--space-8) 40px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
+.m02-gp-sec { display: flex; flex-direction: column; gap: 4px; padding-left: 22px; border-left: 4px solid var(--primary); min-width: 0; }
+.m02-gp-sec__title, .m02-gp-sec .m02-gp-roadcard__title { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m02-gp-sec__sub, .m02-gp-roadcard__sub { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); }
+.m02-gp-sec .m02-gp-examlist { margin-top: 18px; }
+/* inside the sheet the road loses its own card */
+.m02-gp-sec .m02-gp-roadcard { gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; }
+.m02-gp-sec .m02-gp-road { margin-top: 22px; }
+
+@media (max-width: 640px) {
+  .m02-gp-sheet { padding: 24px var(--space-4) 28px; border-radius: var(--radius-card); }
+  .m02-gp-sec { padding-left: 14px; }
+  .m02-gp-sec__title, .m02-gp-sec .m02-gp-roadcard__title { font-size: 20px; }
+  .m02-gp-headline { align-items: flex-start; }
+  .m02-gp-headline__value { font-size: 24px; }
+}

@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Button, ConfirmDialog, DataTable, EmptyState, Icon, StatusBadge, useToast } from '../../../components/ui';
+import { useState } from 'react';
+import { Button, ConfirmDialog, Icon, StatusBadge, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
-import { requestSlotChange, withdrawSlotChange } from '../../m07-offerings/api';
+import { withdrawSlotChange } from '../../m07-offerings/api';
 import { TYPE_LABELS, groupCode } from '../myWeek';
 
 /**
- * Advising students' My schedule (reqs 31-33 + 40-42 on one page): the parts that differ from the Normal student's.
- *  - CourseStrip       the registered courses as a row of cards above the week (req 32); click one to highlight it
- *  - ChangeRequestPanel beside the week: pick a class in the week, add a note, send (req 40)
- *  - MyChangeRequests  under the week: every request, its answer, Withdraw on pending ones (reqs 41-42)
+ * Advising students' My week (reqs 31-33 + 40-42 on one page): the parts that differ from the Normal student's.
+ *  - RequestChangeNote  a small card under Registered courses: click a class to ask for a change, until the deadline
+ *                       (req 40; the pop-up itself is Module 7's RequestChangeModal), or why changes are closed
+ *  - MyChangeRequests   under the week: pending requests with Withdraw (req 42), then the answered ones with their
+ *                       status and the Advisor / Coordinator response, collapsed under "Past requests (N)" (req 41)
  * The change-request data is Module 7's GET /offerings/my-slot-changes ({ schedule: { canRequest, reason, term },
  * groups: [{ course, slotType, group, pendingRequestId }], requests }).
  */
@@ -21,152 +22,68 @@ const when = (sessions = []) => sessions.map((s) => `${s.day.slice(0, 3)} ${s.st
 export const groupOf = (slotData, session) =>
   session ? (slotData?.groups ?? []).find((g) => String(g.course._id) === String(session.courseId) && g.slotType === session.type) ?? null : null;
 
-/* ------------------------------------------------------------------ registered courses */
+/* ------------------------------------------------------------------ request a change (small note) */
 
-export function CourseStrip({ courses, selectedId, onSelect }) {
-  const hours = courses.reduce((n, c) => n + (c.credits || 0), 0);
-  return (
-    <section className="m09-strip" aria-labelledby="m09-strip-title">
-      <div className="m09-strip__head">
-        <h2 id="m09-strip-title" className="m09-panel__title">
-          Registered courses
-        </h2>
-        <span className="m09-panel__note">
-          <b>
-            {courses.length} {courses.length === 1 ? 'course' : 'courses'} · {hours} h
-          </b>{' '}
-          · click one to see its classes
-        </span>
-      </div>
-      <div className="m09-strip__cards">
-        {courses.map((c) => {
-          const on = c.id === selectedId;
-          return (
-            <button
-              key={c.id}
-              type="button"
-              className={`m09-strip__card${on ? ' is-selected' : ''}`}
-              style={{ '--m09-bg': `var(--course-${c.tone}-bg)`, '--m09-fg': `var(--course-${c.tone}-fg)` }}
-              aria-pressed={on}
-              onClick={() => onSelect(on ? null : c.id)}
-            >
-              <span className="m09-strip__top">
-                <b>{c.code}</b>
-                <b>{c.credits} h</b>
-              </span>
-              <span className="m09-strip__name">{c.name}</span>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ request a change */
-
-export function ChangeRequestPanel({ picked, slotData, onSent }) {
-  const toast = useToast();
-  const [note, setNote] = useState('');
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    setNote('');
-    setError('');
-  }, [picked?.key]);
-
+export function RequestChangeNote({ slotData }) {
   const schedule = slotData?.schedule;
-  const item = groupOf(slotData, picked);
-  const type = picked ? TYPE_LABELS[picked.type].toLowerCase() : '';
-
-  const send = async () => {
-    setSending(true);
-    setError('');
-    try {
-      await requestSlotChange({ courseId: item.course._id, slotType: item.slotType, note: note.trim() });
-      toast(`Your request to change ${item.course.code} ${type} was sent to your advisor.`);
-      onSent?.();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  let body;
-  if (!schedule?.canRequest) {
-    body = (
-      <>
-        <b className="m09-req__title">Changes are closed</b>
-        <p className="m09-panel__note">{schedule?.reason || 'You can no longer ask for changes to this schedule.'}</p>
-      </>
-    );
-  } else if (!picked) {
-    body = (
-      <>
-        <b className="m09-req__title">Pick a class in the week</b>
-        <p className="m09-panel__note">
-          Choose the lecture, tutorial or lab you want moved. Your advisor picks the new slot. You can ask until{' '}
-          {date(schedule.term?.advisingDeadline)}.
-        </p>
-      </>
-    );
-  } else {
-    body = (
-      <>
-        <b className="m09-req__title">
-          {picked.code} · {TYPE_LABELS[picked.type]} {groupCode(picked.type, picked.groupNumber)}
-        </b>
-        <span className="m09-panel__note">
-          {picked.name} · now {picked.day.slice(0, 3)} {picked.startTime}, {picked.room}
-        </span>
-        {!item ? (
-          <p className="m09-panel__note">This class can't be changed from here.</p>
-        ) : item.pendingRequestId ? (
-          <p className="m09-req__pending">
-            <Icon name="clock" size={14} /> You already asked to change this {type}. Your advisor will answer it; you can withdraw it below.
-          </p>
+  if (!slotData) return null;
+  return (
+    <aside className="m09-reqnote" aria-label="Request a change">
+      <span className="m09-reqnote__icon" aria-hidden="true">
+        <Icon name={schedule?.canRequest ? 'swap' : 'lock'} size={16} />
+      </span>
+      <span className="m09-reqnote__text">
+        {schedule?.canRequest ? (
+          <>
+            <b>Request a change</b>
+            <span>
+              Click a class in your week to ask your advisor for a different group
+              {schedule.term?.advisingDeadline ? `, until ${date(schedule.term.advisingDeadline)}` : ''}.
+            </span>
+          </>
         ) : (
           <>
-            <div className="ot-field">
-              <label htmlFor="m09-req-note">
-                Preference note <span className="ot-muted">(optional)</span>
-              </label>
-              <textarea
-                id="m09-req-note"
-                className="m09-req__note"
-                rows={4}
-                maxLength={500}
-                value={note}
-                placeholder="e.g. Any group on Tuesday or Thursday"
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </div>
-            <span className="m09-panel__note">Your advisor picks the new slot. You can't move it yourself.</span>
-            {error && <p className="m09-req__error">{error}</p>}
-            <Button variant="primary" block loading={sending} onClick={send}>
-              Send change request
-            </Button>
+            <b>Changes are closed</b>
+            <span>{schedule?.reason || 'You can no longer ask for changes to this schedule.'}</span>
           </>
         )}
-      </>
-    );
-  }
-
-  return (
-    <aside className="m09-req" aria-label="Request a change">
-      <span className="m09-panel__eyebrow">Request a change</span>
-      {body}
+      </span>
     </aside>
   );
 }
 
 /* ------------------------------------------------------------------ my change requests */
 
-export function MyChangeRequests({ requests, onChanged }) {
+/** "CSEN 701 Tutorial T07 · Mon 10:00" */
+function SlotText({ r }) {
+  return (
+    <span className="m09-creq__slot">
+      <b>{r.course.code}</b> {TYPE_LABELS[r.slotType]} {r.currentGroup ? groupCode(r.slotType, r.currentGroup.groupNumber) : ''}
+      {r.currentGroup?.sessions?.length ? <span className="ot-muted"> · {when(r.currentGroup.sessions)}</span> : null}
+    </span>
+  );
+}
+
+/** The answer to a request (req 41: the response, with the approved replacement slot). */
+function responseText(r) {
+  if (r.status === 'withdrawn') return `You withdrew it on ${date(r.withdrawnAt)}`;
+  const by = r.reviewedBy?.fullName ? ` · ${r.reviewedBy.fullName}` : '';
+  const note = r.responseNote ? ` · "${r.responseNote}"` : '';
+  if (r.status === 'approved' && r.replacementGroup) {
+    return `Moved to ${groupCode(r.slotType, r.replacementGroup.groupNumber)} · ${when(r.replacementGroup.sessions)}${note}${by}`;
+  }
+  return `${r.responseNote ? `"${r.responseNote}"` : 'No message'}${by}`;
+}
+
+export function MyChangeRequests({ requests, onChanged, sectionId }) {
   const toast = useToast();
   const [withdrawing, setWithdrawing] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [pastOpen, setPastOpen] = useState(false);
+
+  const pending = requests.filter((r) => r.status === 'pending');
+  const past = requests.filter((r) => r.status !== 'pending');
+  if (requests.length === 0) return null;
 
   const withdraw = async () => {
     setBusy(true);
@@ -182,57 +99,51 @@ export function MyChangeRequests({ requests, onChanged }) {
     }
   };
 
-  const response = (r) => {
-    if (r.status === 'pending') return <span className="ot-muted">Waiting for your advisor</span>;
-    if (r.status === 'withdrawn') return <span className="ot-muted">You withdrew it on {date(r.withdrawnAt)}</span>;
-    if (r.status === 'approved' && r.replacementGroup)
-      return (
-        <span>
-          Moved to <b>group {r.replacementGroup.groupNumber}</b> · {when(r.replacementGroup.sessions)}
-          {r.responseNote ? <span className="ot-muted"> · "{r.responseNote}"</span> : null}
-        </span>
-      );
-    return <span className="ot-muted">{r.responseNote ? `"${r.responseNote}"` : 'No message'}{r.reviewedBy ? ` · ${r.reviewedBy.fullName}` : ''}</span>;
-  };
-
   return (
-    <section className="m09-panel" aria-labelledby="m09-requests-title">
-      <h2 id="m09-requests-title" className="m09-panel__title">
-        My change requests
+    <section id={sectionId} className="m09-creq" aria-labelledby="m09-creq-title">
+      <h2 id="m09-creq-title" className="m09-panel__title">
+        Change requests
       </h2>
-      <DataTable
-        caption="My change requests"
-        rows={requests}
-        columns={[
-          {
-            key: 'slot',
-            header: 'Slot',
-            render: (r) => (
-              <span>
-                <b>{r.course.code}</b> {TYPE_LABELS[r.slotType]} {r.currentGroup ? `group ${r.currentGroup.groupNumber}` : ''}
-                {r.currentGroup?.sessions?.length ? <span className="ot-muted"> · {when(r.currentGroup.sessions)}</span> : null}
-              </span>
-            ),
-          },
-          { key: 'note', header: 'My note', render: (r) => (r.note ? <span className="ot-muted">{r.note}</span> : <span className="ot-muted">—</span>) },
-          { key: 'sent', header: 'Sent', render: (r) => date(r.createdAt) },
-          { key: 'status', header: 'Status', render: (r) => <StatusBadge status={STATUS_LABEL[r.status] ?? r.status} /> },
-          { key: 'response', header: 'Response', render: response },
-          {
-            key: 'actions',
-            header: '',
-            align: 'right',
-            render: (r) =>
-              r.status === 'pending' ? (
-                <Button size="sm" variant="ghost" onClick={() => setWithdrawing(r)}>
-                  Withdraw
-                </Button>
-              ) : null,
-          },
-        ]}
-        empty={<EmptyState icon="swap" title="No change requests yet" description="Pick a class in the week to ask your advisor for a different group." />}
-      />
-      <p className="m09-panel__note">Only pending requests can be withdrawn. Your schedule is processed once every request is answered.</p>
+
+      {pending.length > 0 ? (
+        <ul className="m09-creq__list">
+          {pending.map((r) => (
+            <li key={r._id} className="m09-creq__row">
+              <SlotText r={r} />
+              <span className="m09-creq__note">{r.note ? `"${r.note}"` : 'No note'}</span>
+              <span className="ot-muted">Sent {date(r.createdAt)}</span>
+              <StatusBadge status="Pending" />
+              <Button size="sm" variant="secondary" onClick={() => setWithdrawing(r)}>
+                Withdraw
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="m09-panel__note">No pending requests.</p>
+      )}
+
+      {past.length > 0 && (
+        <div className="m09-creq__past">
+          <button type="button" className="m09-creq__toggle" aria-expanded={pastOpen} onClick={() => setPastOpen((v) => !v)}>
+            <Icon name={pastOpen ? 'chevDown' : 'chevRight'} size={14} />
+            Past requests ({past.length})
+          </button>
+          {pastOpen && (
+            <ul className="m09-creq__list">
+              {past.map((r) => (
+                <li key={r._id} className="m09-creq__row is-past">
+                  <SlotText r={r} />
+                  <span className="m09-creq__note">{responseText(r)}</span>
+                  <span className="ot-muted">Sent {date(r.createdAt)}</span>
+                  <StatusBadge status={STATUS_LABEL[r.status] ?? r.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       <ConfirmDialog
         open={Boolean(withdrawing)}
         onClose={() => setWithdrawing(null)}
@@ -242,7 +153,7 @@ export function MyChangeRequests({ requests, onChanged }) {
         title="Withdraw this request?"
         confirmLabel="Withdraw request"
       >
-        {withdrawing && `Your request to change your ${withdrawing.course.code} ${withdrawing.slotType} is cancelled. You can send a new one later.`}
+        {withdrawing && `Your request to change your ${withdrawing.course.code} ${TYPE_LABELS[withdrawing.slotType].toLowerCase()} is cancelled. You can send a new one later.`}
       </ConfirmDialog>
     </section>
   );
