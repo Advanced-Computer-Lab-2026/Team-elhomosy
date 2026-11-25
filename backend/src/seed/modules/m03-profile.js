@@ -166,6 +166,9 @@ const EXTRA_HOURS_REQUESTS = [
   },
 ];
 
+// The references above, for scripts/resetExtraHours.js (it only resets requests this file can re-create).
+export const SEEDED_EXTRA_HOURS_REFERENCES = EXTRA_HOURS_REQUESTS.map((r) => r.reference);
+
 // Emails of the accounts that start deactivated (req 10).
 const DEACTIVATED = ['karim.fathy@student.guc.edu.eg', 'tarek.nabil@guc.edu.eg'];
 
