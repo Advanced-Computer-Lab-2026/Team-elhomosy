@@ -150,6 +150,7 @@
 .ot-table--roomy td { padding: 13px 16px; }
 .ot-table tr[data-clickable="true"] { cursor: pointer; }
 .ot-table tr[data-clickable="true"]:hover td { background: var(--surface-alt); }
+.ot-table tr[aria-selected="true"] td, .ot-table tr[aria-selected="true"]:hover td { background: var(--accent-soft); }
 .ot-table tr[data-clickable="true"]:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .ot-namecell { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ot-namecell__text { display: flex; flex-direction: column; min-width: 0; }
@@ -179,24 +180,43 @@
 .ot-bell__dot { position: absolute; top: 7px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
 /* Sidebar — 236px open, 72px collapsed, collapse button at the top */
-.ot-sidebar { width: 236px; flex-shrink: 0; height: 100%; display: flex; flex-direction: column; gap: 4px; padding: 16px 12px; background: var(--sidebar); border-right: 1px solid var(--sidebar-border); transition: width .18s; }
+.ot-sidebar { width: 256px; flex-shrink: 0; height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; background: var(--nav-bg); border-right: 1px solid var(--nav-border); transition: width .18s; }
 .ot-sidebar--collapsed { width: 72px; }
-.ot-sidebar__top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.ot-sidebar__top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .ot-sidebar--collapsed .ot-sidebar__top { flex-direction: column; }
 .ot-sidebar__logo { width: 34px; height: 34px; border-radius: var(--radius-control); background: var(--accent); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.ot-sidebar__brand { flex: 1; min-width: 0; font: 700 15px var(--font-sans); color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ot-sidebar__toggle { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--sidebar-border); background: transparent; color: var(--sidebar-text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.ot-sidebar__toggle:hover { background: var(--sidebar-active); color: #ffffff; }
-.ot-sidebar__role { padding: 6px 12px; font: 700 11px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--sidebar-muted); }
-.ot-nav__item { display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 12px; border-radius: var(--radius-control); font: 500 14px var(--font-sans); text-decoration: none; color: var(--sidebar-text); background: transparent; border: none; cursor: pointer; width: 100%; }
-.ot-nav__item:hover { background: var(--sidebar-active); color: #ffffff; }
-.ot-nav__item[aria-current="page"] { background: var(--sidebar-active); color: var(--sidebar-active-text); font-weight: 600; }
+.ot-sidebar__brand { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 700 15px var(--font-sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ot-sidebar__brand small { font: 400 12px var(--font-sans); color: var(--nav-section); }
+.ot-sidebar__toggle { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--nav-border); background: var(--surface); color: var(--nav-text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.ot-sidebar__toggle:hover { background: var(--nav-hover); color: var(--text); }
+.ot-sidebar__role { padding: 6px 12px; font: 700 11px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--nav-section); }
+.ot-sidebar__nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; padding: 0 4px; }
+.ot-sidebar__section { padding: 14px 12px 6px; font: 700 11px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--nav-section); }
+.ot-nav__item { display: flex; align-items: center; gap: 11px; min-height: 36px; padding: 0 12px; border-radius: var(--radius-control); font: 500 14px var(--font-sans); text-decoration: none; color: var(--nav-text); background: transparent; border: none; cursor: pointer; width: 100%; flex-shrink: 0; }
+/* dropdown sections (Sidebar): header button, then its pages indented with a line on the left */
+.ot-navgroup { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+.ot-navgroup__head { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 38px; padding: 0 12px; border: none; border-radius: var(--radius-control); background: transparent; font: 600 14px var(--font-sans); color: var(--text); cursor: pointer; text-align: left; flex-shrink: 0; }
+.ot-navgroup__head:hover { background: var(--nav-hover); }
+.ot-navgroup__head:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ot-navgroup.has-active:not(.is-open) .ot-navgroup__head { color: var(--nav-active-text); background: var(--nav-active); }
+.ot-navgroup__chev { margin-left: auto; color: var(--nav-section); transition: transform .15s ease; }
+.ot-navgroup .ot-nav__badge + .ot-navgroup__chev { margin-left: 6px; }
+.ot-navgroup.is-open .ot-navgroup__chev { transform: rotate(180deg); }
+.ot-navgroup__items { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px 20px; padding-left: 8px; border-left: 2px solid var(--nav-border); }
+.ot-navgroup__items .ot-nav__item { min-height: 34px; font-size: 13.5px; }
+/* One line per item: a long label ("Graduation plans") is cut with … instead of wrapping when a count bubble or the
+   bold active state makes it wider */
+.ot-nav__item > span:not(.ot-nav__badge) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ot-navgroup__head .ot-nav__badge--alert { background: var(--accent); color: #ffffff; }
+.ot-nav__item:hover { background: var(--nav-hover); color: var(--text); }
+.ot-nav__item[aria-current="page"] { background: var(--nav-active); color: var(--nav-active-text); font-weight: 600; }
 .ot-sidebar--collapsed .ot-nav__item { justify-content: center; padding: 0; }
-.ot-nav__badge { margin-left: auto; font: 700 11px var(--font-sans); padding: 1px 7px; border-radius: var(--radius-pill); background: var(--accent); color: #ffffff; }
-.ot-sidebar__user { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--sidebar-border); margin-top: auto; }
+.ot-nav__badge { margin-left: auto; font: 600 11px var(--font-sans); min-width: 20px; text-align: center; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--nav-badge); color: var(--nav-text); }
+.ot-nav__item[aria-current="page"] .ot-nav__badge { background: var(--accent); color: #ffffff; }
+.ot-sidebar__user { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--nav-border); margin-top: 8px; }
 .ot-sidebar--collapsed .ot-sidebar__user { flex-direction: column; }
-.ot-sidebar__name { font: 600 13px var(--font-sans); color: #ffffff; }
-.ot-sidebar__urole { font: 400 12px var(--font-sans); color: var(--sidebar-muted); }
+.ot-sidebar__name { font: 600 13px var(--font-sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ot-sidebar__urole { font: 400 12px var(--font-sans); color: var(--nav-section); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Overlays */
 .ot-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(15,15,20,.45); display: flex; align-items: center; justify-content: center; padding: 32px 20px; }
@@ -307,3 +327,42 @@
 
 /* Modal body lock */
 body.ot-scroll-locked { overflow: hidden; }
+
+/* All-filters drawer (FilterBar with more than 3 filters): each filter is a group of toggle pills */
+.ot-filtergroup { border: none; margin: 0; padding: 0; min-width: 0; }
+.ot-filtergroup legend { padding: 0; margin-bottom: 8px; font: 600 13px var(--font-sans); color: var(--text); }
+.ot-filtergroup__pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.ot-pill { height: 32px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--surface); font: 500 13px var(--font-sans); color: var(--text); cursor: pointer; }
+.ot-pill:hover { border-color: var(--primary); }
+.ot-pill[aria-pressed="true"] { background: var(--nav-active); border-color: var(--primary); color: var(--nav-active-text); }
+.ot-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---- Scrollbars (every scroll area): a thin rounded thumb, no track background and no arrow buttons ---- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent; /* keeps the thumb slim and off the edge */
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--muted) 35%, transparent);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+/* Firefox: the standard properties (Chrome / Edge use the rules above) */
+@supports (-moz-appearance: none) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent; }
+}
+
+/* Sidebar: a long label (e.g. "Advising scheduling" + its count) wraps instead of being cut off with an ellipsis.
+   One-line items keep their 36px height; a two-line label grows the item. */
+.ot-nav__item > span:not(.ot-nav__badge) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; overflow-wrap: anywhere; }
+.ot-nav__item { padding-top: 4px; padding-bottom: 4px; }
+/* Sidebar sub-items: a little less indent and a slimmer count bubble, so "Advising scheduling" + its count fit one line */
+.ot-navgroup__items { margin-left: 16px; padding-left: 6px; }
+.ot-navgroup__items .ot-nav__item { gap: 9px; padding-left: 10px; padding-right: 8px; }
+.ot-navgroup__items .ot-nav__badge { padding: 1px 5px; min-width: 18px; }
+
+/* SegmentedControl shape="pill" (optional): in a pill filter row, the same 46px height, rounded ends, border and shadow
+   as the Status / Filters buttons; the selected segment is a pill inside it, 4px from every edge. Colours unchanged. */
+.ot-seg--pill { align-items: center; height: 46px; padding: 4px; gap: 4px; border-radius: var(--radius-pill); box-shadow: var(--shadow-xs); box-sizing: border-box; }
+.ot-seg--pill .ot-seg__item { height: 36px; border-radius: var(--radius-pill); }

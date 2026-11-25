@@ -1,0 +1,89 @@
+/* Module 2: the advising student's Graduation plan page (reqs 114, 115). Tokens only. */
+
+.m02-gp { display: flex; flex-direction: column; gap: var(--space-3); }
+.m02-gp-mono { font-family: var(--font-mono); font-size: .92em; }
+
+/* ---------- header (dark) ---------- */
+.m02-gp-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-4); padding: 18px 20px; border-radius: var(--radius-card); background: var(--sidebar); color: var(--on-primary); }
+.m02-gp-hero__main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.m02-gp-hero__pill { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--sidebar-active); font: 700 12px var(--font-sans); }
+.m02-gp-hero__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success-bg); }
+.m02-gp-hero__title { font: 800 26px/1.15 var(--font-sans); letter-spacing: -.02em; }
+.m02-gp-hero__line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--sidebar-text); }
+.m02-gp-hero__line b { color: var(--on-primary); }
+.m02-gp-hero__avatar { display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--sidebar-active); color: var(--on-primary); font: 700 10.5px var(--font-sans); }
+.m02-gp-hero__avatar.is-light { background: var(--success-bg); color: var(--success); }
+
+/* the Coordinator's note, with who wrote it */
+.m02-gp-note { margin: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius-list); background: var(--sidebar-active); }
+.m02-gp-note figcaption { display: flex; align-items: center; gap: 8px; }
+.m02-gp-note figcaption > span:last-child { display: flex; flex-direction: column; }
+.m02-gp-note__label { font: 700 11px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--sidebar-text); }
+.m02-gp-note__meta { font-size: 12px; color: var(--sidebar-text); }
+.m02-gp-note blockquote { margin: 0; font-size: 14px; line-height: 1.45; }
+
+.m02-gp-hero__counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: center; }
+.m02-gp-hero__counts > span { display: flex; flex-direction: column; padding: 12px 14px; border-radius: var(--radius-list); background: var(--sidebar-active); font-size: 12px; color: var(--sidebar-text); }
+.m02-gp-hero__counts b { font: 700 24px var(--font-sans); color: var(--on-primary); }
+
+/* ---------- the road ---------- */
+.m02-gp-roadcard { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }
+.m02-gp-roadcard__title { margin: 0; font: 700 15px var(--font-sans); color: var(--text); }
+.m02-gp-road { display: grid; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+.m02-gp-stop { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-right: 12px; }
+.m02-gp-stop:last-child { padding-right: 0; }
+/* each stop draws its line to the next one, so the road always runs to the end */
+.m02-gp-stop__track { display: flex; align-items: center; margin-right: -12px; }
+.m02-gp-stop:last-child .m02-gp-stop__track { margin-right: 0; }
+.m02-gp-stop__dot { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--gp-fg, var(--border-strong)); background: var(--surface); color: var(--gp-fg, var(--muted)); font: 800 12px var(--font-sans); }
+.m02-gp-stop__dot.is-done { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.m02-gp-stop__dot.is-end { border-color: var(--border-strong); color: var(--muted); }
+.m02-gp-stop__line { flex: 1; height: 3px; margin-left: 8px; border-radius: var(--radius-pill); background: var(--border); }
+.m02-gp-stop__line.is-done { background: var(--primary); }
+.m02-gp-stop__head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.m02-gp-stop__head span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.m02-gp-stop__name { font: 700 14px var(--font-sans); color: var(--text); }
+.m02-gp-tile { display: flex; flex-direction: column; padding: 8px 10px; border-radius: var(--radius-control); background: var(--gp-bg); color: var(--gp-fg); }
+.m02-gp-tile b { font: 700 12px var(--font-sans); }
+.m02-gp-tile span { font-size: 12.5px; line-height: 1.3; }
+
+/* ---------- exit-exam requests ---------- */
+.m02-gp-examlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.m02-gp-exam { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: var(--radius-control); border: 1.5px dashed var(--border-strong); background: var(--surface-alt); font-size: 12.5px; color: var(--text); }
+.m02-gp-exam.is-ok { border-color: var(--success); }
+.m02-gp-exam.is-bad { border-color: var(--danger); }
+.m02-gp-exam.is-wait { border-color: var(--warning); }
+.m02-gp-exam__course { font-size: 13px; }
+.m02-gp-exam__small { font-size: 12px; color: var(--muted); }
+.m02-gp-exam__reply { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; border-top: 1px solid var(--border); }
+.m02-gp-pill { align-self: flex-start; padding: 2px 8px; border-radius: var(--radius-pill); font: 700 11px var(--font-sans); background: var(--neutral-bg); color: var(--neutral); }
+.m02-gp-pill.is-ok { background: var(--success-bg); color: var(--success); }
+.m02-gp-pill.is-bad { background: var(--danger-bg); color: var(--danger); }
+.m02-gp-pill.is-wait { background: var(--warning-bg); color: var(--warning); }
+
+/* =====================================================================================================
+   Calm layout (2026 redesign, same style as Academic history). The dark header above is no longer used by
+   the student page; it stays for anything else that uses it.
+   ===================================================================================================== */
+.m02-gp-headline { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: var(--space-2); }
+.m02-gp-headline__label { font: 400 13px var(--font-sans); color: var(--muted); }
+.m02-gp-headline__value { font: 600 30px/1.1 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m02-gp-headline__sub { font: 600 13px var(--font-sans); color: var(--muted); }
+.m02-gp-headline__sub.is-ok { color: var(--success); }
+
+.m02-gp-sheet { display: flex; flex-direction: column; gap: 32px; padding: 32px var(--space-8) 40px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
+.m02-gp-sec { display: flex; flex-direction: column; gap: 4px; padding-left: 22px; border-left: 4px solid var(--primary); min-width: 0; }
+.m02-gp-sec__title, .m02-gp-sec .m02-gp-roadcard__title { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m02-gp-sec__sub, .m02-gp-roadcard__sub { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); }
+.m02-gp-sec .m02-gp-examlist { margin-top: 18px; }
+/* inside the sheet the road loses its own card */
+.m02-gp-sec .m02-gp-roadcard { gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; }
+.m02-gp-sec .m02-gp-road { margin-top: 22px; }
+
+@media (max-width: 640px) {
+  .m02-gp-sheet { padding: 24px var(--space-4) 28px; border-radius: var(--radius-card); }
+  .m02-gp-sec { padding-left: 14px; }
+  .m02-gp-sec__title, .m02-gp-sec .m02-gp-roadcard__title { font-size: 20px; }
+  .m02-gp-headline { align-items: flex-start; }
+  .m02-gp-headline__value { font-size: 24px; }
+}

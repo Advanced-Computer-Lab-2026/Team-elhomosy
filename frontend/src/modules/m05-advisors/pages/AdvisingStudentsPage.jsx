@@ -1,147 +1,360 @@
-import { useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { PageHeader, SearchBar, FilterBar, DataTable, NameCell, StatusBadge, Pagination, EmptyState, Button, Badge, Alert, Icon } from '../../../components/ui';
-import { useUrlFilters } from '../../../hooks';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ActiveChips, Alert, Avatar, Button, DataTable, EmptyState, FilterButton, PageHeader, Pagination, SearchBar, SegmentedControl, StatusBadge, useToast } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { MAJORS, ADVISING_REASON_LABELS, ADVISING_WORKFLOW_STATUSES, PENDING_REQUEST_TYPE_LABELS } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
-import { fetchAdvisingStudents } from '../api';
-import { formatDate, formatDateTime, majorLabel } from '../utils';
+import { fetchAdvisingData } from '../journey/queue';
+import { createDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
+import { viewerNextStep } from '../journey/continueAction';
+import AssignAdvisorModal from '../components/AssignAdvisorModal';
+import { majorLabel } from '../utils';
 import useAdvisorFilterOptions from '../useAdvisorFilterOptions';
+import InlineChipFilter from '../../m04-students/components/InlineChipFilter.jsx';
+import '../../m04-students/students.css'; // InlineChipFilter's toolbar button style (.m04-tool)
 import '../advising-students.css';
 
-const FILTER_KEYS = ['advisor', 'major', 'reason', 'status', 'pendingType'];
-
-/** Table cells don't wrap by default; long values here (blocking step, date) may use two lines instead of widening the table. */
-const Wrap = ({ width, children }) => <span style={{ display: 'block', whiteSpace: 'normal', minWidth: width, maxWidth: width + 40 }}>{children}</span>;
+const PAGE_SIZE = 20;
+const MORE_KEYS = ['advisor', 'major', 'semester', 'reason', 'pendingType'];
 const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
+// the students + schedules + drafts loader is shared with Advising scheduling (journey/queue.js)
+const fetchAll = fetchAdvisingData;
+
+// "Needs action" (the default view) = the students with an action for the viewer in "Your next step".
+
 /**
- * MODULE 5, Advisor (reqs 50, 51, 52): ALL advising students, including other advisors' students.
- *  - 50: assigned advisor, workflow status, blocking step and last update time for every student
- *  - 51: search by student ID, full name or GUC email
- *  - 52: filters (Advisor incl. "Me", major, advising reason, schedule status, pending-request type) that combine and clear
- * Search, filters and page live in the URL (useUrlFilters), so refresh / back / shared links keep them.
- * A row opens the student's advising details (req 53).
- * Coordinators use the Students page (Module 4), which lists every student with a Normal / Advising tag and
- * has the Assign / Reassign button (req 14); old links here are redirected there with the Advising filter on.
+ * MODULE 5 (reqs 50, 51, 52) + the entry to each student's schedule journey (reqs 62-82). Advisors AND the Coordinator.
+ *  - 50/51: the student, their advisor and the workflow status; the details page (req 53) has the blocking step + time
+ *  - 51: search by student ID or name (the e-mail matches too)
+ *  - 52: "Needs action | All", Status in the toolbar; Advisor, Major, Semester, Reason, Pending request under Filters
+ *  - Continue: one button per row to the step the student's schedule is on (continueAction), or Start schedule
+ * Search, filters and page live in the URL (All by default; ?status=needs-action = Needs action). The lists are loaded once (same
+ * APIs), then searched, filtered and sorted here: last updated first. A row opens the student's page.
  */
 export default function AdvisingStudentsPage() {
-  const { user } = useAuth();
-  const { search } = useLocation();
-  if (user?.role === 'coordinator') {
-    const params = new URLSearchParams(search);
-    params.set('type', 'advising');
-    return <Navigate replace to={`/students?${params}`} />;
-  }
   return <AdvisingStudentsList />;
 }
 
+/** "a,b" <-> ["a","b"] in the URL */
+const listParam = (params, key) => (params.get(key) ? params.get(key).split(',') : []);
+
 function AdvisingStudentsList() {
+  const location = useLocation();
+  const fromHere = { from: location.pathname + location.search }; // a child's BackLink returns to this list as it is
   const navigate = useNavigate();
   const { user } = useAuth();
-  const advisorOptions = useAdvisorFilterOptions({ includeMe: true, selfId: user?._id });
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
-  const [data, setData] = useState({ items: [], total: 0 });
+  const [params, setParams] = useSearchParams();
+  const search = params.get('search') ?? '';
+  const page = Number(params.get('page') ?? 1) || 1;
+  const values = useMemo(() => {
+    const v = Object.fromEntries(['status', ...MORE_KEYS].map((k) => [k, listParam(params, k)]));
+    v.status = v.status.filter((x) => x !== 'needs-action' && x !== 'all'); // the presets are not statuses
+    return v;
+  }, [params]);
+  const advisorOptions = useAdvisorFilterOptions({ includeMe: user?.role === 'advisor', selfId: user?._id });
+  const toast = useToast();
+  const isCoordinator = user?.role === 'coordinator';
+  // ?status= : none or "all" = everyone (default) · "needs-action" = Needs action · a list of statuses = those
+  const statusParam = params.get('status');
+  const needsAction = statusParam === 'needs-action';
+
+  const [data, setData] = useState({ students: [], schedules: null, drafts: null });
+  const [starting, setStarting] = useState(null); // the student whose draft is being started
+  const [assigning, setAssigning] = useState(null); // Coordinator: the unassigned student getting an advisor (req 14)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError('');
-    fetchAdvisingStudents(queryString)
-      .then((res) => !cancelled && setData(res))
+    fetchAll()
+      .then((d) => !cancelled && setData(d))
       .catch((err) => !cancelled && setError(errorMessage(err)))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [queryString]);
+  }, [reload]);
 
-  const filterDefs = [
+  const update = useCallback(
+    (changes, { keepPage = false } = {}) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          Object.entries(changes).forEach(([k, v]) => {
+            const val = Array.isArray(v) ? v.join(',') : v;
+            if (val == null || val === '' || val === false) next.delete(k);
+            else next.set(k, val === true ? '1' : String(val));
+          });
+          if (!keepPage) next.delete('page');
+          return next;
+        },
+        { replace: true }
+      ),
+    [setParams]
+  );
+
+  const moreDefs = [
     { id: 'advisor', label: 'Advisor', options: advisorOptions, multiple: true },
     { id: 'major', label: 'Major', options: MAJORS.map((m) => ({ value: m, label: majorLabel(m) })), multiple: true },
+    { id: 'semester', label: 'Semester', options: Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `Semester ${i + 1}` })), multiple: true },
     { id: 'reason', label: 'Advising reason', options: toOptions(ADVISING_REASON_LABELS), multiple: true },
-    { id: 'status', label: 'Schedule status', options: ADVISING_WORKFLOW_STATUSES, multiple: true },
     { id: 'pendingType', label: 'Pending request', options: toOptions(PENDING_REQUEST_TYPE_LABELS), multiple: true },
   ];
-  const hasFilters = Boolean(search) || Object.keys(filters).length > 0;
+  const moreValues = Object.fromEntries(moreDefs.map((d) => [d.id, values[d.id]]));
+  const statusDef = { id: 'status', label: 'Status', options: ADVISING_WORKFLOW_STATUSES };
+
+  const { students } = data;
+  // the current term's schedule and draft of each student, by student id
+  const scheduleOf = useMemo(() => new Map((data.schedules ?? []).filter((x) => x.student).map((x) => [String(x.student._id), x])), [data.schedules]);
+  const draftOf = useMemo(() => new Map((data.drafts ?? []).map((x) => [String(x.student?._id), x])), [data.drafts]);
+
+  // ------------------------------------------------------------ search, filter, sort (client side)
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const has = (k, v) => values[k].length === 0 || values[k].includes(v);
+    return students
+      .map((s) => {
+        const mineStudent = Boolean(s.advisor?._id) && s.advisor._id === user?._id;
+        // without the schedules list (it failed), only the steps that don't need it are offered
+        const next = viewerNextStep({
+          student: s,
+          schedule: data.schedules ? scheduleOf.get(String(s._id)) ?? null : { status: 'unknown' },
+          draft: draftOf.get(String(s._id)) ?? null,
+          userId: user?._id,
+          role: user?.role,
+        });
+        return { ...s, mineStudent, next };
+      })
+      // "Needs action" = exactly the rows with an action for the viewer
+      .filter((s) => !needsAction || Boolean(s.next?.label))
+      .filter((s) => !q || [s.fullName, s.studentId, s.email].some((v) => v?.toLowerCase().includes(q)))
+      .filter((s) => has('status', s.workflow?.status ?? ''))
+      .filter((s) => values.advisor.length === 0 || values.advisor.some((a) => (a === 'me' ? s.mineStudent : a === 'none' ? !s.advisor : s.advisor?._id === a)))
+      .filter((s) => has('major', s.major))
+      .filter((s) => has('semester', String(s.currentSemester)))
+      .filter((s) => values.reason.length === 0 || (s.advisingReasons ?? []).some((r) => values.reason.includes(r)))
+      .filter((s) => values.pendingType.length === 0 || (s.workflow?.pendingRequestTypes ?? []).some((t) => values.pendingType.includes(t)))
+      .sort((a, b) => new Date(b.workflow?.updatedAt ?? 0) - new Date(a.workflow?.updatedAt ?? 0)); // last updated first
+  }, [students, search, values, user?._id, user?.role, needsAction, isCoordinator, data.schedules, scheduleOf, draftOf]);
+  const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const anyFilter = Boolean(search) || Object.values(values).some((v) => v.length > 0);
+  // Clear keeps the view (Needs action / All) and drops the search and filters
+  const clearAll = () => update({ search: '', status: needsAction ? 'needs-action' : '', ...Object.fromEntries(MORE_KEYS.map((k) => [k, []])) });
+
+  // "Start schedule": create the draft (the existing API), then open step 1
+  const start = async (s) => {
+    setStarting(s._id);
+    try {
+      await createDraftSchedule(s._id);
+      toast(`${s.fullName}'s draft started`);
+      navigate(s.next.to, { state: fromHere });
+    } catch (err) {
+      toast(errorMessage(err), { tone: 'danger' });
+      setStarting(null);
+    }
+  };
+
+  // ------------------------------------------------------------ "Your next step": a text link, only when it is the viewer's
+  const stop = { onClick: (e) => e.stopPropagation(), onKeyDown: (e) => e.stopPropagation() };
+  const nextStepCell = (s) => {
+    const n = s.next;
+    if (!n) return null;
+    const label = n.label;
+    // a real button, the same size on every row (secondary, small, 150px)
+    if (n.assign) {
+      return (
+        <Button size="sm" variant="secondary" className="m05-as-nextbtn" {...stop} onClick={(e) => { e.stopPropagation(); setAssigning(s); }}>
+          {label}
+        </Button>
+      );
+    }
+    if (n.create) {
+      return (
+        <Button size="sm" variant="secondary" className="m05-as-nextbtn" loading={starting === s._id} disabled={Boolean(starting)} {...stop} onClick={(e) => { e.stopPropagation(); start(s); }}>
+          {label}
+        </Button>
+      );
+    }
+    return (
+      <Button size="sm" variant="secondary" className="m05-as-nextbtn" as={Link} to={n.to} state={fromHere} {...stop}>
+        {label}
+      </Button>
+    );
+  };
+
+  // ------------------------------------------------------------ the Advisor: "You" (the viewer's own), "Unassigned" (orange text), or the name
+  const advisorOf = (s) =>
+    !s.advisor ? (
+      <span className="m05-as-adv m05-as-adv--none">Unassigned</span>
+    ) : s.advisor._id === user?._id ? (
+      <strong className="m05-as-adv">You</strong>
+    ) : (
+      <span className="m05-as-adv" title={s.advisor.fullName}>
+        {s.advisor.fullName}
+      </span>
+    );
+
+  // ------------------------------------------------------------ columns
+  const columns = [
+    {
+      key: 'name',
+      header: 'Student',
+      render: (s) => (
+        <span className="m05-as-who">
+          <Avatar name={s.fullName} size={32} />
+          <span className="m05-as-who__text">
+            <span className="m05-as-who__name" title={s.fullName}>
+              {s.fullName}
+            </span>
+            <span className="m05-as-who__mail" title={s.email}>
+              {s.email}
+            </span>
+            {/* phones: the Advisor goes under the name (its column is hidden there) */}
+            <span className="m05-as-who__adv">{advisorOf(s)}</span>
+          </span>
+        </span>
+      ),
+    },
+    { key: 'studentId', header: 'ID', render: (s) => <span className="ot-mono m05-as-id">{s.studentId}</span> },
+    { key: 'advisor', header: 'Advisor', render: advisorOf },
+    {
+      key: 'status',
+      header: 'Workflow status',
+      align: 'center', // the badges line up under a centred header
+      render: (s) => (
+        <span className="m05-as-status">
+          {s.workflow?.status ? <StatusBadge status={s.workflow.status} /> : <span className="ot-muted">—</span>}
+          {/* phones: the next step goes under the status (the column is hidden there) */}
+          {s.next && <span className="m05-as-status__next">{nextStepCell(s)}</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'continue',
+      header: 'Your next step',
+      render: (s) => <span className="m05-as-action">{nextStepCell(s)}</span>,
+    },
+  ];
+
+  let empty;
+  if (!anyFilter && needsAction) {
+    empty = (
+      <EmptyState
+        icon="checkCircle"
+        title="Nothing needs your action"
+        description={isCoordinator ? 'No unassigned students and no decisions waiting.' : 'Your students are waiting on someone else, or their schedules are done.'}
+        action={
+          <Button size="sm" onClick={() => update({ status: '' })}>
+            Show all students
+          </Button>
+        }
+      />
+    );
+  } else if (anyFilter) {
+    empty = (
+      <EmptyState
+        icon="search"
+        title="No students match"
+        description="Try another search or clear the filters."
+        action={
+          <Button size="sm" onClick={clearAll}>
+            Clear filters
+          </Button>
+        }
+      />
+    );
+  } else {
+    empty = <EmptyState icon="users" title="No advising students yet" description="Advising students appear here once they are added." />;
+  }
 
   return (
     <>
-      <PageHeader
-        title="Advising students"
-        subtitle="Every advising student and where they are in the advising workflow. Choose Advisor → Me to see your own students."
-      />
+      <PageHeader title="Advising students" />
 
-      <div style={{ display: 'flex' }}>
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 64-12345), full name or GUC email" />
-      </div>
-      <FilterBar
-        filters={filterDefs}
-        values={filters}
-        onChange={setFilters}
-        resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-      />
-      {error && <Alert tone="danger">{error}</Alert>}
-
-      <div className="m05-compact-table">
-      <DataTable
-        caption="Advising students"
-        loading={loading}
-        rows={data.items}
-        onRowClick={(s) => navigate(`/advising-students/${s._id}`)}
-        columns={[
-          { key: 'name', header: 'Student', render: (s) => <NameCell name={s.fullName} sub={s.email} /> },
-          { key: 'studentId', header: 'ID', render: (s) => <span className="ot-mono">{s.studentId}</span> },
-          { key: 'major', header: 'Major · Sem', render: (s) => <Wrap width={60}>{`${majorLabel(s.major)} · ${s.currentSemester}`}</Wrap> },
-          {
-            key: 'advisor',
-            header: 'Assigned advisor',
-            render: (s) =>
-              s.advisor ? (
-                s.advisor._id === user?._id ? <strong>{s.advisor.fullName} (you)</strong> : s.advisor.fullName
-              ) : (
-                <Badge tone="warning">Unassigned</Badge>
-              ),
-          },
-          {
-            key: 'status',
-            header: 'Workflow status',
-            render: (s) => (
-              <div className="ot-col" style={{ gap: 3, alignItems: 'flex-start' }}>
-                {s.workflow.status ? <StatusBadge status={s.workflow.status} /> : '—'}
-                <span
-                  className="ot-muted"
-                  style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                  title={`Last update: ${formatDateTime(s.workflow.updatedAt)}`}
-                >
-                  <Icon name="clock" size={12} aria-label="Last update" />
-                  {formatDate(s.workflow.updatedAt)}
-                </span>
-              </div>
-            ),
-          },
-          { key: 'blockingStep', header: 'Blocking step', render: (s) => <Wrap width={145}>{s.workflow.blockingStep ?? '—'}</Wrap> },
-        ]}
-        empty={
-          <EmptyState
-            title="No advising students match"
-            description={hasFilters ? 'Try another search or clear a filter.' : 'Advising students will appear here.'}
-            action={
-              hasFilters ? (
-                <Button size="sm" onClick={() => { setSearch(''); setFilters({}); }}>
-                  Clear filters
-                </Button>
-              ) : null
-            }
-          />
-        }
-      />
+      <div className="m05-as-toolbar">
+        <div className="m05-as-search">
+          <SearchBar value={search} onSearch={(v) => update({ search: v })} placeholder="Search name or ID" label="Search advising students by name, student ID or email" />
+        </div>
+        <SegmentedControl
+          shape="pill"
+          label="Which students"
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'needs', label: 'Needs action' },
+          ]}
+          value={needsAction ? 'needs' : 'all'}
+          onChange={(v) => update({ status: v === 'needs' ? 'needs-action' : '' })}
+        />
+        <InlineChipFilter def={statusDef} selected={values.status} onChange={(v) => update({ status: v })} className="m05-as-tool" />
+        <FilterButton defs={moreDefs} values={moreValues} onChange={(next) => update(Object.fromEntries(moreDefs.map((d) => [d.id, next[d.id] ?? []])))} />
       </div>
 
-      <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
+      <div className="m05-as-meta">
+        <span className="m05-as-chips">
+          <ActiveChips defs={moreDefs} values={moreValues} onChange={(next) => update(Object.fromEntries(moreDefs.map((d) => [d.id, next[d.id] ?? []])))} />
+          {anyFilter && (
+            <button type="button" className="m05-as-clear" onClick={clearAll}>
+              Clear all
+            </button>
+          )}
+        </span>
+        <span className="m05-as-count" aria-live="polite">
+          {loading ? 'Loading…' : `Showing ${rows.length} of ${students.length}`}
+        </span>
+      </div>
+
+      {error && (
+        <Alert tone="danger" title="Could not load the advising students">
+          {error}{' '}
+          <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
+            Try again
+          </Button>
+        </Alert>
+      )}
+
+      <div className="m05-as-table">
+        {loading ? (
+          <div className="ot-tablewrap m05-as-skel" role="status" aria-label="Loading">
+            {Array.from({ length: 6 }, (_, i) => (
+              <span key={i} className="m05-as-skel__row">
+                <span className="m05-as-skel__dot" />
+                <span className="m05-as-skel__bar" style={{ width: '28%' }} />
+                <span className="m05-as-skel__bar" style={{ width: '12%' }} />
+                <span className="m05-as-skel__bar" style={{ width: '18%' }} />
+                <span className="m05-as-skel__bar" style={{ width: '22%' }} />
+              </span>
+            ))}
+          </div>
+        ) : (
+          !error && (
+            <DataTable
+              caption="Advising students"
+              rows={pageRows}
+              roomy
+              onRowClick={(s) => navigate(`/advising-students/${s._id}`, { state: fromHere })}
+              columns={columns}
+              empty={empty}
+            />
+          )
+        )}
+      </div>
+
+      <AssignAdvisorModal
+        student={assigning}
+        open={Boolean(assigning)}
+        onClose={() => setAssigning(null)}
+        onDone={() => {
+          setAssigning(null);
+          setReload((n) => n + 1); // the row now offers "Start schedule"
+        }}
+      />
+
+      {!loading && rows.length > PAGE_SIZE && <Pagination page={page} total={rows.length} pageSize={PAGE_SIZE} onChange={(p) => update({ page: p }, { keepPage: true })} />}
     </>
   );
 }

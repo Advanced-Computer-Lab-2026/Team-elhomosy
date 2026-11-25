@@ -1,119 +1,132 @@
-import React, { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
-import { PageHeader, StatusBadge } from "../../../components/ui";
-// CRITICAL: This was missing, causing the white screen crash
-import AcademicHistoryView from "../components/AcademicHistoryView";
+import { useSearchParams } from 'react-router-dom';
+import { Alert, Card, PageHeader, Spinner } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
+import useStudentRecord from '../useStudentRecord';
+import RecordAside, { GpaHeadline } from '../components/RecordAside';
+import SemesterCards from '../components/SemesterCards';
+import AllCoursesTable from '../components/AllCoursesTable';
+import { MandatorySubjects, RemainingCourses } from '../components/StillToTake';
+import '../academic-record.css';
+
+/**
+ * MODULE 10, reqs 54-56: the advising student's own academic record on ONE page (/transcript redirects here).
+ * Header: the title, and the cumulative GPA with the standing on the right.
+ * Left: four tabs: Terms (one term at a time, with its transcript PDF, req 56) · All courses (searchable table) ·
+ * Mandatory subjects (courses to retake, with their count) · Remaining (curriculum courses still to take).
+ * Right: GPA per term as a small line (full chart in a dialog) and the student's record (hours, semester, major, advisor).
+ * The tab (?view=terms|all|mandatory|left) and the selected term (?selected=; not ?term=, which is the All courses table's Term filter) live in the URL, so refresh and Back keep them.
+ * Staff keep their own view (StudentAcademicHistoryPage -> AcademicHistoryView), which this page doesn't use.
+ */
+
+const TABS = [
+  { value: 'terms', label: 'Terms' },
+  { value: 'all', label: 'All courses' },
+  { value: 'mandatory', label: 'Mandatory subjects' },
+  { value: 'left', label: 'Remaining' },
+];
 
 export default function AcademicHistoryPage() {
-  const { id } = useParams();
-  const [eligibility, setEligibility] = useState(null);
+  const { user } = useAuth();
+  const record = useStudentRecord('me');
+  const [params, setParams] = useSearchParams();
 
-  useEffect(() => {
-    if (!id) return;
+  const view = TABS.some((t) => t.value === params.get('view')) ? params.get('view') : 'terms';
+  const setParam = (key, value, fallback) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value && value !== fallback) next.set(key, value);
+        else next.delete(key);
+        return next;
+      },
+      { replace: true }
+    );
 
-    fetch(`/api/academic/${id}/eligibility`)
-      .then((res) => {
-        if (!res.ok) throw new Error("Fetch failed");
-        return res.json();
-      })
-      .then((data) => setEligibility(data))
-      .catch((err) => console.error(err));
-  }, [id]);
+  const standing = user?.student?.academicStanding;
+  const header = (
+    <PageHeader
+      title="Academic history"
+      actions={record.history ? <GpaHeadline gpa={record.history.student.gpa} standing={standing} /> : undefined}
+    />
+  );
+
+  if (record.loading) {
+    return (
+      <>
+        {header}
+        <Card>
+          <Spinner />
+        </Card>
+      </>
+    );
+  }
+  if (record.error) {
+    return (
+      <>
+        {header}
+        <Alert tone="danger" title="Could not load your academic history">
+          {record.error}
+        </Alert>
+      </>
+    );
+  }
+
+  const { history, transcripts, sections, current, rows, mustRetake } = record;
 
   return (
     <>
-      <PageHeader
-        title="Academic history"
-        subtitle="Your completed, current and remaining courses"
-      />
+      {header}
+      <div className="m10-x-sheet">
+        <div className="m10-x-main">
+          <div className="m10-x-tabs" role="tablist" aria-label="Academic history">
+            {TABS.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                id={`m10-tab-${t.value}`}
+                aria-selected={view === t.value}
+                aria-controls={`m10-panel-${t.value}`}
+                className="m10-x-tabs__tab"
+                onClick={() => setParam('view', t.value, 'terms')}
+              >
+                {t.label}
+                {t.value === 'mandatory' && mustRetake.size > 0 && (
+                  <span className="m10-x-tabs__count" aria-label={`${mustRetake.size} to retake`}>
+                    {mustRetake.size}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
 
-      {eligibility && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4, 1fr)",
-            gap: "14px",
-            marginBottom: "24px",
-          }}
-        >
-          <div className="ot-card" style={{ padding: "16px" }}>
-            <div
-              style={{
-                fontSize: "11px",
-                fontWeight: 700,
-                textTransform: "uppercase",
-                color: "var(--muted)",
-              }}
-            >
-              Workflow status
-            </div>
-            <div style={{ marginTop: "8px" }}>
-              <StatusBadge status={eligibility.workflowStatus} />
-            </div>
-          </div>
-          <div className="ot-card" style={{ padding: "16px" }}>
-            <div
-              style={{
-                fontSize: "11px",
-                fontWeight: 700,
-                textTransform: "uppercase",
-                color: "var(--muted)",
-              }}
-            >
-              Advising Reason
-            </div>
-            <div
-              style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
-            >
-              {eligibility.advisingReason}
-            </div>
-          </div>
-          <div className="ot-card" style={{ padding: "16px" }}>
-            <div
-              style={{
-                fontSize: "11px",
-                fontWeight: 700,
-                textTransform: "uppercase",
-                color: "var(--muted)",
-              }}
-            >
-              Credit Allowance
-            </div>
-            <div
-              style={{ fontSize: "16px", fontWeight: 700, marginTop: "8px" }}
-            >
-              {eligibility.creditAllowance} hrs
-            </div>
-          </div>
-          <div className="ot-card" style={{ padding: "16px" }}>
-            <div
-              style={{
-                fontSize: "11px",
-                fontWeight: 700,
-                textTransform: "uppercase",
-                color: "var(--muted)",
-              }}
-            >
-              Bachelor Project
-            </div>
-            <div
-              style={{
-                fontSize: "14px",
-                fontWeight: 700,
-                marginTop: "8px",
-                color:
-                  eligibility.bachelorEligibility === "Eligible"
-                    ? "var(--success)"
-                    : "var(--danger)",
-              }}
-            >
-              {eligibility.bachelorEligibility}
-            </div>
+          <div role="tabpanel" id={`m10-panel-${view}`} aria-labelledby={`m10-tab-${view}`}>
+            {view === 'terms' && (
+              <SemesterCards
+                sections={sections}
+                current={current}
+                mustRetake={mustRetake}
+                transcripts={transcripts}
+                value={params.get('selected')}
+                onChange={(id) => setParam('selected', id)}
+              />
+            )}
+            {view === 'all' && (
+              <section className="m10-x-sec" aria-labelledby="m10-all-title">
+                <div className="m10-x-sec__head">
+                  <h2 id="m10-all-title">Every course you have taken</h2>
+                  <p>All terms, newest first.</p>
+                </div>
+                <AllCoursesTable rows={rows} />
+              </section>
+            )}
+            {view === 'mandatory' && <MandatorySubjects mustRetake={mustRetake} />}
+            {view === 'left' && <RemainingCourses remaining={history.remaining} mustRetake={mustRetake} />}
           </div>
         </div>
-      )}
 
-      <AcademicHistoryView studentId="me" />
+        <RecordAside student={history.student} sections={sections} current={current} />
+      </div>
     </>
   );
 }

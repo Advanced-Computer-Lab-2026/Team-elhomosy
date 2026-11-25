@@ -9,19 +9,34 @@ const ToastContext = createContext(null);
  *   const toast = useToast();
  *   toast("Advisor added. Email sent.");            // success
  *   toast("Could not save term", { tone: "danger" });
+ *   toast("Opened read-only", { id: "schedule-view-only" }); // optional id: ignored while one with that id shows
  * Messages are past tense and short. Auto-dismiss after 4 s.
  * Blocking errors inside a form should be an <Alert>, not a toast.
  */
 export function ToastProvider({ children, duration = 4000 }) {
   const [toasts, setToasts] = useState([]);
   const nextId = useRef(1);
+  const shown = useRef(new Set()); // ids (the optional `id` option) of the toasts on screen
 
-  const dismiss = useCallback((id) => setToasts((list) => list.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback(
+    (id) =>
+      setToasts((list) => {
+        const gone = list.find((t) => t.id === id);
+        if (gone?.key) shown.current.delete(gone.key);
+        return list.filter((t) => t.id !== id);
+      }),
+    []
+  );
 
   const show = useCallback(
-    (message, { tone = "success", icon } = {}) => {
+    // key (optional, the `id` option): a second toast with the same key is ignored while the first one shows
+    (message, { tone = "success", icon, id: key } = {}) => {
+      if (key) {
+        if (shown.current.has(key)) return null;
+        shown.current.add(key);
+      }
       const id = nextId.current++;
-      setToasts((list) => [...list, { id, message, tone, icon }]);
+      setToasts((list) => [...list, { id, key, message, tone, icon }]);
       setTimeout(() => dismiss(id), duration);
       return id;
     },

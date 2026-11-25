@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PageHeader, SearchBar, FilterBar, Pagination, EmptyState, Button, Alert } from '../../../components/ui';
+import { Alert, Button, Calendar, EmptyState, FilterBar, PageHeader, Pagination, SearchBar } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
-import DateRangeFilter from '../../m05-advisors/components/DateRangeFilter'; // shared date chip (styles in slot-changes.css)
 import '../../m05-advisors/slot-changes.css';
 import { fetchActivityHistory, downloadActivityHistory } from '../api';
 import ExportButton from '../components/ExportButton';
@@ -22,6 +21,9 @@ const ACTION_FILTER = { id: 'action', label: 'Action', options: Object.entries(A
  * Search, filters and page live in the URL (useUrlFilters), so refresh, back and shared links keep them.
  * A single student's history is shown on their details page (StudentActivityHistory).
  */
+
+const dayLabel = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
 export default function ActivityHistoryPage() {
   const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0 });
@@ -59,16 +61,26 @@ export default function ActivityHistoryPage() {
         actions={<ExportButton onExport={() => downloadActivityHistory(withDayBounds(queryString))} disabled={loading || data.total === 0} />}
       />
 
-      <div style={{ display: 'flex' }}>
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 58-10231), staff name or GUC email" />
-      </div>
-
-      <div className="m05-scr-filters">
-        <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
-        <DateRangeFilter label="Date" value={{ from, to }} onChange={setDates} />
-        <span className="m05-scr-count" aria-live="polite">
-          {loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-        </span>
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search by student ID, staff name or GUC email" />
+        <div className="m05-scr-filters">
+          <FilterBar
+            filters={filterDefs}
+            values={filters}
+            onChange={setFilters}
+            extra={[
+              {
+                id: 'dates',
+                label: 'Date',
+                summary: from || to ? `${from ? dayLabel(from) : '…'} – ${to ? dayLabel(to) : '…'}` : '',
+                content: (
+                  <Calendar mode="range" value={{ from, to }} onChange={setDates} />
+                ),
+              },
+            ]}
+          />
+        </div>
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}

@@ -132,3 +132,9 @@ export async function requestMandatoryRemoval(studentId, body) {
   );
   return data;
 }
+
+/** Exit-exam requests list: the Coordinator sees all, an Advisor the ones they made (reqs 108-109). */
+export async function fetchExitExamRequests(queryString = "") {
+  const { data } = await api.get(`/academic/exit-exams?${queryString}`);
+  return data;
+}

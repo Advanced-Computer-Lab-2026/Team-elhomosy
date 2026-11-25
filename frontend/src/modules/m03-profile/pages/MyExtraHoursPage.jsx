@@ -1,30 +1,55 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import {
-  PageHeader, Card, CardHeader, DataTable, KeyValue, Tag, StatusBadge, Button, Note, ConfirmDialog, Pagination, EmptyState, Spinner, Alert, useToast,
-} from '../../../components/ui';
-import PaymentHistoryCard from '../components/PaymentHistoryCard';
-import ExtraHoursHistoryDrawer from '../components/ExtraHoursHistoryDrawer';
-import { PAYMENT_METHOD_LABELS } from '../labels';
+import { PageHeader, Button, ConfirmDialog, EmptyState, Spinner, Alert, Icon, useToast } from '../../../components/ui';
+import { toneForStatus } from '../../../config/statusTones';
+import ExtraHoursStatusPath from '../components/ExtraHoursStatusPath';
+import PaymentDocumentModal from '../components/PaymentDocumentModal';
+import { PAYMENT_METHOD_LABELS, SETTLEMENT_OPTION_LABELS, FINANCIAL_STATUS_LABELS } from '../labels';
+import '../house.css';
+import '../my-extra-hours.css';
 
-const PAGE_SIZE = 20;
-const KIND_LABELS = { repeated: 'Repeated course', new: 'New course' };
+/**
+ * The advising student's extra-hours requests, showing only what reqs 88, 90-95 and 97 need (the wallet history,
+ * req 89, stays on the Wallet page):
+ *  Header   one fact: "Awaiting your choice · EGP x · N requests", or "Nothing to pay".
+ *  Two text tabs (?tab=topay|past; default To pay while anything awaits a choice, else Past requests):
+ *  To pay   one block per request Awaiting Payment Choice: its courses and total (req 88), step 1 = two tiles
+ *           (radio inputs) Pay now / Add to my next installment, saved with PATCH /choice (req 90; it stays awaiting
+ *           until confirmed), step 2 = pay from the wallet or with PayPal (req 91; PayPal returns here with
+ *           ?record=&paypal=, a failed / cancelled attempt can be retried, req 93) or confirm the next installment
+ *           (req 92).
+ *  Past requests  one line each on a fixed grid (number · hours · total · short status · chevron); one opens in place
+ *           (?request=): its full status, its status path from the
+ *           history (req 95), its courses if it was approved (req 88), and its payment / deferred-charge records
+ *           (req 97) with the receipt or deferred confirmation (req 94, the existing PaymentDocumentModal).
+ * All requests and payments are loaded at once (limit 100): a student has only a few.
+ */
+
+const LIMIT = 100;
+const KIND_LABELS = { repeated: 'Repeated', new: 'New course' };
 const AWAITING_CHOICE = 'Awaiting Payment Choice';
-const SETTLEMENT_CHOICES = [
-  { value: 'pay_now', label: 'Pay now', icon: 'wallet' },
-  { value: 'next_installment', label: 'Add to next installment', icon: 'calendar' },
-];
+const DECISION_LABELS = { approved: 'Approved', paid: 'Paid', rejected: 'Rejected' };
 
 const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
-const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-
-const COLUMNS = [
-  { key: 'course', header: 'Course', render: (c) => (c.course ? `${c.course.code} ${c.course.name}` : '—') },
-  { key: 'kind', header: 'Type', render: (c) => <Tag>{KIND_LABELS[c.kind]}</Tag> },
-  { key: 'creditHours', header: 'Credit hours', align: 'right' },
-  { key: 'pricePerHour', header: 'Price per hour', align: 'right', render: (c) => money(c.pricePerHour) },
-  { key: 'subtotal', header: 'Subtotal', align: 'right', render: (c) => money(c.subtotal) },
+const hoursOf = (r) => (r.courses ?? []).reduce((sum, c) => sum + c.creditHours, 0);
+const statusOf = (r) => r.settlementStatus ?? DECISION_LABELS[r.status] ?? r.status;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const isAwaiting = (r) => r.settlementStatus === AWAITING_CHOICE;
+// Short labels for the request rows (same colours as the full ones, which stay in the opened details)
+const SHORT_STATUS = {
+  [AWAITING_CHOICE]: 'Awaiting choice',
+  'Deferred to Next Installment': 'Deferred',
+  Paid: 'Paid',
+  Failed: 'Failed',
+  Cancelled: 'Cancelled',
+  Refunded: 'Refunded',
+  Rejected: 'Rejected',
+  Approved: 'Approved',
+};
+const TABS = [
+  { value: 'topay', label: 'To pay' },
+  { value: 'past', label: 'Past requests' },
 ];
 
 /**
@@ -57,12 +82,129 @@ async function startCardPayment(requestId) {
   window.location.assign(data.approveUrl);
 }
 
-function SettlementChoice({ request, onSettled }) {
+/** Req 94: a paid payment has a receipt; an outstanding deferred charge has a deferred confirmation. Others have none. */
+const documentLabel = (r) => {
+  if (r.settlementOption === 'pay_now' && ['paid', 'refunded'].includes(r.status)) return 'Receipt';
+  if (r.settlementOption === 'next_installment' && r.status === 'outstanding') return 'Deferred confirmation';
+  return null;
+};
+const settlementText = (r) =>
+  r.settlementOption === 'pay_now'
+    ? `${SETTLEMENT_OPTION_LABELS.pay_now} · ${PAYMENT_METHOD_LABELS[r.method] ?? '—'}`
+    : `${SETTLEMENT_OPTION_LABELS.next_installment} · ${r.installment?.label ?? '—'}`;
+
+/* ------------------------------------------------------------------ shared pieces */
+
+/** Req 88: the courses as hairline rows, then the total. */
+function CourseLines({ request }) {
+  const courses = request.courses ?? []; // older requests have no itemized courses
+  return (
+    <>
+      {courses.length > 0 ? (
+        <div className="m03-x-lines" role="table" aria-label={`Courses in ${request.reference ?? 'this request'}`}>
+          <div className="m03-x-line m03-x-line--head" role="row">
+            <span role="columnheader">Course</span>
+            <span role="columnheader" />
+            <span role="columnheader">Hours</span>
+            <span role="columnheader">Price / h</span>
+            <span role="columnheader">Subtotal</span>
+          </div>
+          {courses.map((c) => (
+            <div key={`${c.course?._id}-${c.kind}`} className="m03-x-line" role="row">
+              <span className="m03-x-line__code" role="cell">
+                {c.course?.code ?? '—'}
+              </span>
+              <span className="m03-x-line__main" role="cell">
+                <span className="m03-x-line__name">{c.course?.name ?? 'Deleted course'}</span>
+                <span className="m03-x-line__kind">{KIND_LABELS[c.kind] ?? c.kind}</span>
+              </span>
+              <span className="m03-x-line__num" role="cell">
+                {c.creditHours}
+              </span>
+              <span className="m03-x-line__num" role="cell">
+                {money(c.pricePerHour)}
+              </span>
+              <span className="m03-x-line__num m03-x-line__sub" role="cell">
+                {money(c.subtotal)}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="m03-x-muted">This request has no itemized courses.</p>
+      )}
+      <div className="m03-x-total">
+        <span>
+          Total <b>{plural(hoursOf(request), 'credit hour')}</b>
+        </span>
+        <strong>{money(request.amount)}</strong>
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ To pay */
+
+/** Req 93: the last PayPal attempt failed or was cancelled: one line with Retry. */
+function FailedAttempt({ attempt, requestId }) {
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState('');
+  const what = attempt.status === 'failed' ? 'failed' : 'was cancelled';
+
+  const retry = async () => {
+    setRetrying(true);
+    setError('');
+    try {
+      await startCardPayment(requestId); // leaves the page on success
+    } catch (err) {
+      setError(errorMessage(err));
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <div className="m03-x-failed" role="status">
+      <Icon name="alert" size={15} />
+      <span>
+        Last PayPal attempt ({attempt.reference}) {what}
+        {attempt.status === 'failed' && attempt.reason ? `: ${attempt.reason}` : '. Nothing was charged.'}
+      </span>
+      <button type="button" className="m03-x-failed__retry" disabled={retrying} onClick={retry}>
+        {retrying ? 'Opening PayPal…' : 'Retry'}
+      </button>
+      {error && <span className="m03-x-failed__error">{error}</span>}
+    </div>
+  );
+}
+
+const TILES = [
+  { value: 'pay_now', title: 'Pay now', text: 'From your wallet or with PayPal', icon: 'wallet' },
+  { value: 'next_installment', title: 'Add to my next installment', text: 'Added to your next university installment', icon: 'calendar' },
+];
+
+/** Reqs 88, 90-93: one request waiting for the student's payment choice. */
+function ToPayBlock({ request, walletBalance, onSettled }) {
   const toast = useToast();
+  const name = useId();
   const [chosen, setChosen] = useState(request.settlementOption);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(null); // 'installment' | 'wallet' | null
   const [error, setError] = useState('');
+
+  const choose = async (option) => {
+    if (option === chosen) return;
+    setSaving(true);
+    setError('');
+    try {
+      const { data } = await api.patch(`/profile/my-extra-hours/${request._id}/choice`, { option });
+      setChosen(data.request.settlementOption);
+      toast('Choice saved');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const payByCard = async () => {
     setSaving(true);
@@ -80,59 +222,89 @@ function SettlementChoice({ request, onSettled }) {
     setSaving(true);
     setError('');
     try {
-      const { data } = await api.post(action.url(request._id));
+      await api.post(action.url(request._id));
       toast(action.done);
-      onSettled(data);
+      setConfirming(null);
+      onSettled();
     } catch (err) {
       setError(errorMessage(err));
       setConfirming(null);
-      setSaving(false);
-    }
-  };
-
-  const choose = async (option) => {
-    setSaving(true);
-    setError('');
-    try {
-      const { data } = await api.patch(`/profile/my-extra-hours/${request._id}/choice`, { option });
-      setChosen(data.request.settlementOption);
-      toast('Choice saved');
-    } catch (err) {
-      setError(errorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
+  const short = walletBalance != null && walletBalance < request.amount;
+
   return (
-    <div className="ot-col">
-      {error && <Alert tone="danger">{error}</Alert>}
-      <div className="ot-row">
-        {SETTLEMENT_CHOICES.map((c) => (
-          <Button key={c.value} size="sm" icon={chosen === c.value ? 'check' : c.icon} disabled={saving} onClick={() => choose(c.value)}>
-            {c.label}
-          </Button>
-        ))}
-        {chosen === 'next_installment' && (
-          <Button size="sm" variant="primary" disabled={saving} onClick={() => setConfirming('installment')}>
-            Confirm next installment
-          </Button>
-        )}
-        {chosen === 'pay_now' && (
-          <>
-            <Button size="sm" variant="primary" icon="wallet" disabled={saving} onClick={() => setConfirming('wallet')}>
-              Pay by wallet
-            </Button>
-            <Button size="sm" icon="send" loading={saving && !confirming} disabled={saving} onClick={payByCard}>
-              Pay with PayPal
-            </Button>
-          </>
-        )}
+    <article className="m03-x-topay" aria-labelledby={`${name}-title`}>
+      <div className="m03-x-topay__head">
+        <h3 id={`${name}-title`} className="m03-x-topay__title">
+          {request.reference ?? 'Extra-hours request'}
+        </h3>
+        <span className="m03-x-status is-warning">{AWAITING_CHOICE}</span>
       </div>
-      {chosen === 'pay_now' && (
-        <Note>PayPal opens in its sandbox (test mode, no real money) and charges in USD at a demo rate.</Note>
+
+      <CourseLines request={request} />
+
+      <fieldset className="m03-x-choice" disabled={saving}>
+        <legend className="m03-x-step">
+          <span className="m03-x-step__num">1</span> How do you want to pay {money(request.amount)}?
+        </legend>
+        <div className="m03-x-tiles">
+          {TILES.map((t) => (
+            <label key={t.value} className={`m03-x-tile${chosen === t.value ? ' is-on' : ''}`}>
+              <input type="radio" name={name} value={t.value} checked={chosen === t.value} onChange={() => choose(t.value)} />
+              <span className="m03-x-tile__icon" aria-hidden="true">
+                <Icon name={t.icon} size={20} />
+              </span>
+              <span className="m03-x-tile__text">
+                <span className="m03-x-tile__title">{t.title}</span>
+                <span className="m03-x-tile__sub">{t.text}</span>
+              </span>
+              <span className="m03-x-tile__radio" aria-hidden="true" />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      {chosen && (
+        <div className="m03-x-act">
+          <p className="m03-x-step">
+            <span className="m03-x-step__num">2</span> {chosen === 'pay_now' ? 'Pay it' : 'Confirm it'}
+          </p>
+          {chosen === 'pay_now' ? (
+            <>
+              {request.lastFailedAttempt && <FailedAttempt attempt={request.lastFailedAttempt} requestId={request._id} />}
+              <div className="m03-x-act__buttons">
+                <Button variant="primary" icon="wallet" className="m03-x-bigbtn" disabled={saving || short} onClick={() => setConfirming('wallet')}>
+                  Pay from wallet{walletBalance != null ? ` (balance ${money(walletBalance)})` : ''}
+                </Button>
+                <Button icon="send" className="m03-x-bigbtn" loading={saving && !confirming} disabled={saving} onClick={payByCard}>
+                  Pay with PayPal
+                </Button>
+              </div>
+              {short && (
+                <p className="m03-x-act__why">
+                  Your wallet is {money(request.amount - walletBalance)} short, so pay with PayPal or add it to your next installment.
+                </p>
+              )}
+              <p className="m03-x-muted">PayPal opens in its sandbox (test mode, no real money) and charges in USD at a demo rate.</p>
+            </>
+          ) : (
+            <div className="m03-x-act__buttons">
+              <Button variant="primary" icon="check" className="m03-x-bigbtn" disabled={saving} onClick={() => setConfirming('installment')}>
+                Confirm: add {money(request.amount)} to my next installment
+              </Button>
+            </div>
+          )}
+        </div>
       )}
-      <Note>You can change your choice. This request stays {AWAITING_CHOICE} until you confirm an option.</Note>
+
+      <p className="m03-x-muted">This stays {AWAITING_CHOICE} until you confirm an option.</p>
+
       <ConfirmDialog
         open={Boolean(confirming)}
         onClose={() => setConfirming(null)}
@@ -144,124 +316,93 @@ function SettlementChoice({ request, onSettled }) {
       >
         {confirming && CONFIRMATIONS[confirming].body}
       </ConfirmDialog>
-    </div>
+    </article>
   );
 }
 
-/** Req 91: the successful payment of a paid request. */
-function Payment({ payment }) {
-  return (
-    <div className="ot-grid ot-grid--4">
-      <KeyValue label="Payment reference" value={payment.reference} />
-      <KeyValue label="Paid by" value={PAYMENT_METHOD_LABELS[payment.method]} />
-      <KeyValue label="Amount paid" value={money(payment.amount)} />
-      <KeyValue label="Paid on" value={date(payment.paidAt)} />
-    </div>
-  );
-}
+/* ------------------------------------------------------------------ Past requests */
 
-/** Req 93: the last PayPal attempt failed or was cancelled; the student can retry it. */
-function FailedAttempt({ attempt, requestId }) {
-  const [retrying, setRetrying] = useState(false);
-  const [error, setError] = useState('');
-  const what = attempt.status === 'failed' ? 'failed' : 'was cancelled';
-  const reason = attempt.status === 'failed' ? attempt.reason : 'Nothing was charged. Retry, or choose another option below.';
-
-  const retry = async () => {
-    setRetrying(true);
-    setError('');
-    try {
-      await startCardPayment(requestId); // leaves the page on success
-    } catch (err) {
-      setError(errorMessage(err));
-      setRetrying(false);
-    }
-  };
+/** One past request: a compact line that opens in place (reqs 88, 94, 95, 97). */
+function PastRequest({ request, payments, open, onToggle, onOpenDocument }) {
+  const panelId = useId();
+  const status = statusOf(request);
+  const approved = request.status !== 'rejected';
 
   return (
-    <div className="ot-col">
-      <Alert tone="warning" title={`Your last PayPal payment (${attempt.reference}) ${what}.`}>
-        {reason}
-      </Alert>
-      {error && <Alert tone="danger">{error}</Alert>}
-      <div className="ot-row">
-        <Button size="sm" variant="primary" icon="send" loading={retrying} onClick={retry}>
-          Retry PayPal payment
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/** Req 92: the outstanding deferred charge. It is not a payment, so it is never labelled as paid. */
-function DeferredCharge({ charge }) {
-  return (
-    <div className="ot-grid ot-grid--4">
-      <KeyValue label="Deferred-charge reference" value={charge.reference} />
-      <KeyValue label="Installment" value={charge.installment?.label} />
-      <KeyValue label="Amount due" value={money(charge.amount)} />
-      <KeyValue label="Confirmed on" value={date(charge.confirmedAt)} />
-    </div>
-  );
-}
-
-const DECISION_LABELS = { approved: 'Approved', paid: 'Paid', rejected: 'Rejected' };
-
-/** One request: its itemized courses, total credit hours, total cost, settlement and history. */
-function ExtraHoursRequestCard({ request }) {
-  const courses = request.courses ?? []; // older requests have no itemized courses
-  const totalHours = courses.reduce((sum, c) => sum + c.creditHours, 0);
-  const [settlementStatus, setSettlementStatus] = useState(request.settlementStatus);
-  const [deferredCharge, setDeferredCharge] = useState(request.deferredCharge);
-  const [payment, setPayment] = useState(request.payment);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const status = settlementStatus ?? DECISION_LABELS[request.status];
-
-  const onSettled = (data) => {
-    setSettlementStatus(data.request.settlementStatus);
-    if (data.deferredCharge) setDeferredCharge(data.deferredCharge);
-    if (data.payment) setPayment(data.payment);
-  };
-
-  return (
-    <Card>
-      <CardHeader
-        title={`Extra-hours request ${request.reference ?? ''}`}
-        icon="file"
-        action={
-          <div className="ot-row">
-            {status && <StatusBadge status={status} />}
-            <Button size="sm" variant="ghost" icon="clock" onClick={() => setHistoryOpen(true)}>
-              History
-            </Button>
-          </div>
-        }
-      />
-      <ExtraHoursHistoryDrawer requestId={request._id} open={historyOpen} onClose={() => setHistoryOpen(false)} />
-      <div className="ot-col">
-        <DataTable columns={COLUMNS} rows={courses} rowKey={(c) => `${c.course?._id}-${c.kind}`} />
-        <div className="ot-grid ot-grid--2">
-          <KeyValue label="Total credit hours" value={totalHours} />
-          <KeyValue label="Total cost" value={money(request.amount)} />
+    <li className={`m03-x-past${open ? ' is-open' : ''}`}>
+      <button type="button" className="m03-x-past__row" aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
+        <span className="m03-x-past__ref">{request.reference ?? 'Request'}</span>
+        <span className="m03-x-past__hours">{plural(hoursOf(request), 'hour')}</span>
+        <span className="m03-x-past__amount">{money(request.amount)}</span>
+        <span className={`m03-x-past__status m03-x-status is-${toneForStatus(status)}`} title={status}>
+          {SHORT_STATUS[status] ?? status}
+        </span>
+        <Icon name="chevDown" size={16} className={`m03-x-past__chev${open ? ' is-open' : ''}`} />
+      </button>
+      {open && (
+        <div id={panelId} className="m03-x-past__body">
+          <p className="m03-x-past__full">
+            Status <span className={`m03-x-status is-${toneForStatus(status)}`}>{status}</span>
+          </p>
+          <ExtraHoursStatusPath requestId={request._id} />
+          {approved && <CourseLines request={request} />}
+          {payments.length > 0 && (
+            <ul className="m03-x-records" aria-label="Payments and deferred charges">
+              {payments.map((p) => {
+                const doc = documentLabel(p);
+                const label = FINANCIAL_STATUS_LABELS[p.status] ?? p.status;
+                return (
+                  <li key={p._id} className="m03-x-record">
+                    <span className="m03-x-record__ref ot-mono">{p.reference}</span>
+                    <span className="m03-x-record__how">{settlementText(p)}</span>
+                    <span className={`m03-x-status is-${toneForStatus(label)}`}>{label}</span>
+                    <span className="m03-x-record__doc">
+                      {doc && (
+                        <button type="button" className="m03-x-link" onClick={() => onOpenDocument(p._id)}>
+                          {doc}
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
-        {settlementStatus === AWAITING_CHOICE && request.lastFailedAttempt && (
-          <FailedAttempt attempt={request.lastFailedAttempt} requestId={request._id} />
-        )}
-        {settlementStatus === AWAITING_CHOICE && <SettlementChoice request={request} onSettled={onSettled} />}
-        {deferredCharge && <DeferredCharge charge={deferredCharge} />}
-        {payment && <Payment payment={payment} />}
-      </div>
-    </Card>
+      )}
+    </li>
   );
 }
 
-/** Reqs 88, 90, 91, 92, 95: the advising student's decided extra-hours requests, itemized, their settlement and history. */
+/* ------------------------------------------------------------------ page */
+
+/** The header fact: what is owed right now. */
+function OwedFact({ awaiting }) {
+  if (!awaiting.length) {
+    return (
+      <div className="m03-x-fact">
+        <strong className="is-quiet">Nothing to pay</strong>
+      </div>
+    );
+  }
+  return (
+    <div className="m03-x-fact is-due">
+      <span>Awaiting your choice</span>
+      <strong>{money(awaiting.reduce((s, r) => s + r.amount, 0))}</strong>
+      <em>{plural(awaiting.length, 'request')}</em>
+    </div>
+  );
+}
+
+/** Reqs 88, 90-95, 97: the advising student's decided extra-hours requests, what to pay and what happened. */
 export default function MyExtraHoursPage() {
-  const [data, setData] = useState({ items: [], total: 0 });
-  const [page, setPage] = useState(1);
+  const [requests, setRequests] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [walletBalance, setWalletBalance] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [documentFor, setDocumentFor] = useState(null); // req 94: the record whose receipt / confirmation is open
   const [searchParams, setSearchParams] = useSearchParams();
   const [paypalResult, setPaypalResult] = useState(null); // { tone, title, text } after coming back from PayPal
   const paypalHandled = useRef(false);
@@ -277,8 +418,8 @@ export default function MyExtraHoursPage() {
       .post(`/profile/my-payments/${recordId}/complete-gateway`, { cancelled: paypal === 'cancel' })
       .then(({ data }) => {
         const { status, reference } = data.payment;
-        // A failed or cancelled attempt is shown once, inside its request card, next to "Retry PayPal payment" (req 93).
-        if (status === 'paid') setPaypalResult({ tone: 'success', title: `Payment received (${reference})`, text: 'Your extra hours are now active. The receipt is in the history below.' });
+        // A failed or cancelled attempt is shown once, on its request, next to "Retry" (req 93).
+        if (status === 'paid') setPaypalResult({ tone: 'success', title: `Payment received (${reference})`, text: 'Your extra hours are now active. The receipt is under Past requests.' });
       })
       .catch((err) => setPaypalResult({ tone: 'danger', title: 'Could not finish the PayPal payment', text: errorMessage(err) }))
       .finally(() => {
@@ -288,20 +429,49 @@ export default function MyExtraHoursPage() {
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
+    let alive = true;
     setLoading(true);
-    api
-      .get(`/profile/my-extra-hours?page=${page}&limit=${PAGE_SIZE}`)
-      .then(({ data }) => {
-        setData(data);
+    Promise.all([
+      api.get(`/profile/my-extra-hours?page=1&limit=${LIMIT}`),
+      api.get(`/profile/my-payments?page=1&limit=${LIMIT}`).catch(() => ({ data: { items: [] } })),
+      api.get('/profile/wallet?page=1&limit=1').catch(() => null), // read-only balance on "Pay from wallet"
+    ])
+      .then(([req, pay, wallet]) => {
+        if (!alive) return;
+        setRequests(req.data.items ?? []);
+        setPayments(pay.data.items ?? []);
+        setWalletBalance(wallet ? wallet.data.balance : null);
         setError('');
       })
-      .catch((err) => setError(errorMessage(err)))
-      .finally(() => setLoading(false));
-  }, [page, reloadKey]);
+      .catch((err) => alive && setError(errorMessage(err)))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [reloadKey]);
+
+  const awaiting = requests.filter(isAwaiting);
+  const past = requests.filter((r) => !isAwaiting(r));
+  // ?tab= (default: To pay while anything awaits a choice) and ?request= (the past request opened in place)
+  const tab = TABS.some((t) => t.value === searchParams.get('tab')) ? searchParams.get('tab') : awaiting.length ? 'topay' : 'past';
+  const openId = searchParams.get('request');
+  const setParam = (key, value) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      },
+      { replace: true }
+    );
+  const counts = { topay: awaiting.length, past: past.length };
+  const paymentsOf = (r) => payments.filter((p) => String(p.request?._id ?? p.request) === String(r._id));
+  const ready = !loading && !error;
 
   return (
     <>
-      <PageHeader title="My extra hours" subtitle="Extra-hours requests the Coordinator has decided on." />
+      <PageHeader title="My extra hours" actions={ready && requests.length > 0 ? <OwedFact awaiting={awaiting} /> : undefined} />
       {paypalResult && (
         <Alert tone={paypalResult.tone} title={paypalResult.title}>
           {paypalResult.text}
@@ -309,20 +479,67 @@ export default function MyExtraHoursPage() {
       )}
       {error && <Alert tone="danger">{error}</Alert>}
       {loading && <Spinner label="Loading your requests…" />}
-      {!loading && !error && data.items.length === 0 && (
-        <Card>
+      {ready && requests.length === 0 && (
+        <div className="m03-x m03-eh m03-x--empty">
           <EmptyState icon="file" title="No decided extra-hours requests" description="Requests appear here once the Coordinator approves or rejects them." />
-        </Card>
-      )}
-      {!loading && !error && data.items.length > 0 && (
-        <div className="ot-col">
-          {data.items.map((request) => (
-            <ExtraHoursRequestCard key={request._id} request={request} />
-          ))}
-          {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
         </div>
       )}
-      <PaymentHistoryCard key={reloadKey} />
+
+      {ready && requests.length > 0 && (
+        <div className="m03-x m03-eh">
+          <div className="m03-x-tabs" role="tablist" aria-label="My extra hours">
+            {TABS.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                id={`m03-tab-${t.value}`}
+                aria-selected={tab === t.value}
+                aria-controls={`m03-panel-${t.value}`}
+                className="m03-x-tabs__tab"
+                onClick={() => setParam('tab', t.value)}
+              >
+                {t.label} <span className="m03-x-tabs__count">({counts[t.value]})</span>
+              </button>
+            ))}
+          </div>
+
+          {tab === 'topay' && (
+            <section id="m03-panel-topay" role="tabpanel" aria-labelledby="m03-tab-topay" className={awaiting.length ? 'm03-x-sec' : undefined}>
+              {awaiting.length ? (
+                awaiting.map((r) => (
+                  <ToPayBlock key={`${r._id}-${reloadKey}`} request={r} walletBalance={walletBalance} onSettled={() => setReloadKey((k) => k + 1)} />
+                ))
+              ) : (
+                <p className="m03-x-muted">Nothing to pay right now.</p>
+              )}
+            </section>
+          )}
+
+          {tab === 'past' && (
+            <section id="m03-panel-past" role="tabpanel" aria-labelledby="m03-tab-past" className="m03-x-pastsec">
+              {past.length ? (
+                <ul className="m03-x-pastlist">
+                  {past.map((r) => (
+                    <PastRequest
+                      key={r._id}
+                      request={r}
+                      payments={paymentsOf(r)}
+                      open={openId === r._id}
+                      onToggle={() => setParam('request', openId === r._id ? null : r._id)}
+                      onOpenDocument={setDocumentFor}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="m03-x-muted">No past requests yet.</p>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      <PaymentDocumentModal recordId={documentFor} open={Boolean(documentFor)} onClose={() => setDocumentFor(null)} />
     </>
   );
 }

@@ -115,8 +115,3 @@ export async function fetchDeadlineReminders(queryString = '') {
   return data;
 }
 
-/** Coordinator: reminds every advisor with open schedules now. Returns { openSchedules, advisors, coordinators, daysLeft }. */
-export async function runDeadlineReminders() {
-  const { data } = await api.post('/notifications/deadline-reminders/run');
-  return data;
-}

@@ -1,43 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PageHeader, Button, Select, SearchBar, SegmentedControl, Alert, useToast } from '../../../components/ui';
+import { useSearchParams } from 'react-router-dom';
+import { Button, Select, SearchBar, EmptyState, TriageLayout, useTriageSelection, fitPageSize } from '../../../components/ui';
 import useUrlFilters from '../../../hooks/useUrlFilters';
-import { errorMessage } from '../../../api/client';
-import { fetchTerms, setPublished } from '../api';
-import OfferingsList, { FILTER_KEYS } from '../components/OfferingsList';
+import { fetchTerms } from '../api';
+import { FILTER_KEYS, STATUS_FILTER, offeringRow, useOfferingsList } from '../components/OfferingsList';
 import OfferingDetail from '../components/OfferingDetail';
 import NewOfferingModal from '../components/NewOfferingModal';
 import CopyOfferingsModal from '../components/CopyOfferingsModal';
+import '../offerings.css';
 
 /**
- * MODULE 7: Course offerings (reqs 22, 23, 25, 26, 27), admin only. Layout from the wireframe:
- *   header   title  ·  [N selected | Publish | Unpublish]  ·  Copy from another term  ·  New offering
- *   An empty term offers both ways to start: copy a previous term's offerings (req 24) or create one (req 22).
- *   toolbar  term picker  ·  search  ·  All / Published / Drafts      (kept in the URL)
- *   panels   offerings of that term on the left, the selected offering on the right
+ * MODULE 7: Course offerings (reqs 22, 23, 25, 26, 27), admin only. The same split view as Slot changes:
+ *   left   "Course offerings" + Copy + New · the term · search + Filters (Status) · the offerings · "9 offerings · 2 drafts"
+ *   right  the open offering (OfferingDetail): facts, Lectures / Tutorials / Labs, and the action bar at the bottom
+ * Term, search, status, page and the open offering (?open=<id>) live in the URL.
+ *   deep link (e.g. from the Admin Home): ?open=<id>&add=groups&type=tutorial opens that offering and its
+ *   "Add groups" pop-up preset to that type. The old ?offering=<id> still works.
  */
-
-const TABS = [
-  { value: 'all', label: 'All' },
-  { value: 'published', label: 'Published' },
-  { value: 'draft', label: 'Drafts' },
-];
-
 export default function OfferingsPage() {
-  const toast = useToast();
-  const { search, setSearch, filters, setFilters } = useUrlFilters(FILTER_KEYS); // the list reads the same URL
+  const [params, setParams] = useSearchParams();
+  const [fitSize, setFitSize] = useState(fitPageSize);
+  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize });
 
   const [terms, setTerms] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
-  const [listKey, setListKey] = useState(0); // bump it to make the list reload
-  const [detailKey, setDetailKey] = useState(0); // bump it to make the right panel reload
+  const [listKey, setListKey] = useState(0); // bump it to make the list (and its totals) reload
   const [creating, setCreating] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false); // req 24
-  const [checked, setChecked] = useState([]); // ticked offerings, for bulk publish
-  const [busy, setBusy] = useState(null); // 'publish' | 'unpublish' while saving
-  const [bulkError, setBulkError] = useState('');
-
-  const refreshList = useCallback(() => setListKey((k) => k + 1), []);
-  const refreshDetail = useCallback(() => setDetailKey((k) => k + 1), []);
 
   useEffect(() => {
     fetchTerms()
@@ -45,128 +33,161 @@ export default function OfferingsPage() {
       .catch(() => setTerms([])); // the page still works on the current term
   }, []);
 
-  // The term in the URL, or else the current term. Picking another term starts fresh.
+  // The term in the URL, or else the current term.
   const urlTerm = filters.term?.[0] ?? '';
   const termId = urlTerm || terms.find((t) => t.isCurrent)?._id || '';
   const targetTerm = terms.find((t) => t._id === termId) ?? null; // the term the page shows = where copies go
-  const status = filters.status?.[0] ?? 'all';
+
+  const list = useOfferingsList(queryString, urlTerm, listKey);
+  const triage = useTriageSelection(list.data.items);
+  const refreshList = useCallback(() => setListKey((k) => k + 1), []);
+
+  // Old links (?offering=<id>) become ?open=<id>.
+  const legacy = params.get('offering');
+  useEffect(() => {
+    if (!legacy) return;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('open', legacy);
+        next.delete('offering');
+        return next;
+      },
+      { replace: true }
+    );
+  }, [legacy, setParams]);
+
+  // Picking another term closes the open offering (the list then opens the first one of that term).
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) {
       firstRun.current = false;
       return;
     }
-    setSelectedId(null); // the list then opens the first offering of that term
-  }, [urlTerm]);
+    triage.select(null, { replace: true });
+  }, [urlTerm]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Another term, search or tab shows other offerings, so nothing stays ticked.
-  useEffect(() => {
-    setChecked([]);
-    setBulkError('');
-  }, [urlTerm, search, status]);
+  // "Add groups" asked for by the link: { id, type } until the pop-up has opened once.
+  const addRequest = params.get('add') === 'groups' && triage.openId ? { id: triage.openId, type: params.get('type') } : null;
+  const clearAddRequest = useCallback(
+    () =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('add');
+          next.delete('type');
+          return next;
+        },
+        { replace: true }
+      ),
+    [setParams]
+  );
 
-  // setFilters replaces ALL filters, so always pass both keys.
+  // setFilters replaces ALL filter keys, so the term is always passed along.
+  const keepTerm = (next) => setFilters({ ...next, term: filters.term ?? [] });
   const setTerm = (value) => setFilters({ ...filters, term: [value] });
-  const setStatus = (value) => setFilters({ ...filters, status: value === 'all' ? [] : [value] });
-
-  const bulk = async (isPublished) => {
-    setBusy(isPublished ? 'publish' : 'unpublish');
-    setBulkError('');
-    try {
-      const { updated } = await setPublished(checked, isPublished);
-      toast(`${updated} offering${updated === 1 ? '' : 's'} ${isPublished ? 'published' : 'unpublished'}`);
-      setChecked([]);
-      refreshList();
-      refreshDetail();
-    } catch (err) {
-      // the server lists every offering that blocked it; nothing was changed
-      const details = err?.response?.data?.details;
-      setBulkError(Array.isArray(details) && details.length > 1 ? `Nothing was changed. ${details.map((d) => d.message).join(' · ')}` : errorMessage(err));
-    } finally {
-      setBusy(null);
-    }
+  const hasFilters = Boolean(search) || Boolean(filters.status?.length);
+  const clearSearchAndFilters = () => {
+    setSearch('');
+    keepTerm({});
   };
 
+  const counts = list.counts;
+  const footer = counts
+    ? `${counts.total} offering${counts.total === 1 ? '' : 's'}${counts.drafts ? ` · ${counts.drafts} draft${counts.drafts === 1 ? '' : 's'}` : ''}`
+    : null;
+
   return (
-    <>
-      <PageHeader
+    <div className="m07-offerings">
+      <TriageLayout
         title="Course offerings"
-        subtitle="Turn catalogue courses into real classes for a term: groups, times, rooms and seats."
         actions={
-          <div className="ot-row">
-            {checked.length > 0 && (
-              <div
-                className="ot-row"
-                style={{ gap: 2, padding: '2px 2px 2px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-control)', background: 'var(--surface)' }}
-              >
-                <span className="ot-muted">{checked.length} selected</span>
-                <Button size="sm" variant="ghost" icon="eye" loading={busy === 'publish'} disabled={Boolean(busy)} onClick={() => bulk(true)}>
-                  Publish
-                </Button>
-                <Button size="sm" variant="ghost" icon="x" loading={busy === 'unpublish'} disabled={Boolean(busy)} onClick={() => bulk(false)}>
-                  Unpublish
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setChecked([])}>
+          <span className="m07-head-actions">
+            <Button size="sm" variant="secondary" icon="download" disabled={!targetTerm} onClick={() => setCopyOpen(true)}>
+              Copy
+            </Button>
+            <Button size="sm" variant="primary" icon="plus" onClick={() => setCreating(true)}>
+              New
+            </Button>
+          </span>
+        }
+        tools={
+          <Select
+            icon="calendar"
+            options={terms.map((t) => ({ value: t._id, label: t.isCurrent ? `${t.name} · current` : t.name }))}
+            value={termId}
+            onChange={setTerm}
+            placeholder="Current term"
+            width="100%"
+          />
+        }
+        search={<SearchBar value={search} onSearch={setSearch} placeholder="Search courses" label="Search offerings by course code or name" shortcut={false} />}
+        filters={{ defs: [STATUS_FILTER], values: filters, onChange: keepTerm }}
+        activeFilters={filters.status?.length ? 1 : 0}
+        items={list.data.items}
+        loading={list.loading}
+        error={
+          list.error ? (
+            <span className="m07-error">
+              {list.error}{' '}
+              <Button size="sm" variant="secondary" onClick={list.retry}>
+                Try again
+              </Button>
+            </span>
+          ) : null
+        }
+        openId={triage.openId}
+        onOpen={triage.select}
+        renderRow={offeringRow}
+        onPageSizeChange={setFitSize}
+        pager={{ page, total: list.data.total, pageSize, onChange: setPage }}
+        footer={footer}
+        placeholder="Pick an offering on the left to see its groups, times and seats."
+        empty={
+          hasFilters ? (
+            <EmptyState
+              icon="search"
+              title="No offerings match"
+              description="Try another search or clear the filter."
+              action={
+                <Button size="sm" onClick={clearSearchAndFilters}>
                   Clear
                 </Button>
-              </div>
-            )}
-            <Button variant="secondary" icon="download" disabled={!targetTerm} onClick={() => setCopyOpen(true)}>
-              Copy from another term
-            </Button>
-            <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
-              New offering
-            </Button>
-          </div>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon="layers"
+              title="No offerings in this term yet"
+              description="Copy them from an earlier term, or create them one by one."
+              action={
+                <span className="m07-empty-actions">
+                  <Button variant="primary" icon="download" disabled={!targetTerm} onClick={() => setCopyOpen(true)}>
+                    Copy from another term
+                  </Button>
+                  <Button variant="secondary" icon="plus" onClick={() => setCreating(true)}>
+                    New offering
+                  </Button>
+                </span>
+              }
+            />
+          )
         }
-      />
-
-      <div className="ot-row" style={{ flexWrap: 'wrap', marginBottom: 'var(--space-4)' }}>
-        <Select
-          icon="calendar"
-          options={terms.map((t) => ({ value: t._id, label: t.isCurrent ? `${t.name} (current)` : t.name }))}
-          value={termId}
-          onChange={setTerm}
-          placeholder="Current term"
-          width={240}
-        />
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <SearchBar value={search} onSearch={setSearch} placeholder="Search offerings by code or name" />
-        </div>
-        <SegmentedControl label="Show offerings" options={TABS} value={status} onChange={setStatus} />
-      </div>
-
-      {bulkError && <Alert tone="danger">{bulkError}</Alert>}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(0, 2.2fr)', gap: 'var(--space-4)', alignItems: 'start' }}>
-        <OfferingsList
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          refreshKey={listKey}
-          checked={checked}
-          onCheckedChange={setChecked}
-          emptyAction={
-            // an empty term: the two ways to fill it
-            <div className="ot-row" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Button variant="primary" icon="download" disabled={!targetTerm} onClick={() => setCopyOpen(true)}>
-                Copy from another term
-              </Button>
-              <Button variant="secondary" icon="plus" onClick={() => setCreating(true)}>
-                Create an offering
-              </Button>
-            </div>
-          }
-        />
-        <OfferingDetail
-          offeringId={selectedId}
-          refreshKey={detailKey}
-          onChanged={refreshList}
-          onDeleted={() => {
-            setSelectedId(null); // the list then opens its first offering by itself
-            refreshList();
-          }}
-        />
-      </div>
+      >
+        {triage.openId && (
+          <OfferingDetail
+            offeringId={triage.openId}
+            onChanged={refreshList}
+            onDeleted={(id) => {
+              list.remove(id); // so the list doesn't re-open the deleted offering before it reloads
+              triage.select(null, { replace: true });
+              refreshList();
+            }}
+            openAddGroups={addRequest}
+            onAddGroupsOpened={clearAddRequest}
+          />
+        )}
+      </TriageLayout>
 
       <CopyOfferingsModal open={copyOpen} terms={terms} target={targetTerm} onClose={() => setCopyOpen(false)} onCopied={refreshList} />
 
@@ -175,10 +196,10 @@ export default function OfferingsPage() {
         termId={termId}
         onClose={() => setCreating(false)}
         onCreated={(offering) => {
-          setSelectedId(offering._id); // open the new offering on the right, ready for its groups
+          triage.select(offering._id); // open the new offering on the right, ready for its groups
           refreshList();
         }}
       />
-    </>
+    </div>
   );
 }

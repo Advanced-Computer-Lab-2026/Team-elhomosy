@@ -1,5 +1,8 @@
 import AcademicHistoryPage from './pages/AcademicHistoryPage';
 import StudentAcademicHistoryPage from './pages/StudentAcademicHistoryPage';
+import GraduationPlansPage from './pages/GraduationPlansPage';
+import ExitExamRequestsPage from './pages/ExitExamRequestsPage';
+import { Navigate } from 'react-router-dom';
 
 /**
  * Module 10 pages. Only the Module 10 owner edits this file.
@@ -14,8 +17,12 @@ import StudentAcademicHistoryPage from './pages/StudentAcademicHistoryPage';
  */
 const routes = [
   { path: '/academic-history', element: <AcademicHistoryPage />, roles: ['advising_student'] },
+  // Reqs 55-56: the transcript is part of the Academic history page now; old links land there.
+  { path: '/transcript', element: <Navigate to="/academic-history" replace />, roles: ['advising_student'] },
   { path: '/advising-students/:id/academic-history', element: <StudentAcademicHistoryPage />, roles: ['advisor', 'coordinator'] },
   { path: '/students/:id/academic-history', element: <StudentAcademicHistoryPage />, roles: ['coordinator'] },
+  { path: '/graduation-plans', element: <GraduationPlansPage />, roles: ['advisor', 'coordinator'] }, // reqs 110-113
+  { path: '/exit-exams', element: <ExitExamRequestsPage />, roles: ['advisor', 'coordinator'] }, // reqs 108-109
 ];
 
 export default routes;

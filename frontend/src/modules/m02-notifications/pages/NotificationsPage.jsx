@@ -232,7 +232,7 @@ export default function NotificationsPage() {
           </ul>
         )}
 
-        {data && data.total > pageSize && (
+        {data && (
           <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
         )}
       </Card>

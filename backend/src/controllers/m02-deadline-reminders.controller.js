@@ -1,10 +1,9 @@
 import { Term, DeadlineReminder } from '../models/index.js';
-import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, toArray } from '../utils/query.js';
 import { ROLES } from '../constants/enums.js';
 import { env } from '../config/env.js';
-import { OPEN_STATUSES, daysLeft, dueReminderKey, findOpenSchedules, sendDeadlineReminders } from '../services/deadlineReminders.js';
+import { OPEN_STATUSES, daysLeft, dueReminderKey, findOpenSchedules } from '../services/deadlineReminders.js';
 
 /**
  * MODULE 2, req 121: reminders before the advising deadline for schedules still open.
@@ -77,13 +76,4 @@ export const listDeadlineReminders = asyncHandler(async (req, res) => {
     nextReminder: left > 0 ? nextReminder(term, left, new Set(reminders.map((r) => r.key))) : null,
     reminderDays: env.ADVISING_REMINDER_DAYS,
   });
-});
-
-// ---------------------------------------------------------------- POST /api/notifications/deadline-reminders/run
-
-/** Coordinator: remind every advisor with open schedules (and the coordinators) now.  200 { term, daysLeft, openSchedules, advisors, coordinators } */
-export const runDeadlineReminders = asyncHandler(async (req, res) => {
-  const result = await sendDeadlineReminders({ force: true, sentBy: req.user._id });
-  if (result.skipped) throw new ApiError(409, `${result.skipped}, so no reminders were sent.`);
-  res.json(result);
 });

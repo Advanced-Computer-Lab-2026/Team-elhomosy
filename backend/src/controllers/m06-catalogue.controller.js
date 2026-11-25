@@ -16,7 +16,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { findCurrentTerm, deadlineStatus } from '../services/termDeadlines.js';
 import { getCreditAllowance } from '../utils/advising.js';
-import { mandatoryCandidates, validateSchedule } from '../services/m09-schedule-rules.js'; // shared rules (Module 10's req 61, Module 9's req 79)
+import { DRAFT_STEPS, draftBlockingStep, mandatoryCandidates, validateSchedule } from '../services/m09-schedule-rules.js'; // shared rules (Module 10's req 61, Module 9's req 79)
 import mongoose from 'mongoose';
 import { releaseSlot } from '../services/seats.js'; // Module 7's shared seat helper
 import { checkBachelorCourseLimits } from '../utils/bachelorProject.js'; // Module 10's req 60 rule
@@ -411,10 +411,6 @@ async function setDraftWorkflow(studentId, blockingStep) {
   );
 }
 
-const stepsLeft = (issues) =>
-  issues.length
-    ? `Advisor must finish the draft schedule (${issues.length} item${issues.length === 1 ? '' : 's'} left)`
-    : 'Advisor must mark the schedule ready';
 
 
 // GET /api/catalogue/advising-students/:studentId/draft-schedule?termId=  (req 62)
@@ -466,7 +462,7 @@ export const createDraftSchedule = asyncHandler(async (req, res) => {
     status: 'draft',
     entries: [],
   });
-  await setDraftWorkflow(student._id, 'Advisor must finish the draft schedule');
+  await setDraftWorkflow(student._id, DRAFT_STEPS.CHOOSE_COURSES); // a new draft has no courses yet
 
   res.status(201).json({ schedule, preferences });
 });
@@ -490,7 +486,7 @@ export const saveDraft = asyncHandler(async (req, res) => {
   ).populate('entries.course', 'code name creditHours');
   if (!saved) throw new ApiError(409, 'This draft was changed at the same moment. Reload the page and try again');
 
-  await setDraftWorkflow(student._id, stepsLeft(issues));
+  await setDraftWorkflow(student._id, draftBlockingStep(saved, issues));
   res.json({ schedule: saved, savedAt: saved.updatedAt, issues });
 });
 

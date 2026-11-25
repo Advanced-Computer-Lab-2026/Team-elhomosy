@@ -1,158 +1,53 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  Card,
-  CardHeader,
-  DataTable,
-  EmptyState,
-  KeyValue,
-  Note,
-  PageHeader,
-  Spinner,
-  StatusBadge,
-  Tag,
-} from '../../../components/ui';
-import { errorMessage } from '../../../api/client';
+import { Alert, PageHeader, Spinner } from '../../../components/ui';
+import api, { errorMessage } from '../../../api/client';
 import { fetchMyExitExams, fetchMyGraduationPlan } from '../api';
+import '../graduation-plan.css';
+import GraduationRoad, { ExamCard } from '../components/GraduationRoad';
 
 /**
  * MODULE 2: Graduation plan (advising students).
  *   Req 114: my ACCEPTED graduation plan. It appears only after the Coordinator accepts it; drafts and plans still
  *            under review are never shown here.
  *   Req 115: the status and Coordinator response of my exit-exam request(s).
+ * Layout (same calm style as Academic history): the title, and on the right "You graduate after <term>" with the
+ * acceptance date. Then one white sheet with "Your road to graduation": Now (with the exit-exam requests) → every
+ * planned term with its courses → Graduation. With no accepted plan yet, the sheet says so and lists the
+ * exit-exam requests with their status and the Coordinator's response.
  */
 
 const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-const hoursText = (h) => (h ? `${h} credit hour${h === 1 ? '' : 's'}` : '');
 
-function PlanSection({ plan }) {
+// Within an academic year the terms run Winter, Spring, Summer; each season keeps one colour.
+const SEASON_ORDER = { Winter: 0, Spring: 1, Summer: 2 };
+const sortTerms = (terms = []) =>
+  [...terms].sort((a, b) => String(a.year).localeCompare(String(b.year)) || (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9));
+
+/** The top right of the header: when the student graduates, or that no plan is accepted yet. */
+function PlanHeadline({ plan, terms }) {
   if (!plan) {
     return (
-      <Card>
-        <CardHeader title="Accepted graduation plan" icon="grad" />
-        <EmptyState
-          icon="grad"
-          title="No accepted graduation plan yet"
-          description="Your advisor prepares your graduation plan and the Coordinator reviews it. It appears here once the Coordinator accepts it."
-        />
-      </Card>
+      <div className="m02-gp-headline">
+        <span className="m02-gp-headline__label">Graduation plan</span>
+        <span className="m02-gp-headline__value">Not accepted yet</span>
+        <span className="m02-gp-headline__sub">Shown once the Coordinator accepts it</span>
+      </div>
     );
   }
-
+  const last = terms.at(-1);
   return (
-    <div className="ot-col">
-      <Card>
-        <CardHeader title="Accepted graduation plan" icon="grad" action={<StatusBadge status="Accepted" />} />
-        <div className="ot-grid ot-grid--4">
-          <KeyValue label="Accepted on" value={date(plan.acceptedAt)} icon="checkCircle" />
-          <KeyValue label="Prepared by" value={plan.advisor?.fullName} icon="user" />
-          <KeyValue label="Remaining courses" value={plan.totalCourses} icon="book" />
-          <KeyValue label="Terms" value={plan.terms.length} icon="calendar" />
-        </div>
-        <div style={{ marginTop: 'var(--space-3)' }}>
-          <Note>The Coordinator accepted this plan: you are expected to graduate within one year if you follow it.</Note>
-        </div>
-        {plan.coordinatorNotes && (
-          <div style={{ marginTop: 'var(--space-3)' }}>
-            <KeyValue label="Note from the Coordinator" value={plan.coordinatorNotes} icon="mail" />
-          </div>
-        )}
-        {plan.exitExamCourse && (
-          <div style={{ marginTop: 'var(--space-3)' }}>
-            <Note>
-              {plan.exitExamCourse.code}
-              {plan.exitExamCourse.name ? ` (${plan.exitExamCourse.name})` : ''} is covered by an approved exit exam, so it is not placed in a term.
-            </Note>
-          </div>
-        )}
-      </Card>
-
-      {plan.terms.map((term) => (
-        <Card key={`${term.season}-${term.year}`}>
-          <CardHeader
-            title={`${term.season} ${term.year}`}
-            icon="calendar"
-            action={<Tag>{[`${term.courses.length} course${term.courses.length === 1 ? '' : 's'}`, hoursText(term.hours)].filter(Boolean).join(' · ')}</Tag>}
-          />
-          <DataTable
-            caption={`Courses planned for ${term.season} ${term.year}`}
-            rowKey="code"
-            rows={term.courses}
-            columns={[
-              { key: 'code', header: 'Code', render: (c) => <span className="ot-mono">{c.code}</span> },
-              { key: 'name', header: 'Course', render: (c) => c.name ?? '—' },
-              { key: 'hours', header: 'Credit hours', align: 'right', render: (c) => c.creditHours ?? '—' },
-            ]}
-            empty={<EmptyState icon="book" title="No courses in this term" />}
-          />
-        </Card>
-      ))}
+    <div className="m02-gp-headline">
+      <span className="m02-gp-headline__label">You graduate after</span>
+      <span className="m02-gp-headline__value">{last ? `${last.season} ${last.year}` : '—'}</span>
+      <span className="m02-gp-headline__sub is-ok">Plan accepted {date(plan.acceptedAt)}</span>
     </div>
-  );
-}
-
-function ExitExamSection({ items }) {
-  return (
-    <Card>
-      <CardHeader title="Exit-exam requests" icon="file" />
-      <DataTable
-        caption="My exit-exam requests"
-        rows={items}
-        columns={[
-          {
-            key: 'course',
-            header: 'Course',
-            render: (r) => (
-              <div className="ot-col" style={{ gap: 2 }}>
-                <span className="ot-mono">{r.course.code}</span>
-                {r.course.name && <span className="ot-muted" style={{ fontSize: 12 }}>{r.course.name}</span>}
-              </div>
-            ),
-          },
-          { key: 'requested', header: 'Requested', render: (r) => `${date(r.requestedAt)}${r.requestedBy ? ` by ${r.requestedBy}` : ''}` },
-          { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-          {
-            key: 'response',
-            header: 'Coordinator response',
-            render: (r) =>
-              r.status === 'Pending' ? (
-                <span className="ot-muted">Waiting for the Coordinator</span>
-              ) : (
-                <div className="ot-col" style={{ gap: 2 }}>
-                  <span>{r.coordinatorNotes || 'No note'}</span>
-                  <span className="ot-muted" style={{ fontSize: 12 }}>
-                    {date(r.decidedAt)}
-                    {r.decidedBy ? ` · ${r.decidedBy}` : ''}
-                  </span>
-                </div>
-              ),
-          },
-          {
-            key: 'meaning',
-            header: 'What it means',
-            render: (r) =>
-              r.status === 'Approved'
-                ? 'You take an exit exam instead of repeating the course.'
-                : r.status === 'Rejected'
-                  ? 'The course must be placed in a term of your plan.'
-                  : 'Your advisor will place the course once it is decided.',
-          },
-        ]}
-        empty={
-          <EmptyState
-            icon="file"
-            title="No exit-exam request"
-            description="Your advisor can request an exit exam when your only remaining failed course cannot be repeated in time."
-          />
-        }
-      />
-    </Card>
   );
 }
 
 export default function MyGraduationPlanPage() {
   const [plan, setPlan] = useState(null);
   const [exams, setExams] = useState([]);
+  const [nowLabel, setNowLabel] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -168,15 +63,22 @@ export default function MyGraduationPlanPage() {
     } finally {
       setLoading(false);
     }
+    // the "Now" stop names the current term; the page works without it
+    api
+      .get('/catalogue/terms/current')
+      .then(({ data }) => data?.term && setNowLabel(`${data.term.season} ${data.term.academicYear}`))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  const terms = sortTerms(plan?.terms);
+
   return (
-    <>
-      <PageHeader title="Graduation plan" subtitle="Your accepted graduation plan and the status of your exit-exam requests." />
+    <div className="m02-gp">
+      <PageHeader title="Graduation plan" actions={!loading && !error ? <PlanHeadline plan={plan} terms={terms} /> : undefined} />
       {error && (
         <Alert tone="danger" title="Could not load your graduation plan">
           {error}
@@ -188,12 +90,37 @@ export default function MyGraduationPlanPage() {
         </div>
       ) : (
         !error && (
-          <div className="ot-col">
-            <PlanSection plan={plan} />
-            <ExitExamSection items={exams} />
+          <div className="m02-gp-sheet">
+            {plan ? (
+              <section className="m02-gp-sec">
+                <GraduationRoad terms={terms} nowLabel={nowLabel} exams={exams} subtitle="Every remaining course, term by term." />
+              </section>
+            ) : (
+              <>
+                <section className="m02-gp-sec" aria-labelledby="m02-gp-none">
+                  <h2 id="m02-gp-none" className="m02-gp-sec__title">
+                    Your road to graduation
+                  </h2>
+                  <p className="m02-gp-sec__sub">Your plan appears here once the Coordinator accepts it.</p>
+                </section>
+                {exams.length > 0 && (
+                  <section className="m02-gp-sec" aria-labelledby="m02-gp-exams">
+                    <h2 id="m02-gp-exams" className="m02-gp-sec__title">
+                      Exit-exam requests
+                    </h2>
+                    <p className="m02-gp-sec__sub">The status and the Coordinator's response.</p>
+                    <div className="m02-gp-examlist">
+                      {exams.map((r) => (
+                        <ExamCard key={r._id} r={r} />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
+            )}
           </div>
         )
       )}
-    </>
+    </div>
   );
 }

@@ -72,7 +72,7 @@ export default function PaymentHistoryCard() {
         loading={loading}
         empty={<EmptyState icon="wallet" title="No payments or deferred charges yet" description="They appear here once you settle an approved request." />}
       />
-      {data.total > PAGE_SIZE && <Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
+      {<Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
       <PaymentDocumentModal recordId={documentFor} open={Boolean(documentFor)} onClose={() => setDocumentFor(null)} />
     </Card>
   );

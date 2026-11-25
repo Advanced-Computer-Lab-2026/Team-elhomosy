@@ -1,0 +1,267 @@
+/* Module 5: the advising student details page (AdvisingStudentView). Tokens only. */
+.m05-sd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.m05-sd-muted {
+  font: 400 14px var(--font-sans);
+  color: var(--muted);
+}
+.m05-sd-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-top: 4px;
+}
+.m05-sd-pill {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font: 600 12px var(--font-sans);
+}
+
+/* ---------- one white card ---------- */
+.m05-sd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+.m05-sd-card > * + * {
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.m05-sd-card > .m05-sd-block + * {
+  border-top: 0;
+  padding-top: 0;
+}
+.m05-sd-h2 {
+  margin: 0 0 8px;
+  font: 700 16px var(--font-sans);
+  color: var(--text);
+}
+
+/* blocking step */
+.m05-sd-block {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 16px 18px;
+  border-radius: 12px;
+  border-left: 3px solid var(--warning);
+  background: var(--warning-bg);
+}
+.m05-sd-block__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.m05-sd-block__label {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warning);
+}
+.m05-sd-block__step {
+  font: 700 16px var(--font-sans);
+  color: var(--text);
+}
+.m05-sd-block .ot-btn {
+  flex: none;
+}
+
+/* the two labelled lists */
+.m05-sd-lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px;
+}
+.m05-sd-dl {
+  margin: 0;
+}
+.m05-sd-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 11px 0;
+  border-top: 1px solid var(--border);
+}
+.m05-sd-row dt {
+  font: 400 14px var(--font-sans);
+  color: var(--muted);
+}
+.m05-sd-row dd {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m05-sd-row__value {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m05-sd-row__value.is-danger {
+  color: var(--danger);
+}
+.m05-sd-row__value.is-success {
+  color: var(--success);
+}
+.m05-sd-row__value.is-warning {
+  color: var(--warning);
+}
+.m05-sd-row__rest {
+  font-weight: 400;
+  color: var(--muted);
+}
+.m05-sd-row__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--space-3);
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m05-sd-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+}
+.m05-sd-link:hover {
+  text-decoration: underline;
+}
+.m05-sd-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* weekly schedule */
+.m05-sd-week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.m05-sd-week__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m05-sd-week__head .m05-sd-h2 {
+  margin: 0;
+}
+.m05-sd-grid {
+  overflow-x: auto;
+}
+
+/* loading */
+.m05-sd-skel {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--border) 50%, var(--surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: m05-sd-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes m05-sd-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m05-sd-skel {
+    animation: none;
+  }
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 760px) {
+  .m05-sd-head {
+    flex-wrap: wrap;
+  }
+  .m05-sd-head .ot-pagehead__actions {
+    flex-wrap: wrap;
+  }
+  .m05-sd-lists {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .m05-sd-block {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-width: 600px) {
+  .m05-sd-card {
+    padding: 16px;
+  }
+  .m05-sd-row {
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+  .m05-sd-grid .ot-sched {
+    min-width: 640px;
+  }
+}
+
+/* the schedule box: warning when the next step is yours, neutral otherwise */
+.m05-sd-block.is-neutral {
+  background: var(--surface-alt);
+  border-left-color: var(--border-strong);
+}
+.m05-sd-block.is-neutral .m05-sd-block__label {
+  color: var(--muted);
+}
+.m05-sd-block .m09-ss {
+  margin-top: var(--space-2);
+}
+.m05-sd-row__value.is-muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+.m05-sd-viewonly {
+  font-size: 13px;
+}
+
+/* the email is a link (opens a new mail) */
+.m05-sd-mail {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m05-sd-mail:hover {
+  text-decoration: underline;
+}
+.m05-sd-mail:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

@@ -1,0 +1,523 @@
+/* Module 9: the student's "My week" page (reqs 31-33, 49, 116). Tokens only. */
+
+.m09-myweek {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- Layout: the week with registered courses beside it, course details underneath ---------- */
+.m09-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: var(--space-4);
+  align-items: start;
+}
+.m09-layout__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .m09-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- The week: slots across the top, days down the side ---------- */
+.m09-week-card {
+  padding: var(--space-6);
+  border-radius: 24px;
+  container-type: inline-size; /* the week sizes itself to the card, not the window (sidebar open, zoom...) */
+}
+.m09-week-scroll {
+  overflow-x: auto; /* phones: the grid scrolls inside its card, never the page */
+}
+.m09-week {
+  display: grid;
+  /* the five slots share the card's width, so the week fits without scrolling (phones scroll it, below) */
+  grid-template-columns: 96px repeat(5, minmax(0, 1fr));
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.m09-week__corner,
+.m09-week__slot {
+  padding: 16px 18px;
+  background: var(--surface-alt);
+  border-bottom: 2px solid var(--border);
+}
+.m09-week__slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 1px solid var(--border);
+}
+.m09-week__slotname {
+  font: 700 12px var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m09-week__slottime {
+  font: 600 16px var(--font-sans);
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.m09-week__day {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 20px;
+  border-top: 1px solid var(--border);
+}
+.m09-week__dayname {
+  font: 700 17px var(--font-sans);
+  color: var(--text);
+}
+/* Today: the whole row tinted, the day name in the brand colour with an accent edge (no pill) */
+.m09-week__day.is-today,
+.m09-week__cell.is-today,
+.m09-week__off.is-today {
+  background: var(--bg);
+}
+.m09-week__day.is-today {
+  box-shadow: inset 4px 0 0 var(--primary);
+}
+.m09-week__day.is-today .m09-week__dayname {
+  color: var(--primary);
+}
+.m09-week__cell {
+  min-width: 0;
+  min-height: 112px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* A day without classes: one slim row across all five slots */
+.m09-week__off {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center; /* "Day off" in the middle of the row */
+  gap: 10px;
+  min-height: 68px;
+  padding: 0 12px;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  background: repeating-linear-gradient(135deg, var(--surface-alt) 0 14px, var(--surface) 14px 28px);
+  font: 500 16px var(--font-sans);
+  color: var(--muted);
+}
+
+/* A class: course colour, an accent edge, code + session on top, room underneath */
+.m09-week__block {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border: none;
+  border-left: 4px solid var(--m09-fg);
+  border-radius: var(--radius-list);
+  background: var(--m09-bg);
+  color: var(--m09-fg);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.m09-week__block:hover {
+  box-shadow: var(--shadow-xs);
+  transform: translateY(-1px);
+}
+.m09-week__block:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* the selected course: a thick outline all round (its other classes get the same) */
+.m09-week__block.is-selected {
+  border-left-width: 6px;
+  box-shadow: inset 0 0 0 3px var(--m09-fg);
+}
+/* advising: the class picked for a change request */
+.m09-week__block.is-picked {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
+}
+.m09-week__flag {
+  font: 700 10.5px var(--font-sans);
+}
+.m09-week__block.is-clash {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.m09-week__code {
+  font: 700 18px var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* "L1 · room" on one line under the code */
+.m09-week__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.m09-week__type {
+  flex: none; /* "T01" stays whole; the room shortens first */
+  font: 500 15px var(--font-sans);
+}
+.m09-week__room {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 15px var(--font-sans);
+}
+
+/* ---------- Panels ---------- */
+.m09-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.m09-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.m09-panel__title {
+  margin: 0;
+  font: 700 18px var(--font-sans);
+  color: var(--text);
+}
+.m09-panel__note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m09-panel__eyebrow {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m09-panel__course {
+  margin: 0;
+  font: 700 18px var(--font-sans);
+  color: var(--text);
+}
+
+/* Registered courses (beside the week) */
+/* "Total 9 credit hours" on the title's line */
+.m09-total {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m09-total__value {
+  font: 700 18px var(--font-sans);
+  color: var(--primary);
+}
+.m09-courses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.m09-courses__row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 14px 16px;
+  border: none;
+  border-radius: 14px;
+  background: var(--surface-alt);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+}
+.m09-courses__swatch {
+  align-self: flex-start;
+  width: 12px;
+  height: 36px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--m09-fg, var(--border-strong));
+}
+button.m09-courses__row {
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+button.m09-courses__row:hover {
+  background: var(--surface-alt);
+}
+.m09-courses__row.is-selected {
+  background: var(--m09-bg);
+  box-shadow: inset 0 0 0 1.5px var(--m09-fg);
+}
+.m09-courses__row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m09-courses__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m09-courses__code {
+  font: 700 15px var(--font-sans);
+}
+.m09-courses__name {
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m09-courses__hours {
+  font: 700 15px var(--font-sans);
+  white-space: nowrap;
+}
+/* the selected course's instructors, small, under its name */
+.m09-courses__people {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+/* Course details (under the week): header facts, then the sessions side by side */
+.m09-details {
+  border-top: 4px solid var(--m09-fg);
+}
+.m09-details__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+.m09-details__swatch {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-control);
+  background: var(--m09-bg);
+  box-shadow: inset 0 0 0 2px var(--m09-fg);
+}
+.m09-details__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.m09-details__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m09-details__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-alt);
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+}
+.m09-sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+.m09-session {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  background: var(--surface);
+}
+.m09-session__type {
+  font: 500 12px var(--font-sans);
+  color: var(--m09-fg);
+}
+.m09-session__when {
+  font: 700 14px var(--font-sans);
+  color: var(--text);
+}
+.m09-session__room {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Advising: the side column (Registered courses + the "Request a change" note) ---------- */
+.m09-layout__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.m09-reqnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  background: var(--surface-alt);
+  font-size: 13px;
+  color: var(--muted);
+}
+.m09-reqnote__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--primary);
+}
+.m09-reqnote__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m09-reqnote__text b {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+/* ---------- Advising: Change requests under the week (pending, then past collapsed) ---------- */
+.m09-creq {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  scroll-margin-top: var(--space-4);
+}
+.m09-creq__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.m09-creq__row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.2fr) minmax(0, 1.5fr) auto auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.m09-creq__row:first-child {
+  border-top: none;
+}
+.m09-creq__row.is-past {
+  grid-template-columns: minmax(200px, 1.2fr) minmax(0, 1.5fr) auto auto;
+}
+.m09-creq__slot {
+  color: var(--text);
+}
+.m09-creq__note {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.m09-creq__past {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.m09-creq__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  font: 600 13.5px var(--font-sans);
+  color: var(--text);
+  cursor: pointer;
+}
+.m09-creq__toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (max-width: 800px) {
+  .m09-creq__row,
+  .m09-creq__row.is-past {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .m09-creq__note {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- The week fits its card at any zoom: sizes step down as the card gets narrower ---------- */
+@container (max-width: 1050px) {
+  .m09-week { grid-template-columns: 76px repeat(5, minmax(0, 1fr)); }
+  .m09-week__corner,
+  .m09-week__slot { padding: 12px 12px; }
+  .m09-week__slottime { font-size: 14px; }
+  .m09-week__day { padding: 0 14px; }
+  .m09-week__dayname { font-size: 15px; }
+  .m09-week__cell { min-height: 96px; padding: 6px; }
+  .m09-week__block { padding: 10px 12px; gap: 6px; }
+  .m09-week__code { font-size: 15px; }
+  .m09-week__meta { gap: 8px; }
+  .m09-week__type,
+  .m09-week__room { font-size: 13px; }
+  .m09-week__off { min-height: 56px; font-size: 14px; }
+}
+@container (max-width: 820px) {
+  .m09-week { grid-template-columns: 56px repeat(5, minmax(0, 1fr)); }
+  .m09-week__corner,
+  .m09-week__slot { padding: 10px 8px; gap: 2px; }
+  .m09-week__slotname { font-size: 10px; }
+  .m09-week__slottime { font-size: 12px; white-space: normal; } /* "08:15 –" / "09:45" on two lines if needed */
+  .m09-week__day { padding: 0 10px; }
+  .m09-week__dayname { font-size: 14px; }
+  .m09-week__cell { min-height: 84px; padding: 4px; }
+  .m09-week__block { padding: 8px 9px; gap: 4px; border-left-width: 3px; }
+  .m09-week__block.is-selected { border-left-width: 4px; box-shadow: inset 0 0 0 2px var(--m09-fg); }
+  .m09-week__code { font-size: 13px; }
+  .m09-week__meta { flex-wrap: wrap; gap: 2px 6px; white-space: normal; } /* the room moves under "T01" instead of being cut */
+  .m09-week__type,
+  .m09-week__room { font-size: 12px; }
+}
+/* phones: the week keeps a readable width and scrolls inside its card */
+@container (max-width: 600px) {
+  .m09-week { min-width: 600px; }
+}

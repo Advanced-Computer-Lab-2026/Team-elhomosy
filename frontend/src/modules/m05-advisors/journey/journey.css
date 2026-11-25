@@ -1,0 +1,307 @@
+/* Module 5: one advising student's schedule journey (ScheduleJourney + its 3 steps). Tokens only. */
+.m05-jr {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.m05-jr-sub {
+  font: 400 14px var(--font-sans);
+  color: var(--muted);
+}
+/* the step's one white card */
+.m05-jr-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+/* Choose courses keeps its own two-column card */
+.m05-jr .m06-cc-card {
+  margin: 0;
+}
+/* the sticky footer: Back on the left, the step's action on the right */
+/* A solid bar across the whole page width, down to the very bottom of the window: the page's own padding (20px
+   below, 24px at the sides) is covered, so nothing scrolls into view under or beside it. */
+.m05-jr-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-5));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-5));
+  padding: var(--space-3) var(--space-6) calc(var(--space-3) + var(--space-5));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+.m05-jr-foot__right {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.m05-jr-skel {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--border) 50%, var(--surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: m05-jr-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes m05-jr-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m05-jr-skel {
+    animation: none;
+  }
+}
+@media (max-width: 600px) {
+  .m05-jr-card {
+    padding: 16px;
+  }
+  /* phones: the page pads 16px all round */
+  .m05-jr-foot {
+    bottom: calc(-1 * var(--space-4));
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--space-4));
+  }
+  .m05-jr-head .ot-pagehead__actions {
+    flex-wrap: wrap;
+  }
+  .m05-jr-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .m05-jr-foot > span:first-child:empty {
+    display: none;
+  }
+  .m05-jr-foot__right {
+    flex-direction: column-reverse;
+  }
+  .m05-jr-foot .ot-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* the locked notice: one row, buttons on the right (wraps under 600px) */
+.m05-jr-locked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--info-bg);
+  border-radius: var(--radius-list);
+  background: var(--info-bg);
+  font: 500 14px var(--font-sans);
+  color: var(--text);
+}
+.m05-jr-locked__text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.m05-jr-locked__text svg {
+  flex: none;
+  color: var(--info);
+}
+.m05-jr-locked__actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+@media (max-width: 600px) {
+  .m05-jr-locked {
+    flex-wrap: wrap;
+  }
+  .m05-jr-locked__text {
+    flex-basis: 100%;
+    align-items: flex-start;
+  }
+}
+
+/* coordinator editing an advisor's draft: one neutral line under the stepper */
+.m05-jr-coord {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m05-jr-coord svg {
+  flex: none;
+  color: var(--info);
+}
+/* the reason a footer action is disabled, as visible text */
+.m05-jr-foot__note {
+  align-self: center;
+  font: 500 13px var(--font-sans);
+  color: var(--warning);
+}
+@media (max-width: 600px) {
+  .m05-jr-foot__note {
+    text-align: center;
+  }
+}
+
+/* the step's card fills the page down to the footer (on every step) */
+.m05-jr {
+  flex: 1 0 auto;
+}
+.m05-jr > .m05-jr-card,
+.m05-jr > .m06-cc-card {
+  flex: 1 0 auto;
+  align-content: start;
+}
+
+/* ---------- embedded in Advising scheduling (the pane scrolls, not the page) ---------- */
+.m05-jr--embedded {
+  flex: 1;
+  min-height: 100%;
+}
+/* the step's card is the workspace card already: no second frame */
+.m05-jr--embedded .m06-cc-card,
+.m05-jr--embedded .m05-jr-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+/* the sticky footer spans the pane (it pads 24px left / right) */
+.m05-jr--embedded .m05-jr-foot {
+  bottom: 0;
+  margin: auto calc(-1 * var(--space-6)) 0;
+  padding: var(--space-3) var(--space-6);
+  background: var(--surface);
+}
+.m05-jr-ehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.m05-jr-ehead__who {
+  min-width: 0;
+}
+.m05-jr-ehead__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m05-jr-ehead__title h2 {
+  margin: 0;
+  font: 700 20px var(--font-sans);
+  color: var(--text);
+}
+.m05-jr-ehead__pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  font: 600 12px var(--font-sans);
+  color: var(--danger);
+}
+.m05-jr-ehead__meta {
+  margin: 4px 0 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m05-jr-ehead__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+@media (max-width: 1023px) {
+  .m05-jr--embedded .m05-jr-foot {
+    margin: auto calc(-1 * var(--space-4)) 0;
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* ---------- small parts the steps share (JourneyParts: Chip, MiniBar) ---------- */
+.m05-jr-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font: 600 11px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m05-jr-chip.is-warning {
+  background: var(--warning-bg);
+  border-color: transparent;
+  color: var(--warning);
+}
+.m05-jr-chip.is-info {
+  background: var(--info-bg);
+  border-color: transparent;
+  color: var(--info);
+}
+.m05-jr-chip.is-success {
+  background: var(--success-bg);
+  border-color: transparent;
+  color: var(--success);
+}
+.m05-jr-chip.is-danger {
+  background: var(--danger-bg);
+  border-color: transparent;
+  color: var(--danger);
+}
+.m05-jr-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.m05-jr-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.m05-jr-bar.is-warning > span {
+  background: var(--warning);
+}
+.m05-jr-bar.is-danger > span {
+  background: var(--danger);
+}
+.m05-jr-bar.is-success > span {
+  background: var(--success);
+}
+
+/* the compact header: name + badges left (they wrap there), the two buttons always on the right of the same row */
+.m05-jr-ehead {
+  flex-wrap: nowrap;
+}
+.m05-jr-ehead__who {
+  flex: 1;
+}
+.m05-jr-ehead__actions {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .m05-jr-ehead {
+    flex-wrap: wrap;
+  }
+}

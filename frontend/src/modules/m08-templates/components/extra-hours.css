@@ -1,0 +1,30 @@
+/* MODULE 8: the open extra-hours request (ExtraHoursTriage), as in the "Extra hours" design canvas. Tokens only. */
+
+/* Section labels: the same small uppercase label as the removal requests (Decision, Why...) */
+.m08-eh .ot-tri-label { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+/* Withdrawn: one quiet line under the title */
+.m08-eh-note { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); }
+.m08-eh-note strong { font-weight: 600; color: var(--text); }
+
+/* Eligibility: one row per rule; the hour limit has a bar (standard + requested, against the most allowed) */
+.m08-eh-checks { display: flex; flex-direction: column; gap: 14px; }
+.m08-eh-check { display: flex; gap: 14px; align-items: flex-start; font-size: 15px; color: var(--text); }
+.m08-eh-check__icon { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--success-bg); color: var(--success); }
+.m08-eh-check--bad { padding: 16px 18px; border-radius: var(--radius-card); background: var(--danger-bg); }
+.m08-eh-check--bad .m08-eh-check__icon { background: var(--surface); color: var(--danger); }
+.m08-eh-check__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.m08-eh-check__body strong { font-weight: 600; }
+.m08-eh-bar { display: flex; height: 10px; max-width: 520px; border-radius: 5px; overflow: hidden; background: var(--border); }
+.m08-eh-check--bad .m08-eh-bar { background: var(--surface); height: 12px; }
+.m08-eh-bar__std { background: var(--primary); }
+.m08-eh-bar__req { background: var(--accent-soft); }
+.m08-eh-bar__used { background: var(--info); } /* hours the student's other active requests already use (live checks) */
+.m08-eh-bar__over { background: var(--danger); }
+.m08-eh-legend { display: flex; gap: 16px; flex-wrap: wrap; max-width: 520px; font-size: 13px; color: var(--muted); }
+.m08-eh-legend__end { margin-left: auto; }
+.m08-eh-legend__over { margin-left: auto; color: var(--danger); font-weight: 600; }
+.m08-eh-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+
+/* Live checks (pending): why Approve is off */
+.m08-eh-blocked { margin: 10px 0 0; padding: 10px 14px; border-radius: var(--radius-list); background: var(--danger-bg); color: var(--danger); font: 500 14px/1.5 var(--font-sans); }

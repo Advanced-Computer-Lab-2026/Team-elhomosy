@@ -1,8 +1,8 @@
 import { useParams } from "react-router-dom";
+import { useAuth } from "../../../context/AuthContext";
 import StudentDetailsView from "../components/StudentDetailsView";
 import { fetchStudent } from "../api";
 
-const LIST = { label: "Students", to: "/students" };
 
 /**
  * MODULE 4 (req 9): a student opened from the Students list (Coordinator, Administrator). Normal and advising
@@ -10,5 +10,8 @@ const LIST = { label: "Students", to: "/students" };
  */
 export default function StudentDetailsPage() {
   const { id } = useParams();
-  return <StudentDetailsView id={id} load={fetchStudent} list={LIST} />;
+  const { user } = useAuth();
+  // the list's sidebar name: "All students" (Coordinator), "Students" (Administrator)
+  const list = { label: user?.role === "coordinator" ? "All students" : "Students", to: "/students" };
+  return <StudentDetailsView id={id} load={fetchStudent} list={list} />;
 }

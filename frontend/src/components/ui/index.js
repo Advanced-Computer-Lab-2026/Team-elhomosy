@@ -14,11 +14,13 @@ export { default as TextField, PasswordField } from "./TextField";
 export { default as Select } from "./Select";
 export { default as Checkbox } from "./Checkbox";
 export { default as Switch } from "./Switch";
+export { default as Calendar, DateField, formatDay } from "./Calendar";
 export { default as SegmentedControl } from "./SegmentedControl";
 export { default as Tabs } from "./Tabs";
 
 export { default as SearchBar } from "./SearchBar";
 export { default as FilterBar, FilterChip } from "./FilterBar";
+export { FilterButton, FilterMenu, ActiveChips, activeFilterCount } from "./FilterMenu";
 
 export { default as Card, CardHeader } from "./Card";
 export { default as Stat } from "./Stat";
@@ -31,6 +33,8 @@ export { default as DataTable, NameCell } from "./DataTable";
 export { default as Pagination } from "./Pagination";
 
 export { default as PageHeader } from "./PageHeader";
+export { default as BackLink, useBackHref, useSavedParent } from "./BackLink";
+export { default as FlowSteps } from "./FlowSteps";
 export { default as Sidebar } from "./Sidebar";
 export { default as AppShell } from "./AppShell";
 
@@ -38,3 +42,18 @@ export { default as Modal, ConfirmDialog } from "./Modal";
 export { default as Drawer } from "./Drawer";
 export { default as Toast, ToastProvider, useToast } from "./Toast";
 export { default as FileDropzone } from "./FileDropzone";
+
+export {
+  default as TriageLayout,
+  TriageDetail,
+  DecisionSummary,
+  TriageMessage,
+  TriageSection,
+  DecisionBar,
+  DecisionConfirm,
+  OptionCards,
+  Quote,
+  useTriageSelection,
+  timeAgo,
+  fitPageSize,
+} from "./Triage";

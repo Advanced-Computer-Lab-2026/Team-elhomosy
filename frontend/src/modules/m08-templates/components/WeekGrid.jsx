@@ -15,11 +15,18 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  *              | 'blocked' (red, would clash, not clickable)
  *   - groupNumber, reason (tooltip for blocked), owner (study group, for swap), groupKey (all sessions of one
  *     group share it), onPick()
+ *   Optional on plain sessions (other pages leave them out and look the same as before):
+ *   - tag:       text instead of the type, e.g. "LEC 1" (the group number with its type)
+ *   - clashWith: e.g. "MATH 501 TUT 4": danger border + light danger background + "Clashes with ..." under the code
  * hoverKey / onHover(groupKey | null): highlight every session of the group under the mouse.
+ * Optional (the template editor; other pages leave them out and look the same as before):
+ *   - highlightKeys: groupKeys drawn with a 2px dashed border in their course colour (e.g. the group just picked)
+ *   - twoLine:       each block is "<CODE>" on line 1 and "<tag> · <room>" on line 2 (one line each, ellipsis)
+ *   - className (on a session): an extra class on its block, e.g. a fade-in / fade-out / ghost (Module 7's step 2)
  * compact: smaller cells (the template pop-up); rooms are hidden unless showRooms
  * rowHeight / showRooms: fine-tune (e.g. a tight full schedule that still shows rooms)
  */
-export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover, rowHeight, showRooms }) {
+export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover, rowHeight, showRooms, highlightKeys, twoLine = false }) {
   const minHeight = rowHeight ?? (compact ? 44 : 66); // compact (pop-ups): 6 rows fit a 768px-high laptop screen
   const rooms = showRooms ?? !compact;
 
@@ -61,7 +68,18 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
                     style={{ height: 'auto', minHeight, ...firstRow, display: 'flex', flexDirection: 'column', gap: 3 }}
                   >
                     {here.map((s, k) => (
-                      <Block key={k} s={s} clash={!s.variant && chosenHere > 1} stacked={here.length > 1} rooms={rooms} compact={compact} hoverKey={hoverKey} onHover={onHover} />
+                      <Block
+                        key={k}
+                        s={s}
+                        clash={!s.variant && chosenHere > 1}
+                        stacked={here.length > 1}
+                        rooms={rooms}
+                        compact={compact}
+                        hoverKey={hoverKey}
+                        onHover={onHover}
+                        highlighted={Boolean(s.groupKey && highlightKeys?.includes(s.groupKey))}
+                        twoLine={twoLine}
+                      />
                     ))}
                   </div>
                 );
@@ -74,7 +92,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
   );
 }
 
-function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover }) {
+function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover, highlighted = false, twoLine = false }) {
   const bg = `var(--course-${s.color + 1}-bg)`;
   const fg = `var(--course-${s.color + 1}-fg)`;
   const hovered = s.groupKey && s.groupKey === hoverKey;
@@ -92,14 +110,26 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover }) {
   } else if (s.variant === 'blocked') {
     style = { background: 'var(--danger-bg)', color: 'var(--danger)', border: '1.5px dashed var(--danger)', cursor: 'not-allowed' };
     title = `${s.code} ${TYPE_SHORT[s.type]} ${s.groupNumber} · ${when} · ${s.reason}`;
+  } else if (s.clashWith) {
+    style = { background: 'var(--danger-bg)', color: 'var(--danger)', border: '1.5px solid var(--danger)' };
+    title = `${title} · Clashes with ${s.clashWith}`;
   } else if (clash) {
     style = { ...style, outline: '2px solid var(--danger)' };
   }
+  if (highlighted) style = { ...style, border: `2px dashed ${fg}` };
   if (hovered && s.variant !== 'blocked') style = { ...style, boxShadow: '0 0 0 2px var(--primary)' };
   if (stacked) style = { ...style, height: 'auto', flex: '1 1 auto', padding: '3px 6px' };
 
-  const label = s.variant ? `${TYPE_SHORT[s.type]} ${s.groupNumber}` : TYPE_SHORT[s.type];
-  const content = (
+  const label = s.variant ? `${TYPE_SHORT[s.type]} ${s.groupNumber}` : s.tag ?? TYPE_SHORT[s.type];
+  const oneLine = { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+  const content = twoLine ? (
+    <>
+      <span className="ot-sched__code" style={oneLine}>
+        {s.code}
+      </span>
+      <span style={{ ...oneLine, font: '500 11px/1.3 var(--font-sans)' }}>{s.room ? `${label} · ${s.room}` : label}</span>
+    </>
+  ) : (
     <>
       <div className="ot-row" style={{ gap: 4, justifyContent: 'space-between', flexWrap: 'nowrap' }}>
         <span className="ot-sched__code">{s.variant ? label : s.code}</span>
@@ -114,6 +144,7 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover }) {
         </span>
       )}
       {s.variant === 'swap' && <span style={{ fontSize: 11, fontWeight: 600 }}>{s.owner}</span>}
+      {!s.variant && s.clashWith && <span style={{ font: '600 11px/1.25 var(--font-sans)' }}>{`Clashes with ${s.clashWith}`}</span>}
       {rooms && !stacked && (
         <span className="ot-sched__room">
           <Icon name="pin" size={11} />
@@ -127,13 +158,13 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover }) {
 
   if (s.variant === 'option' || s.variant === 'swap') {
     return (
-      <button type="button" className="ot-sched__block" data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
+      <button type="button" className={s.className ? `ot-sched__block ${s.className}` : 'ot-sched__block'} data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
         {content}
       </button>
     );
   }
   return (
-    <div className="ot-sched__block" style={style} title={title} aria-label={title} {...hoverProps}>
+    <div className={s.className ? `ot-sched__block ${s.className}` : 'ot-sched__block'} style={style} title={title} aria-label={title} {...hoverProps}>
       {content}
     </div>
   );

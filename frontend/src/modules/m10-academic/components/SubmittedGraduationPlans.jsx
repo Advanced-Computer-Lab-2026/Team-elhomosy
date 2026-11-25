@@ -1,19 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  DataTable,
-  EmptyState,
-  FilterBar,
-  Modal,
-  NameCell,
-  PageHeader,
-  Pagination,
-  SearchBar,
-  StatusBadge,
-  TextField,
-  useToast,
-} from "../../../components/ui";
+import { Alert, Button, Calendar, DataTable, EmptyState, FilterBar, Modal, NameCell, PageHeader, Pagination, SearchBar, StatusBadge, TextField, useToast } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import { useAuth } from "../../../context/AuthContext";
 import useUrlFilters from "../../../hooks/useUrlFilters";
@@ -254,29 +240,32 @@ export default function SubmittedGraduationPlans() {
       {optionsError && <Alert tone="danger">{optionsError}</Alert>}
       {isCoordinator && (
         <>
-          <SearchBar
-            value={search}
-            onSearch={setSearch}
-            placeholder="Search by student ID or advisor name/email..."
-          />
-          <FilterBar
-            filters={filtersForCoordinator}
-            values={filters}
-            onChange={(next) =>
-              setFilters({ ...next, date: filters.date ?? [] })
-            }
-          />
-          <TextField
-            type="date"
-            label="Submission date"
-            value={filters.date?.[0] ?? ""}
-            onChange={(event) =>
-              setFilters({
-                ...filters,
-                date: event.target.value ? [event.target.value] : [],
-              })
-            }
-          />
+          {/* search and the Filters button on one row */}
+          <div className="ot-searchrow">
+            <SearchBar
+              value={search}
+              onSearch={setSearch}
+              placeholder="Search name or ID"
+              label="Search by student ID or advisor name or email"
+            />
+            <FilterBar
+              filters={filtersForCoordinator}
+              values={filters}
+              onChange={setFilters}
+              extra={[
+                {
+                  id: "date",
+                  label: "Submission date",
+                  summary: filters.date?.[0]
+                    ? new Date(`${filters.date[0]}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+                    : "",
+                  content: (
+                    <Calendar value={filters.date?.[0] ?? ""} onChange={(v) => setFilters({ ...filters, date: v ? [v] : [] })} />
+                  ),
+                },
+              ]}
+            />
+          </div>
         </>
       )}
       <DataTable
@@ -292,7 +281,7 @@ export default function SubmittedGraduationPlans() {
           />
         }
       />
-      {data.total > PAGE_SIZE && (
+      {(
         <Pagination
           page={page}
           total={data.total}

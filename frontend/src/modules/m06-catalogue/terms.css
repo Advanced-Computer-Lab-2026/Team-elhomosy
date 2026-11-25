@@ -1,0 +1,444 @@
+/* Module 6: the admin Academic Terms page (reqs 16, 17). Tokens only. */
+
+.m06-terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.m06-terms__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- the header row: picker + week (left), next deadline + actions (right) ---------- */
+.m06-terms__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+}
+.m06-terms__left,
+.m06-terms__right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.m06-terms__week {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+}
+.m06-terms__next {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  font: 600 12px var(--font-sans);
+  color: var(--warning);
+  white-space: nowrap;
+}
+.m06-terms__empty {
+  margin: 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+
+/* ---------- the term picker ---------- */
+.m06-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.m06-picker__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+  cursor: pointer;
+}
+.m06-picker__btn:hover {
+  background: var(--surface-alt);
+}
+.m06-picker__btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m06-picker__pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-modal);
+}
+.m06-picker__list {
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m06-picker__list:focus {
+  outline: none;
+}
+.m06-picker__list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m06-picker__group {
+  display: block;
+  padding: var(--space-2) var(--space-2) 4px;
+  font: 600 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m06-picker__opt {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+.m06-picker__opt.is-active {
+  background: var(--surface-alt);
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.m06-picker__check {
+  color: var(--primary);
+}
+.m06-picker__opttext {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.m06-picker__opttext strong {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+.m06-picker__opttext span {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+.m06-picker__new {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: var(--space-2);
+  padding: 8px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+}
+.m06-picker__new:hover {
+  background: var(--surface-alt);
+}
+
+/* ---------- the calendar: month cards (3 / 2 / 1 per row) + the legend card ---------- */
+.m06-cal {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+@media (max-width: 1279px) {
+  .m06-cal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .m06-cal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.m06-cal__month {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.m06-cal__mhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.m06-cal__mhead h3 {
+  margin: 0;
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+}
+.m06-cal__mhead span {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+/* a week column (W1 … W15) + Saturday … Friday; days touch, so a phase reads as one band */
+.m06-cal__grid {
+  display: grid;
+  grid-template-columns: 30px repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+}
+.m06-cal__row {
+  display: contents;
+}
+.m06-cal__wk {
+  display: flex;
+  align-items: center;
+  font: 500 11px var(--font-sans);
+  color: var(--muted);
+}
+.m06-cal__wk.is-now {
+  font-weight: 700;
+  color: var(--accent);
+}
+.m06-cal__dow {
+  padding-bottom: 4px;
+  text-align: center;
+  font: 600 11px var(--font-sans);
+  color: var(--muted);
+}
+.m06-cal__dow.is-weekend {
+  opacity: 0.6;
+}
+.m06-cal__cell {
+  display: flex;
+}
+.m06-cal__day {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 32px;
+  border: 0;
+  padding: 0;
+  font: 500 12px var(--font-sans);
+  color: var(--text);
+  background: none;
+}
+.m06-cal__day > span {
+  position: relative;
+  z-index: 1;
+}
+.m06-cal__day.is-weekend > span {
+  opacity: 0.55;
+}
+/* the phases: teaching = accent tint · before teaching = grey · exams and break = hatch · outside = faded */
+.m06-cal__day.is-teaching,
+.m06-cal__sw.ph-teaching {
+  background: var(--accent-soft);
+}
+.m06-cal__day.is-before,
+.m06-cal__sw.ph-before {
+  background: var(--border);
+}
+.m06-cal__day.is-after,
+.m06-cal__sw.ph-after {
+  background: repeating-linear-gradient(135deg, var(--surface-alt) 0 4px, var(--border) 4px 6px);
+}
+.m06-cal__day.is-out {
+  color: var(--muted);
+  opacity: 0.5;
+}
+/* marked days: a rounded square inside the band (term solid dark · teaching outlined · deadline amber), today a ring */
+.m06-cal__day.is-marked {
+  cursor: default;
+}
+.m06-cal__day.is-marked > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.m06-cal__day.mk-term > span {
+  background: var(--primary);
+  color: var(--surface);
+  font-weight: 700;
+}
+.m06-cal__day.mk-teach > span {
+  border: 2px solid var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+}
+.m06-cal__day.mk-deadline {
+  cursor: pointer;
+}
+.m06-cal__day.mk-deadline > span {
+  background: var(--warning);
+  color: var(--surface);
+  font-weight: 700;
+}
+.m06-cal__day.mk-today > span {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
+  font-weight: 700;
+}
+.m06-cal__day.is-marked:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  z-index: 2;
+}
+/* the tooltip: the marked day's name(s) and date */
+.m06-cal__day[data-tip]:hover::after,
+.m06-cal__day[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  padding: 5px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--text);
+  font: 500 12px var(--font-sans);
+  color: var(--surface);
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* key dates under the grid */
+.m06-cal__div {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.m06-cal__keys {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m06-cal__keys li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 400 13px var(--font-sans);
+  color: var(--text);
+}
+.m06-cal__sw {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+.m06-cal__sw.mk-term {
+  background: var(--primary);
+}
+.m06-cal__sw.mk-teach {
+  border: 2px solid var(--primary);
+}
+.m06-cal__sw.mk-deadline {
+  background: var(--warning);
+}
+.m06-cal__sw.mk-today {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+.m06-cal__kdate {
+  flex: none;
+  width: 48px;
+  font-weight: 600;
+}
+.m06-cal__kname {
+  flex: 1;
+  min-width: 0;
+}
+.m06-cal__tail {
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m06-cal__tail.is-soon {
+  color: var(--warning);
+}
+.m06-cal__none {
+  margin: 0;
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+/* ---------- the Edit dates / New term form (unchanged) ---------- */
+.m06-term-details.ot-card {
+  gap: var(--space-4);
+}
+.m06-term-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.m06-term-section__title {
+  margin: 0;
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m06-term-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+.m06-term-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.m06-term-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.m06-term-switch {
+  display: flex;
+  align-items: flex-end;
+  min-height: 100%;
+  padding-bottom: 8px;
+}
+.m06-term-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  .m06-term-grid--2,
+  .m06-term-grid--3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* phones: the page header wraps (the long title + New term + the bell) */
+@media (max-width: 600px) {
+  .m06-terms-head {
+    flex-wrap: wrap;
+  }
+}

@@ -1,0 +1,571 @@
+/* Module 8: the normal student's Swap groups page (reqs 34-39). Tokens only. */
+
+.m08-swap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: 88px; /* room for the sticky selection bar */
+}
+.m08-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.m08-eyebrow {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m08-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.m08-link:hover {
+  text-decoration: underline;
+}
+.m08-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ---------- Deadline pill (header, top right) ---------- */
+.m08-deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font: 500 13px var(--font-sans);
+  white-space: nowrap;
+}
+.m08-deadline.is-closed {
+  background: var(--neutral-bg);
+  color: var(--muted);
+}
+
+/* ---------- Your request bar ---------- */
+.m08-reqbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 14px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.m08-reqbar__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.m08-reqbar__label {
+  font: 700 14px var(--font-sans);
+  color: var(--text);
+  margin-right: 6px;
+}
+.m08-reqbar__spacer {
+  flex: 1;
+}
+.m08-reqbar__past {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: none;
+  background: none;
+  font: 600 13px var(--font-sans);
+  color: var(--text);
+  cursor: pointer;
+}
+.m08-reqbar__past:focus-visible {
+  outline: 2px solid var(--primary);
+}
+.m08-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  font: 600 11px var(--font-sans);
+  color: var(--text);
+}
+/* A group name as a small chip: "7DMET1 → 7DMET3" */
+.m08-gchip {
+  padding: 3px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface-alt);
+  font: 600 12px var(--font-sans);
+  color: var(--text);
+}
+.m08-gchip.is-target {
+  border-color: var(--primary);
+  background: var(--bg);
+  color: var(--primary);
+}
+.m08-btn-danger.ot-btn {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.m08-past {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.m08-past__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.m08-past__row:last-child {
+  border-bottom: none;
+}
+.m08-past__groups {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ---------- For you: a request that names my group ---------- */
+.m08-foryou {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  scroll-margin-top: var(--space-4);
+}
+.m08-foryou:empty {
+  display: none;
+}
+.m08-foryou__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 22px 26px;
+  border: 2px solid var(--purple);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.m08-foryou__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.m08-foryou__eyebrow {
+  display: block;
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--purple);
+}
+.m08-foryou__title {
+  margin: 4px 0 2px;
+  font: 700 20px var(--font-sans);
+  color: var(--text);
+}
+.m08-foryou__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(200px, 0.8fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+.m08-foryou__week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.m08-foryou__weeklabel {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m08-foryou__weeklabel.is-after {
+  color: var(--primary);
+}
+.m08-foryou__arrow {
+  color: var(--primary);
+}
+.m08-foryou__changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--border);
+  align-self: stretch;
+}
+.m08-change {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m08-change__label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m08-change__value {
+  font-size: 13px;
+  color: var(--text);
+}
+.m08-change__value s {
+  color: var(--muted);
+}
+.m08-foryou__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.m08-foryou__note {
+  flex: 1;
+  text-align: right;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m08-foryou__gone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+@media (max-width: 1000px) {
+  .m08-foryou__body {
+    grid-template-columns: 1fr;
+  }
+  .m08-foryou__arrow {
+    transform: rotate(90deg);
+    justify-self: center;
+  }
+  .m08-foryou__changes {
+    padding-left: 0;
+    padding-top: var(--space-3);
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+  .m08-foryou__note {
+    text-align: left;
+  }
+}
+
+/* ---------- Sections ---------- */
+.m08-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.m08-section__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m08-section__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m08-section__title {
+  margin: 0;
+  font: 700 17px var(--font-sans);
+  color: var(--text);
+}
+.m08-section__count {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* ---------- Your current group (grey card) ---------- */
+.m08-current {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 280px) repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 18px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-alt);
+}
+.m08-current__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m08-current__name {
+  font: 700 32px/1.1 var(--font-sans);
+  color: var(--text);
+}
+.m08-current__week {
+  padding: 10px 12px;
+  border-radius: var(--radius-list);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.m08-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.m08-fact__label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m08-fact__value {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+@media (max-width: 1100px) {
+  .m08-current {
+    grid-template-columns: auto minmax(200px, 260px) repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .m08-current {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ---------- Sort dropdown ---------- */
+.m08-sort {
+  position: relative;
+}
+.m08-sort__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+  cursor: pointer;
+}
+.m08-sort__btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m08-sort__menu.ot-menu {
+  left: auto;
+  right: 0;
+  min-width: 180px;
+}
+
+/* ---------- Eligible group cards ---------- */
+.m08-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+}
+@media (max-width: 500px) {
+  .m08-groups {
+    grid-template-columns: 1fr;
+  }
+}
+.m08-gcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 20px 24px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.m08-gcard.is-chosen {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.m08-gcard__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.m08-gcard__titles {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.m08-gcard__name {
+  font: 700 28px/1.1 var(--font-sans);
+  color: var(--text);
+}
+.m08-gcard__foot {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.m08-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.m08-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-alt);
+  font: 500 12px var(--font-sans);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* ---------- Mini week: days down (Sa-Th), slots 1-5 across ---------- */
+.m08-thumb {
+  display: grid;
+  grid-template-columns: 26px repeat(5, minmax(0, 1fr));
+  gap: 4px 5px;
+  align-items: center;
+}
+.m08-thumb__slot,
+.m08-thumb__day {
+  font: 600 12px var(--font-sans);
+  color: var(--muted);
+}
+.m08-thumb__slot {
+  text-align: center;
+}
+.m08-thumb__cell {
+  height: 18px;
+  border-radius: 4px;
+  background: var(--neutral-bg);
+}
+.m08-thumb__cell.is-busy {
+  position: relative;
+  background: transparent;
+}
+.m08-thumb__cell.is-busy::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: var(--m08-fg);
+  opacity: 0.55;
+}
+/* A day without classes: one hatched bar across the five slots */
+.m08-thumb__off {
+  grid-column: 2 / -1;
+  height: 18px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(135deg, var(--border-strong) 0 1px, var(--neutral-bg) 1px 5px);
+}
+
+/* ---------- Legend ---------- */
+.m08-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: 12px;
+  color: var(--muted);
+}
+.m08-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.m08-legend__swatch {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.m08-legend__swatch::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: var(--m08-fg);
+  opacity: 0.55;
+}
+.m08-legend__swatch.is-off {
+  background: repeating-linear-gradient(135deg, var(--border-strong) 0 1px, var(--neutral-bg) 1px 4px);
+}
+.m08-legend__swatch.is-off::before {
+  content: none;
+}
+
+/* ---------- Sticky selection bar ---------- */
+.m08-sendbar {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 14px 16px 14px 22px;
+  border-radius: var(--radius-card);
+  background: var(--text);
+  color: var(--surface);
+  box-shadow: var(--shadow-popover);
+  font-size: 14px;
+}
+.m08-sendbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.m08-sendbar__clear {
+  padding: 8px 6px;
+  border: none;
+  background: transparent;
+  color: var(--surface);
+  font: 700 14px var(--font-sans);
+  cursor: pointer;
+}
+.m08-sendbar__clear:hover {
+  text-decoration: underline;
+}
+.m08-sendbar__send {
+  height: 42px;
+  padding: 0 20px;
+  border: none;
+  border-radius: var(--radius-button);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 600 14px var(--font-sans);
+  cursor: pointer;
+}
+.m08-sendbar__send:hover {
+  background: var(--primary-hover);
+}
+.m08-sendbar__clear:focus-visible,
+.m08-sendbar__send:focus-visible {
+  outline: 2px solid var(--surface);
+  outline-offset: 2px;
+}
+
+/* no match yet / send a request first (only two-way matches are listed) */
+.m08-foryou__none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-list);
+  font: 400 13.5px var(--font-sans);
+  color: var(--muted);
+}

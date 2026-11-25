@@ -1,4 +1,12 @@
-import { DataTable, NameCell, StatusBadge, EmptyState } from '../../../components/ui';
+import { DataTable, StatusBadge, EmptyState } from '../../../components/ui';
+
+/** A name with a second line under it (no initials avatar). */
+const Person = ({ name, sub }) => (
+  <div className="ot-namecell__text">
+    <span className="ot-namecell__name">{name}</span>
+    {sub && <span className="ot-namecell__sub">{sub}</span>}
+  </div>
+);
 import { ACTION_LABELS, ROLE_LABELS, formatDateTime } from '../activity';
 
 /**
@@ -20,11 +28,11 @@ export default function ActivityHistoryTable({ rows, loading, showStudent = true
           render: (e) => <span className="m01-act-when">{formatDateTime(e.createdAt)}</span>,
         },
         ...(showStudent
-          ? [{ key: 'student', header: 'Student', render: (e) => <NameCell name={e.student?.fullName ?? e.student?.studentId} sub={e.student?.studentId} /> }]
+          ? [{ key: 'student', header: 'Student', render: (e) => <Person name={e.student?.fullName ?? e.student?.studentId} sub={e.student?.studentId} /> }]
           : [{ key: 'studentId', header: 'Student ID', render: (e) => <span className="ot-mono">{e.student?.studentId}</span> }]),
         { key: 'action', header: 'Action', render: (e) => <StatusBadge status={ACTION_LABELS[e.action] ?? e.action} /> },
         { key: 'scheduleVersion', header: 'Version', align: 'center', render: (e) => <span className="ot-mono">v{e.scheduleVersion}</span> },
-        { key: 'staff', header: 'Staff member', render: (e) => <NameCell name={e.staff.fullName} sub={e.staff.email} /> },
+        { key: 'staff', header: 'Staff member', render: (e) => <Person name={e.staff.fullName} sub={e.staff.email} /> },
         { key: 'role', header: 'Role', render: (e) => ROLE_LABELS[e.staff.role] ?? e.staff.role },
         {
           key: 'reason',

@@ -82,12 +82,12 @@ const ELECTIVE_SLOTS = [
   { semester: 10, name: "Elective I" },
   { semester: 10, name: "Elective II" },
 ];
-const ELECTIVE_SLOT_HOURS = 4;
+export const ELECTIVE_SLOT_HOURS = 4;
 const ELECTIVE_SLOT_SEASONS = [SEASONS[0], SEASONS[1]]; // Winter, Spring (same as the elective catalogue courses)
 
 // Sprint 1 decision: the bachelor project is defined here only (not in the catalogue) and is ALWAYS remaining.
 // This may change once bachelor-project eligibility (reqs 59, 60) is built.
-const BACHELOR_PROJECT = {
+export const BACHELOR_PROJECT = {
   kind: "bachelor",
   semester: 8,
   courseCode: "—",
@@ -485,12 +485,19 @@ export const getMandatoryCandidates = asyncHandler(async (req, res) => {
       a.courseCode.localeCompare(b.courseCode),
   );
 
+  // Req 64: only the student's own advisor may request a removal, so the page can grey the button out for anyone else
+  const assigned = student.student.assignedAdvisor;
+  const canRequestRemoval =
+    req.user.role === ROLES.ADVISOR && String(assigned?._id ?? assigned) === String(req.user._id);
+
   const { page, limit, skip } = paging(req.query, { defaultLimit: 100 });
   res.json({
     items: candidates.slice(skip, skip + limit),
     total: candidates.length,
     page,
     limit,
+    canRequestRemoval,
+    advisor: assigned?.fullName ? { fullName: assigned.fullName } : null,
   });
 });
 // ---------------------------------------------------------------- GET /api/academic/:studentId/eligibility   (req 59)
@@ -618,7 +625,7 @@ export const getAdvisingEligibility = asyncHandler(async (req, res) => {
 
   res.json({
     // The four fields the page reads (names and types must not change):
-    workflowStatus: student.student.workflowStatus || "Not Started",
+    workflowStatus: student.student.workflow?.status || "Not Started", // derived status (req 6)
     advisingReason: reasons.length ? reasons.join("; ") : "None",
     creditAllowance: getCreditAllowance(currentSemester, academicStanding), // NUMBER
     bachelorEligibility: bachelor.status,

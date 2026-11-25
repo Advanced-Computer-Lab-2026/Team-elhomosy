@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import api from "../../api/client";
 import Icon from "./Icon";
 import ReqChip from "./ReqChip";
+import useCameFrom, { rememberTitle, smartCrumbs } from "../../hooks/useCameFrom";
 
 /**
  * The logged-in user's unread notification count for the bell, refreshed on every page change.
@@ -32,15 +33,28 @@ function useUnreadCount(given, enabled) {
  * The bell shows a dot when the user has unread notifications: pass `unread` to control it, otherwise it is
  * fetched automatically.
  * breadcrumbs: [{ label: "Students", to: "/students" }, { label: "Nour Adel" }]
+ * The first breadcrumb follows where the user came from (hooks/useCameFrom.js): opened from a request, it reads
+ * "Slot changes › Nour Adel" and leads back to that request; opened from the list, it keeps the list's filters.
+ * titleAside (optional): small chips shown on the title's line, after the h1. className: extra class on the header.
  */
-export default function PageHeader({ title, subtitle, req, breadcrumbs, actions, unread: unreadProp, notificationsTo = "/notifications", showBell = true }) {
+export default function PageHeader({ title, subtitle, req, breadcrumbs, actions, titleAside, className, unread: unreadProp, notificationsTo = "/notifications", showBell = true }) {
   const unread = useUnreadCount(unreadProp, showBell);
+  const location = useLocation();
+  const from = useCameFrom();
+  const crumbs = smartCrumbs(breadcrumbs, from, location.pathname);
+  // This page's name, for the breadcrumb of the next page opened from here ("Ali Ashraf · Academic history").
+  // Headers without breadcrumbs only name the page if nothing else did (an embedded section header must not win).
+  const n = breadcrumbs?.length ?? 0;
+  const pageName = n >= 3 ? `${breadcrumbs[n - 2].label} · ${breadcrumbs[n - 1].label}` : n ? breadcrumbs[n - 1].label : typeof title === "string" ? title : null;
+  useEffect(() => {
+    if (pageName && (n > 0 || !document.querySelector(".ot-crumbs"))) rememberTitle(location.key, pageName);
+  }, [location.key, pageName, n]);
   return (
-    <header className="ot-pagehead">
+    <header className={className ? `ot-pagehead ${className}` : "ot-pagehead"}>
       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        {breadcrumbs?.length > 0 && (
+        {crumbs?.length > 0 && (
           <nav className="ot-crumbs" aria-label="Breadcrumb">
-            {breadcrumbs.map((b, i) => (
+            {crumbs.map((b, i) => (
               <Fragment key={b.label}>
                 {i > 0 && <Icon name="chevRight" size={12} />}
                 {b.to ? <Link to={b.to}>{b.label}</Link> : <span aria-current="page">{b.label}</span>}
@@ -48,9 +62,10 @@ export default function PageHeader({ title, subtitle, req, breadcrumbs, actions,
             ))}
           </nav>
         )}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: titleAside ? "wrap" : undefined }}>
           <h1 className="ot-pagehead__title">{title}</h1>
           {req && <ReqChip req={req} />}
+          {titleAside}
         </div>
         {subtitle && <div className="ot-pagehead__sub">{subtitle}</div>}
       </div>

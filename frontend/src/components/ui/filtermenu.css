@@ -1,0 +1,98 @@
+/* FilterMenu.jsx: the Filters button, its dropdown (collapsible sections) and the active-filter chips. */
+
+.ot-fbtn-wrap { position: relative; display: inline-flex; flex: none; }
+.ot-fbtn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: 600 13px var(--font-sans); color: var(--text); cursor: pointer; }
+.ot-fbtn:hover { border-color: var(--border-strong); }
+.ot-fbtn.is-on, .ot-fbtn[aria-expanded="true"] { border-color: var(--primary); color: var(--primary); }
+.ot-fbtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Icon-only Filters button (request lists): a square the height of the search box; the count sits on its corner */
+.ot-fbtn--icon { position: relative; width: 40px; padding: 0; justify-content: center; }
+.ot-fbtn--icon .ot-fbtn__count { position: absolute; top: -6px; right: -6px; }
+.ot-fbtn__count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font: 700 11px var(--font-sans); }
+
+.ot-fmenu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: 320px; max-width: calc(100vw - 32px); max-height: min(520px, 70vh); overflow-y: auto; padding: var(--space-4) 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface); box-shadow: var(--shadow-popover); text-align: left; }
+.ot-fmenu__top { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) var(--space-3); }
+.ot-fmenu__title { margin-right: auto; font: 700 16px var(--font-sans); color: var(--text); }
+.ot-fmenu__clear { padding: 0; border: none; background: none; font: 600 13px var(--font-sans); color: var(--primary); cursor: pointer; }
+.ot-fmenu__close { display: inline-grid; place-items: center; width: 26px; height: 26px; border: none; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
+.ot-fmenu__close:hover { background: var(--surface-alt); color: var(--text); }
+
+/* date fields inside a section (extra) */
+.ot-filterdlg__dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.ot-filterdlg__dates label { display: flex; flex-direction: column; gap: 4px; font: 500 12px var(--font-sans); color: var(--muted); }
+.ot-filterdlg__dates input { height: 36px; min-width: 0; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: 400 13px var(--font-sans); color: var(--text); }
+
+/* active filters as removable chips */
+.ot-fchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ot-fchip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 26px; padding: 0 4px 0 10px; border-radius: var(--radius-pill); background: var(--accent-soft); font: 500 12px var(--font-sans); color: var(--nav-active-text); }
+.ot-fchip button { display: inline-grid; place-items: center; width: 18px; height: 18px; border: none; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.ot-fchip button:hover { background: var(--surface); }
+
+
+/* ---- FilterBar: one Filters button ---- */
+.ot-filterbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.ot-fbar { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px 0 14px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); box-shadow: var(--shadow-xs); font: 600 13px var(--font-sans); color: var(--text); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, color .15s ease; }
+.ot-fbar:hover { border-color: var(--border-strong); box-shadow: 0 2px 8px rgba(16,31,44,0.08); }
+.ot-fbar:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ot-fbar.is-on { border-color: var(--primary); color: var(--primary); background: var(--surface); }
+.ot-fbar__count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font: 700 11px var(--font-sans); }
+.ot-fpanel__foot { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+
+/* ---- the collapsible filter rows (side panel and dropdown) ---- */
+.ot-fx { display: flex; flex-direction: column; gap: 8px; }
+.ot-fmenu .ot-fx { padding: 0 var(--space-3); }
+.ot-fx__row { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); transition: border-color .18s ease, box-shadow .18s ease, background .18s ease; }
+.ot-fx__row:hover { border-color: var(--border-strong); }
+.ot-fx__row.is-open { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); box-shadow: 0 6px 20px rgba(15,118,110,0.08); }
+.ot-fx__head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: none; border-radius: 14px; background: none; text-align: left; cursor: pointer; font: inherit; color: var(--text); }
+.ot-fx__head:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ot-fx__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ot-fx__label { font: 600 14px var(--font-sans); }
+.ot-fx__summary { font: 400 12.5px var(--font-sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-fx__row.is-active .ot-fx__summary { color: var(--primary); font-weight: 500; }
+.ot-fx__count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--nav-active-text); font: 700 11px var(--font-sans); }
+.ot-fx__chev { flex: none; color: var(--muted); transition: transform .2s ease; }
+.ot-fx__row.is-open .ot-fx__chev { transform: rotate(180deg); color: var(--primary); }
+/* smooth open / close: the body grows from 0 to its height */
+.ot-fx__body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
+.ot-fx__row.is-open .ot-fx__body { grid-template-rows: 1fr; }
+.ot-fx__inner { min-height: 0; overflow: hidden; }
+.ot-fx__row.is-open .ot-fx__inner { padding: 0 10px 12px; }
+
+.ot-fx__list { display: flex; flex-direction: column; gap: 2px; padding-top: 2px; border-top: 1px solid var(--border); padding-top: 8px; }
+.ot-fx__search { display: flex; align-items: center; gap: 8px; height: 36px; margin: 0 4px 6px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-alt); color: var(--muted); transition: border-color .15s ease, background .15s ease; }
+.ot-fx__search:focus-within { border-color: var(--primary); background: var(--surface); }
+.ot-fx__search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: 400 13px var(--font-sans); color: var(--text); }
+.ot-fx__opt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border: none; border-radius: 10px; background: transparent; text-align: left; font: 400 13.5px var(--font-sans); color: var(--text); cursor: pointer; transition: background .12s ease; }
+.ot-fx__opt:hover { background: var(--surface-alt); }
+.ot-fx__opt:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ot-fx__opt.is-on { background: var(--accent-soft); color: var(--nav-active-text); font-weight: 500; }
+.ot-fx__box { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--on-primary); transition: background .12s ease, border-color .12s ease; }
+.ot-fx__opt.is-single .ot-fx__box { border-radius: 50%; }
+.ot-fx__opt.is-on .ot-fx__box { background: var(--primary); border-color: var(--primary); }
+.ot-fx__optlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-fx__more { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin: 4px 10px 0; padding: 0; border: none; background: none; font: 600 13px var(--font-sans); color: var(--primary); cursor: pointer; }
+.ot-fx__more .is-up { transform: rotate(180deg); }
+.ot-fx__empty { padding: 6px 10px; font: 400 13px var(--font-sans); color: var(--muted); }
+.ot-fx .ot-filterdlg__dates { padding: 8px 4px 0; border-top: 1px solid var(--border); }
+@media (prefers-reduced-motion: reduce) { .ot-fx__body, .ot-fx__chev, .ot-fx__row { transition: none; } }
+
+/* A search bar with its Filters button on the same row (lists with room for both): the search grows, the button keeps
+   its label and size. On a phone the button drops under the search. */
+.ot-searchrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ot-searchrow > :first-child { flex: 1; min-width: 0; }
+.ot-searchrow > .ot-filterbar, .ot-searchrow > div > .ot-filterbar { flex: none; }
+@media (max-width: 560px) { .ot-searchrow { flex-wrap: wrap; } }
+
+/* ---- inline filters (FilterBar): a pill per filter that opens its options under it ---- */
+.ot-filterbar { flex-wrap: nowrap; }
+.ot-fpill { gap: 6px; padding: 0 12px 0 14px; max-width: 240px; }
+.ot-fpill__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-fpill svg { flex: none; color: var(--muted); }
+.ot-fpill.is-on svg { color: var(--primary); }
+.ot-fpop { width: 316px; padding-bottom: var(--space-3); }
+.ot-fpop__body { padding: 0 var(--space-3); }
+.ot-fpop__body .ot-fx__list { border-top: none; padding-top: 0; }
+/* near the right edge the menu opens leftwards from the pill's right edge, so it never leaves the screen */
+.ot-fpop.is-right { left: auto; right: 0; }
+@media (max-width: 560px) { .ot-filterbar { flex-wrap: wrap; } }

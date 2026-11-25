@@ -1,0 +1,201 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Alert, Button, useToast } from '../../../components/ui';
+import { saveDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
+import { errorMessage } from '../../../api/client';
+import { fetchDraft } from '../api';
+import CourseGroupsRow from './CourseGroupsRow';
+// the template editor's Groups step, reused: its week grid, its week summary and its m08-ed-* styles (one look on both pages)
+import WeekGrid from '../../m08-templates/components/WeekGrid';
+import { WeekSummary, weekBlocks } from '../../m08-templates/components/GroupsStep';
+import '../../m08-templates/template-editor.css';
+import { JourneyFooter, LockedNotice, useEditGuard } from '../../m05-advisors/journey/JourneyParts';
+import '../assign-groups.css';
+
+/**
+ * MODULE 7, reqs 75-78: step 2 "Assign groups" of an advising student's schedule
+ * (/advising-students/:id/schedule/groups; the header and stepper come from the journey, ScheduleJourney).
+ *   layout    the template editor's Groups step (m08: GroupsStep's WeekGrid / WeekSummary / m08-ed-* styles): left
+ *             "Courses", one course open at a time (CourseGroupsRow: radio lists, "n other … can't be used ›", Remove);
+ *             right "<Name>'s week" + "n courses · h credit hours · no clashes", the group picked last dashed
+ *   footer    Back (Choose courses) · Saved · Save draft · Next: review
+ * Marking ready (req 80) is the next step's action. A schedule that is no longer a draft shows ONE alert and
+ * read-only courses. reload(): the journey reloads its draft after a save (the stepper follows).
+ */
+
+const TYPES = ['lecture', 'tutorial', 'lab'];
+const STATUS = { ready_for_review: 'Ready for Student Review', processed: 'Processed' };
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+function Skeleton() {
+  return (
+    <div className="m07-ag-skel" role="status" aria-label="Loading">
+      <span style={{ width: '50%', height: 18 }} />
+      <span style={{ width: '100%', height: 8 }} />
+      <span style={{ width: '100%', height: 88, marginTop: 8 }} />
+      <span style={{ width: '100%', height: 88 }} />
+      <span style={{ width: '100%', height: 88 }} />
+    </div>
+  );
+}
+
+// onSaved (optional): after Save draft, instead of going to the student's page (Advising scheduling stays on the step)
+export default function AssignGroupsStep({ scheduleId, reload, links, data, studentId, onSaved }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  // Req 74: save the draft as it is (it records what is still missing), then back to the student
+  const saveDraft = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await saveDraftSchedule(studentId, data?.term?._id);
+      toast('Draft saved. You can continue it later.');
+      if (onSaved) onSaved();
+      else navigate(`/advising-students/${studentId}`, { replace: true }); // the student's page; Back can't reopen the saved step
+    } catch (err) {
+      setSaveError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const [schedule, setSchedule] = useState(null);
+  const [error, setError] = useState('');
+  const [openCourse, setOpenCourse] = useState(null); // course id open in place
+  const guard = useEditGuard(); // a coordinator is asked once before changing an advisor's draft
+  const [picked, setPicked] = useState(null); // the group picked last: dashed on the week until the next pick
+
+  useEffect(() => {
+    let cancelled = false;
+    setSchedule(null);
+    setError('');
+    setOpenCourse(null);
+    fetchDraft(scheduleId)
+      .then((s) => {
+        if (cancelled) return;
+        setSchedule(s);
+        setOpenCourse(s.entries.find((e) => !e.complete)?.course._id ?? null); // start on the first unfinished course
+      })
+      .catch((err) => !cancelled && setError(errorMessage(err)));
+    return () => {
+      cancelled = true;
+    };
+  }, [scheduleId]);
+
+  if (error) {
+    return (
+      <>
+        <section className="m05-jr-card">
+          <Alert tone="danger" title="Could not open the groups">
+            {error}
+          </Alert>
+        </section>
+        <JourneyFooter back={links[0]} />
+      </>
+    );
+  }
+  if (!schedule) {
+    return (
+      <>
+        <section className="m05-jr-card">
+          <Skeleton />
+        </section>
+        <JourneyFooter back={links[0]} />
+      </>
+    );
+  }
+
+  const isDraft = schedule.status === 'draft';
+  const entries = schedule.entries;
+  const finished = entries.length > 0 && entries.every((e) => e.complete);
+
+  const afterSave = (updated, change) => {
+    setSchedule(updated);
+    reload?.(); // the stepper, status and issues follow
+    if (change.picked) setPicked(change.picked);
+  };
+
+  // slots still without a group (step 3 lists them as issues): shown in the Next button's title, the button stays enabled
+  const missing = entries.reduce((n, e) => n + TYPES.filter((t) => e.needs?.[t] && !e[t]).length, 0);
+  const nextTitle = isDraft && !finished ? `${missing} slot${missing === 1 ? '' : 's'} missing` : undefined;
+
+  // the right column: the template editor's week (WeekGrid + its blocks "CSEN 701" / "LEC 1 · H1") and summary
+  const clashes = (data?.issues ?? []).filter((i) => i.type === 'clash');
+  const creditHours = entries.reduce((n, e) => n + (e.course.creditHours ?? 0), 0);
+  const weekSessions = [];
+  entries.forEach((e, i) =>
+    TYPES.forEach((t) => {
+      const g = e[t];
+      if (!g) return;
+      g.sessions.forEach((x) => weekSessions.push({ ...x, code: e.course.code, name: e.course.name, type: t, groupNumber: g.groupNumber, color: i % 5, groupKey: String(g._id) }));
+    })
+  );
+  const firstName = data?.student?.fullName?.split(' ')[0] ?? schedule.student?.fullName?.split(' ')[0] ?? 'The student';
+  return (
+    <>
+      <section className="m05-jr-card m07-ag3">
+        {!isDraft && (
+          <LockedNotice
+            text={`Groups are locked because this schedule is ${STATUS[schedule.status] ?? schedule.status}.`}
+            reviewTo={links[2]}
+            canReopen={schedule.status === 'processed'}
+          />
+        )}
+
+        {/* the template editor's Groups layout: courses (one open at a time) | the student's week */}
+        <div className="m08-ed-split">
+          <div className="m08-ed-pick">
+            <div className="m08-ed-courses__head">
+              <h2 className="m08-ed-h2">Courses</h2>
+              <span className="m08-ed-muted">{`${plural(entries.length, 'course')} · ${creditHours} credit hours`}</span>
+            </div>
+            <ul className="m08-ed-acc">
+              {entries.map((e) => (
+                <CourseGroupsRow
+                  key={e.course._id}
+                  scheduleId={schedule._id}
+                  entry={e}
+                  open={openCourse === e.course._id}
+                  readOnly={!isDraft}
+                  onToggle={() => setOpenCourse((c) => (c === e.course._id ? null : e.course._id))}
+                  onSaved={afterSave}
+                  guard={guard}
+                />
+              ))}
+            </ul>
+          </div>
+
+          <div className="m08-ed-week">
+            <div className="m08-ed-week__head">
+              <h2 className="m08-ed-h2">{`${firstName}'s week`}</h2>
+              <WeekSummary ed={{ fullRows: entries, creditHours, clashes }} />
+            </div>
+            <WeekGrid sessions={weekBlocks(weekSessions)} compact twoLine rowHeight={64} highlightKeys={picked ? [picked] : undefined} />
+            <p className="m08-ed-muted">The dashed block is the group you just picked. It updates as you choose.</p>
+          </div>
+        </div>
+      </section>
+
+      {saveError && (
+        <Alert tone="danger" title="Could not save the draft">
+          {saveError}
+        </Alert>
+      )}
+      <JourneyFooter back={links[0]}>
+        {isDraft && schedule.updatedAt && (
+          <span className="m06-cc-saved">{`Saved ${new Date(schedule.updatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}</span>
+        )}
+        {isDraft && (
+          <Button variant="secondary" loading={saving} onClick={saveDraft}>
+            Save draft
+          </Button>
+        )}
+        <Button variant={isDraft ? 'primary' : 'secondary'} iconRight="arrowRight" title={nextTitle} onClick={() => navigate(links[2])}>
+          Next: review
+        </Button>
+      </JourneyFooter>
+    </>
+  );
+}

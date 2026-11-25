@@ -343,6 +343,6 @@ export function notifyFinancialReversalNeeded({ student, message, details, actor
     message,
     details,
     sender: senderOf(actor),
-    link: `/extra-hours?search=${encodeURIComponent(student?.student?.studentId ?? '')}`,
+    link: `/financial-records?search=${encodeURIComponent(student?.student?.studentId ?? '')}`,
   });
 }

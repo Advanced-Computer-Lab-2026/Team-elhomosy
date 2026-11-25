@@ -159,6 +159,7 @@ export default function WalletPage() {
             debits={sum(debits)}
             partial={partial}
           />
+<<<<<<< HEAD
           <WaitingPaymentCard
             loading={waitingLoading || walletLoading}
             error={waitingError}
@@ -200,6 +201,9 @@ export default function WalletPage() {
             </div>
           )}
           {rows.length > PAGE_SIZE && <Pagination page={page} total={rows.length} pageSize={PAGE_SIZE} onChange={setPage} />}
+=======
+          {<Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
+>>>>>>> origin/feature/journey-hubs
         </Card>
       </div>
 

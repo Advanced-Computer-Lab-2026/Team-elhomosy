@@ -245,13 +245,12 @@ const recordView = (r) => ({
   reversal: r.reversal,
 });
 
-/** A reason is required, so the reversal history explains what happened. */
+/** An optional reason (req 102 does not ask for one); when given, it is kept in the reversal history. */
 function reasonFrom(req) {
   const reason = String(req.body?.reason ?? '').trim();
-  if (!reason) throw new ApiError(400, 'Give a reason for this reversal');
   if (reason.length > 500) throw new ApiError(400, 'The reason can be at most 500 characters');
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid record id');
-  return reason;
+  return reason || undefined;
 }
 
 /**
