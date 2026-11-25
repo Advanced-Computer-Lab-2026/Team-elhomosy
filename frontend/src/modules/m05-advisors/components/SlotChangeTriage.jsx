@@ -18,6 +18,7 @@ import { useAuth } from '../../../context/AuthContext';
 import useDismiss from '../../../hooks/useDismiss';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
+import StudentWeekGrid from '../../m09-schedules/components/StudentWeekGrid';
 import { decideSlotChange, fetchSlotChangeAlternatives, fetchSlotChangeRequest } from '../api';
 import { formatDate, groupShort, majorLabel, slotStatusLabel, slotTypeLabel } from '../utils';
 
@@ -340,6 +341,12 @@ export default function SlotChangeTriage({ id, onDecided }) {
                 </div>
               )}
             </div>
+          </TriageSection>
+        )}
+
+        {!pending && s?._id && (
+          <TriageSection title="Weekly schedule">
+            <StudentWeekGrid studentId={s._id} />
           </TriageSection>
         )}
 

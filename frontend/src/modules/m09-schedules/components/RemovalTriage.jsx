@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBackLink } from '../../../hooks/useCameFrom';
-import { Button, DecisionBar, DecisionConfirm, Icon, Note, RequestHeader, StatusBadge, TriageDetail, TriageMessage, useToast } from '../../../components/ui';
+import { Button, DecisionBar, DecisionConfirm, DecisionSummary, Icon, Note, RequestHeader, StatusBadge, TriageDetail, TriageMessage, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
-import { fetchRemovalRequest, decideRemovalRequest, DECISION_NOTE_MAX, formatDate, formatDateTime, majorLabel, reasonTypeLabel, roleLabel } from '../removalRequests';
+import { fetchRemovalRequest, decideRemovalRequest, DECISION_NOTE_MAX, formatDate, formatDateTime, majorLabel, reasonTypeLabel } from '../removalRequests';
 import { scheduleStatusLabel } from '../advisingSchedules';
 
 const MAKEUPS_ALLOWED = 2;
@@ -101,7 +101,8 @@ function AttemptPath({ history, next }) {
  */
 export default function RemovalTriage({ id, onDecided }) {
   const backLink = useBackLink('Removals'); // the student page's breadcrumb returns here
-  const canDecide = useAuth().user?.role === 'coordinator';
+  const { user } = useAuth();
+  const canDecide = user?.role === 'coordinator';
   const toast = useToast();
   const [request, setRequest] = useState(null);
   const [error, setError] = useState('');
@@ -269,22 +270,19 @@ export default function RemovalTriage({ id, onDecided }) {
             </div>
           </div>
 
-          {!pending && r.status !== 'Withdrawn' && (
-            <div className="m09-row">
-              <div className="m09-row__label">
-                <span className="m09-rq__eyebrow">Decision</span>
-              </div>
-              <div className="m09-row__body">
-                <b className="m09-row__lead">
-                  {r.status} by {r.reviewedBy?.fullName ?? '—'}
-                  {r.reviewedBy ? ` (${roleLabel(r.reviewedBy.role)})` : ''}
-                </b>
-                <span className="ot-muted">{formatDateTime(r.reviewedAt)}</span>
-                {r.coordinatorNotes && <p className="m09-row__text">{r.coordinatorNotes}</p>}
-              </div>
-            </div>
-          )}
         </div>
+
+        {/* the shared decision summary, like the extra-hours requests, graduation plans and exit exams */}
+        {!pending && r.status !== 'Withdrawn' && (
+          <DecisionSummary
+            approved={r.status === 'Approved'}
+            by={r.reviewedBy?.fullName}
+            byMe={Boolean(r.reviewedBy?._id) && r.reviewedBy._id === user?._id}
+            at={formatDateTime(r.reviewedAt)}
+            replyLabel={canDecide ? `Reply to ${advisorName}` : `Reply from ${r.reviewedBy?.fullName ?? 'the Coordinator'}`}
+            reply={r.coordinatorNotes}
+          />
+        )}
         </div>
       </TriageDetail>
 

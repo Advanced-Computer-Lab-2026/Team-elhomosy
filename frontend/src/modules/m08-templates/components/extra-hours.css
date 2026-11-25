@@ -78,3 +78,13 @@
 .m08-eh-limit strong { font-weight: 600; }
 .m08-ehx__table .is-total-label { text-align: right; font: 600 13px var(--font-sans); color: var(--muted); }
 .m08-ehx__table .is-total b { font: 800 15px var(--font-sans); }
+
+/* the part's name at the left, its content at the right (like the removal requests) */
+.m08-ehx__sec { display: grid; grid-template-columns: 176px minmax(0, 1fr); column-gap: var(--space-4); row-gap: 10px; }
+.m08-ehx__sec > .m08-ehx__eyebrow { grid-column: 1; padding-top: 2px; }
+.m08-ehx__sec > :not(.m08-ehx__eyebrow) { grid-column: 2; min-width: 0; }
+.m08-ehx__eyebrow--row { flex-direction: column; align-items: flex-start; gap: 8px; }
+@media (max-width: 720px) {
+  .m08-ehx__sec { grid-template-columns: minmax(0, 1fr); }
+  .m08-ehx__sec > .m08-ehx__eyebrow, .m08-ehx__sec > :not(.m08-ehx__eyebrow) { grid-column: 1; }
+}
