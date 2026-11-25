@@ -47,6 +47,7 @@
 .m02-nt-body { max-height: 55vh; overflow-y: auto; white-space: pre-line; font: 400 14px/1.65 var(--font-sans); color: var(--text); }
 .m02-nt-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .m02-nt-foot__read { font: 400 13px var(--font-sans); color: var(--muted); }
+.m02-nt-foot__actions { display: flex; gap: var(--space-2); margin-left: auto; }
 
 @media (max-width: 760px) {
   .m02-nt { padding: 22px var(--space-4) 26px; border-radius: var(--radius-card); }

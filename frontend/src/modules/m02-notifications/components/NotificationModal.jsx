@@ -7,8 +7,8 @@ import '../notifications.css';
  * Pop-up with the full content of one notification (req 5). Opening it never leaves the page.
  * notification: { title, message, details?, sender?, link?, createdAt, isRead, readAt } · icon: Icon name for its type
  * Each fact is shown once: who sent it and when under the title, the text, then "Read …" in the footer.
- * It closes with the × (or Escape / a click outside). When the notification points to a page, the footer offers
- * "Go to <that page>" (the page's name as the sidebar shows it).
+ * It closes with "Close", the × (or Escape / a click outside). When the notification points to a page, the footer
+ * also offers "Go to <that page>" (the page's name as the sidebar shows it).
  */
 const longDate = (d) =>
   new Date(d).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -39,11 +39,17 @@ export default function NotificationModal({ notification: n, icon = 'bell', onCl
       footer={
         <div className="m02-nt-foot">
           <span className="m02-nt-foot__read">{n.readAt ? `Read ${shortDate(n.readAt)}` : 'Read now'}</span>
-          {n.link && (
-            <Button as={Link} to={n.link} variant="primary" iconRight="arrowRight" onClick={onClose}>
-              {goTo ? `Go to ${goTo}` : 'Open page'}
+          {/* As the app's other view-only pop-ups (receipt, course details): a ghost "Close", the action last */}
+          <span className="m02-nt-foot__actions">
+            <Button variant="ghost" onClick={onClose}>
+              Close
             </Button>
-          )}
+            {n.link && (
+              <Button as={Link} to={n.link} variant="primary" iconRight="arrowRight" onClick={onClose}>
+                {goTo ? `Go to ${goTo}` : 'Open page'}
+              </Button>
+            )}
+          </span>
         </div>
       }
     >
