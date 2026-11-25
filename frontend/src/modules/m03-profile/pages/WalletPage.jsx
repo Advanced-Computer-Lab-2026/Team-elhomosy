@@ -149,7 +149,8 @@ export default function WalletPage() {
   return (
     <>
       {header}
-      <div className="ot-col">
+      {/* One card: the balance summary on top, a line, then the transaction history */}
+      <Card style={{ padding: 'var(--space-5) var(--space-6)', gap: 'var(--space-5)' }}>
         <WalletBalanceCard
           loading={walletLoading}
           balance={wallet.balance}
@@ -162,7 +163,9 @@ export default function WalletPage() {
           {!waitingLoading && !waitingError && <WaitingPaymentNotice requests={waiting} balance={wallet.balance} />}
         </WalletBalanceCard>
 
-        <Card>
+        <div style={{ borderTop: '1px solid var(--border)' }} aria-hidden="true" />
+
+        <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
           <CardHeader
             title="Transaction history"
             icon="file"
@@ -188,8 +191,8 @@ export default function WalletPage() {
           />
           {/* Shared rule: Pagination sits under every table and is the only place the count is shown. */}
           {!walletLoading && <Pagination page={page} total={rows.length} pageSize={PAGE_SIZE} onChange={setPage} />}
-        </Card>
-      </div>
+        </div>
+      </Card>
 
       <PaymentDocumentModal recordId={receiptFor} open={Boolean(receiptFor)} onClose={() => setReceiptFor(null)} />
     </>

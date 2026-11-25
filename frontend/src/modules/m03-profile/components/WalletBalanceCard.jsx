@@ -1,10 +1,10 @@
-import { Card, Icon } from '../../../components/ui';
+import { Icon } from '../../../components/ui';
 
 const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
 const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const styles = {
-  card: { padding: 'var(--space-5) var(--space-6)', gap: 'var(--space-4)' },
+  section: { display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 },
   label: { font: '700 11px var(--font-sans)', letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--muted)' },
   value: { font: '800 34px/1.15 var(--font-sans)', letterSpacing: '-.01em', color: 'var(--nav-active-text)' },
   sub: { font: '400 13px var(--font-sans)', color: 'var(--muted)', marginTop: 4 },
@@ -30,14 +30,14 @@ function LatestChange({ latest }) {
 }
 
 /**
- * Req 89: one full-width summary of the wallet. Balance and its latest change on the left, refund credit and
- * payment debit totals on the right. `children` (optional) is a one-line notice shown at the bottom.
- * `partial`: the totals only cover the transactions that were loaded.
+ * Req 89: the wallet summary, the top part of the Wallet page's one card (no card of its own). Balance and its latest
+ * change on the left, refund credit and payment debit totals on the right. `children` (optional) is a one-line notice
+ * shown at the bottom. `partial`: the totals only cover the transactions that were loaded.
  */
 export default function WalletBalanceCard({ balance, latest, credits, debits, partial, loading, children }) {
   if (loading) {
     return (
-      <Card style={styles.card} aria-busy="true" aria-label="Loading your wallet balance">
+      <section style={styles.section} aria-busy="true" aria-label="Loading your wallet balance">
         <div className="ot-row" style={{ gap: 'var(--space-4)' }}>
           <div style={{ ...styles.placeholder, width: 48, height: 48, borderRadius: 14 }} />
           <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
@@ -46,12 +46,12 @@ export default function WalletBalanceCard({ balance, latest, credits, debits, pa
             <div style={{ ...styles.placeholder, width: 260, height: 13 }} />
           </div>
         </div>
-      </Card>
+      </section>
     );
   }
 
   return (
-    <Card style={styles.card} aria-label="Wallet balance">
+    <section style={styles.section} aria-label="Wallet balance">
       <div className="ot-row" style={{ justifyContent: 'space-between', gap: 'var(--space-6)' }}>
         <div className="ot-row" style={{ gap: 'var(--space-4)', flexWrap: 'nowrap', minWidth: 0 }}>
           <span className="ot-cardhead__icon" style={{ width: 48, height: 48, borderRadius: 14 }} aria-hidden="true">
@@ -76,6 +76,6 @@ export default function WalletBalanceCard({ balance, latest, credits, debits, pa
       </div>
       {partial && <div style={styles.totalLabel}>{partial}</div>}
       {children}
-    </Card>
+    </section>
   );
 }
