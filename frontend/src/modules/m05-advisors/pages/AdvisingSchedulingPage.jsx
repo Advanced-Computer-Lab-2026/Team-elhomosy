@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Avatar, Button, EmptyState, Icon, IconButton, PageHeader, SearchBar, Select } from '../../../components/ui';
+import { Alert, Avatar, Button, EmptyState, FilterButton, Icon, IconButton, PageHeader, SearchBar } from '../../../components/ui';
 import useOverlay from '../../../components/ui/useOverlay';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
@@ -125,10 +125,18 @@ export default function AdvisingSchedulingPage() {
   const queueBody = (where) => (
     <>
       <div className="m05-ws-queue__tools">
-        <SearchBar value={search} onSearch={setSearch} placeholder={isCoordinator ? 'Search students' : 'Search my students'} label="Search the queue" shortcut={false} />
-        {isCoordinator && (
-          <Select label="Advisor" options={[{ value: '', label: 'All advisors' }, ...advisorOptions]} value={advisor} onChange={setAdvisor} width="100%" />
-        )}
+        <div className="m05-ws-queue__searchrow">
+          <SearchBar value={search} onSearch={setSearch} placeholder={isCoordinator ? 'Search students' : 'Search my students'} label="Search the queue" shortcut={false} />
+          {isCoordinator && (
+            // the Advisor filter sits next to the search (a filter icon: this column is narrow); one advisor at a time
+            <FilterButton
+              iconOnly
+              defs={[{ id: 'advisor', label: 'Advisor', options: advisorOptions, multiple: false }]}
+              values={{ advisor: advisor ? [advisor] : [] }}
+              onChange={(next) => setAdvisor(next.advisor?.[0] ?? '')}
+            />
+          )}
+        </div>
       </div>
       <div className="m05-ws-queue__list" ref={where === 'side' ? listRef : undefined}>
         {!queue && !error && (
