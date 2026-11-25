@@ -357,3 +357,12 @@ body.ot-scroll-locked { overflow: hidden; }
    One-line items keep their 36px height; a two-line label grows the item. */
 .ot-nav__item > span:not(.ot-nav__badge) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; overflow-wrap: anywhere; }
 .ot-nav__item { padding-top: 4px; padding-bottom: 4px; }
+/* Sidebar sub-items: a little less indent and a slimmer count bubble, so "Advising scheduling" + its count fit one line */
+.ot-navgroup__items { margin-left: 16px; padding-left: 6px; }
+.ot-navgroup__items .ot-nav__item { gap: 9px; padding-left: 10px; padding-right: 8px; }
+.ot-navgroup__items .ot-nav__badge { padding: 1px 5px; min-width: 18px; }
+
+/* SegmentedControl shape="pill" (optional): in a pill filter row, the same 46px height, rounded ends, border and shadow
+   as the Status / Filters buttons; the selected segment is a pill inside it, 4px from every edge. Colours unchanged. */
+.ot-seg--pill { align-items: center; height: 46px; padding: 4px; gap: 4px; border-radius: var(--radius-pill); box-shadow: var(--shadow-xs); box-sizing: border-box; }
+.ot-seg--pill .ot-seg__item { height: 36px; border-radius: var(--radius-pill); }

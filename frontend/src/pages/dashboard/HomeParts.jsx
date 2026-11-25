@@ -18,7 +18,9 @@ import './home-dashboard.css';
 
 const DAY = 24 * 60 * 60 * 1000;
 const utc = (value, opts) => new Date(value).toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
-export const dayMonth = (value) => utc(value, { day: 'numeric', month: 'short' });
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "19 Sep" (three-letter months, never the browser's "Sept") */
+export const dayMonth = (value) => `${new Date(value).getUTCDate()} ${MONTHS[new Date(value).getUTCMonth()]}`;
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** "Monday, 23 November" */
 export const todayLong = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -100,7 +102,7 @@ export function TermHeader({ title, pill, line }) {
  */
 export function SummaryStrip({ items }) {
   return (
-    <dl className="home-strip">
+    <dl className="home-strip" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map((it) => {
         const max = it.max ?? it.bar?.reduce((s, b) => s + b.value, 0) ?? 0;
         return (
@@ -209,7 +211,7 @@ export function AttentionList({ groups, empty }) {
   const total = shown.reduce((s, g) => s + g.rows.length, 0);
   return (
     <section aria-labelledby="home-attention">
-      <SectionHeading id="home-attention" title="Needs attention" action={total > 0 ? <CountPill n={total} /> : null} />
+      <SectionHeading id="home-attention" title="Needs attention" />
       <ul className="home-list">
         {shown.length === 0 && <li className="home-list__empty">{empty}</li>}
         {shown.map((g) => (

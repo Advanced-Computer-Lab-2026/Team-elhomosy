@@ -96,7 +96,7 @@ export default function SlotChangeRequestsPage() {
   return (
     <TriageLayout
       title="Slot changes"
-      search={<SearchBar value={search} onSearch={setSearch} placeholder="Search" />}
+      search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search slot-change requests by student ID, student name or course code" />}
       filters={{
         defs: filterDefs,
         values: filters,

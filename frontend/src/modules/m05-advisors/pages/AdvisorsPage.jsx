@@ -51,7 +51,7 @@ export default function AdvisorsPage() {
       />
 
       <div style={{ display: 'flex' }}>
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search advisors by name or GUC email" />
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search name or email" label="Search advisors by name or GUC email" />
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
 

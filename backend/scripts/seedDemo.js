@@ -39,6 +39,7 @@ import { getCreditAllowance } from '../src/utils/advising.js';
 import { extraHoursChecks } from '../src/seed/extraHoursChecks.js';
 import { pickGroups } from '../src/seed/modules/m08-templates.js';
 import { studyGroupLabel } from '../src/controllers/m08-templates.controller.js';
+import { MANDATORY_OFFERINGS, planGroups } from './demoMandatoryOfferings.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (n) => new Date(Date.now() - n * DAY);
@@ -277,11 +278,33 @@ async function run() {
     await offering.save();
     bump('courseofferings');
   }
+  // 2b. mandatory courses offered this term (demoMandatoryOfferings.js): one missing mandatory course each for Lobna
+  // Raafat, Rana Magdy and Hamza Wael. Only created when the course has no offering yet; rooms and times come from the
+  // same `used` set, so nothing is double-booked.
+  const MANDATORY_CODES = new Set(MANDATORY_OFFERINGS.map((m) => m.code));
+  for (const [i, row] of MANDATORY_OFFERINGS.entries()) {
+    const course = courseByCode[row.code];
+    if (!course) {
+      console.warn(`  ! ${row.code} skipped: not in the catalogue`);
+      continue;
+    }
+    if (await CourseOffering.exists({ course: course._id, term: term._id })) continue;
+    const plan = planGroups(course, row, used, i + 1);
+    if (plan.error) {
+      console.warn(`  ! ${row.code} skipped: ${plan.error}`);
+      continue;
+    }
+    await CourseOffering.create({ course: course._id, term: term._id, instructors: row.instructors, eligibleGroups: course.recommendedFor, isPublished: true, groups: plan.groups });
+    bump('courseofferings');
+    console.log(`  ✓ ${row.code} offered (${plan.groups.length} groups): ${row.student} now has it to add`);
+  }
+
   // every published offering: 2 lectures, and one own tutorial / lab per template that takes it (+ 1 spare)
   const published = await CourseOffering.find({ term: term._id, isPublished: true }).populate('course');
   const templatesTaking = (o) => TEMPLATES.filter((t) => o.eligibleGroups.some((e) => e.major === t.major && e.semester === t.semester)).length;
   let groupsAdded = 0;
   for (const o of published) {
+    if (MANDATORY_CODES.has(o.course.code)) continue; // planned above (1-2 lectures, 2-3 tutorials)
     const need = templatesTaking(o);
     let n = topUpGroups(o, o.course, 'lecture', 2, used);
     if (need) {

@@ -156,7 +156,7 @@ export default function FinancialRecordsPage() {
       <div className="m04-fin-tools">
         {/* search and the Filters button on one row */}
         <div className="ot-searchrow">
-          <SearchBar value={search} onSearch={setSearch} placeholder="Student ID, request ID, PAY- or DEF- reference" />
+          <SearchBar value={search} onSearch={setSearch} placeholder="Search records" label="Search by student ID, request ID, or a PAY- or DEF- reference" />
           <FilterBar
             filters={FILTERS}
             values={filters}

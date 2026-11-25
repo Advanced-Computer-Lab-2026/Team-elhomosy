@@ -63,7 +63,7 @@ export default function ActivityHistoryPage() {
 
       {/* search and the Filters button on one row */}
       <div className="ot-searchrow">
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID (e.g. 58-10231), staff name or GUC email" />
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search by student ID, staff name or GUC email" />
         <div className="m05-scr-filters">
           <FilterBar
             filters={filterDefs}
