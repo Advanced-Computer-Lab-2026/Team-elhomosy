@@ -10,7 +10,7 @@ import '../academic-record.css';
 
 /**
  * MODULE 10, reqs 54-56: the advising student's own academic record on ONE page (/transcript redirects here).
- * Header: the title, and the cumulative GPA with the standing on the right.
+ * Card top row: the title, and the cumulative GPA with the standing on the right (the shared header keeps only the bell).
  * Left: four tabs: Terms (one term at a time, with its transcript PDF, req 56) · All courses (searchable table) ·
  * Mandatory subjects (courses to retake, with their count) · Remaining (curriculum courses still to take).
  * Right: GPA per term as a small line (full chart in a dialog) and the student's record (hours, semester, major, advisor).
@@ -43,12 +43,9 @@ export default function AcademicHistoryPage() {
     );
 
   const standing = user?.student?.academicStanding;
-  const header = (
-    <PageHeader
-      title="Academic history"
-      actions={record.history ? <GpaHeadline gpa={record.history.student.gpa} standing={standing} /> : undefined}
-    />
-  );
+  // Loading / error: the normal header. Loaded: the title and the GPA move into the card's top row, so the shared
+  // header only keeps the bell (its h1 stays for screen readers, visually hidden by .m10-x-pagehead).
+  const header = <PageHeader title="Academic history" />;
 
   if (record.loading) {
     return (
@@ -75,8 +72,15 @@ export default function AcademicHistoryPage() {
 
   return (
     <>
-      {header}
+      <PageHeader title="Academic history" className="m10-x-pagehead" />
       <div className="m10-x-sheet">
+        <div className="m10-x-sheethead">
+          <span className="m10-x-sheethead__title" aria-hidden="true">
+            Academic history
+          </span>
+          <GpaHeadline gpa={history.student.gpa} standing={standing} />
+        </div>
+        <div className="m10-x-sheetbody">
         <div className="m10-x-main">
           <div className="m10-x-tabs" role="tablist" aria-label="Academic history">
             {TABS.map((t) => (
@@ -126,6 +130,7 @@ export default function AcademicHistoryPage() {
         </div>
 
         <RecordAside student={history.student} sections={sections} current={current} />
+        </div>
       </div>
     </>
   );

@@ -10,8 +10,8 @@ import GraduationRoad, { ExamCard } from '../components/GraduationRoad';
  *   Req 114: my ACCEPTED graduation plan. It appears only after the Coordinator accepts it; drafts and plans still
  *            under review are never shown here.
  *   Req 115: the status and Coordinator response of my exit-exam request(s).
- * Layout (same calm style as Academic history): the title, and on the right "You graduate after <term>" with the
- * acceptance date. Then one white sheet with "Your road to graduation": Now (with the exit-exam requests) → every
+ * Layout (same calm style as Academic history): one white sheet whose top row has the title and, on the right,
+ * "You graduate after <term>" with the acceptance date (the shared header keeps only the bell). Below it "Your road to graduation": Now (with the exit-exam requests) → every
  * planned term with its courses → Graduation. With no accepted plan yet, the sheet says so and lists the
  * exit-exam requests with their status and the Coordinator's response.
  */
@@ -78,7 +78,9 @@ export default function MyGraduationPlanPage() {
 
   return (
     <div className="m02-gp">
-      <PageHeader title="Graduation plan" actions={!loading && !error ? <PlanHeadline plan={plan} terms={terms} /> : undefined} />
+      {/* Loaded: the title and the graduation term sit in the card's top row; the shared header keeps only the bell
+          (its h1 stays for screen readers, visually hidden by .m02-gp-pagehead). */}
+      <PageHeader title="Graduation plan" className={!loading && !error ? 'm02-gp-pagehead' : undefined} />
       {error && (
         <Alert tone="danger" title="Could not load your graduation plan">
           {error}
@@ -91,6 +93,12 @@ export default function MyGraduationPlanPage() {
       ) : (
         !error && (
           <div className="m02-gp-sheet">
+            <div className="m02-gp-sheethead">
+              <span className="m02-gp-sheethead__title" aria-hidden="true">
+                Graduation plan
+              </span>
+              <PlanHeadline plan={plan} terms={terms} />
+            </div>
             {plan ? (
               <section className="m02-gp-sec">
                 <GraduationRoad terms={terms} nowLabel={nowLabel} exams={exams} subtitle="Every remaining course, term by term." />
