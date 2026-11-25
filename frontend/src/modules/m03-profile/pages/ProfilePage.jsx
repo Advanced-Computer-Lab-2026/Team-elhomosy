@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import { PageHeader, Button, Alert, Spinner } from '../../../components/ui';
-import { toneForStatus } from '../../../config/statusTones';
 import { ROLE_LABELS } from '../labels';
 import '../house.css';
 import '../profile.css';
 
 const STUDENT_TYPE_LABELS = { normal: 'Normal student', advising: 'Advising student' };
-
-/** Status as coloured text, never a pill (house style). */
-const statusText = (text, tone) => <span className={`m03-x-status is-${tone}`}>{text}</span>;
+const STANDING_LABELS = { good: 'Good standing', probation: 'Probation' };
 
 /**
  * The student facts of req 4 (and req 15) in titled groups, two facts per line, each group an even number so every
@@ -25,9 +22,10 @@ function groupsOf(s) {
     ['Major', s.major],
     ['Current semester', s.currentSemester],
   ];
+  // Every value in the same dark text: coloured text looked like a link, and one colour per row felt random.
   const status = [
-    ['Academic standing', s.academicStanding === 'probation' ? statusText('Probation', 'warning') : statusText('Good standing', 'success')],
-    ['Schedule status', s.scheduleStatus ? statusText(s.scheduleStatus, toneForStatus(s.scheduleStatus)) : 'No schedule yet'],
+    ['Academic standing', STANDING_LABELS[s.academicStanding] ?? s.academicStanding],
+    ['Schedule status', s.scheduleStatus || 'No schedule yet'],
   ];
   const isAdvising = s.studentType === 'advising';
   if (isAdvising) {
@@ -42,8 +40,8 @@ function groupsOf(s) {
 
 /**
  * Req 4: my profile, with what applies to my role; req 15: my assigned advisor (advising students).
- * House style, like My extra hours and Graduation plan: one sheet, one section with the teal bar (your name, then
- * "role · GUC email"), then for students short titled groups of hairline rows (as "Your record" on Academic history).
+ * House style, like My extra hours and Graduation plan: one sheet with your name, then "role · GUC email", then for
+ * students short titled groups of hairline rows (as "Your record" on Academic history), all values in plain text.
  * Staff see only the name and that line, which is all req 4 asks for them. The page opens from your name at the
  * bottom of the sidebar.
  */
