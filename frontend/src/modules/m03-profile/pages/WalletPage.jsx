@@ -4,11 +4,11 @@ import {
   PageHeader, Card, CardHeader, DataTable, Pagination, Badge, Button, SegmentedControl, EmptyState, Alert,
 } from '../../../components/ui';
 import WalletBalanceCard from '../components/WalletBalanceCard';
-import WaitingPaymentCard from '../components/WaitingPaymentCard';
+import WaitingPaymentNotice from '../components/WaitingPaymentNotice';
 import PaymentDocumentModal from '../components/PaymentDocumentModal';
 
 const PAGE_SIZE = 20;
-const AWAITING_CHOICE = 'Awaiting Payment Choice'; // same status text the Extra Hours page uses
+const AWAITING_CHOICE = 'Awaiting Payment Choice'; // same status text the Extra hours page uses
 // Load up to the API maximum at once, so the totals, filter counts and filter are exact for every realistic wallet.
 const FETCH_LIMIT = 100;
 
@@ -150,23 +150,17 @@ export default function WalletPage() {
     <>
       {header}
       <div className="ot-col">
-        <div className="ot-grid ot-grid--2">
-          <WalletBalanceCard
-            loading={walletLoading}
-            balance={wallet.balance}
-            latest={wallet.items[0]}
-            credits={sum(credits)}
-            debits={sum(debits)}
-            partial={partial}
-          />
-<<<<<<< HEAD
-          <WaitingPaymentCard
-            loading={waitingLoading || walletLoading}
-            error={waitingError}
-            requests={waiting}
-            balance={wallet.balance}
-          />
-        </div>
+        <WalletBalanceCard
+          loading={walletLoading}
+          balance={wallet.balance}
+          latest={wallet.items[0]}
+          credits={sum(credits)}
+          debits={sum(debits)}
+          partial={partial}
+        >
+          {/* Optional extra: if the waiting requests can't be loaded, the wallet still shows without the line. */}
+          {!waitingLoading && !waitingError && <WaitingPaymentNotice requests={waiting} balance={wallet.balance} />}
+        </WalletBalanceCard>
 
         <Card>
           <CardHeader
@@ -192,18 +186,8 @@ export default function WalletPage() {
               />
             }
           />
-          {!walletLoading && rows.length > 0 && (
-            <div className="ot-row" style={{ justifyContent: 'space-between', font: '400 12.5px var(--font-sans)', color: 'var(--muted)' }}>
-              <span>
-                Showing {pageRows.length} of {rows.length} {rows.length === 1 ? 'transaction' : 'transactions'}
-              </span>
-              <span>Newest first</span>
-            </div>
-          )}
-          {rows.length > PAGE_SIZE && <Pagination page={page} total={rows.length} pageSize={PAGE_SIZE} onChange={setPage} />}
-=======
-          {<Pagination page={page} total={data.total} pageSize={PAGE_SIZE} onChange={setPage} />}
->>>>>>> origin/feature/journey-hubs
+          {/* Shared rule: Pagination sits under every table and is the only place the count is shown. */}
+          {!walletLoading && <Pagination page={page} total={rows.length} pageSize={PAGE_SIZE} onChange={setPage} />}
         </Card>
       </div>
 
