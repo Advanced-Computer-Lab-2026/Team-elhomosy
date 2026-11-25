@@ -53,8 +53,6 @@ export default function NormalStudentView({ student, back, isCoordinator }) {
   const wf = student.workflow ?? {};
   const onProbation = student.academicStanding === 'probation';
   const sessions = schedule ? toWeekSessions(schedule) : [];
-  const courseCount = schedule?.courses?.length ?? 0;
-  const credits = (schedule?.courses ?? []).reduce((n, c) => n + (c.credits || 0), 0);
   const action = actionFor(student, isCoordinator);
 
   return (
@@ -129,11 +127,7 @@ export default function NormalStudentView({ student, back, isCoordinator }) {
             <h2 id="m04-ns-week" className="m05-sd-h2">
               Weekly schedule
             </h2>
-            {sessions.length > 0 && (
-              <span className="m05-sd-muted">
-                {[`${courseCount} course${courseCount === 1 ? '' : 's'}`, `${credits} credit hours`, schedule.term?.name].filter(Boolean).join(' · ')}
-              </span>
-            )}
+            {sessions.length > 0 && schedule.term?.name && <span className="m05-sd-muted">{schedule.term.name}</span>}
           </div>
           {scheduleError && <Alert tone="danger" title="Could not load the schedule">{scheduleError}</Alert>}
           {!scheduleError && schedule === undefined && <span className="m05-sd-skel" style={{ width: '100%', height: 300, borderRadius: 16 }} />}
