@@ -32,9 +32,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 6px 10px 6px 6px;
-  border-radius: var(--radius-pill);
-  border: 1.5px solid transparent;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
   font: 500 14px var(--font-sans);
   color: var(--muted);
   text-decoration: none;
@@ -47,6 +46,7 @@ a.m09-ss__link:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+/* later steps: a grey number */
 .m09-ss__dot {
   display: inline-flex;
   align-items: center;
@@ -59,35 +59,31 @@ a.m09-ss__link:focus-visible {
   font: 700 12px var(--font-sans);
   color: var(--muted);
 }
+/* done: a filled primary circle with a check */
 .is-done .m09-ss__dot {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
 }
-.is-done .m09-ss__link,
-.is-current .m09-ss__link {
+.is-done .m09-ss__link {
   color: var(--text);
 }
-.is-current .m09-ss__dot {
+/* the page you are on: a primary outline circle + bold label (no pill around it) */
+.is-here:not(.is-done) .m09-ss__dot {
   border: 2px solid var(--primary);
   color: var(--primary);
 }
-/* the page you are on: bold + a primary ring */
 .is-here .m09-ss__link {
-  border-color: var(--primary);
-  background: var(--accent-soft);
   color: var(--text);
   font-weight: 700;
 }
+/* locked: grey, the reason is the tooltip */
 .is-locked .m09-ss__link {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: 0.55;
 }
 @media (max-width: 600px) {
   .m09-ss__label {
     font-size: 13px;
-  }
-  .m09-ss__link {
-    padding-right: 8px;
   }
 }

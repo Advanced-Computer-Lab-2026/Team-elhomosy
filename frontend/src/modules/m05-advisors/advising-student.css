@@ -5,20 +5,6 @@
   gap: var(--space-3);
   min-width: 0;
 }
-.m05-sd-back {
-  align-self: flex-start;
-  font: 500 13px var(--font-sans);
-  color: var(--muted);
-  text-decoration: none;
-}
-.m05-sd-back:hover {
-  color: var(--text);
-}
-.m05-sd-back:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
 .m05-sd-muted {
   font: 400 14px var(--font-sans);
   color: var(--muted);
@@ -237,4 +223,45 @@
   .m05-sd-grid .ot-sched {
     min-width: 640px;
   }
+}
+
+/* the schedule box: warning when the next step is yours, neutral otherwise */
+.m05-sd-block.is-neutral {
+  background: var(--surface-alt);
+  border-left-color: var(--border-strong);
+}
+.m05-sd-block.is-neutral .m05-sd-block__label {
+  color: var(--muted);
+}
+.m05-sd-block .m09-ss {
+  margin-top: var(--space-2);
+}
+.m05-sd-row__value.is-muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+.m05-sd-viewonly {
+  font-size: 13px;
+}
+
+/* the email is a link (opens a new mail) */
+.m05-sd-mail {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m05-sd-mail:hover {
+  text-decoration: underline;
+}
+.m05-sd-mail:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Icon, Spinner, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchCourseGroups, setCourseGroups } from '../api';
+import { useEditGuard } from '../../m05-advisors/journey/JourneyParts';
 import { TYPE_LABEL, shortDay, slotOf } from '../groupText';
 
 /**
@@ -10,7 +11,8 @@ import { TYPE_LABEL, shortDay, slotOf } from '../groupText';
  *   header        code + name · "x of y chosen"
  *   chosen rows   one light row per chosen group with "Change" (reopens that type's choices)
  *   options       "Choose a tutorial" + option cards (seats left / Full / Clashes with ...); full and clashing
- *                 cards are disabled, the reason is the visible text
+ *                 cards are disabled, the reason is the visible text. Clicking the chosen card again unselects it
+ *                 (req 78: saving then removes that group and releases its seat)
  *   bottom        Cancel · Save and next course (or Save on the last unfinished course)
  * Saving sends only what changed (assign 76, change 77); the server takes and gives back the seats. A save refused
  * because a seat was just taken shows the API message here and reloads the options.
@@ -52,8 +54,7 @@ function OptionCard({ group, selected, onPick, disabled }) {
   return (
     <button
       type="button"
-      role="radio"
-      aria-checked={selected}
+      aria-pressed={selected}
       aria-disabled={off || undefined}
       className={`m07-opt${selected ? ' is-selected' : ''}${blocked ? ' is-blocked' : ''}`}
       onClick={() => !off && onPick(group._id)}
@@ -72,6 +73,7 @@ function OptionCard({ group, selected, onPick, disabled }) {
 
 export default function CourseChooser({ scheduleId, entry, hasNext, onCancel, onSaved }) {
   const toast = useToast();
+  const guard = useEditGuard(); // a coordinator is asked once before changing an advisor's draft
   const course = entry.course;
   const [data, setData] = useState(null);
   const [choice, setChoice] = useState({});
@@ -123,6 +125,13 @@ export default function CourseChooser({ scheduleId, entry, hasNext, onCancel, on
   const allChosen = types.length > 0 && chosenCount === types.length;
 
   const pick = (type, field, id) => {
+    // the chosen card again: unselect it (req 78), and stay on this type
+    if (String(choice[field] ?? '') === String(id)) {
+      setChoice((c) => ({ ...c, [field]: null }));
+      setSaveError('');
+      setActiveType(type);
+      return;
+    }
     setChoice((c) => ({ ...c, [field]: id }));
     setSaveError('');
     // move on to the next type that still has nothing chosen; stay here when this was the last one
@@ -214,11 +223,12 @@ export default function CourseChooser({ scheduleId, entry, hasNext, onCancel, on
               {`${saveError} The options below were refreshed.`}
             </Alert>
           )}
-          <div ref={gridRef} role="radiogroup" aria-label={`${TYPE_LABEL[shown]} group`} className="m07-opts" onKeyDown={onGridKey} aria-busy={loading || undefined}>
+          <div ref={gridRef} role="group" aria-label={`${TYPE_LABEL[shown]} group`} className="m07-opts" onKeyDown={onGridKey} aria-busy={loading || undefined}>
             {shownGroups.map((g) => (
               <OptionCard key={g._id} group={g} selected={String(choice[shownField] ?? '') === String(g._id)} disabled={!editable || saving} onPick={(id) => pick(shown, shownField, id)} />
             ))}
           </div>
+
         </div>
       )}
       {saveError && !(data && shown && editable) && <Alert tone="danger" title="Not saved">{saveError}</Alert>}
@@ -232,11 +242,12 @@ export default function CourseChooser({ scheduleId, entry, hasNext, onCancel, on
           loading={saving}
           disabled={!editable || (changes.length === 0 && !allChosen)}
           title={!editable ? undefined : changes.length === 0 && !allChosen ? 'Choose a group first' : undefined}
-          onClick={save}
+          onClick={() => (changes.length ? guard(save) : save())}
         >
           {hasNext ? 'Save and next course' : 'Save'}
         </Button>
       </div>
+
     </section>
   );
 }

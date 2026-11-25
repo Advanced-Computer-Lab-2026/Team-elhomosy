@@ -4,8 +4,10 @@ import { Icon, StatusBadge } from '../../../components/ui';
 import '../student-steps.css';
 
 /**
- * The advising scheduling journey for ONE student, at the top of its three pages:
- *   1 Choose courses (Module 6 draft page) › 2 Assign groups (Module 7) › 3 Review & process (Module 9)
+ * The advising scheduling journey for ONE student (/advising-scheduling/:id/courses | groups | review):
+ *   1 Choose courses (Module 6) › 2 Assign groups (Module 7) › 3 Review & process (Module 9)
+ * One look everywhere: done = filled primary circle + check · the page you are on = primary outline circle + bold
+ * label · later steps = grey number · locked = grey with the reason as the tooltip.
  * Line 1: "<Name>'s schedule · <term>" + the status badge. Line 2: the steps, each linking to THIS student's page for
  * that step. The state comes from the schedule (scheduleSteps below); the page you are on is ringed.
  */
@@ -29,26 +31,11 @@ export function scheduleSteps({ scheduleStatus, courseCount = 0, groupsComplete 
   return { current: 2, done: [true, true, scheduleStatus === 'processed'], locked: [null, null, null] };
 }
 
-/** The three pages of this student (the Coordinator's step-1 page lives under /students). */
-export function scheduleStepLinks({ studentId, scheduleId, isCoordinator }) {
-  return [
-    isCoordinator ? `/students/${studentId}/draft-schedule` : `/advising-students/${studentId}/draft-schedule`,
-    scheduleId ? `/assign-groups?schedule=${scheduleId}` : null,
-    scheduleId ? `/advising-schedules/${scheduleId}` : null,
-  ];
-}
+export const STEP_PATHS = ['courses', 'groups', 'review'];
 
-/** The page of the step the student is on now (e.g. the "Schedule" button on the student's page). */
-export function currentStepLink(args) {
-  const steps = scheduleSteps(args);
-  const links = scheduleStepLinks(args);
-  return links[steps.current] ?? links[0];
-}
-
-/** "Advising students › Ali Ashraf › Choose courses" (Students for the Coordinator). */
-export function studentStepCrumbs({ student, isCoordinator, step }) {
-  const base = isCoordinator ? { label: 'Students', to: '/students' } : { label: 'Advising students', to: '/advising-students' };
-  return [base, { label: student?.fullName ?? 'Student', to: student?._id ? `${base.to}/${student._id}` : undefined }, { label: STEP_LABELS[step] }];
+/** The three pages of this student's schedule (the same for Advisors and the Coordinator), in Advising scheduling. */
+export function scheduleStepLinks({ studentId }) {
+  return STEP_PATHS.map((p) => `/advising-scheduling/${studentId}/${p}`);
 }
 
 /**
@@ -72,7 +59,7 @@ export default function StudentScheduleSteps({ student, termName, statusLabel, s
         {STEP_LABELS.map((label, i) => {
           const done = state.done[i];
           const locked = state.locked[i];
-          const cls = ['m09-ss__step', done && 'is-done', i === state.current && !done && 'is-current', i === here && 'is-here', locked && 'is-locked'].filter(Boolean).join(' ');
+          const cls = ['m09-ss__step', done && 'is-done', i === here && 'is-here', locked && 'is-locked'].filter(Boolean).join(' ');
           const inner = (
             <>
               <span className="m09-ss__dot" aria-hidden="true">
@@ -90,7 +77,7 @@ export default function StudentScheduleSteps({ student, termName, statusLabel, s
                 </li>
               )}
               <li className={cls} aria-current={i === here ? 'step' : undefined}>
-                {locked || !links[i] ? (
+                {locked ? (
                   <span className="m09-ss__link" aria-disabled="true" title={locked ?? undefined}>
                     {inner}
                   </span>

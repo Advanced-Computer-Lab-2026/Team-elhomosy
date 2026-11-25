@@ -50,6 +50,7 @@ export const scheduleStatusLabel = (s) => SCHEDULE_STATUS_LABELS[s] ?? s;
 
 /** Validation issue types (req 79) -> the heading the details page groups them under. */
 export const ISSUE_TYPE_LABELS = {
+  no_courses: 'No courses selected',
   missing_slot: 'Missing slots',
   unpublished: 'Unpublished offerings',
   clash: 'Timetable clashes',

@@ -35,7 +35,31 @@ export const ISSUE_TYPES = Object.freeze({
   PREREQUISITE: 'prerequisite',
   CREDIT_HOURS: 'credit_hours',
   MISSING_MANDATORY: 'missing_mandatory',
+  NO_COURSES: 'no_courses', // an empty draft: nothing to mark ready
 });
+
+// ---------------------------------------------------------------- a draft's blocking step (req 6: derived)
+
+/** The blocking steps of an advising DRAFT (workflow status stays 'Draft'). */
+export const DRAFT_STEPS = Object.freeze({
+  CHOOSE_COURSES: 'Advisor must choose the courses',
+  CHOOSE_GROUPS: 'Advisor must choose the groups',
+  MARK_READY: 'Advisor must mark the schedule ready',
+});
+
+/**
+ * A draft's blocking step, derived from the draft and its validateSchedule issues:
+ *   no courses                    -> "Advisor must choose the courses"
+ *   courses, a group missing      -> "Advisor must choose the groups"
+ *   all groups, other issues left -> "Advisor must fix <n> issue(s) before marking it ready"
+ *   all groups, no issues         -> "Advisor must mark the schedule ready"
+ */
+export function draftBlockingStep(schedule, issues = []) {
+  if (!schedule?.entries?.length) return DRAFT_STEPS.CHOOSE_COURSES;
+  if (issues.some((i) => i.type === ISSUE_TYPES.MISSING_SLOT)) return DRAFT_STEPS.CHOOSE_GROUPS;
+  if (issues.length) return `Advisor must fix ${issues.length} issue${issues.length === 1 ? '' : 's'} before marking it ready`;
+  return DRAFT_STEPS.MARK_READY;
+}
 
 // ---------------------------------------------------------------- mandatory courses (Module 10's rule)
 //
@@ -149,6 +173,7 @@ const sessionText = (s) => `${s.day} ${s.startTime}-${s.endTime}`;
 export async function validateSchedule(schedule, student, { session = null } = {}) {
   const issues = [];
   const add = (type, message, courseCode) => issues.push({ type, ...(courseCode && { courseCode }), message });
+  if (!schedule.entries?.length) add(ISSUE_TYPES.NO_COURSES, 'No courses selected');
 
   const offeringIds = schedule.entries.map((e) => e.offering?._id ?? e.offering);
   const [offeringList, passedCodes, candidates, approvedRemovals] = await Promise.all([

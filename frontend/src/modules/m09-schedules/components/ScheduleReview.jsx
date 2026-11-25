@@ -2,40 +2,15 @@ import { Link } from 'react-router-dom';
 import { Button, Icon } from '../../../components/ui';
 import { DAYS } from '../../../constants/enums';
 import { TYPE_SHORT } from '../../m08-templates/schedule';
-import { STANDING_LABELS } from '../advisingSchedules';
-import { formatDateTime, majorLabel } from '../removalRequests';
+import { formatDateTime } from '../removalRequests';
 
 /**
  * MODULE 9 (reqs 79-82): the parts of the advising schedule details page inside its one card.
- *   FactsStrip      Student ID · Major · Standing · Advisor · Term
  *   weekSessions()  the chosen groups for Module 8's WeekGrid, tagged "LEC 1" and marked where they clash
  *   ReviewList      "Before it can be marked ready / processed": the validation issues (79) and the processing
  *                   blockers (81) as YOU CAN FIX and WAITING ON OTHERS, one plain sentence per row with a button
  *                   that goes where it is fixed
  */
-
-/* ------------------------------------------------------------------ facts strip */
-
-export function FactsStrip({ schedule }) {
-  const st = schedule.student;
-  const facts = [
-    { label: 'Student ID', value: st?.studentId ? <span className="ot-mono m09-sd-fact__mono">{st.studentId}</span> : '—' },
-    { label: 'Major', value: st ? `${majorLabel(st.major)} · semester ${st.currentSemester}` : '—' },
-    { label: 'Standing', value: STANDING_LABELS[st?.academicStanding] ?? '—', tone: st?.academicStanding === 'probation' ? 'danger' : null },
-    { label: 'Advisor', value: schedule.advisor?.fullName ?? 'Unassigned', tone: schedule.advisor ? null : 'warning' },
-    { label: 'Term', value: `${schedule.term?.name ?? '—'} · v${schedule.version}` },
-  ];
-  return (
-    <dl className="m09-sd-facts">
-      {facts.map((f) => (
-        <div key={f.label} className="m09-sd-fact">
-          <dt>{f.label}</dt>
-          <dd className={f.tone ? `is-${f.tone}` : undefined}>{f.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 /* ------------------------------------------------------------------ week */
 
@@ -73,6 +48,7 @@ export function weekSessions(entries = []) {
 /* ------------------------------------------------------------------ review list */
 
 const KIND = {
+  no_courses: { label: 'No courses', icon: 'book', fix: 'draft' },
   missing_mandatory: { label: 'Missing mandatory course', icon: 'book', fix: 'draft' },
   missing_slot: { label: 'Missing groups', icon: 'layers', fix: 'assign' },
   prerequisite: { label: 'Prerequisite', icon: 'grad', fix: 'draft' },
@@ -148,6 +124,7 @@ function FixButton({ fix, links }) {
     slotChanges: { label: 'Open request', to: links.slotChanges },
     extraHours: { label: 'Open request', to: links.extraHours },
     profile: { label: 'Student profile', to: links.profile },
+    removals: { label: 'Open request', to: links.removals },
   }[fix];
   if (!target.to) {
     return (
@@ -174,7 +151,7 @@ function Group({ title, tone, rows, links, note, noteFor }) {
       </h3>
       <ul className="m09-sd-rows">
         {rows.map((r, i) => (
-          <li key={r.key} className="m09-sd-row">
+          <li key={r.key} className="m09-sd-row" data-type={r.type}>
             <span className={`m09-sd-tile is-${tone}`} aria-hidden="true">
               <Icon name={r.icon} size={18} />
             </span>
@@ -195,11 +172,11 @@ function Group({ title, tone, rows, links, note, noteFor }) {
  * "Before it can be marked ready / processed". Hidden by the page once the schedule is processed.
  * links: { draft, assign, slotChanges, extraHours, profile }
  */
-export function ReviewList({ schedule, links }) {
+export function ReviewList({ schedule, links, extraWaits = [] }) {
   const v = schedule.validation;
   const goal = schedule.status === 'draft' ? 'marked ready' : 'processed';
   const fixes = fixRows(v.issues);
-  const waits = waitRows(v.blockers, schedule.student?.workflow?.blockingStep);
+  const waits = [...waitRows(v.blockers, schedule.student?.workflow?.blockingStep), ...extraWaits];
   // "Approved extra hours are not counted yet..." only matters next to an hours problem or an extra-hours request
   const note = v.notes?.[0];
   const isHours = (r) => r.type === 'credit_hours' || r.type === 'extra_hours';
@@ -214,7 +191,7 @@ export function ReviewList({ schedule, links }) {
       {fixes.length === 0 && waits.length === 0 ? (
         <p className="m09-sd-ok">
           <Icon name="checkCircle" size={18} />
-          {`Nothing to fix. Ready to be ${goal === 'marked ready' ? 'marked ready for student review' : 'processed'}.`}
+          {goal === 'marked ready' ? 'Nothing to fix. Ready to mark ready for student review.' : 'Nothing to fix. Ready to process.'}
         </p>
       ) : (
         <>

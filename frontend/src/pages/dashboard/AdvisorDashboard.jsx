@@ -138,14 +138,14 @@ export default function AdvisorDashboard() {
       lead: { avatar: st.fullName },
       title: st.fullName,
       sub: `${st.studentId} · No draft schedule yet`,
-      action: { label: 'Start', to: `/advising-students/${st._id}/draft-schedule`, aria: `Start ${st.fullName}'s draft schedule` },
+      action: { label: 'Start', to: `/advising-scheduling/${st._id}/courses`, aria: `Start ${st.fullName}'s draft schedule` },
     }));
     const draftRows = rowsOf('drafts').map(({ st, schedule }) => ({
       key: st._id,
       lead: { avatar: st.fullName },
       title: st.fullName,
       sub: `${st.studentId} · ${plural(schedule.courseCount ?? 0, 'course')} · ${schedule.creditHours ?? 0} credit hours`,
-      action: { label: 'Open', to: `/advising-students/${st._id}/draft-schedule`, aria: `Open ${st.fullName}'s draft schedule` },
+      action: { label: 'Open', to: `/advising-scheduling/${st._id}/courses`, aria: `Open ${st.fullName}'s draft schedule` },
     }));
 
     const myStudentsLink = (

@@ -352,3 +352,8 @@ body.ot-scroll-locked { overflow: hidden; }
 @supports (-moz-appearance: none) {
   * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent; }
 }
+
+/* Sidebar: a long label (e.g. "Advising scheduling" + its count) wraps instead of being cut off with an ellipsis.
+   One-line items keep their 36px height; a two-line label grows the item. */
+.ot-nav__item > span:not(.ot-nav__badge) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; overflow-wrap: anywhere; }
+.ot-nav__item { padding-top: 4px; padding-bottom: 4px; }

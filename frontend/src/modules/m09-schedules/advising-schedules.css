@@ -243,3 +243,21 @@
     flex-basis: 100%;
   }
 }
+
+/* the footer's "Blocked: …" reason: a text link to its row in "Before it can be processed" */
+.m09-sd-blocked {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.m09-sd-blocked:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

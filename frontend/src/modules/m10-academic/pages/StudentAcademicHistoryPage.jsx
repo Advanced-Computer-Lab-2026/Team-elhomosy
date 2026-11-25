@@ -5,7 +5,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { PageHeader } from "../../../components/ui";
+import { BackLink, PageHeader } from "../../../components/ui";
 import { useAuth } from "../../../context/AuthContext";
 import AcademicHistoryView from "../components/AcademicHistoryView";
 import EligibilityCards from "../components/EligibilityCards";
@@ -22,17 +22,8 @@ import ExitExamCard from "../components/ExitExamCard";
  * URL for coordinators. Advisors cannot open /students/..., so they are never redirected.
  */
 
-function backTrail(underStudents, id) {
-  return underStudents
-    ? {
-        list: { label: "Students", to: "/students" },
-        details: `/students/${id}`,
-      }
-    : {
-        list: { label: "Advising students", to: "/advising-students" },
-        details: `/advising-students/${id}`,
-      };
-}
+/** Level 2: the parent is the student's own page (/students/:id or /advising-students/:id). */
+const parentOf = (underStudents, id) => (underStudents ? `/students/${id}` : `/advising-students/${id}`);
 
 export default function StudentAcademicHistoryPage() {
   const { id } = useParams();
@@ -79,21 +70,16 @@ export default function StudentAcademicHistoryPage() {
   }
 
   const student = history?.student;
-  const trail = backTrail(underStudents, id);
 
   return (
     <>
-      <PageHeader
-        title="Academic history"
-        subtitle={
-          student ? `${student.fullName} · ${student.studentId}` : undefined
-        }
-        breadcrumbs={[
-          trail.list,
-          { label: student?.fullName ?? "Student", to: trail.details },
-          { label: "Academic history" },
-        ]}
-      />
+      <div className="ot-backhead">
+        <BackLink to={parentOf(underStudents, id)} label={student?.fullName ?? "Student"} />
+        <PageHeader
+          title="Academic history"
+          subtitle={student ? `${student.fullName} · ${student.studentId}` : undefined}
+        />
+      </div>
       {eligibilityError && (
         <div
           className="ot-card"

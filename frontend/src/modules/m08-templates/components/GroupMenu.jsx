@@ -31,7 +31,11 @@ export default function GroupMenu({ label, groups, onPick, disabled = false, loa
 
   const openMenu = () => {
     const r = buttonRef.current.getBoundingClientRect();
-    setPos({ top: r.bottom + 6, right: window.innerWidth - r.right });
+    // as wide as the button at least; above the button when there isn't room below it
+    const height = Math.max(1, groups.length) * 38 + 14;
+    const below = window.innerHeight - r.bottom - 12;
+    const top = below < height && r.top > below ? Math.max(8, r.top - 6 - height) : r.bottom + 6;
+    setPos({ top, right: window.innerWidth - r.right, width: r.width });
     setOpen(true);
     requestAnimationFrame(() => listRef.current?.querySelector('[role="menuitem"]')?.focus());
   };
@@ -78,7 +82,7 @@ export default function GroupMenu({ label, groups, onPick, disabled = false, loa
         {label}
       </Button>
       {open && pos && (
-        <ul ref={listRef} className="ot-menu m08-sg-menu" role="menu" aria-label={ariaLabel ?? label} style={{ position: 'fixed', top: pos.top, right: pos.right, left: 'auto' }} onKeyDown={onListKey}>
+        <ul ref={listRef} className="ot-menu m08-sg-menu" role="menu" aria-label={ariaLabel ?? label} style={{ position: 'fixed', top: pos.top, right: pos.right, left: 'auto', minWidth: Math.max(180, pos.width), width: 'max-content', maxWidth: 'calc(100vw - 32px)' }} onKeyDown={onListKey}>
           {groups.length === 0 && (
             <li className="ot-menu__item" role="presentation" style={{ cursor: 'default', color: 'var(--muted)' }}>
               No other group

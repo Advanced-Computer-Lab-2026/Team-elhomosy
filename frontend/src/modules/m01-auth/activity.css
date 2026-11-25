@@ -115,3 +115,13 @@
 .m01-fx-date {
   width: 180px;
 }
+
+/* one student's schedule history as a short list (side panel on the coordinator's student details page) */
+.m01-act-compact { display: flex; flex-direction: column; gap: var(--space-3); }
+.m01-act-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.m01-act-list li { display: flex; flex-direction: column; gap: 3px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.m01-act-list li:first-child { padding-top: 0; }
+.m01-act-list__top { display: flex; align-items: center; gap: 8px; font: 500 12.5px var(--font-sans); color: var(--muted); }
+.m01-act-list__when { margin-left: auto; }
+.m01-act-list__who { font: 500 13px var(--font-sans); color: var(--text); }
+.m01-act-compact__foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }

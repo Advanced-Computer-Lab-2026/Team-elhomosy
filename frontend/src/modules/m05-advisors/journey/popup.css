@@ -1,0 +1,119 @@
+/* journey/Popup.jsx: one pop-up design (520px · header divider · a list box · footer divider, link left, Close right) */
+.ot-modal.m05-pop {
+  max-width: 520px;
+  padding: var(--space-6);
+  gap: 0;
+  border-radius: var(--radius-modal);
+}
+.m05-pop .ot-modal__head {
+  align-items: flex-start;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.m05-pop .ot-modal__title {
+  font: 700 18px var(--font-sans);
+}
+.m05-pop .ot-modal__desc {
+  margin-top: 2px;
+  font-size: 13px;
+}
+.m05-pop__body {
+  padding: var(--space-4) 0;
+}
+.m05-pop .ot-modal__foot {
+  justify-content: space-between;
+  align-items: center;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.m05-pop__link {
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  text-decoration: none;
+}
+.m05-pop__link:hover {
+  text-decoration: underline;
+}
+.m05-pop__link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* the list box scrolls inside, never the page */
+.m05-pop__list {
+  max-height: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.m05-pop__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.m05-pop__row + .m05-pop__row {
+  border-top: 1px solid var(--border);
+}
+.m05-pop__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m05-pop__main strong {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+.m05-pop__sub {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+.m05-pop__note {
+  font: italic 400 12px/1.4 var(--font-sans);
+  color: var(--muted);
+}
+.m05-pop__side {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.m05-pop__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  text-align: center;
+}
+.m05-pop__empty strong {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+.m05-pop__empty span {
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m05-pop__empty .m05-pop__emptyicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+/* Preferences inside the box: the ranked rows get the box's padding */
+.m05-pop__list .ot-listitem {
+  border: 0;
+}

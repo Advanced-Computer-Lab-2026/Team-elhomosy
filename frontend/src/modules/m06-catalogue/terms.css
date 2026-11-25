@@ -429,3 +429,43 @@
     max-width: 100%;
   }
 }
+
+/* ---------- the right part of every row: one 220px column at the far right ----------
+   Periods: "Week 10 of 15" starts at the column's left edge, the bar fills the column under it.
+   Deadlines: "in 20 days" as plain text, at the far right (where the bars end). */
+@media (min-width: 601px) {
+  .m06-trow {
+    grid-template-columns: auto minmax(0, 1fr) 220px;
+  }
+  .m06-trow > :last-child {
+    justify-self: stretch;
+  }
+}
+.m06-trow__when {
+  font-size: 15px;
+  text-align: right;
+}
+.m06-trow__progress .m06-trow__when {
+  text-align: left;
+}
+.m06-trow__when--strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+.m06-trow__progress {
+  align-items: stretch;
+  gap: 10px;
+}
+.m06-trow__progress .m06-bar {
+  width: 100%;
+  height: 6px;
+}
+@media (max-width: 600px) {
+  .m06-trow__when {
+    text-align: left;
+  }
+  .m06-trow__progress .m06-bar {
+    width: 200px;
+    max-width: 100%;
+  }
+}

@@ -227,7 +227,6 @@ export default function SwapGroupsPage() {
       <PageHeader
         title="Swap groups"
         subtitle={`Move your whole schedule to another group with exactly the same ${courses.length ? `${courses.length} ` : ''}courses.`}
-        breadcrumbs={[{ label: 'My schedule', to: '/my-schedule' }, { label: 'Swap group' }]}
         actions={deadlinePill}
       />
 

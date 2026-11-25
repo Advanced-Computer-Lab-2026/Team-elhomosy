@@ -47,8 +47,6 @@ const NO_SCHEDULE = {
   },
 };
 
-const BREADCRUMBS = [{ label: 'Home', to: '/' }, { label: 'My week' }];
-const ADVISING_BREADCRUMBS = [{ label: 'Home', to: '/' }, { label: 'My schedule' }];
 
 const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -124,7 +122,7 @@ export default function MySchedulePage() {
   if (error) {
     return (
       <>
-        <PageHeader title="My week" breadcrumbs={BREADCRUMBS} />
+        <PageHeader title="My week" />
         <Alert tone="danger" title="Could not load your schedule">
           {error}
         </Alert>
@@ -137,7 +135,7 @@ export default function MySchedulePage() {
     const empty = updating ? NO_SCHEDULE.updating : (NO_SCHEDULE[user?.student?.studentType] ?? NO_SCHEDULE.normal);
     return (
       <div className="m09-myweek">
-        <PageHeader title="My week" subtitle="Your courses and time slots for the current term" breadcrumbs={BREADCRUMBS} />
+        <PageHeader title="My week" subtitle="Your courses and time slots for the current term" />
         <Card>
           <EmptyState
             icon="calendar"
@@ -215,7 +213,6 @@ export default function MySchedulePage() {
       <PageHeader
         title={isAdvising ? 'My schedule' : 'My week'}
         subtitle={subtitle}
-        breadcrumbs={isAdvising ? ADVISING_BREADCRUMBS : BREADCRUMBS}
         actions={
           processed && (
             <>

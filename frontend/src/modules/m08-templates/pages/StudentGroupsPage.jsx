@@ -289,7 +289,10 @@ export default function StudentGroupsPage() {
               <div className="m08-sg-list">
                 {sections.map((sec) => (
                   <section key={sec.id} className="m08-sg-sec" aria-label={sec.name}>
-                    <h2 className="m08-sg-sec__title">{`${sec.name} · ${sec.id}`}</h2>
+                    <h2 className="m08-sg-sec__title">
+                      {sec.name}
+                      <span className="m08-sg-sec__code">{sec.id}</span>
+                    </h2>
                     <ul>
                       {sec.rows.map((r) => {
                         const on = r.major === major && r.semester === semester;
