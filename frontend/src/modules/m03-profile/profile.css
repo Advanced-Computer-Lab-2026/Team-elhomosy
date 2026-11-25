@@ -1,0 +1,24 @@
+/* Module 3: My profile (reqs 4, 15). Tokens only.
+   The house style (house.css): one white sheet (.m03-x), then hairline rows (label left, value right) and status as
+   coloured text, as on My extra hours and Graduation plan. No teal bar on this page. */
+
+/* ---------- The section: 24px name, "role · email" in grey, then the facts ---------- */
+.m03-pf-sec { display: flex; flex-direction: column; gap: 22px; }
+.m03-pf-sec__head { display: flex; flex-direction: column; gap: 4px; }
+.m03-pf-sec__head h2 { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m03-pf-sec__head p { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); overflow-wrap: anywhere; }
+
+/* ---------- Groups: a small heading (as "Your record") over its rows ---------- */
+.m03-pf-group h3 { margin: 0 0 6px; font: 600 15px var(--font-sans); color: var(--text); }
+
+/* ---------- Hairline rows, two facts per line (label left, value right in each half) ---------- */
+/* Same row height as "Your record" on Academic history (10px padding). */
+.m03-pf-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; margin: 0; border-bottom: 1px solid var(--border); }
+.m03-pf-list > div { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); min-width: 0; padding: 10px 0; border-top: 1px solid var(--border); font: 400 14px var(--font-sans); }
+.m03-pf-list dt { color: var(--muted); }
+.m03-pf-list dd { margin: 0; font-weight: 500; color: var(--text); text-align: right; overflow-wrap: anywhere; }
+.m03-pf-list .m03-x-status.is-purple { color: var(--purple); } /* "Reopened"; house.css has no purple */
+
+@media (max-width: 760px) {
+  .m03-pf-list { grid-template-columns: minmax(0, 1fr); } /* one fact per line on small screens */
+}

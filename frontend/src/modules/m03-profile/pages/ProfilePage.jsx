@@ -1,61 +1,101 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Card, CardHeader, KeyValue, StatusBadge, Alert, Spinner } from '../../../components/ui';
-import AssignedAdvisorCard from '../components/AssignedAdvisorCard';
+import { PageHeader, Button, Alert, Spinner } from '../../../components/ui';
+import { toneForStatus } from '../../../config/statusTones';
 import { ROLE_LABELS } from '../labels';
+import '../house.css';
+import '../profile.css';
 
 const STUDENT_TYPE_LABELS = { normal: 'Normal student', advising: 'Advising student' };
-const STANDING_LABELS = { good: 'Good standing', probation: 'Probation' };
 
-/** Req 4: my profile, with the fields that apply to my role. Advising students also get req 15's card. */
+/** Status as coloured text, never a pill (house style). */
+const statusText = (text, tone) => <span className={`m03-x-status is-${tone}`}>{text}</span>;
+
+/**
+ * The student facts of req 4 (and req 15) in titled groups, two facts per line, each group an even number so every
+ * line is full. Each fact is shown once (the role is in the grey line under the name).
+ *  - Studies: student type, student ID, major, current semester.
+ *  - Advising: academic standing, schedule status, advisor, advisor's email (req 15).
+ *    Normal students: Status, with academic standing and schedule status.
+ */
+function groupsOf(s) {
+  const studies = [
+    ['Student type', STUDENT_TYPE_LABELS[s.studentType]],
+    ['Student ID', <span key="id" className="ot-mono">{s.studentId}</span>],
+    ['Major', s.major],
+    ['Current semester', s.currentSemester],
+  ];
+  const status = [
+    ['Academic standing', s.academicStanding === 'probation' ? statusText('Probation', 'warning') : statusText('Good standing', 'success')],
+    ['Schedule status', s.scheduleStatus ? statusText(s.scheduleStatus, toneForStatus(s.scheduleStatus)) : 'No schedule yet'],
+  ];
+  const isAdvising = s.studentType === 'advising';
+  if (isAdvising) {
+    const a = s.assignedAdvisor;
+    status.push(['Advisor', a ? a.fullName : 'Not assigned yet'], ["Advisor's email", a ? a.email : '—']);
+  }
+  return [
+    { title: 'Studies', facts: studies },
+    { title: isAdvising ? 'Advising' : 'Status', facts: status },
+  ];
+}
+
+/**
+ * Req 4: my profile, with what applies to my role; req 15: my assigned advisor (advising students).
+ * House style, like My extra hours and Graduation plan: one sheet, one section with the teal bar (your name, then
+ * "role · GUC email"), then for students short titled groups of hairline rows (as "Your record" on Academic history).
+ * Staff see only the name and that line, which is all req 4 asks for them. The page opens from your name at the
+ * bottom of the sidebar.
+ */
 export default function ProfilePage() {
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    setError('');
     api
       .get('/profile')
       .then(({ data }) => setProfile(data.profile))
       .catch((err) => setError(errorMessage(err)));
-  }, []);
-
-  const student = profile?.student;
-  const isAdvising = student?.studentType === 'advising';
+  }, [reloadKey]);
 
   return (
     <>
       <PageHeader title="My profile" />
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <Alert tone="danger" title="Couldn't load your profile">
+          {error}{' '}
+          <Button size="sm" variant="ghost" onClick={() => setReloadKey((k) => k + 1)}>
+            Try again
+          </Button>
+        </Alert>
+      )}
       {!profile && !error && <Spinner label="Loading your profile…" />}
       {profile && (
-        <div className="ot-col">
-          <Card>
-            <CardHeader title="Account" icon="user" />
-            <div className="ot-grid ot-grid--2">
-              <KeyValue label="Full name" value={profile.fullName} icon="user" />
-              <KeyValue label="GUC email" value={profile.email} icon="mail" />
-              <KeyValue label="Role" value={ROLE_LABELS[profile.role]} icon="shield" />
+        <div className="m03-x m03-pf">
+          <section className="m03-pf-sec">
+            <div className="m03-pf-sec__head">
+              <h2>{profile.fullName}</h2>
+              {/* Req 4: the role, once, as plain text */}
+              <p>
+                {ROLE_LABELS[profile.role] ?? profile.role} · {profile.email}
+              </p>
             </div>
-          </Card>
-
-          {student && (
-            <Card>
-              <CardHeader title="Student details" icon="grad" />
-              <div className="ot-grid ot-grid--4">
-                <KeyValue label="Student ID" value={student.studentId} />
-                <KeyValue label="Student type" value={STUDENT_TYPE_LABELS[student.studentType]} />
-                <KeyValue label="Major" value={student.major} />
-                <KeyValue label="Current semester" value={student.currentSemester} />
-                <KeyValue label="Academic standing" value={STANDING_LABELS[student.academicStanding]} />
-                <KeyValue
-                  label="Schedule status"
-                  value={student.scheduleStatus ? <StatusBadge status={student.scheduleStatus} /> : 'Not assigned yet'}
-                />
+            {profile.student && groupsOf(profile.student).map((group) => (
+              <div key={group.title} className="m03-pf-group">
+                <h3>{group.title}</h3>
+                <dl className="m03-pf-list">
+                  {group.facts.map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value ?? '—'}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
-            </Card>
-          )}
-
-          {isAdvising && <AssignedAdvisorCard />}
+            ))}
+          </section>
         </div>
       )}
     </>
