@@ -118,6 +118,20 @@
 .m03-x-record__meta { margin: 0; font: 400 13px/1.4 var(--font-sans); color: var(--muted); overflow-wrap: anywhere; }
 .m03-x-record .ot-btn { flex: none; }
 
+/* req 94: the receipt / deferred-confirmation pop-up (.m03-ehm.m03-doc): the request pop-up's header, then one column:
+   Details as hairline label | value rows and the Courses; the footer (Close, Download PDF) is the Modal's.
+   Row text uses the Notifications pop-up's body text (400 14px/1.65). */
+/* Compact on purpose: the whole document fits on a laptop screen (1366x768 with the browser bars) without scrolling */
+.m03-doc.ot-modal { gap: 12px; padding-top: 18px; padding-bottom: 18px; }
+.m03-doc .m03-ehm__ref { font-size: 20px; }
+.m03-doc__body { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.m03-doc .m03-ehm__sec { gap: 6px; }
+.m03-doc__rows { margin: 0; border-top: 1px solid var(--border); }
+.m03-doc__row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); padding: 5px 2px; border-bottom: 1px solid var(--border); font: 400 14px/1.65 var(--font-sans); }
+.m03-doc__row dt { color: var(--muted); }
+.m03-doc__row dd { margin: 0; color: var(--text); text-align: right; overflow-wrap: anywhere; }
+.m03-doc .m03-x-line { padding: 7px 2px; }
+.m03-doc .m03-x-line--head { padding-top: 0; padding-bottom: 4px; }
 /* req 95: the vertical timeline. Grey dots on a thin grey line; the current step keeps its status colour
    (filled dot), an earlier Failed / Rejected step stays red; a staff note is an indented muted line under its step. */
 .m03-x-path { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
@@ -159,5 +173,4 @@
   .m03-ehm__cols { grid-template-columns: minmax(0, 1fr); }
   .m03-ehm__col { padding: 16px 0 0; }
   .m03-ehm__col--side { margin-top: 16px; border-left: 0; border-top: 1px solid var(--border); }
-  .m03-ehm .m03-x-line { grid-template-columns: minmax(0, 1fr) 36px auto; gap: 2px var(--space-3); }
-}
+  .m03-ehm .m03-x-line { grid-template-columns: minmax(0, 1fr) 36px auto; gap: 2px var(--space-3); }}
