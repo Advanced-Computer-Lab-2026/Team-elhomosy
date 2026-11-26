@@ -1,6 +1,8 @@
 /* Module 6: Course Catalogue page and its course pop-up. Tokens only. */
 
 .m06-courses {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -313,5 +315,14 @@ button.m06-prereq:focus-visible {
   }
   .m06-table .ot-table td {
     white-space: normal;
+  }
+}
+
+/* the table fills the screen (ot-fit): a course name stays on one line, cut with an ellipsis (the full name is its tooltip) */
+@media (min-width: 601px) {
+  .m06-table.ot-fit .m06-cell-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

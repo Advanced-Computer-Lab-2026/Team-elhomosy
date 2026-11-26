@@ -454,11 +454,6 @@
   text-transform: uppercase;
   color: var(--muted);
 }
-.m06-cc-saved {
-  align-self: center;
-  font: 400 13px var(--font-sans);
-  color: var(--muted);
-}
 
 /* the removal pop-up and the extra-hours drawer */
 .m06-rr,
@@ -973,8 +968,8 @@
 }
 /* rows: code chip · name + one muted line · hours pill · the action (right-aligned) */
 .m06-cc-box .m06-cc-r {
-  grid-template-columns: 90px minmax(0, 1fr) 56px 160px;
-  min-height: 0;
+  grid-template-columns: 86px minmax(0, 1fr) 150px 72px 104px; /* code · name · left action (often empty) · hours · right button */
+  min-height: 68px;
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border);
 }
@@ -994,17 +989,16 @@
   font-weight: 700;
   white-space: nowrap;
 }
+/* the hours: a plain 72 × 44 rectangle next to the button (same height and radius as it); not a control */
 .m06-cc-box .m06-cc-r__hrs {
-  text-align: right;
-}
-.m06-cc-box .m06-cc-r__hrs span {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: var(--radius-button);
   background: var(--surface-alt);
-  border: 1px solid var(--border);
-  font: 600 12px var(--font-sans);
-  color: var(--text);
+  font: 600 13px var(--font-sans);
+  color: var(--muted);
   white-space: nowrap;
 }
 .m06-cc-box .m06-cc-r__warn {
@@ -1013,10 +1007,10 @@
 .m06-cc-box .m06-cc-r.is-muted .m06-cc-r__name strong {
   color: var(--muted);
 }
-/* the actions: 32px tall, 120px wide (Request removal: at least 120), right-aligned */
+/* the right-slot button (Add / Remove): ONE size in every box, 104 × 44 */
 .m06-cc-btn.ot-btn {
-  width: 120px;
-  height: 32px;
+  width: 104px;
+  height: 44px;
 }
 .m06-cc-btn.is-wide.ot-btn {
   width: auto;
@@ -1043,51 +1037,13 @@
   }
 }
 
-/* the mandatory courses not offered this term: one muted info line, details on demand (a box without actions) */
-.m06-cc-missing {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.m06-cc-missing__line {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: 0;
-  font: 400 13px/1.45 var(--font-sans);
+/* Not offered this term: a muted box (nothing to click) */
+.m06-cc-box.is-off .m06-cc-r__sub b {
   color: var(--muted);
 }
-.m06-cc-missing__line > svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--info);
-}
-.m06-cc-missing__line .ot-mono {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-}
-.m06-cc-missing__toggle {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: 600 13px var(--font-sans);
-  color: var(--primary);
-  cursor: pointer;
-}
-.m06-cc-missing__toggle:hover {
-  text-decoration: underline;
-}
-.m06-cc-missing__toggle:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.m06-cc-box.is-info .m06-cc-r {
-  grid-template-columns: 90px minmax(0, 1fr) 56px;
-}
-.m06-cc-box.is-info .m06-cc-r__act {
-  display: none;
+.m06-cc-r__off {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
 }
 .m06-cc-hb__top strong[title] {
   cursor: help;
@@ -1123,22 +1079,53 @@
   font-size: 12px;
 }
 
-/* "Show details ▾": the shared chevron (16px), centred with the text, turning when the details are open */
-.m06-cc-missing__toggle {
+/* The Mandatory box: two actions in fixed slots: code · name · hours · left (quiet) · right (solid) */
+.m06-cc-r__act2 {
+  display: flex;
+  justify-content: flex-end;
+}
+.m06-cc-quiet.ot-btn {
+  width: 150px;
+  height: 44px;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+  color: var(--warning);
+}
+.m06-cc-quiet.ot-btn:hover:not([aria-disabled='true']) {
+  background: var(--warning-bg);
+}
+.m06-cc-quiet.ot-btn[aria-disabled='true'] {
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .m06-cc-box .m06-cc-r__hrs {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .m06-cc-r__act2:empty {
+    display: none; /* phones stack the actions under the name; an empty slot takes no room */
+  }
+  .m06-cc-box .m06-cc-r__act2 {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* "You can add": the title and, beside it, the missing-mandatory reminder (plain text, no box) */
+.m06-cc-titlerow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) 12px;
+}
+.m06-cc-missbadge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  vertical-align: middle;
+  gap: 6px;
+  font: 500 12px var(--font-sans);
+  color: #b45309;
+  white-space: nowrap;
 }
-.m06-cc-missing__chev {
+.m06-cc-missbadge svg {
   flex: none;
-  transition: transform 0.2s ease;
-}
-.m06-cc-missing__toggle[aria-expanded='true'] .m06-cc-missing__chev {
-  transform: rotate(180deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .m06-cc-missing__chev {
-    transition: none;
-  }
 }

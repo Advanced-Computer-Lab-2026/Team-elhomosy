@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, ConfirmDialog, EmptyState, Icon, useToast } from '../../../components/ui';
+import { Alert, Button, ConfirmDialog, EmptyState, Icon, Tooltip, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { addDraftCourse, createDraftSchedule, removeDraftCourse, saveDraftSchedule, saveMandatoryCourses } from '../draftScheduleApi.js';
-import { Chip, JourneyFooter, LockedNotice, MiniBar, useEditGuard } from '../../m05-advisors/journey/JourneyParts';
+import { Chip, JourneyFooter, LockedNotice, MiniBar, SavedStatus, useEditGuard } from '../../m05-advisors/journey/JourneyParts';
 import { Popup, PopupEmpty, PopupList, PopupRow } from '../../m05-advisors/journey/Popup';
 import { formatFull } from '../termUtils.js';
 import { fetchMandatoryCandidates } from '../../m10-academic/api';
@@ -17,7 +17,6 @@ import '../choose-courses.css';
 const STATUS_LABELS = { draft: 'Draft', ready_for_review: 'Ready for Student Review', processed: 'Processed' };
 const TYPE_LABELS = { core: 'Core', elective: 'Elective', huma: 'Humanities' };
 const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
-const savedAt = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /**
  * MODULE 6, reqs 62-63 + 70-74 (advisors + coordinator): step 1 "Choose courses" of an advising student's schedule
@@ -53,7 +52,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const [ehOpen, setEhOpen] = useState(null); // the code clicked ("Request extra hours")
   const [toWithdraw, setToWithdraw] = useState(null);
   const [chipModal, setChipModal] = useState(null);
-  const [showMissing, setShowMissing] = useState(false); // the "not offered this term" details // 'eh' | 'removal': the small list behind an hours-block chip
+  // 'eh' | 'removal': the small list behind an hours-block chip
   const sid = data.student?.student?.studentId;
   const loadRequests = useCallback(() => {
     fetchMandatoryCandidates(studentId)
@@ -310,37 +309,38 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
     );
   }
 
-  // req 64: a mandatory course in the draft: "Removal requested" (pending), else "Request removal" (the Advisor; again
-  // after a rejection); the Coordinator sees it disabled (the request is the advisor's). Never a direct Remove.
-  const mandatoryAction = (r) => {
+  // The Mandatory box: every row has two actions in FIXED slots (the row never jumps).
+  //  right  a solid button: "Add" (not in the draft) / "Remove" (in the draft: only takes it out, it stays mandatory)
+  //  left   a quiet orange text button with a flag: "Request removal" (req 64) / "Removal requested" (pending) /
+  //         "Removal rejected" (the coordinator's note is its tooltip); the Coordinator sees it blocked (only the advisor asks)
+  // A blocked one stays focusable (aria-disabled) so its tooltip shows on hover and on focus.
+  const mandatoryActions = (r) => {
+    const m = r.course ?? mandatoryById.get(r.id); // the mandatory-course record (setMandatory needs it)
     const rm = removals.get(r.code);
-    if (rm?.status === 'Pending') {
-      return (
-        <span className="m06-cc-btntag" title="Waiting for coordinator">
-          Removal requested
-        </span>
-      );
-    }
-    if (isAdvisor) {
-      return (
-        <Button size="sm" variant="secondary" className="m06-cc-btn is-wide" icon="flag" disabled={busy} onClick={() => setRemoving({ code: r.code, name: r.name })}>
-          Request removal
+    let left;
+    const quiet = (label, tip, onClick) => (
+      <Tooltip text={tip} align="end">
+        <Button size="sm" variant="ghost" icon="flag" className="m06-cc-quiet" aria-disabled={!onClick || undefined} onClick={onClick}>
+          {label}
         </Button>
-      );
-    }
-    // the Coordinator: the same button, disabled (only the student's advisor can send the request, req 64); the
-    // reason is the wrapper's tooltip, since a disabled button shows none
-    return (
-      <span className="m06-cc-hb__wrap" title="Only the student's advisor can request a removal">
-        <Button size="sm" variant="secondary" className="m06-cc-btn is-wide" icon="flag" disabled aria-label={`Request removal of ${r.code}: only the student's advisor can request a removal`}>
-          Request removal
-        </Button>
-      </span>
+      </Tooltip>
     );
+    if (rm?.status === 'Pending') left = quiet('Removal requested', 'Waiting for the coordinator', null);
+    else if (rm?.status === 'Rejected') left = quiet('Removal rejected', rm.coordinatorNotes || 'The coordinator rejected the removal. The course stays mandatory.', null);
+    else if (!isAdvisor) left = quiet('Request removal', "Only the student's advisor can request a removal", null);
+    else left = quiet('Request removal', 'Ask the coordinator to excuse this course this term.', busy ? null : () => setRemoving({ code: r.code, name: r.name }));
+    const right = r.inDraft ? (
+      <Tooltip text="Takes it out of the draft. It stays mandatory." align="end">
+        {action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => setMandatory(m, false) })}
+      </Tooltip>
+    ) : (
+      action('add', { id: r.id, label: `Add ${r.code}`, reason: addReason(r.hours), onClick: () => setMandatory(r.course, true) })
+    );
+    return { left, right };
   };
   /** One course row: code · name (+ one muted line, + an optional warning line) · hours · the action. */
-  const row = (r, { node = null, reason = null, muted = false } = {}) => {
-    const rm = r.mandatory ? removals.get(r.code) : null;
+  const row = (r, { node = null, left = null, reason = null, muted = false, noRemovalTag = false } = {}) => {
+    const rm = r.mandatory && !noRemovalTag ? removals.get(r.code) : null; // noRemovalTag: the "Not offered" list shows no removal status
     return (
       <li key={r.id} className={`m06-cc-r${muted ? ' is-muted' : ''}`}>
         <span className="ot-mono m06-cc-r__code">{r.code}</span>
@@ -357,9 +357,8 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
           </span>
           {reason && <span className="m06-cc-r__warn">{reason}</span>}
         </span>
-        <span className="m06-cc-r__hrs">
-          <span>{`${r.hours} h`}</span>
-        </span>
+        <span className="m06-cc-r__act2">{left}</span>
+        <span className="m06-cc-r__hrs">{`${r.hours} h`}</span>
         <span className="m06-cc-r__act">{node}</span>
       </li>
     );
@@ -373,7 +372,9 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const otherRows = draftRows.filter((r) => !r.mandatory);
   const optionalAdd = addable.filter((r) => !r.mandatory);
   // offered mandatory courses still not in the draft (a pending removal request counts as handled)
-  const mandatoryMissing = isDraft ? addable.filter((r) => r.mandatory && removals.get(r.code)?.status !== 'Pending').length : 0;
+  // offered mandatory courses still not in the draft (a Pending removal request counts as handled): the "You can add" header says how many.
+  // Display only: nothing here blocks Remove, Save draft or navigation; Mark ready's own rules are unchanged.
+  const missingRows = isDraft ? mandatoryRows.filter((r) => !r.inDraft && removals.get(r.code)?.status !== 'Pending') : [];
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const shownEh = ehRequests.filter((r) => r.status !== 'withdrawn');
   const ehHours = (r) => r.totalHours ?? r.courses.reduce((n, c) => n + (c.creditHours ?? 0), 0);
@@ -579,14 +580,11 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
                 <span className="m06-cc-box__note">Add these first; they use the student's hours before anything else.</span>
               </header>
               <ul className="m06-cc-list">
-                {mandatoryRows.map((r) =>
-                  r.inDraft
-                    ? row(r, { node: isDraft ? mandatoryAction(r) : null })
-                    : row(r, {
-                        reason: addReason(r.hours),
-                        node: action('add', { id: r.id, label: `Add ${r.code}`, reason: addReason(r.hours), onClick: () => setMandatory(r.course, true) }),
-                      })
-                )}
+                {mandatoryRows.map((r) => {
+                  if (!isDraft) return row(r, {});
+                  const a = mandatoryActions(r);
+                  return row(r, { reason: r.inDraft ? null : addReason(r.hours), left: a.left, node: a.right, noRemovalTag: true });
+                })}
               </ul>
             </section>
           )}
@@ -623,9 +621,17 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
             <section className="m06-cc-box" aria-labelledby="m06-cc-add">
               <header className="m06-cc-box__head">
                 <div>
-                  <h2 id="m06-cc-add">You can add</h2>
+                  <div className="m06-cc-titlerow">
+                    <h2 id="m06-cc-add">You can add</h2>
+                    {/* a mandatory course is not in the draft: a warning line beside the title (plain text, not clickable, blocks nothing) */}
+                    {missingRows.length > 0 && (
+                      <span className="m06-cc-missbadge" role="status">
+                        <Icon name="alert" size={16} />
+                        {`${plural(missingRows.length, 'mandatory course')} not added yet`}
+                      </span>
+                    )}
+                  </div>
                   {optionalAdd.length > 0 && <p>Published this term, in the curriculum, prerequisites met.</p>}
-                  {mandatoryMissing > 0 && <p>{`${plural(mandatoryMissing, 'mandatory course')} not added yet`}</p>}
                 </div>
                 {fitNote}
               </header>
@@ -651,36 +657,27 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
           )}
 
           {/* req 63: mandatory courses that aren't offered this term: they can't be in the draft, and they don't block
-              Mark ready (validateSchedule only counts mandatory courses with a published offering this term) */}
+              Mark ready (validateSchedule only counts mandatory courses with a published offering this term). Nothing to do
+              on them, so: a muted list, no buttons, no row click. Only when there is at least one. */}
           {missingMandatory.length > 0 && (
-            <div className="m06-cc-missing">
-              <p className="m06-cc-missing__line">
-                <Icon name="info" size={15} />
-                <span>
-                  {`${plural(missingMandatory.length, 'mandatory course')} ${missingMandatory.length === 1 ? "isn't" : "aren't"} offered this term: `}
-                  {missingMandatory.map((m, i) => (
-                    <span key={String(m.courseId)}>
-                      {i > 0 && ', '}
-                      <span className="ot-mono">{m.code}</span>
-                    </span>
-                  ))}
-                  {' · '}
-                  <button type="button" className="m06-cc-missing__toggle" aria-expanded={showMissing} aria-controls="m06-cc-missing-list" onClick={() => setShowMissing((v) => !v)}>
-                    {showMissing ? 'Hide details' : 'Show details'}
-                    <Icon name="chevDown" size={16} className="m06-cc-missing__chev" />
-                  </button>
-                </span>
-              </p>
-              {showMissing && (
-                <section className="m06-cc-box is-info" id="m06-cc-missing-list" aria-label="Mandatory courses not offered this term">
-                  <ul className="m06-cc-list">
-                    {missingMandatory.map((m) =>
-                      row({ id: String(m.courseId), code: m.code, name: m.name, hours: m.creditHours ?? 0, mandatory: false, tag: `${m.reason} ${m.whenLabel}` }, { muted: true })
-                    )}
-                  </ul>
-                </section>
-              )}
-            </div>
+            <section className="m06-cc-box is-off" aria-labelledby="m06-cc-off">
+              <header className="m06-cc-box__head">
+                <div>
+                  <h2 id="m06-cc-off">
+                    Not offered this term<span>{`· ${missingMandatory.length}`}</span>
+                  </h2>
+                  <p>Mandatory courses with no published offering. You can't add them yet.</p>
+                </div>
+              </header>
+              <ul className="m06-cc-list">
+                {missingMandatory.map((m) =>
+                  row(
+                    { id: String(m.courseId), code: m.code, name: m.name, hours: m.creditHours ?? 0, mandatory: true, tag: mandatoryTag(m) },
+                    { muted: true, noRemovalTag: true, node: <span className="m06-cc-r__off">Not offered</span> }
+                  )
+                )}
+              </ul>
+            </section>
           )}
         </div>
       </section>
@@ -692,23 +689,28 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         </Alert>
       )}
 
-      <JourneyFooter note={isDraft ? nextReason : null}>
-        {isDraft && schedule.updatedAt && <span className="m06-cc-saved">{`Saved ${savedAt(schedule.updatedAt)}`}</span>}
+      <JourneyFooter status={<SavedStatus at={schedule.updatedAt} saving={saving} />}>
         {isDraft && (
           <Button variant="secondary" loading={saving} onClick={saveDraft} disabled={busy}>
             Save draft
           </Button>
         )}
-        {/* locked: view-only navigation (secondary) */}
-        <Button
-          variant={isDraft ? 'primary' : 'secondary'}
-          iconRight="arrowRight"
-          disabled={isDraft && (Boolean(nextReason) || busy)}
-          title={isDraft ? nextReason ?? undefined : undefined}
-          onClick={() => navigate(links[1])}
-        >
-          Next: assign groups
-        </Button>
+        {/* locked: view-only navigation (secondary). Blocked: stays focusable (aria-disabled), a click does nothing, and the
+            reason is only a tooltip on hover and focus. When it is blocked is unchanged (no course yet, or over the allowance). */}
+        <Tooltip text={isDraft ? nextReason : null} align="end">
+          <Button
+            variant={isDraft ? 'primary' : 'secondary'}
+            iconRight="arrowRight"
+            className="m05-jr-blockable"
+            disabled={isDraft && busy}
+            aria-disabled={(isDraft && Boolean(nextReason)) || undefined}
+            onClick={() => {
+              if (!(isDraft && nextReason)) navigate(links[1]);
+            }}
+          >
+            Next: assign groups
+          </Button>
+        </Tooltip>
       </JourneyFooter>
 
       <RemovalRequestModal

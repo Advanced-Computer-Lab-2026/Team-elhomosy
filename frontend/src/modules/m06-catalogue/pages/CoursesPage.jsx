@@ -11,7 +11,7 @@ import {
   PageHeader,
   Pagination,
   SearchBar,
-  Spinner,
+  useFitRows,
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
@@ -22,7 +22,7 @@ import CourseDetailsModal from '../components/CourseDetailsModal.jsx';
 import InlineChipFilter from '../../m04-students/components/InlineChipFilter.jsx';
 import '../../m04-students/students.css'; // InlineChipFilter's toolbar button style (.m04-tool)
 import '../catalogue.css';
-import { COURSE_TYPE_OPTIONS, MAJOR_OPTIONS, PAGE_SIZE, SEASON_OPTIONS, SEMESTER_OPTIONS } from '../courseUtils.js';
+import { COURSE_TYPE_OPTIONS, MAJOR_OPTIONS, ROW_HEIGHT, SEASON_OPTIONS, SEMESTER_OPTIONS } from '../courseUtils.js';
 
 // The ids are the query names the backend reads. Semester and Major sit in the toolbar; the rest in "Filters".
 // (Credit hours is not a filter: GET /catalogue/courses can't filter by it.)
@@ -103,15 +103,19 @@ export default function CoursesPage() {
     );
   };
 
+  // rows per page = the whole rows that fit in the space left on the screen (the server is asked for that many)
+  const fit = useFitRows({ rowHeight: ROW_HEIGHT, watch: loading, page, onPage: (p) => update({ page: p }) });
+
   const clearFilters = () => update(Object.fromEntries(FILTER_IDS.map((id) => [id, ''])));
   const clearAll = () => update({ search: '', ...Object.fromEntries(FILTER_IDS.map((id) => [id, ''])) });
   const setFilterValues = (next) => update(Object.fromEntries(FILTER_IDS.map((id) => [id, next[id] ?? []])));
 
   // Load the list whenever the URL (search, filters, page) changes or after a save/delete.
   useEffect(() => {
+    if (!fit.ready) return undefined; // wait for the first measure: the page size is not known yet
     let ignore = false;
     const query = Object.fromEntries(new URLSearchParams(queryKey).entries());
-    query.limit = PAGE_SIZE;
+    query.limit = fit.size;
 
     setLoading(true);
     fetchCourses(query)
@@ -127,7 +131,7 @@ export default function CoursesPage() {
     return () => {
       ignore = true;
     };
-  }, [queryKey, reloadTick]);
+  }, [queryKey, reloadTick, fit.ready, fit.size]);
 
   // The whole catalogue's size (Y in "Showing X of Y"), refreshed after a save, import or delete.
   useEffect(() => {
@@ -209,15 +213,15 @@ export default function CoursesPage() {
   // ---- table: the whole row opens the pop-up (DataTable makes it focusable, Enter opens, and adds the chevron)
   const columns = [
     { key: 'code', header: 'Code', width: '160px', render: (c) => <span className="ot-mono m06-code">{c.code}</span> },
-    { key: 'name', header: 'Name', width: '45%', render: (c) => <span className="m06-cell-name">{c.name}</span> },
+    { key: 'name', header: 'Name', width: '45%', render: (c) => <span className="m06-cell-name" title={c.name}>{c.name}</span> },
     { key: 'major', header: 'Major', width: '20%', render: majorsText },
     { key: 'semester', header: 'Semester', render: semestersText },
   ];
 
   const anyFilter = FILTER_IDS.some((id) => values[id].length > 0);
   const catalogueEmpty = !anyFilter && search === '' && total === 0;
-  // "Showing 12 of 76 courses" only while a search / filter narrows the list; else just "76 courses"
-  const showing = catalogueTotal == null ? '' : total === catalogueTotal ? `${catalogueTotal} course${catalogueTotal === 1 ? '' : 's'}` : `Showing ${total} of ${catalogueTotal} course${catalogueTotal === 1 ? '' : 's'}`;
+  // the footer already says "Showing 1–20 of 76"; only a narrowed list adds the one thing it does not: the catalogue's size
+  const narrowed = catalogueTotal != null && total !== catalogueTotal ? `Filtered from ${catalogueTotal} courses` : '';
 
   return (
     <>
@@ -253,9 +257,7 @@ export default function CoursesPage() {
               </button>
             )}
           </div>
-          <span className="m06-showing" aria-live="polite">
-            {loading ? 'Loading…' : showing}
-          </span>
+          {narrowed && !loading && <span className="m06-showing">{narrowed}</span>}
         </div>
 
         {loadError && (
@@ -267,12 +269,9 @@ export default function CoursesPage() {
           </Alert>
         )}
 
-        {loading && items.length === 0 ? (
-          <Spinner />
-        ) : (
-          <>
-            <div className="m06-table">
-            <DataTable
+        <div className="m06-table ot-fit" ref={fit.ref}>
+          <DataTable
+              loading={loading && items.length === 0}
               caption="Courses"
               columns={columns}
               rows={items}
@@ -300,10 +299,10 @@ export default function CoursesPage() {
                 )
               }
             />
-            </div>
-            <Pagination page={page} total={total} pageSize={PAGE_SIZE} onChange={(p) => update({ page: p })} />
-          </>
-        )}
+        </div>
+        <div className="ot-fit-foot">
+          <Pagination inline page={page} total={total} pageSize={fit.size} onChange={(p) => update({ page: p })} label="Course catalogue pages" />
+        </div>
       </div>
 
       <CourseDetailsModal
