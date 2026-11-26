@@ -10,7 +10,8 @@ const ToastContext = createContext(null);
  *   toast("Advisor added. Email sent.");            // success
  *   toast("Could not save term", { tone: "danger" });
  *   toast("Opened read-only", { id: "schedule-view-only" }); // optional id: ignored while one with that id shows
- * Messages are past tense and short. Auto-dismiss after 4 s.
+ * Optional: { action: { label: "Undo", onClick } } adds a text button that runs onClick and closes the toast; { duration: 8000 } (ms)
+ * keeps it longer. Messages are past tense and short. Auto-dismiss after 4 s.
  * Blocking errors inside a form should be an <Alert>, not a toast.
  */
 export function ToastProvider({ children, duration = 4000 }) {
@@ -30,14 +31,14 @@ export function ToastProvider({ children, duration = 4000 }) {
 
   const show = useCallback(
     // key (optional, the `id` option): a second toast with the same key is ignored while the first one shows
-    (message, { tone = "success", icon, id: key } = {}) => {
+    (message, { tone = "success", icon, id: key, action, duration: own } = {}) => {
       if (key) {
         if (shown.current.has(key)) return null;
         shown.current.add(key);
       }
       const id = nextId.current++;
-      setToasts((list) => [...list, { id, key, message, tone, icon }]);
-      setTimeout(() => dismiss(id), duration);
+      setToasts((list) => [...list, { id, key, message, tone, icon, action }]);
+      setTimeout(() => dismiss(id), own ?? duration);
       return id;
     },
     [dismiss, duration]
@@ -50,7 +51,7 @@ export function ToastProvider({ children, duration = 4000 }) {
       {children}
       <div className="ot-toasts" aria-live="polite">
         {toasts.map((t) => (
-          <Toast key={t.id} message={t.message} tone={t.tone} icon={t.icon} onClose={() => dismiss(t.id)} />
+          <Toast key={t.id} message={t.message} tone={t.tone} icon={t.icon} action={t.action} onClose={() => dismiss(t.id)} />
         ))}
       </div>
     </ToastContext.Provider>
@@ -63,11 +64,23 @@ export function useToast() {
   return ctx;
 }
 
-export default function Toast({ message, tone = "success", icon, onClose }) {
+export default function Toast({ message, tone = "success", icon, action, onClose }) {
   return (
     <div className={`ot-toast${tone === "danger" ? " ot-toast--danger" : ""}`} role="status">
       <Icon name={icon ?? (tone === "danger" ? "alert" : "checkCircle")} size={17} />
       <span>{message}</span>
+      {action && (
+        <button
+          type="button"
+          className="ot-toast__action"
+          onClick={() => {
+            action.onClick?.();
+            onClose?.();
+          }}
+        >
+          {action.label}
+        </button>
+      )}
       {onClose && <IconButton icon="x" label="Dismiss" onClick={onClose} />}
     </div>
   );

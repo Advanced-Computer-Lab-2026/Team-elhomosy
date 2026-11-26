@@ -32,6 +32,7 @@ export { default as Spinner } from "./Spinner";
 
 export { default as DataTable, NameCell } from "./DataTable";
 export { default as Pagination } from "./Pagination";
+export { default as useFitRows } from "./useFitRows";
 
 export { default as PageHeader } from "./PageHeader";
 export { default as BackLink, useBackHref, useSavedParent } from "./BackLink";
@@ -40,6 +41,7 @@ export { default as Sidebar } from "./Sidebar";
 export { default as AppShell } from "./AppShell";
 
 export { default as Modal, ConfirmDialog } from "./Modal";
+export { default as Tooltip } from "./Tooltip";
 export { default as Drawer } from "./Drawer";
 export { default as Toast, ToastProvider, useToast } from "./Toast";
 export { default as FileDropzone } from "./FileDropzone";
