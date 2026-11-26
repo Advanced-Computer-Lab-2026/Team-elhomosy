@@ -8,6 +8,15 @@
   gap: var(--space-4);
 }
 
+/* Loading, error, "No schedule assigned yet" / "not uploaded yet" / "advisor updating": like the normal state, ONE card
+   down to the bottom of the page (no grey gap underneath), its content centred vertically */
+.m09-fillcard.ot-card {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
 /* ---------- ONE card, down to the bottom of the page (no grey gap underneath): the week | a faint vertical
    hairline (as on Academic history / Preferences) | the side column (registered courses, the advising note) ---------- */
 .m09-weekcard.ot-card {
@@ -56,16 +65,24 @@
   color: var(--muted);
 }
 /* This page only (the shared .ot-sched and WeekGrid are unchanged): a narrower day column, a little less padding
-   in the blocks, and no course name on the blocks (code, LEC/TUT/LAB and room stay; the full name is still in each
-   block's tooltip and aria-label, and print shows it again). !important beats the name's inline display. */
-.m09-weekcard .ot-sched {
+   in the blocks, and (req 31) the course name on ONE line under the code, cut with an ellipsis; the full name is in
+   each block's tooltip and aria-label. !important beats the name's inline 2-line clamp. The same on the paper sheet. */
+.m09-weekcard .ot-sched,
+.m09-paper .ot-sched {
   grid-template-columns: 64px repeat(5, minmax(0, 1fr));
 }
-.m09-weekcard .ot-sched__block {
+.m09-weekcard .ot-sched__block,
+.m09-paper .ot-sched__block {
   padding: 5px 7px;
+  min-width: 0;
 }
-.m09-weekcard .ot-sched__name {
-  display: none !important;
+.m09-weekcard .ot-sched__name,
+.m09-paper .ot-sched__name {
+  display: block !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* like the advisor's .m05-sd-grid: the grid scrolls inside the card on narrow screens, never the page */
 .m09-weekcard__grid {
@@ -74,6 +91,92 @@
 @media (max-width: 760px) {
   .m09-weekcard__grid .ot-sched {
     min-width: 640px;
+  }
+}
+
+/* ---------- Req 49: the paper sheet for Print and Download PDF (built by MySchedulePage, appended to <body>):
+   a small header + a copy of the week grid, nothing else. Every block looks plain: no selected-course dashed
+   border, no hover ring, no "Change pending" line. ---------- */
+.m09-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+.m09-paper,
+.m09-paper * {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.m09-paper__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.m09-paper__who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m09-paper__name {
+  font: 700 16px var(--font-sans);
+}
+.m09-paper__title,
+.m09-paper__meta {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+}
+.m09-paper .ot-sched__block {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.m09-paper .ot-sched__note {
+  display: none !important;
+}
+/* the "Day off" stripes as a tiled gradient (html2canvas cannot draw repeating-linear-gradient); same look */
+.m09-paper .ot-sched__off {
+  background: linear-gradient(135deg, var(--surface) 25%, var(--surface-alt) 25%, var(--surface-alt) 50%, var(--surface) 50%, var(--surface) 75%, var(--surface-alt) 75%);
+  background-size: 22.6px 22.6px;
+}
+.m09-paper .ot-sched__cell,
+.m09-paper .ot-sched__block {
+  break-inside: avoid;
+}
+/* on screen the sheet only exists for a moment, for the PDF: A4-landscape wide, hidden, out of the way */
+@media screen {
+  body > .m09-paper {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1120px;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: -1;
+  }
+}
+/* printing: only the sheet, full page width, on ONE A4 landscape page (a named page, so other pages' prints are unchanged) */
+@page m09-sheet {
+  size: A4 landscape;
+  margin: 10mm;
+}
+@media print {
+  body.m09-printing {
+    background: var(--surface) !important;
+  }
+  body.m09-printing > *:not(.m09-paper) {
+    display: none !important;
+  }
+  body.m09-printing > .m09-paper {
+    page: m09-sheet;
+    width: 100%;
+    break-inside: avoid;
   }
 }
 

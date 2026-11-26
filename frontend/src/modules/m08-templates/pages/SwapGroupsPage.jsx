@@ -165,6 +165,9 @@ export default function SwapGroupsPage() {
   const openRequest = requests?.items.find((r) => r.status === 'Open');
   const pastRequests = requests?.items.filter((r) => r.status !== 'Open') ?? [];
   const canChoose = !closed && !openRequest;
+  // Find a group is browse-only while a request is open or after the deadline: no checkboxes, no "Swap to", no send bar
+  const browseOnly = !canChoose;
+  const inMyRequest = new Set((openRequest?.desiredGroups ?? []).map((g) => g.studyGroup));
   const chosenGroups = groups.filter((g) => chosen.has(g._id));
   const wantsMine = new Set((available ?? []).map((a) => a.fromGroup.studyGroup)); // groups with a two-way matching request
 
@@ -190,7 +193,8 @@ export default function SwapGroupsPage() {
       },
       { replace: true }
     );
-  const counts = { find: groups.length, requests: available?.length ?? 0, mine: requests?.items.length ?? 0 };
+  // After the deadline Find a group lists no groups, so its tab has no count
+  const counts = { find: closed ? null : groups.length, requests: available?.length ?? 0, mine: requests?.items.length ?? 0 };
 
   const toggle = (id) =>
     setChosen((cur) => {
@@ -262,12 +266,12 @@ export default function SwapGroupsPage() {
     setActionError('');
   };
 
-  // The swap deadline, on the tabs row: "Swaps close 15 Dec 2026 · 20 days left" (or "Swaps closed …")
+  // The swap deadline, on the tabs row: "Swaps close 15 Dec 2026 · 20 days left" (or, muted, "Swaps closed on 15 Dec 2026")
   const deadline = data?.term.swapDeadline;
   const left = deadline ? daysLeft(deadline) : null;
   const deadlineFact = deadline ? (
     <p className={`m08-close${closed ? ' is-closed' : left <= 3 ? ' is-soon' : ''}`} title={formatDeadline(deadline)}>
-      {closed ? 'Swaps closed' : 'Swaps close'} <b>{formatDate(deadline)}</b>
+      {closed ? 'Swaps closed on' : 'Swaps close'} <b>{formatDate(deadline)}</b>
       {!closed && (
         <>
           {' · '}
@@ -277,15 +281,40 @@ export default function SwapGroupsPage() {
     </p>
   ) : null;
 
+  // Req 35: my current group and complete current week, read-only, first in the row (alone after the deadline)
+  const myGroupCard = current ? (
+    <li className="m08-grp m08-grp--mine" aria-label={`Your current group ${current.studyGroup}`}>
+      <div className="m08-grp__head">
+        <span className="m08-grp__who">
+          <span className="m08-grp__label">Your current group</span>
+          <span className="m08-grp__name">{current.studyGroup}</span>
+        </span>
+        <span className="m08-grp__fixed">Can't be edited</span>
+      </div>
+      <SwapWeekThumb sessions={currentSummary.sessions} toneOf={toneOf} label={`Your week · ${current.studyGroup}`} />
+      <div className="m08-grp__foot">
+        <span className="m08-x-muted">{factsLine(currentSummary)}</span>
+        <button type="button" className="m08-link" onClick={() => showWeek(`Your group · ${current.studyGroup}`, currentSummary)}>
+          See full schedule
+        </button>
+      </div>
+    </li>
+  ) : null;
+
   return (
     <div className="m08-swap">
       <PageHeader title="Swap groups" />
 
       {error && <Alert tone="danger" title="Could not load the groups">{error}</Alert>}
-      {!data && !error && <Spinner />}
+      {!data && !error && (
+        <div className="m08-x m08-x--center">
+          <Spinner />
+        </div>
+      )}
 
+      {/* not in a group: the card fills the page down to the bottom, the message centred in it */}
       {data && !current && (
-        <div className="m08-x">
+        <div className="m08-x m08-x--center">
           <EmptyState
             icon="users"
             title="You're not in a study group yet"
@@ -296,12 +325,8 @@ export default function SwapGroupsPage() {
 
       {current && (
         <>
-          {closed && (
-            <Alert tone="warning" title="The swap deadline has passed">
-              You can still compare the groups, but you can no longer send or take a swap request.
-            </Alert>
-          )}
-
+          {/* After the deadline the closed state shows on the tabs row ("Swaps closed on …", every tab) and in the
+              notice bar on Find a group; no separate banner */}
           <div className="m08-x">
             <div className="m08-tabrow">
             <div className="m08-x-tabs" role="tablist" aria-label="Swap groups">
@@ -316,7 +341,8 @@ export default function SwapGroupsPage() {
                   className="m08-x-tabs__tab"
                   onClick={() => setTab(t.value)}
                 >
-                  {t.label} <span className="m08-x-tabs__count">({counts[t.value]})</span>
+                  {t.label}
+                  {counts[t.value] != null && <span className="m08-x-tabs__count"> ({counts[t.value]})</span>}
                 </button>
               ))}
             </div>
@@ -326,22 +352,55 @@ export default function SwapGroupsPage() {
             {/* ---------- Find a group (reqs 34-35) ---------- */}
             {tab === 'find' && (
               <section id="m08-panel-find" role="tabpanel" aria-labelledby="m08-tab-find" className="m08-find">
+                {/* Browse-only notice: after the deadline "Swaps closed on …"; with an open request, that request and
+                    View request (-> My requests) / Withdraw (the same confirm dialog and API as My requests) */}
+                {closed ? (
+                  <div className="m08-notice" role="status">
+                    <span className="m08-notice__text">
+                      <Icon name="lock" size={16} className="m08-notice__icon" />
+                      <span>
+                        Swaps closed on <strong>{deadline ? formatDate(deadline) : 'the deadline'}</strong>
+                      </span>
+                    </span>
+                  </div>
+                ) : (
+                  openRequest && (
+                    <div className="m08-notice" role="status">
+                      <span className="m08-notice__text">
+                        <Icon name="clock" size={16} className="m08-notice__icon" />
+                        <span>
+                          You have an open request:{' '}
+                          <strong>
+                            {openRequest.currentGroup.studyGroup} <span aria-hidden="true">→</span> {groupsText(openRequest.desiredGroups, ' or ')}
+                          </strong>
+                          <span className="m08-x-muted"> · Waiting for a match</span>
+                        </span>
+                      </span>
+                      <span className="m08-notice__actions">
+                        <Button size="sm" variant="secondary" onClick={() => setTab('mine')}>
+                          View request
+                        </Button>
+                        {openRequest.canWithdraw !== false && (
+                          <Button size="sm" variant="secondary" onClick={() => setToWithdraw(openRequest)}>
+                            Withdraw
+                          </Button>
+                        )}
+                      </span>
+                    </div>
+                  )
+                )}
+
+                {/* after the deadline: only my own group, no other groups to compare, count or sort */}
+                {closed ? (
+                  <ul className="m08-grps">{myGroupCard}</ul>
+                ) : (
+                <>
                 <div className="m08-find__head">
                   <div className="m08-find__titles">
                     <p className="m08-find__count">
                       {groups.length === 1 ? '1 group' : `${groups.length} groups`} with exactly your {plural(courses.length, 'course')}
                     </p>
-                    {openRequest ? (
-                      <p className="m08-x-muted">
-                        You have an open request. Withdraw it in{' '}
-                        <button type="button" className="m08-link m08-link--inline" onClick={() => setTab('mine')}>
-                          My requests
-                        </button>{' '}
-                        to choose other groups; you can have only one at a time.
-                      </p>
-                    ) : (
-                      !closed && <p className="m08-x-muted">Your week is on the left. Tick every group you'd accept; one request can name several.</p>
-                    )}
+                    {!browseOnly && <p className="m08-x-muted">Your week is on the left. Tick every group you'd accept; one request can name several.</p>}
                   </div>
                   {groups.length > 1 && <SortMenu value={sort} onChange={setSort} />}
                 </div>
@@ -350,40 +409,30 @@ export default function SwapGroupsPage() {
                   <p className="m08-x-muted">No other group has exactly your courses this term, so there is no group to swap into.</p>
                 ) : (
                   <ul className="m08-grps">
-                    {/* Req 35: my current group and complete current week, read-only, first in the row */}
-                    <li className="m08-grp m08-grp--mine" aria-label={`Your current group ${current.studyGroup}`}>
-                      <div className="m08-grp__head">
-                        <span className="m08-grp__who">
-                          <span className="m08-grp__label">Your current group</span>
-                          <span className="m08-grp__name">{current.studyGroup}</span>
-                        </span>
-                        <span className="m08-grp__fixed">Can't be edited</span>
-                      </div>
-                      <SwapWeekThumb sessions={currentSummary.sessions} toneOf={toneOf} label={`Your week · ${current.studyGroup}`} />
-                      <div className="m08-grp__foot">
-                        <span className="m08-x-muted">{factsLine(currentSummary)}</span>
-                        <button type="button" className="m08-link" onClick={() => showWeek(`Your group · ${current.studyGroup}`, currentSummary)}>
-                          See full schedule
-                        </button>
-                      </div>
-                    </li>
+                    {myGroupCard}
                     {groups.map((g) => {
-                      const isChosen = chosen.has(g._id);
+                      const isChosen = canChoose && chosen.has(g._id);
                       return (
                         <li key={g._id} className={`m08-grp${isChosen ? ' is-chosen' : ''}`}>
                           <div className="m08-grp__head">
-                            <span className="m08-grp__who">
-                              <span className="m08-grp__label">Swap to</span>
-                              <span className="m08-grp__name">{g.studyGroup}</span>
-                            </span>
+                            {browseOnly ? (
+                              // browse-only: just the group code (+ "In your request"), the same height as with "Swap to"
+                              <span className="m08-grp__who m08-grp__who--bare">
+                                <span className="m08-grp__nameline">
+                                  <span className="m08-grp__name">{g.studyGroup}</span>
+                                  {inMyRequest.has(g.studyGroup) && <span className="m08-grp__inreq">In your request</span>}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="m08-grp__who">
+                                <span className="m08-grp__label">Swap to</span>
+                                <span className="m08-grp__name">{g.studyGroup}</span>
+                              </span>
+                            )}
                             {wantsMine.has(g.studyGroup) && <span className="m08-grp__match">Matches your request</span>}
-                            <Checkbox
-                              checked={isChosen}
-                              disabled={!canChoose}
-                              onChange={() => toggle(g._id)}
-                              aria-label={`Accept group ${g.studyGroup}`}
-                              title={canChoose ? undefined : closed ? 'The swap deadline has passed' : 'Withdraw your open request to choose again'}
-                            />
+                            {!browseOnly && (
+                              <Checkbox checked={isChosen} onChange={() => toggle(g._id)} aria-label={`Accept group ${g.studyGroup}`} />
+                            )}
                           </div>
                           <SwapWeekThumb sessions={g.summary.sessions} toneOf={toneOf} label={`Week of group ${g.studyGroup}`} />
                           <div className="m08-grp__foot">
@@ -396,6 +445,9 @@ export default function SwapGroupsPage() {
                       );
                     })}
                   </ul>
+                )}
+
+                </>
                 )}
 
                 {/* Req 35: send the request for the ticked groups */}

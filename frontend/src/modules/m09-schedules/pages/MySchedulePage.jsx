@@ -132,16 +132,80 @@ export default function MySchedulePage() {
     );
   const select = (courseId) => setParam('course', courseId);
 
-  if (loading) return <Spinner />;
+  // Req 49: Print and Download PDF use the same "paper" sheet: a small header (student name, "Weekly schedule",
+  // term · group) and a copy of the week grid, nothing else (no Registered courses, notes or buttons).
+  const paperLine = [
+    schedule?.term ? `${schedule.term.season} ${schedule.term.academicYear}` : null,
+    user?.student?.studyGroup ? `Group ${user.student.studyGroup}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const buildPaper = useCallback(() => {
+    const grid = document.querySelector('.m09-weekcard__grid .ot-sched');
+    if (!grid) return null;
+    const el = (tag, className, text) => {
+      const node = document.createElement(tag);
+      node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    };
+    const paper = el('div', 'm09-paper');
+    const head = el('div', 'm09-paper__head');
+    const who = el('div', 'm09-paper__who');
+    who.append(el('span', 'm09-paper__name', user?.fullName), el('span', 'm09-paper__title', 'Weekly schedule'));
+    head.append(who);
+    if (paperLine) head.append(el('span', 'm09-paper__meta', paperLine));
+    paper.append(head, grid.cloneNode(true));
+    return paper;
+  }, [user, paperLine]);
+
+  // Print (the button or Ctrl/Cmd+P): show only the paper sheet while the print dialog is open
+  useEffect(() => {
+    if (!schedule) return undefined;
+    let paper = null;
+    const before = () => {
+      if (paper) return; // beforeprint can fire twice; keep ONE sheet
+      paper = buildPaper();
+      if (!paper) return;
+      document.body.appendChild(paper);
+      document.body.classList.add('m09-printing');
+    };
+    const after = () => {
+      paper?.remove();
+      paper = null;
+      document.body.classList.remove('m09-printing');
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+      after();
+    };
+  }, [schedule, buildPaper]);
+
+  // Loading / error: the same page frame, one card down to the bottom of the page with its content centred
+  if (loading) {
+    return (
+      <div className="m09-myweek">
+        <PageHeader title="Weekly schedule" />
+        <Card className="m09-fillcard">
+          <Spinner />
+        </Card>
+      </div>
+    );
+  }
   if (error) {
     return (
-      <>
+      <div className="m09-myweek">
         <PageHeader title="Weekly schedule" />
-        <Alert tone="danger" title="Could not load your schedule">
-          {error}
-        </Alert>
+        <Card className="m09-fillcard">
+          <Alert tone="danger" title="Could not load your schedule">
+            {error}
+          </Alert>
+        </Card>
         {calendarModal}
-      </>
+      </div>
     );
   }
 
@@ -150,7 +214,8 @@ export default function MySchedulePage() {
     return (
       <div className="m09-myweek">
         <PageHeader title="Weekly schedule" />
-        <Card>
+        {/* no schedule / advisor updating: the card fills the page down to the bottom, the message centred in it */}
+        <Card className="m09-fillcard">
           <EmptyState
             icon="calendar"
             title={empty.title}
@@ -229,30 +294,45 @@ export default function MySchedulePage() {
   const handlePrint = () => window.print();
 
   const handleDownloadPdf = async () => {
+    // The same paper sheet as Print, laid out off-screen (hidden; html2canvas makes its own copy visible), then
+    // drawn onto ONE A4 landscape page, as wide as the margins allow
+    const paper = buildPaper();
+    if (!paper) {
+      toast('The PDF could not be created: the schedule is not on the page.', { tone: 'danger' });
+      return;
+    }
+    paper.dataset.pdf = 'true';
+    document.body.appendChild(paper);
     try {
-      const { default: html2canvas } = await import('html2canvas');
-      const { jsPDF } = await import('jspdf');
-
-      const element = document.querySelector('.ot-page');
-      if (!element) throw new Error('Schedule element not found');
-
-      // A temporary clone with print styles, without the header buttons and the notification bell
-      const clone = element.cloneNode(true);
-      clone.style.width = '1120px'; // A4 landscape, approximately
-      clone.style.padding = '20px';
-      clone.style.backgroundColor = 'white';
-      const actions = clone.querySelector('.ot-pagehead__actions');
-      if (actions) actions.style.display = 'none';
-      document.body.appendChild(clone);
-
-      const canvas = await html2canvas(clone, { scale: 2, useCORS: true, logging: false });
-      document.body.removeChild(clone);
-
-      const pdf = new jsPDF({ orientation: 'landscape', unit: 'px', format: [canvas.width, canvas.height] });
-      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, canvas.width, canvas.height);
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+      const canvas = await html2canvas(paper, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        onclone: (copy) => {
+          const sheet = copy.querySelector('.m09-paper[data-pdf]');
+          if (!sheet) return;
+          Object.assign(sheet.style, { visibility: 'visible', zIndex: 'auto' });
+          // html2canvas draws each icon as an image, where "currentColor" is lost: give it the real colour
+          sheet.querySelectorAll('svg').forEach((svg) => svg.setAttribute('stroke', copy.defaultView.getComputedStyle(svg).color));
+        },
+      });
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 10;
+      let w = pageW - 2 * margin;
+      let h = (w * canvas.height) / canvas.width;
+      if (h > pageH - 2 * margin) {
+        h = pageH - 2 * margin;
+        w = (h * canvas.width) / canvas.height;
+      }
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pageW - w) / 2, margin, w, h);
       pdf.save(`my-schedule-${new Date().toISOString().split('T')[0]}.pdf`);
     } catch (err) {
       toast(`The PDF could not be created: ${errorMessage(err)}`, { tone: 'danger' });
+    } finally {
+      paper.remove();
     }
   };
 
@@ -323,41 +403,6 @@ export default function MySchedulePage() {
         <RequestChangeModal open={Boolean(picked)} group={picked?.item ?? null} onClose={() => setPicked(null)} onSent={loadSlotChanges} />
       )}
 
-      <style>{`
-        @media print {
-          /* Hide sidebar, navbar, and action buttons */
-          nav, .ot-sidebar, .ot-header, .ot-footer, .ot-pagehead__actions {
-            display: none !important;
-          }
-          .ot-page {
-            padding: 0 !important;
-            margin: 0 !important;
-          }
-          .m09-weekcard__grid {
-            overflow: visible !important;
-          }
-          /* on paper the week takes the full width and the blocks show the course names again */
-          .m09-weekcard {
-            grid-template-columns: 1fr !important;
-          }
-          .m09-weekcard__side {
-            border-left: 0 !important;
-            padding-left: 0 !important;
-          }
-          .m09-myweek .m09-weekcard .ot-sched__name {
-            display: -webkit-box !important;
-          }
-          /* Force background colors to print */
-          .ot-sched__block, .ot-sched__off, .ot-sched__day, .ot-sched__cell, .ot-sched__slot, .m09-courses__row, .m09-courses__swatch, .m09-total, .m09-reqnote {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          @page {
-            size: A4 landscape;
-            margin: 1cm;
-          }
-        }
-      `}</style>
       {calendarModal}
     </div>
   );
