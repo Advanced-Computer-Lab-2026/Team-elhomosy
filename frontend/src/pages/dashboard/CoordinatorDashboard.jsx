@@ -126,40 +126,39 @@ function Timeline({ points }) {
 
 /* ------------------------------------------------------------------ needs your attention */
 
-/** One kind of work: a number, what it is, then how long the oldest has waited or its deadline, and the action. */
+/** One kind of work, the whole row is the link: a count badge, what it is, how long the oldest has waited (or its deadline), an arrow. */
 function Row({ r }) {
   return (
-    <li className={`cd-row${r.age ? ' has-age' : ''}`}>
-      <b className="cd-row__n">{r.n}</b>
-      <span className="cd-row__text" title={r.hint ?? r.sub}>
-        <b>{r.title}</b>
-        {r.sub && <span>{r.sub}</span>}
-      </span>
-      {r.age && (
-        <span className="cd-age">
-          <span className="cd-age__line">
-            <b className={r.age.late ? 'is-late' : ''}>{plural(r.age.days, 'day')}</b>
-            <span>· since {dayMonth(r.age.since)}</span>
-          </span>
-          <span className="cd-age__track">
-            <span className={r.age.late ? 'is-late' : ''} style={{ width: `${Math.max(6, Math.min(100, (r.age.days / 14) * 100))}%` }} />
-          </span>
+    <li className="cd-item">
+      <Link to={r.to} className={`cd-row${r.age ? ' has-age' : ''}`} aria-label={`${r.action}: ${r.title} (${r.n})`}>
+        <b className="cd-row__n">{r.n}</b>
+        <span className="cd-row__text" title={r.hint ?? r.sub}>
+          <b>{r.title}</b>
+          {r.sub && <span>{r.sub}</span>}
         </span>
-      )}
-      {r.due && <span className="cd-due">Due {dayMonth(r.due)}</span>}
-      <Link to={r.to} className="cd-btn">
-        {r.action}
+        {r.age && (
+          <span className="cd-age">
+            <span className="cd-age__line">
+              <b className={r.age.late ? 'is-late' : ''}>{plural(r.age.days, 'day')}</b>
+              <span>· since {dayMonth(r.age.since)}</span>
+            </span>
+            <span className="cd-age__track">
+              <span className={r.age.late ? 'is-late' : ''} style={{ width: `${Math.max(6, Math.min(100, (r.age.days / 14) * 100))}%` }} />
+            </span>
+          </span>
+        )}
+        {r.due && <span className="cd-due">Due {dayMonth(r.due)}</span>}
+        <Icon name="chevRight" size={18} className="cd-row__go" />
       </Link>
     </li>
   );
 }
 
-function Group({ index, title, aside, rows }) {
+function Group({ title, aside, rows }) {
   if (!rows.length) return null;
   return (
     <div className="cd-group">
       <div className="cd-group__head">
-        <span className="cd-group__no">{String(index).padStart(2, '0')}</span>
         <h3>{title}</h3>
         {aside}
       </div>
@@ -207,7 +206,6 @@ export default function CoordinatorDashboard({ user }) {
   const term = current?.term ?? null;
   const advisingDate = current?.advisingDeadline ?? term?.advisingDeadline ?? null;
   const swapDate = current?.swapDeadline ?? term?.swapDeadline ?? null;
-  const advisingOpen = advisingDate ? daysUntil(advisingDate) !== null : false;
 
   // ---- the next automatic reminder still ahead (the server's, or worked out from the reminder days)
   const nextReminder = reminders?.nextReminder ?? null;
@@ -231,7 +229,6 @@ export default function CoordinatorDashboard({ user }) {
   const inReview = statusCount('Ready for Student Review');
   const notStarted = statusCount('Not Started');
   const working = Math.max(0, total - processed - inReview - notStarted);
-  const assignedSum = advisors.reduce((n, a) => n + (a.assignedCount ?? 0), 0);
   const inGroup = Math.max(0, allNormal - noGroup.total);
   const bar = [
     { key: 'done', n: processed, label: 'processed' },
@@ -306,15 +303,6 @@ export default function CoordinatorDashboard({ user }) {
 
   const itemCount = requestRows.length + assignRows.length + followRows.length;
   const hasRight = assignRows.length > 0 || followRows.length > 0;
-  const advisorNote = advisors.length
-    ? `${advisors.length} ${advisors.length === 1 ? 'advisor' : 'advisors'} · about ${Math.round(assignedSum / advisors.length)} students each`
-    : 'No advisors yet';
-  // numbered 01, 02, 03 over the groups that are shown
-  let k = 0;
-  const noDecide = requestRows.length ? ++k : 0;
-  const noAssign = assignRows.length ? ++k : 0;
-  const noFollow = followRows.length ? ++k : 0;
-
   return (
     <div className="cd">
       {/* 1. the band: welcome, term, bell, and the dates as a timeline */}
@@ -324,13 +312,14 @@ export default function CoordinatorDashboard({ user }) {
             <h1>{user?.fullName ? `Welcome, ${user.fullName}` : 'Welcome'}</h1>
             <p className="cd-band__term">
               <b>{term ? `${term.season} ${term.academicYear}` : 'No current term'}</b>
-              {term && <span className={`cd-pill${advisingOpen ? '' : ' is-closed'}`}>{advisingOpen ? 'Advising open' : 'Advising closed'}</span>}
             </p>
           </div>
-          <Link to="/notifications" className="cd-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
-            <Icon name="bell" size={17} />
-            {unread > 0 && <span className="cd-bell__dot" />}
-          </Link>
+          <div className="cd-band__side">
+            <Link to="/notifications" className="cd-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+              <Icon name="bell" size={17} />
+              {unread > 0 && <span className="cd-bell__dot" />}
+            </Link>
+          </div>
         </div>
         <Timeline
           points={[
@@ -355,7 +344,6 @@ export default function CoordinatorDashboard({ user }) {
             <span>
               <strong>{processed}</strong> of {total} advising schedules processed
             </span>
-            <span className="cd-stand__note">{advisorNote}</span>
           </div>
           <span className="cd-bar" role="img" aria-label={bar.map((b) => `${b.n} ${b.label}`).join(', ')}>
             {bar
@@ -384,7 +372,6 @@ export default function CoordinatorDashboard({ user }) {
             <span className="is-teal" style={{ flexGrow: inGroup }} />
             <span className="is-none" style={{ flexGrow: Math.max(0, allNormal - inGroup) }} />
           </span>
-          <span className="cd-stand__note">Schedules come from the group templates</span>
         </section>
       </div>
 
@@ -402,13 +389,13 @@ export default function CoordinatorDashboard({ user }) {
           <div className="cd-attn__cols">
             {requestRows.length > 0 && (
               <div className="cd-attn__col">
-                <Group index={noDecide} title="Decide" aside={<span className="cd-chip is-purple">{plural(openRequests, 'open request')}</span>} rows={requestRows} />
+                <Group title="Decide" aside={<span className="cd-chip is-purple">{plural(openRequests, 'open request')}</span>} rows={requestRows} />
               </div>
             )}
             {hasRight && (
               <div className="cd-attn__col">
-                <Group index={noAssign} title="Assign" aside={<span className="cd-chip is-purple">{plural(assignTotal, 'student')}</span>} rows={assignRows} />
-                <Group index={noFollow} title="Follow up" rows={followRows} />
+                <Group title="Assign" aside={<span className="cd-chip is-purple">{plural(assignTotal, 'student')}</span>} rows={assignRows} />
+                <Group title="Follow up" rows={followRows} />
               </div>
             )}
           </div>
