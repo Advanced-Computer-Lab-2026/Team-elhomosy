@@ -61,36 +61,59 @@
 .m08-find__titles { display: flex; flex-direction: column; gap: 3px; }
 .m08-find__count { margin: 0; font: 600 16px var(--font-sans); color: var(--text); }
 
-/* the groups: my current group first, then the groups I can swap to, as equal columns (3 per row) */
+/* the groups I can swap to, as equal columns (3 per row) */
 .m08-grps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .m08-grp { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px; border-radius: var(--radius-list); box-shadow: inset 3px 0 0 transparent; transition: background-color .15s ease, box-shadow .15s ease; }
 .m08-grp:hover { background: color-mix(in srgb, var(--surface-alt) 60%, var(--surface)); }
 .m08-grp.is-chosen { background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); box-shadow: inset 3px 0 0 var(--primary); }
-.m08-grp--mine, .m08-grp--mine:hover { background: var(--surface-alt); }
-.m08-grp--mine .m08-thumb__cell:not(.is-busy) { background: var(--surface); }
-.m08-grp--mine .m08-thumb__off { background: repeating-linear-gradient(135deg, var(--border) 0 1px, var(--surface) 1px 6px); }
 .m08-grp__who { display: flex; flex-direction: column; gap: 2px; }
 .m08-grp__label { font: 400 12.5px var(--font-sans); color: var(--muted); }
-.m08-grp--mine .m08-grp__label { font-weight: 600; color: var(--nav-active-text); }
-.m08-grp__fixed { align-self: flex-end; font: 400 12px var(--font-sans); color: var(--muted); }
 .m08-grps .m08-thumb__cell, .m08-grps .m08-thumb__off { height: 26px; }
 .m08-grps .m08-thumb__cell.is-busy { font-size: 11px; }
 .m08-grp__head { display: flex; align-items: flex-start; gap: 10px; }
 .m08-grp__name { font: 600 20px var(--font-sans); letter-spacing: -.01em; color: var(--text); }
 .m08-grp__match { font: 600 12px var(--font-sans); color: var(--primary); }
 .m08-grp__head > :last-child { margin-left: auto; }
-/* browse-only (open request / deadline passed): no "Swap to" and no checkbox, so the code keeps its place on the left,
-   bottom-aligned in the same height as "Your current group" + code, so the small weeks still line up */
-.m08-grp__head > .m08-grp__who:last-child { margin-left: 0; }
-.m08-grp__who--bare::before { content: '\00a0'; font: 400 12.5px var(--font-sans); } /* an empty line where "Swap to" was */
-.m08-grp__nameline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.m08-grp__inreq { font: 600 12px var(--font-sans); color: var(--primary); white-space: nowrap; } /* small teal text, no pill */
+/* Find a group, req 35: "Your group: 7DMET1 · Sun, Tue, Wed off · 3 days on campus · See my schedule", one slim line */
+.m08-mygroup { margin: 0; font: 400 14px var(--font-sans); color: var(--text); }
+.m08-mygroup strong { font-weight: 600; }
 
-/* Find a group: the browse-only notice at the top of the tab (soft fill, no side stripe) */
-.m08-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: 12px 16px; border-radius: var(--radius-list); background: var(--surface-alt); font: 400 14px var(--font-sans); color: var(--text); }
-.m08-notice__text { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.m08-notice__icon { flex: none; color: var(--primary); }
-.m08-notice__actions { display: flex; flex: none; gap: var(--space-2); }
+/* Find a group with an open request / after the deadline: one centred message in the card (shared EmptyState) */
+.m08-find--message { justify-content: center; }
+.m08-findmsg__lines { display: flex; flex-direction: column; gap: 6px; max-width: 600px; }
+.m08-findmsg__req { font-size: 14px; color: var(--text); }
+.m08-findmsg__req strong { font-weight: 600; }
+/* the open request drawn as a route: [Your group 7DMET1] ┈┈→ [Wants 7DMET3] (or [Wants 7DMET2]) */
+.m08-route { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 6px 0 2px; }
+.m08-route__group { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: 92px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface); font: 600 17px var(--font-sans); letter-spacing: -.01em; color: var(--text); }
+.m08-route__group.is-to { border-color: var(--primary); background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface)); color: var(--primary); }
+.m08-route__label { font: 500 11px var(--font-sans); letter-spacing: 0; color: var(--muted); }
+.m08-route__line { position: relative; display: inline-flex; align-items: center; width: 72px; color: var(--primary); }
+.m08-route__line::before { content: ''; flex: 1; height: 0; border-top: 2px dotted var(--primary); opacity: .6; }
+.m08-route__line svg { flex: none; margin-left: -2px; }
+/* a small travelling dot along the line while the request waits */
+.m08-route__line::after { content: ''; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--primary); animation: m08-travel 2.4s ease-in-out infinite; }
+.m08-route__targets { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.m08-route__or { font: 400 12.5px var(--font-sans); color: var(--muted); }
+/* "● Waiting for a match · Sent 26 Nov 2026": the dot pulses softly */
+.m08-findmsg__status { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 500 14px var(--font-sans); color: var(--text); }
+.m08-pulse { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.m08-pulse::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--primary); animation: m08-pulse 1.8s ease-out infinite; }
+@keyframes m08-pulse { from { transform: scale(1); opacity: .5; } to { transform: scale(2.8); opacity: 0; } }
+@keyframes m08-travel { 0% { transform: translateX(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(58px); opacity: 0; } }
+
+/* Withdraw on Find a group: the message fades out, then the groups come in one after another */
+.m08-find.is-leaving .ot-empty { animation: m08-fade-out .22s ease forwards; }
+.m08-find.is-entering > * { animation: m08-rise .35s ease both; }
+.m08-find.is-entering .m08-grp { animation: m08-rise .4s ease both; animation-delay: calc(80ms + var(--m08-i, 0) * 70ms); }
+@keyframes m08-fade-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes m08-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .m08-route__line::after, .m08-pulse::after { animation: none; display: none; }
+  .m08-find.is-leaving .ot-empty, .m08-find.is-entering > *, .m08-find.is-entering .m08-grp { animation: none; }
+}
+
+.m08-findmsg__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
 .m08-grp__foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px var(--space-3); }
 
 .m08-sort { position: relative; }

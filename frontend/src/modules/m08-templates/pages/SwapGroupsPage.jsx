@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, Icon, Modal, PageHeader, Spinner, useToast } from '../../../components/ui';
 import { useDismiss } from '../../../hooks';
@@ -13,12 +13,13 @@ import '../swap-groups.css';
 /**
  * Swap groups (Module 8, normal students, reqs 34-39), in the house style of Academic history / My extra hours.
  *  Header   "Swap groups" (the bell only). The swap deadline sits on the tabs row: "Swaps close 15 Dec 2026 · 20 days left".
- *  Find a group shows my current group FIRST, read-only (req 35: filled in from the processed schedule), as a complete
- *           week in the same grid as the groups I can swap to, so the weeks compare side by side with no empty space.
+ *  Find a group: a slim "Your group: 7DMET1 · … · See my schedule" line (req 35: filled in from the processed schedule,
+ *           can't be edited; the confirm pop-up repeats it), then ONLY the groups I can move to. With an open request,
+ *           or after the deadline, a centred message instead (View request / Withdraw, or View requests).
  *  Tabs     (?tab=find|requests|mine; default: My requests while I have an open request, else Find a group; old links
  *           with ?tab=open land on Requests for my group when there is a match, else on My requests)
  *   - Find a group (req 34): the groups with exactly my courses, each with its complete week, sortable. Req 35: tick
- *     every group I'd accept and send ONE request (one open request at a time; ticking is off while one is open).
+ *     every group I'd accept and send ONE request (one open request at a time; the groups are hidden while one is open).
  *   - Requests for my group (reqs 36-37): open requests that want my group and come from a group I asked for. Their
  *     current group, complete schedule and the groups they'd accept, never who they are. "Take group" exchanges both
  *     students' groups and every slot; if someone else was faster it says so and nothing changes.
@@ -134,6 +135,7 @@ export default function SwapGroupsPage() {
   const [gone, setGone] = useState({}); // request id -> why taking it failed ("no longer available")
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [findMotion, setFindMotion] = useState(null); // 'leaving' | 'entering' | null: the Withdraw transition
 
   const load = useCallback(
     () =>
@@ -165,9 +167,6 @@ export default function SwapGroupsPage() {
   const openRequest = requests?.items.find((r) => r.status === 'Open');
   const pastRequests = requests?.items.filter((r) => r.status !== 'Open') ?? [];
   const canChoose = !closed && !openRequest;
-  // Find a group is browse-only while a request is open or after the deadline: no checkboxes, no "Swap to", no send bar
-  const browseOnly = !canChoose;
-  const inMyRequest = new Set((openRequest?.desiredGroups ?? []).map((g) => g.studyGroup));
   const chosenGroups = groups.filter((g) => chosen.has(g._id));
   const wantsMine = new Set((available ?? []).map((a) => a.fromGroup.studyGroup)); // groups with a two-way matching request
 
@@ -193,8 +192,8 @@ export default function SwapGroupsPage() {
       },
       { replace: true }
     );
-  // After the deadline Find a group lists no groups, so its tab has no count
-  const counts = { find: closed ? null : groups.length, requests: available?.length ?? 0, mine: requests?.items.length ?? 0 };
+  // With an open request or after the deadline Find a group lists no groups (only a message), so its tab has no count
+  const counts = { find: canChoose ? groups.length : null, requests: available?.length ?? 0, mine: requests?.items.length ?? 0 };
 
   const toggle = (id) =>
     setChosen((cur) => {
@@ -234,7 +233,16 @@ export default function SwapGroupsPage() {
       await withdrawSwapRequest(toWithdraw._id);
       toast('Swap request withdrawn');
       setToWithdraw(null);
+      // On Find a group: the message fades out, then the groups come in one after another (swap-groups.css)
+      if (tab === 'find') {
+        setFindMotion('leaving');
+        await new Promise((r) => setTimeout(r, 220));
+      }
       await load();
+      if (tab === 'find') {
+        setFindMotion('entering');
+        setTimeout(() => setFindMotion(null), 900);
+      }
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -281,24 +289,86 @@ export default function SwapGroupsPage() {
     </p>
   ) : null;
 
-  // Req 35: my current group and complete current week, read-only, first in the row (alone after the deadline)
-  const myGroupCard = current ? (
-    <li className="m08-grp m08-grp--mine" aria-label={`Your current group ${current.studyGroup}`}>
-      <div className="m08-grp__head">
-        <span className="m08-grp__who">
-          <span className="m08-grp__label">Your current group</span>
-          <span className="m08-grp__name">{current.studyGroup}</span>
+  // Req 35: my current group is filled in automatically and can't be edited: one slim line above the groups, with my
+  // week in the full-week pop-up
+  const myGroupLine = current ? (
+    <p className="m08-mygroup">
+      <span className="m08-x-muted">Your group:</span> <strong>{current.studyGroup}</strong>
+      <span className="m08-x-muted">
+        {' · '}
+        {dayOffLine(currentSummary)} · {plural(DAYS.length - currentSummary.daysOff.length, 'day')} on campus ·{' '}
+      </span>
+      <button type="button" className="m08-link m08-link--inline" onClick={() => showWeek(`Your group · ${current.studyGroup}`, currentSummary)}>
+        See my schedule
+      </button>
+    </p>
+  ) : null;
+
+  // Find a group while a request is open, or after the deadline: one centred message instead of the groups
+  const findMessage = closed ? (
+    <EmptyState
+      icon="lock"
+      title={`Swaps closed on ${deadline ? formatDate(deadline) : 'the deadline'}`}
+      description="You can still see your past requests in My requests."
+      action={
+        <div className="m08-findmsg__actions">
+          <Button variant="secondary" onClick={() => setTab('mine')}>
+            View requests
+          </Button>
+        </div>
+      }
+    />
+  ) : openRequest ? (
+    <EmptyState
+      icon="clock"
+      title="You already have a swap request"
+      description={
+        <span className="m08-findmsg__lines">
+          {/* the request drawn as a route: my group ┈┈→ the group(s) I asked for */}
+          <span
+            className="m08-route"
+            role="img"
+            aria-label={`From ${openRequest.currentGroup.studyGroup} to ${groupsText(openRequest.desiredGroups, ' or ')}`}
+          >
+            <span className="m08-route__group">
+              <span className="m08-route__label">Your group</span>
+              {openRequest.currentGroup.studyGroup}
+            </span>
+            <span className="m08-route__line" aria-hidden="true">
+              <Icon name="arrowRight" size={16} />
+            </span>
+            <span className="m08-route__targets">
+              {openRequest.desiredGroups.map((g, i) => (
+                <Fragment key={g.studyGroup}>
+                  {i > 0 && <span className="m08-route__or">or</span>}
+                  <span className="m08-route__group is-to">
+                    <span className="m08-route__label">Wants</span>
+                    {g.studyGroup}
+                  </span>
+                </Fragment>
+              ))}
+            </span>
+          </span>
+          <span className="m08-findmsg__status">
+            <span className="m08-pulse" aria-hidden="true" />
+            Waiting for a match · Sent {formatDate(openRequest.submittedAt)}
+          </span>
+          <span>You can only have one request at a time. To pick different groups, withdraw this one first.</span>
         </span>
-        <span className="m08-grp__fixed">Can't be edited</span>
-      </div>
-      <SwapWeekThumb sessions={currentSummary.sessions} toneOf={toneOf} label={`Your week · ${current.studyGroup}`} />
-      <div className="m08-grp__foot">
-        <span className="m08-x-muted">{factsLine(currentSummary)}</span>
-        <button type="button" className="m08-link" onClick={() => showWeek(`Your group · ${current.studyGroup}`, currentSummary)}>
-          See full schedule
-        </button>
-      </div>
-    </li>
+      }
+      action={
+        <div className="m08-findmsg__actions">
+          <Button variant="secondary" onClick={() => setTab('mine')}>
+            View request
+          </Button>
+          {openRequest.canWithdraw !== false && (
+            <Button variant="secondary" onClick={() => setToWithdraw(openRequest)}>
+              Withdraw
+            </Button>
+          )}
+        </div>
+      }
+    />
   ) : null;
 
   return (
@@ -351,56 +421,22 @@ export default function SwapGroupsPage() {
 
             {/* ---------- Find a group (reqs 34-35) ---------- */}
             {tab === 'find' && (
-              <section id="m08-panel-find" role="tabpanel" aria-labelledby="m08-tab-find" className="m08-find">
-                {/* Browse-only notice: after the deadline "Swaps closed on …"; with an open request, that request and
-                    View request (-> My requests) / Withdraw (the same confirm dialog and API as My requests) */}
-                {closed ? (
-                  <div className="m08-notice" role="status">
-                    <span className="m08-notice__text">
-                      <Icon name="lock" size={16} className="m08-notice__icon" />
-                      <span>
-                        Swaps closed on <strong>{deadline ? formatDate(deadline) : 'the deadline'}</strong>
-                      </span>
-                    </span>
-                  </div>
-                ) : (
-                  openRequest && (
-                    <div className="m08-notice" role="status">
-                      <span className="m08-notice__text">
-                        <Icon name="clock" size={16} className="m08-notice__icon" />
-                        <span>
-                          You have an open request:{' '}
-                          <strong>
-                            {openRequest.currentGroup.studyGroup} <span aria-hidden="true">→</span> {groupsText(openRequest.desiredGroups, ' or ')}
-                          </strong>
-                          <span className="m08-x-muted"> · Waiting for a match</span>
-                        </span>
-                      </span>
-                      <span className="m08-notice__actions">
-                        <Button size="sm" variant="secondary" onClick={() => setTab('mine')}>
-                          View request
-                        </Button>
-                        {openRequest.canWithdraw !== false && (
-                          <Button size="sm" variant="secondary" onClick={() => setToWithdraw(openRequest)}>
-                            Withdraw
-                          </Button>
-                        )}
-                      </span>
-                    </div>
-                  )
-                )}
-
-                {/* after the deadline: only my own group, no other groups to compare, count or sort */}
-                {closed ? (
-                  <ul className="m08-grps">{myGroupCard}</ul>
-                ) : (
+              <section
+                id="m08-panel-find"
+                role="tabpanel"
+                aria-labelledby="m08-tab-find"
+                className={`m08-find${findMessage ? ' m08-find--message' : ''}${findMotion ? ` is-${findMotion}` : ''}`}
+              >
+                {/* An open request, or the deadline passed: only the centred message (no groups, sort or send bar) */}
+                {findMessage ?? (
                 <>
+                {myGroupLine}
                 <div className="m08-find__head">
                   <div className="m08-find__titles">
                     <p className="m08-find__count">
                       {groups.length === 1 ? '1 group' : `${groups.length} groups`} with exactly your {plural(courses.length, 'course')}
                     </p>
-                    {!browseOnly && <p className="m08-x-muted">Your week is on the left. Tick every group you'd accept; one request can name several.</p>}
+                    <p className="m08-x-muted">Tick every group you'd accept; one request can name several.</p>
                   </div>
                   {groups.length > 1 && <SortMenu value={sort} onChange={setSort} />}
                 </div>
@@ -409,30 +445,17 @@ export default function SwapGroupsPage() {
                   <p className="m08-x-muted">No other group has exactly your courses this term, so there is no group to swap into.</p>
                 ) : (
                   <ul className="m08-grps">
-                    {myGroupCard}
-                    {groups.map((g) => {
-                      const isChosen = canChoose && chosen.has(g._id);
+                    {groups.map((g, i) => {
+                      const isChosen = chosen.has(g._id);
                       return (
-                        <li key={g._id} className={`m08-grp${isChosen ? ' is-chosen' : ''}`}>
+                        <li key={g._id} className={`m08-grp${isChosen ? ' is-chosen' : ''}`} style={{ '--m08-i': i }}>
                           <div className="m08-grp__head">
-                            {browseOnly ? (
-                              // browse-only: just the group code (+ "In your request"), the same height as with "Swap to"
-                              <span className="m08-grp__who m08-grp__who--bare">
-                                <span className="m08-grp__nameline">
-                                  <span className="m08-grp__name">{g.studyGroup}</span>
-                                  {inMyRequest.has(g.studyGroup) && <span className="m08-grp__inreq">In your request</span>}
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="m08-grp__who">
-                                <span className="m08-grp__label">Swap to</span>
-                                <span className="m08-grp__name">{g.studyGroup}</span>
-                              </span>
-                            )}
+                            <span className="m08-grp__who">
+                              <span className="m08-grp__label">Swap to</span>
+                              <span className="m08-grp__name">{g.studyGroup}</span>
+                            </span>
                             {wantsMine.has(g.studyGroup) && <span className="m08-grp__match">Matches your request</span>}
-                            {!browseOnly && (
-                              <Checkbox checked={isChosen} onChange={() => toggle(g._id)} aria-label={`Accept group ${g.studyGroup}`} />
-                            )}
+                            <Checkbox checked={isChosen} onChange={() => toggle(g._id)} aria-label={`Accept group ${g.studyGroup}`} />
                           </div>
                           <SwapWeekThumb sessions={g.summary.sessions} toneOf={toneOf} label={`Week of group ${g.studyGroup}`} />
                           <div className="m08-grp__foot">
@@ -447,11 +470,8 @@ export default function SwapGroupsPage() {
                   </ul>
                 )}
 
-                </>
-                )}
-
                 {/* Req 35: send the request for the ticked groups */}
-                {canChoose && groups.length > 0 && (
+                {groups.length > 0 && (
                   <div className="m08-sendbar" role="region" aria-label="Your selection">
                     {chosenGroups.length ? (
                       <span>
@@ -471,6 +491,8 @@ export default function SwapGroupsPage() {
                       </Button>
                     </div>
                   </div>
+                )}
+                </>
                 )}
               </section>
             )}
@@ -577,10 +599,12 @@ export default function SwapGroupsPage() {
 
       <ConfirmDialog open={confirmSend} onClose={closeDialogs} onConfirm={send} loading={busy} tone="primary" title="Send swap request?" confirmLabel="Send request">
         <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
+          {/* req 35: the current group is filled in automatically and can't be changed */}
           <span>
-            Move from <strong>{current?.studyGroup}</strong> to <strong>{groupsText(chosenGroups, ' or ')}</strong>. Anyone in those groups who
-            wants yours can complete the swap.
+            From <strong>{current?.studyGroup}</strong> <span className="m08-x-muted">(your current group, can't be changed)</span>{' '}
+            <span aria-hidden="true">→</span> to <strong>{groupsText(chosenGroups)}</strong>
           </span>
+          <span className="m08-x-muted">Anyone in those groups who wants yours can complete the swap.</span>
           {actionError && <Alert tone="danger">{actionError}</Alert>}
         </div>
       </ConfirmDialog>
