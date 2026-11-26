@@ -166,11 +166,11 @@ export default function StudentsPage() {
     // every action: same size and min-width so they line up in one column; only the variant differs
     const el =
       a.kind === 'assign-advisor' ? (
-        <Button size="sm" variant="primary" className="m04-action" onClick={() => setAssigning(s)}>
+        <Button size="sm" variant="secondary" className="m04-action" onClick={() => setAssigning(s)}>
           {a.label}
         </Button>
       ) : (
-        <Button size="sm" variant={a.primary ? 'primary' : 'secondary'} className="m04-action" as={Link} to={a.to} state={fromHere}>
+        <Button size="sm" variant="secondary" className="m04-action" as={Link} to={a.to} state={fromHere}>
           {a.label}
         </Button>
       );

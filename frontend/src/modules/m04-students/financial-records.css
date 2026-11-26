@@ -11,8 +11,13 @@
 .m04-fin-date.is-set { border-style: solid; border-color: var(--primary); background: var(--accent-soft); color: var(--nav-active-text); }
 .m04-fin-date input { border: none; background: transparent; font: 400 13px var(--font-sans); color: inherit; outline: none; }
 
-.m04-fin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); /* a wider record panel, so its facts read clearly */ gap: var(--space-4); align-items: start; }
-.m04-fin__list .ot-table td { white-space: normal; }
+.m04-fin { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; } /* one table from edge to edge */
+.m04-fin .ot-table td { white-space: normal; vertical-align: middle; }
+.m04-fin-ref { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.m04-fin-ref__what { color: var(--muted); }
+.m04-fin-tools .ot-seg__item { white-space: nowrap; }
+/* the record's pop-up body */
+.m04-fin-details { display: flex; flex-direction: column; gap: var(--space-3); }
 .m04-fin-nowrap { white-space: nowrap; }
 .m04-fin__list { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 
@@ -33,11 +38,6 @@
 .m04-fin-timeline li.is-last .m04-fin-timeline__dot { background: var(--primary); border-color: var(--primary); }
 .m04-fin-timeline__when { margin-left: 8px; color: var(--muted); }
 .m04-fin-timeline__note { display: block; margin-top: 2px; color: var(--muted); }
-
-@media (max-width: 1100px) {
-  .m04-fin { grid-template-columns: minmax(0, 1fr); }
-  .m04-fin-panel { position: static; order: -1; }
-}
 
 /* the refund / cancellation reason under its History step: a quiet callout with a status-coloured edge */
 .m04-fin-timeline__reason { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding: 8px 12px; border-left: 3px solid var(--primary); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--surface-alt); font: 400 13px/1.45 var(--font-sans); color: var(--text); }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import {
-  PageHeader, Card, CardHeader, DataTable, Pagination, Badge, Button, SegmentedControl, EmptyState, Alert,
+  PageHeader, Card, CardHeader, DataTable, Pagination, Badge, Button, Tabs, EmptyState, Alert,
 } from '../../../components/ui';
 import WalletBalanceCard from '../components/WalletBalanceCard';
 import WaitingPaymentNotice from '../components/WaitingPaymentNotice';
@@ -171,7 +171,7 @@ export default function WalletPage() {
             icon="file"
             action={
               wallet.items.length > 0 && (
-                <SegmentedControl label="Show transactions" options={views} value={view} onChange={changeView} />
+                <Tabs label="Show transactions" tabs={views.map((v) => ({ id: v.value, label: v.label }))} value={view} onChange={changeView} />
               )
             }
           />

@@ -493,3 +493,13 @@
 .m04-advisor { font: 400 14px var(--font-sans); color: var(--text); }
 .m04-advisor.is-none { color: var(--warning); font-weight: 600; }
 .m04-advisor.is-muted { color: var(--muted); font-size: 13px; }
+
+/* Students list: the same row spacing and button size as the Advising students table (white buttons, one width) */
+.m04-students-table .ot-table th { padding: 14px var(--space-5); }
+.m04-students-table .ot-table td { padding: 16px var(--space-5); }
+.m04-students-table .ot-namecell { gap: var(--space-4); }
+.m04-students-table .m04-action { width: 150px; min-width: 0; }
+@media (max-width: 1240px) {
+  .m04-students-table .ot-table th, .m04-students-table .ot-table td { padding-left: var(--space-2); padding-right: var(--space-2); }
+  .m04-students-table .m04-action { width: 112px; }
+}
