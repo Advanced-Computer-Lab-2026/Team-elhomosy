@@ -1,7 +1,7 @@
 /* FilterMenu.jsx: the Filters button, its dropdown (collapsible sections) and the active-filter chips. */
 
 .ot-fbtn-wrap { position: relative; display: inline-flex; flex: none; }
-.ot-fbtn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: 600 13px var(--font-sans); color: var(--text); cursor: pointer; }
+.ot-fbtn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font: 600 13px var(--font-sans); color: var(--text); cursor: pointer; }
 .ot-fbtn:hover { border-color: var(--border-strong); }
 .ot-fbtn.is-on, .ot-fbtn[aria-expanded="true"] { border-color: var(--primary); color: var(--primary); }
 .ot-fbtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

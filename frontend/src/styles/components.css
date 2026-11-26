@@ -230,6 +230,10 @@
 .ot-modal__title { margin: 0; font: 700 18px var(--font-sans); }
 .ot-modal__desc { font: 400 12px var(--font-sans); color: var(--muted); }
 .ot-modal__foot { display: flex; justify-content: flex-end; gap: 8px; }
+/* Dialog and drawer footers: squarer buttons, and Close / Cancel is an outlined button (the main action is the green one) */
+.ot-modal__foot .ot-btn, .ot-drawer__foot .ot-btn { border-radius: var(--radius-sm); }
+.ot-modal__foot .ot-btn--ghost, .ot-drawer__foot .ot-btn--ghost { border-color: var(--border); background: var(--surface); }
+.ot-modal__foot .ot-btn--ghost:hover, .ot-drawer__foot .ot-btn--ghost:hover { background: var(--surface-alt); }
 .ot-drawerwrap { justify-content: flex-end; align-items: stretch; padding: 0; }
 .ot-drawer { width: 100%; max-width: 520px; height: 100%; background: var(--surface); padding: 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow-drawer); }
 .ot-drawer__body { flex: 1; display: flex; flex-direction: column; gap: 14px; overflow: auto; }

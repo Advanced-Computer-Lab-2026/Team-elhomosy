@@ -9,7 +9,7 @@ import useOverlay from "./useOverlay";
 /**
  * Centred dialog for short tasks (CSV import) and confirmations.
  * Longer forms (more than ~4 fields) go in a <Drawer>.
- * Closes on Escape, backdrop click and the x.
+ * Closes on Escape, backdrop click and the x (the x is shown only when there is no footer: a footer already has Close / Cancel).
  */
 // className (optional): an extra class on the dialog panel, for a page's own layout of it.
 export default function Modal({ open, onClose, title, description, icon, req, footer, width, className, children }) {
@@ -41,7 +41,8 @@ export default function Modal({ open, onClose, title, description, icon, req, fo
             {description && <div className="ot-modal__desc">{description}</div>}
           </div>
           {req && <ReqChip req={req} />}
-          <IconButton icon="x" label="Close" onClick={onClose} />
+          {/* with a footer (Close / Cancel) the x would be a second way to do the same thing, so it is left out */}
+          {!footer && <IconButton icon="x" label="Close" onClick={onClose} />}
         </div>
         {children}
         {footer && <div className="ot-modal__foot">{footer}</div>}

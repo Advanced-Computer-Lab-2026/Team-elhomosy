@@ -78,8 +78,6 @@ export const NAV_BY_ROLE = {
     extraHours,
     { id: "graduation-plans", label: "Graduation plans", icon: "grad", to: "/graduation-plans", count: total("/academic/graduation-plans", { status: "Submitted" }) }, // reqs 110-113
     { id: "exit-exams", label: "Exit exams", icon: "file", to: "/exit-exams", count: total("/academic/exit-exams", { status: "Pending" }) }, // reqs 108-109
-    section("Advising scheduling"), // one page: a one-item section shows as a top-level link (like Probation warnings)
-    advisingScheduling,
     section("Normal scheduling"), // in the order the work is done
     { id: "templates", label: "Templates", icon: "grid", to: "/templates" }, // 1. one timetable per study group (reqs 28-29)
     { id: "student-groups", label: "Study groups", icon: "users", to: "/student-groups" }, // 2. put students into groups (req 30)

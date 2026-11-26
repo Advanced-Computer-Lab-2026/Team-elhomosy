@@ -17,7 +17,8 @@
 .ot-triage__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-5) var(--space-4) var(--space-3); }
 .ot-triage__title { margin: 0; font: 700 18px var(--font-sans); color: var(--text); letter-spacing: -.01em; }
 .ot-triage__tools { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4) var(--space-3); border-bottom: 1px solid var(--border); }
-.ot-triage__tools .ot-search { height: 40px; min-height: 40px; max-height: 40px; box-shadow: none; border-radius: var(--radius-control); }
+.ot-triage__tools .ot-search { height: 40px; min-height: 40px; max-height: 40px; box-shadow: none; border-radius: var(--radius-pill); }
+.ot-triage__tools .ot-fbtn { border-radius: var(--radius-pill); } /* same pill shape as the search bar and filters on the other pages */
 .ot-triage__searchrow { display: flex; align-items: center; gap: var(--space-2); }
 .ot-triage__searchrow .ot-search { flex: 1 1 auto; }
 .ot-triage__tools .ot-filterbar { gap: 6px; }
@@ -176,8 +177,15 @@ button.ot-tri-option:focus-visible { outline: 2px solid var(--primary); outline-
 .ot-rh__head.is-open { padding-bottom: 0; border-bottom: none; }
 .ot-rh__top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .ot-rh__name { margin: 0; font: 700 19px/1.2 var(--font-sans); letter-spacing: -0.01em; color: var(--text); }
-.ot-rh__profile { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font: 600 13px var(--font-sans); color: var(--primary); text-decoration: none; white-space: nowrap; }
-.ot-rh__profile:hover { text-decoration: underline; }
+/* The student's name opens the profile: on hover it turns teal, gets an underline and an arrow slides out beside it */
+.ot-rh__link { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; border-radius: var(--radius-sm); cursor: pointer; }
+.ot-rh__link-text { background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat; padding-bottom: 1px; transition: background-size .2s ease, color .15s ease; }
+.ot-rh__link svg { flex: none; opacity: 0; transform: translateX(-6px); color: var(--primary); transition: opacity .15s ease, transform .2s ease; }
+.ot-rh__link:hover, .ot-rh__link:focus-visible { color: var(--primary); }
+.ot-rh__link:hover .ot-rh__link-text, .ot-rh__link:focus-visible .ot-rh__link-text { background-size: 100% 2px; }
+.ot-rh__link:hover svg, .ot-rh__link:focus-visible svg { opacity: 1; transform: none; }
+.ot-rh__link:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.ot-rh__status { margin-left: auto; display: inline-flex; align-items: center; } /* the status sits at the right edge, opposite the name */
 .ot-rh__meta { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
 .ot-rh__note { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--text); }
 .ot-rh__note svg { flex: none; margin-top: 3px; color: var(--muted); }
