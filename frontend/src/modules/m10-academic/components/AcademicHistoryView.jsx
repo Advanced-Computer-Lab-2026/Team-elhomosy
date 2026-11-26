@@ -12,7 +12,10 @@ import MandatoryCandidates from "./MandatoryCandidates";
  * Tabs: Transcript (one term at a time, with its totals and the year's PDF; this is the former Completed + Transcript
  * pair, they showed the same grades) · Current · Remaining · Mandatory candidates (req 61). The graduation plan and the
  * exit exam are not here: they are buttons on the student's page, with their own pages.
- * onLoaded (optional, should be stable, e.g. a useState setter) receives the loaded history.
+ * onLoaded (optional, should be stable, e.g. a useState setter) receives the loaded history, then the whole record
+ * from useStudentRecord ({ history, transcripts, sections, current, … }) as a second argument.
+ * Without `staff` (the student's own page, studentId="me") the tabs are Transcript, Current, Remaining.
+ * remainingPageSize (optional): rows per page on the Remaining tab (RemainingCourses' default, 9, when left out).
  * The open tab is kept in the URL (?tab=transcript|current|remaining|mandatory) and the selected term in ?selected=.
  */
 
@@ -42,12 +45,12 @@ function CurrentCourses({ current }) {
   );
 }
 
-export default function AcademicHistoryView({ studentId, staff = false, onLoaded }) {
+export default function AcademicHistoryView({ studentId, staff = false, onLoaded, remainingPageSize }) {
   const record = useStudentRecord(studentId);
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
-    if (record.history) onLoaded?.(record.history);
+    if (record.history) onLoaded?.(record.history, record);
   }, [record.history, onLoaded]);
 
   const setParam = (key, value, fallback) =>
@@ -106,7 +109,7 @@ export default function AcademicHistoryView({ studentId, staff = false, onLoaded
           />
         )}
         {tab === "current" && <CurrentCourses current={current} />}
-        {tab === "remaining" && <RemainingCourses remaining={history.remaining} />}
+        {tab === "remaining" && <RemainingCourses remaining={history.remaining} pageSize={remainingPageSize} />}
         {staff && tab === "mandatory" && <MandatoryCandidates studentId={studentId} />}
       </div>
     </div>

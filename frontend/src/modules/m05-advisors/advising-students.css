@@ -318,7 +318,4 @@ strong.m05-as-adv {
 .m05-as-action {
   width: auto;
 }
-/* the status column is centred: its badge stack too */
-.m05-as-status {
-  align-items: center;
-}
+/* the status column is left-aligned like the other text columns (its badge stack too: see .m05-as-status above) */

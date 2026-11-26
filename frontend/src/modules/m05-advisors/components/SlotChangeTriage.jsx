@@ -20,6 +20,7 @@ import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import StudentWeekGrid from '../../m09-schedules/components/StudentWeekGrid';
 import { decideSlotChange, fetchSlotChangeAlternatives, fetchSlotChangeRequest } from '../api';
+import { invalidateAdvisingData } from '../journey/queue';
 import { formatDate, groupShort, majorLabel, slotStatusLabel, slotTypeLabel } from '../utils';
 
 const NOTE_MAX = 500;
@@ -204,6 +205,7 @@ export default function SlotChangeTriage({ id, onDecided }) {
         replacementGroupId: confirm === 'approve' ? selectedId : undefined,
         responseNote: note.trim(),
       });
+      invalidateAdvisingData(); // the work queue changes with a decision
       toast(confirm === 'approve' ? `Approved: ${r.course.code} moved from ${short(current)} to ${short(selected)}.` : 'Request rejected.');
       setConfirm(null);
       onDecided?.();

@@ -9,14 +9,15 @@ import CourseGroupsRow from './CourseGroupsRow';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { WeekSummary, weekBlocks } from '../../m08-templates/components/GroupsStep';
 import '../../m08-templates/template-editor.css';
-import { JourneyFooter, LockedNotice, useEditGuard } from '../../m05-advisors/journey/JourneyParts';
+import { JourneyFooter, LockedNotice, SavedStatus, useEditGuard } from '../../m05-advisors/journey/JourneyParts';
 import '../assign-groups.css';
 
 /**
  * MODULE 7, reqs 75-78: step 2 "Assign groups" of an advising student's schedule
  * (/advising-students/:id/schedule/groups; the header and stepper come from the journey, ScheduleJourney).
  *   layout    the template editor's Groups step (m08: GroupsStep's WeekGrid / WeekSummary / m08-ed-* styles): left
- *             "Courses", one course open at a time (CourseGroupsRow: radio lists, "n other … can't be used ›", Remove);
+ *             "Courses", one course open at a time (CourseGroupsRow: each group a toggle, click again to deselect;
+ *             full or clashing groups disabled with their reason, so no clash can be made here);
  *             right "<Name>'s week" + "n courses · h credit hours · no clashes", the group picked last dashed
  *   footer    Back (Choose courses) · Saved · Save draft · Next: review
  * Marking ready (req 80) is the next step's action. A schedule that is no longer a draft shows ONE alert and
@@ -45,6 +46,7 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
   const navigate = useNavigate();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState(null); // hover / focus preview of a group in the week (display only; nothing is saved)
   const [saveError, setSaveError] = useState('');
   // Req 74: save the draft as it is (it records what is still missing), then back to the student
   const saveDraft = async () => {
@@ -157,6 +159,8 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
                   key={e.course._id}
                   scheduleId={schedule._id}
                   entry={e}
+                  entries={entries}
+                  onPreview={(p) => setPreview(p ? { ...p, color: entries.indexOf(e) % 5 } : null)}
                   open={openCourse === e.course._id}
                   readOnly={!isDraft}
                   onToggle={() => setOpenCourse((c) => (c === e.course._id ? null : e.course._id))}
@@ -170,9 +174,17 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
           <div className="m08-ed-week">
             <div className="m08-ed-week__head">
               <h2 className="m08-ed-h2">{`${firstName}'s week`}</h2>
-              <WeekSummary ed={{ fullRows: entries, creditHours, clashes }} />
+              <WeekSummary ed={{ fullRows: entries, creditHours, clashes: preview?.state === 'swap' ? [...clashes, { type: 'clash' }] : clashes }} />{/* a previewed clashing group counts while it is shown */}
             </div>
-            <WeekGrid sessions={weekBlocks(weekSessions)} compact twoLine rowHeight={64} highlightKeys={picked ? [picked] : undefined} />
+            <WeekGrid
+              sessions={weekBlocks(weekSessions).map((x) => (preview?.dimKey && x.groupKey === preview.dimKey ? { ...x, className: 'm07-ag-dim' } : preview?.hlKey && x.groupKey === preview.hlKey ? { ...x, className: 'm07-ag-hl' } : x))}
+              ghosts={preview?.ghost?.map((x) => ({ ...x, state: preview.state })) ?? []}
+              stackClashes
+              compact
+              twoLine
+              rowHeight={64}
+              highlightKeys={picked ? [picked] : undefined}
+            />
             <p className="m08-ed-muted">The dashed block is the group you just picked. It updates as you choose.</p>
           </div>
         </div>
@@ -183,10 +195,7 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
           {saveError}
         </Alert>
       )}
-      <JourneyFooter back={links[0]}>
-        {isDraft && schedule.updatedAt && (
-          <span className="m06-cc-saved">{`Saved ${new Date(schedule.updatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}</span>
-        )}
+      <JourneyFooter back={links[0]} status={<SavedStatus at={schedule.updatedAt} saving={saving} />}>
         {isDraft && (
           <Button variant="secondary" loading={saving} onClick={saveDraft}>
             Save draft

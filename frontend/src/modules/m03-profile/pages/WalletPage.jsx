@@ -149,8 +149,9 @@ export default function WalletPage() {
   return (
     <>
       {header}
-      {/* One card: the balance summary on top, a line, then the transaction history */}
-      <Card style={{ padding: 'var(--space-5) var(--space-6)', gap: 'var(--space-5)' }}>
+      {/* One card: the balance summary on top, a line, then the transaction history. It fills the content area down to
+          the bottom of the page (flex: 1 0 auto in the shell's column), like the other pages. */}
+      <Card style={{ flex: '1 0 auto', padding: 'var(--space-5) var(--space-6)', gap: 'var(--space-5)' }}>
         <WalletBalanceCard
           loading={walletLoading}
           balance={wallet.balance}

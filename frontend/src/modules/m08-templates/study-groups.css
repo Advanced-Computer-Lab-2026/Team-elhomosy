@@ -22,6 +22,8 @@
 
 /* ---------- left ---------- */
 .m08-sg-side {
+  display: flex;
+  flex-direction: column;
   border-right: 1px solid var(--border);
   padding: var(--space-5) var(--space-4);
   min-width: 0;
@@ -30,6 +32,7 @@
   display: none;
 }
 .m08-sg-list {
+  flex: 1; /* fills the panel, so the count line below sits at its bottom */
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -116,7 +119,7 @@
   color: var(--success);
 }
 .m08-sg-side__foot {
-  margin: 0;
+  margin: auto 0 0;
   padding: var(--space-4) var(--space-3) 0;
   border-top: 1px solid var(--border);
   font: 400 14px var(--font-sans);
@@ -219,6 +222,9 @@
 }
 .m08-sg-table .ot-table th {
   background: none;
+}
+.m08-sg-table tr.is-target td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary); /* the student this page was opened on */
 }
 .m08-sg-table tr.is-picked td {
   background: var(--surface-alt);

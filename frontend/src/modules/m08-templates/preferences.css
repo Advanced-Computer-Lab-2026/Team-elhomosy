@@ -21,14 +21,17 @@
 .pf-sheet--closed .pf-right { padding-left: 0; }
 .pf-sheet--closed .pf-week { padding: 36px 0 40px; border-top: 0; }
 
-/* ---- "I would like" */
-.pf-compose { display: flex; flex-direction: column; gap: 22px; padding-left: 22px; border-left: 4px solid var(--primary); }
-.pf-compose h2 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
+/* ---- "Add a preference": one row of the six req 57 types (named as in the advisor's view), the picker, the preview */
+.pf-compose { display: flex; flex-direction: column; gap: 18px; }
+.pf-compose h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 
-.pf-options { display: flex; flex-direction: column; margin-top: -8px; }
-.pf-options__row { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: var(--space-3); padding: 6px 0; border-bottom: 1px solid var(--border); }
-.pf-options__label { font-size: 13px; font-weight: 600; color: var(--primary); }
-.pf-options__list { display: flex; flex-wrap: wrap; gap: 2px; }
+/* three labelled rows (Days / Times / Groups), one selection across them; hairlines between the rows */
+.pf-types { display: flex; flex-direction: column; margin-top: -6px; }
+.pf-types__row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: var(--space-3); padding: 6px 0; border-bottom: 1px solid var(--border); }
+.pf-types__label { font-size: 13px; font-weight: 600; color: var(--primary); }
+.pf-types__list { display: flex; flex-wrap: wrap; gap: 2px; }
+/* the Day / From / To dropdowns (InlinePicker, as on Schedule templates): the same 40px height as there */
+.pf-picker .m08-pick { height: 40px; }
 .pf-option {
   border: 0; background: transparent; cursor: pointer;
   padding: 8px 14px; border-radius: var(--radius-sm);
@@ -39,10 +42,16 @@
 .pf-option[aria-checked="true"] { background: var(--accent-soft); color: var(--nav-active-text); font-weight: 600; }
 .pf-option:focus-visible, .pf-day:focus-visible, .pf-inline:focus-visible, .pf-rail__value button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-/* the line that continues the sentence */
-.pf-cont { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; }
-.pf-cont--line { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: var(--space-2); }
-.pf-cont__word { font-size: 20px; font-weight: 500; color: var(--muted); }
+/* the picker under the types. Its layers (none chosen / days / time range / group) share one grid cell, so the area
+   keeps the height of the tallest and nothing jumps when a type is picked; only the active layer is visible. */
+.pf-picker { display: grid; }
+.pf-picker__layer { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); min-width: 0; }
+.pf-picker__layer.is-hidden { visibility: hidden; }
+.pf-picker__hint { align-self: center; margin: 0; font-size: 14px; color: var(--muted); }
+/* a small label over a field: "Day", "From", "To", "Group number" */
+.pf-field { display: flex; flex-direction: column; gap: 4px; }
+.pf-field__label { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.pf-field .pf-inline { font-size: 17px; }
 
 .pf-days { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .pf-day {
@@ -69,8 +78,9 @@
 .pf-inline--number { width: 72px; background-image: none; padding-right: 2px; cursor: text; }
 
 .pf-compose__foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); padding-top: var(--space-1); }
-.pf-sentence { font-size: 14px; color: var(--muted); }
-.pf-sentence strong { font-weight: 500; color: var(--text); }
+/* "Adds Days off — Sunday, Monday", or why it can't be added yet */
+.pf-preview { font-size: 14px; color: var(--muted); }
+.pf-preview strong { font-weight: 600; color: var(--text); }
 
 /* ---- week sketch */
 .pf-week { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-8); border-top: 1px solid var(--border); }
@@ -137,7 +147,6 @@
 /* ---- note + save */
 .pf-note { display: flex; flex-direction: column; gap: var(--space-2); }
 .pf-note label, .pf-note__label { font-size: 14px; font-weight: 600; }
-.pf-note label span { font-weight: 400; color: var(--muted); }
 .pf-note textarea {
   width: 100%; min-height: 96px; resize: vertical;
   padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-control);
@@ -161,13 +170,11 @@
 }
 @media (max-width: 600px) {
   .pf-sheet, .pf-sheet--closed { padding: 0 var(--space-4); border-radius: var(--radius-card); }
-  .pf-compose { padding-left: 14px; }
-  .pf-compose h2 { font-size: 24px; }
-  .pf-options__row { grid-template-columns: 1fr; gap: 2px; }
-  .pf-options__list { margin-left: -14px; }
+  .pf-types__row { grid-template-columns: 1fr; gap: 2px; }
+  .pf-types__list { margin-left: -14px; }
   .pf-days { gap: 6px; }
   .pf-day { width: 44px; height: 50px; font-size: 14px; }
-  .pf-cont__word, .pf-inline { font-size: 17px; }
+  .pf-inline { font-size: 17px; }
   .pf-week__grid { grid-template-columns: 40px repeat(6, minmax(0, 1fr)); }
   .pf-week__cell { height: 22px; }
   .pf-deadline { align-items: flex-start; }

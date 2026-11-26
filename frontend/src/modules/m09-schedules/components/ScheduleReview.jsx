@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Button, Icon } from '../../../components/ui';
+import { Icon } from '../../../components/ui';
 import { DAYS } from '../../../constants/enums';
 import { TYPE_SHORT } from '../../m08-templates/schedule';
 import { formatDateTime } from '../removalRequests';
@@ -8,8 +8,8 @@ import { formatDateTime } from '../removalRequests';
  * MODULE 9 (reqs 79-82): the parts of the advising schedule details page inside its one card.
  *   weekSessions()  the chosen groups for Module 8's WeekGrid, tagged "LEC 1" and marked where they clash
  *   ReviewList      "Before it can be marked ready / processed": the validation issues (79) and the processing
- *                   blockers (81) as YOU CAN FIX and WAITING ON OTHERS, one plain sentence per row with a button
- *                   that goes where it is fixed
+ *                   blockers (81) as YOU CAN FIX and WAITING ON OTHERS, one plain sentence per row; the whole row is
+ *                   the link to where it is fixed (a row with no destination is plain text)
  */
 
 /* ------------------------------------------------------------------ week */
@@ -72,11 +72,24 @@ function plain(issue) {
   return cap(m);
 }
 
-/** Validation issues -> rows. Missing groups of one course become one row ("CSEN 503 has no lecture or tutorial chosen"). */
+/** The course code at the start of an issue's message ("CSEN 503: the course offering is not published" -> "CSEN 503"). */
+const codeOfIssue = (issue) => /^(.+?): /.exec(issue.message)?.[1] ?? null;
+
+/** The codes whose offering is not published (the schedule can't wait on anything the advisor does for them). */
+const unpublishedCodes = (issues) => new Set(issues.filter((i) => i.type === 'unpublished').map(codeOfIssue).filter(Boolean));
+
+/**
+ * Validation issues -> rows. Missing groups of one course become one row ("CSEN 503 has no lecture or tutorial chosen").
+ * Not-published issues are not here (they are a wait, see unpublishedRows), and neither is the missing-groups row of such a course:
+ * it is only a consequence of the same problem. What blocks Ready / Process is NOT decided here (validation is unchanged).
+ */
 function fixRows(issues) {
   const rows = [];
   const missingByCourse = new Map();
+  const unpublished = unpublishedCodes(issues);
   for (const issue of issues) {
+    if (issue.type === 'unpublished') continue;
+    if (issue.type === 'missing_slot' && unpublished.has(codeOfIssue(issue))) continue;
     const missing = issue.type === 'missing_slot' && /^(.+): no (lecture|tutorial|lab) group is chosen$/.exec(issue.message);
     if (missing) {
       const code = missing[1];
@@ -96,48 +109,69 @@ function fixRows(issues) {
   return rows.map((r) => ({ ...r, kind: KIND[r.type]?.label ?? 'Problem', icon: KIND[r.type]?.icon ?? 'alert', fix: KIND[r.type]?.fix ?? 'draft' }));
 }
 
-/** Processing blockers (+ the student's blocking step when it says something else) -> rows. */
-function waitRows(blockers, blockingStep) {
-  const rows = blockers.map((b, i) => ({
-    key: `blocker-${i}`,
-    type: b.type,
-    text: cap(b.message),
-    kind: b.type === 'slot_change' ? 'Waiting · slot-change request' : /not paid/.test(b.message) ? 'Waiting · payment' : 'Waiting · extra-hours approval',
-    icon: 'clock',
-    fix: b.type === 'slot_change' ? 'slotChanges' : 'extraHours',
-  }));
-  // The workflow's blocking step, unless it is about something the page already shows (the draft, groups, the
-  // ready / process steps) or one of the requests above.
-  const covered =
-    /draft|group|ready|process/i.test(blockingStep ?? '') ||
-    (/slot.?change/i.test(blockingStep ?? '') && blockers.some((b) => b.type === 'slot_change')) ||
-    (/extra.?hours|pay/i.test(blockingStep ?? '') && blockers.some((b) => b.type === 'extra_hours'));
-  if (blockingStep && !covered) rows.push({ key: 'blocking-step', type: 'step', text: cap(blockingStep), kind: 'Waiting · next step', icon: 'clock', fix: 'profile' });
-  return rows;
+/** Courses whose offering is not published: a wait for everyone (the administrator publishes it, or the advisor removes the course). */
+function unpublishedRows(issues = []) {
+  return issues
+    .filter((i) => i.type === 'unpublished')
+    .map((i) => ({
+      key: `unpublished-${i.message}`,
+      type: 'unpublished',
+      text: `${codeOfIssue(i) ?? 'This course'} isn't published yet`,
+      kind: 'Waiting for the administrator to publish it, or remove it from the draft',
+      icon: 'clock',
+      fix: 'draft', // Choose courses: the advisor can remove it there
+    }));
 }
 
-function FixButton({ fix, links }) {
+/**
+ * The processing blockers (slot-change request, extra hours) as rows, each in the group of the VIEWER:
+ *   pending slot-change request   the Advisor decides it -> "You can fix" for an advisor, "Waiting on others" for the coordinator
+ *   pending extra-hours request   the Coordinator approves it -> "You can fix" for the coordinator, "Waiting on others" for an advisor
+ *   extra hours approved, unpaid  the student -> "Waiting on others" for everyone
+ * They block PROCESS only, so a draft (the "marked ready" list) shows none. Removal requests are not blockers and are never listed.
+ * Nothing else is a wait: not the workflow's blocking step ("Student is reviewing the schedule", "Advisor must ...").
+ */
+function blockerRows(blockers = [], { isCoordinator, forProcess }) {
+  const fix = [];
+  const wait = [];
+  if (!forProcess) return { fix, wait };
+  blockers.forEach((b, i) => {
+    const slot = b.type === 'slot_change';
+    const pendingApproval = !slot && !/not paid/.test(b.message);
+    const mine = slot ? !isCoordinator : pendingApproval && isCoordinator; // the viewer decides it
+    const row = {
+      key: `blocker-${i}`,
+      type: b.type,
+      text: cap(b.message),
+      icon: 'clock',
+      fix: slot ? 'slotChanges' : 'extraHours',
+      kind: mine
+        ? slot
+          ? 'Slot-change request · your decision'
+          : 'Extra-hours request · your decision'
+        : slot
+        ? 'Waiting · slot-change request'
+        : pendingApproval
+        ? 'Waiting · extra-hours approval'
+        : 'Waiting · payment',
+    };
+    (mine ? fix : wait).push(row);
+  });
+  return { fix, wait };
+}
+
+/** Where a row leads: { to } (the whole row is a link), or { why } (no destination: the row is plain text). */
+function destinationOf(fix, links) {
   const target = {
-    draft: { label: 'Choose courses', to: links.draft },
-    assign: { label: 'Assign groups', to: links.assign },
-    offerings: { label: 'Course offerings', to: null, why: 'Only the admin can publish an offering (Course offerings)' },
-    slotChanges: { label: 'Open request', to: links.slotChanges },
-    extraHours: { label: 'Open request', to: links.extraHours },
-    profile: { label: 'Student profile', to: links.profile },
-    removals: { label: 'Open request', to: links.removals },
+    draft: { to: links.draft },
+    assign: { to: links.assign },
+    offerings: { to: null, why: 'Only the admin can publish an offering (Course offerings)' },
+    slotChanges: { to: links.slotChanges },
+    extraHours: { to: links.extraHours },
+    profile: { to: links.profile },
+    removals: { to: links.removals },
   }[fix];
-  if (!target.to) {
-    return (
-      <Button size="sm" variant="secondary" className="m09-sd-fix" disabled title={target.why}>
-        {target.label}
-      </Button>
-    );
-  }
-  return (
-    <Button size="sm" variant="secondary" className="m09-sd-fix" as={Link} to={target.to}>
-      {target.label}
-    </Button>
-  );
+  return target ?? { to: null };
 }
 
 function Group({ title, tone, rows, links, note, noteFor }) {
@@ -150,19 +184,35 @@ function Group({ title, tone, rows, links, note, noteFor }) {
         <span className={`m09-sd-pill is-${tone}`}>{rows.length}</span>
       </h3>
       <ul className="m09-sd-rows">
-        {rows.map((r, i) => (
-          <li key={r.key} className="m09-sd-row" data-type={r.type}>
-            <span className={`m09-sd-tile is-${tone}`} aria-hidden="true">
-              <Icon name={r.icon} size={18} />
-            </span>
-            <span className="m09-sd-row__text">
-              <strong>{r.text}</strong>
-              <span className="m09-sd-row__kind">{r.kind}</span>
-              {note && i === noteAt && <span className="m09-sd-row__note">{note}</span>}
-            </span>
-            <FixButton fix={r.fix} links={links} />
-          </li>
-        ))}
+        {rows.map((r, i) => {
+          const { to, why } = destinationOf(r.fix, links);
+          const body = (
+            <>
+              <span className={`m09-sd-tile is-${tone}`} aria-hidden="true">
+                <Icon name={r.icon} size={18} />
+              </span>
+              <span className="m09-sd-row__text">
+                <strong>{r.text}</strong>
+                <span className="m09-sd-row__kind">{r.kind}</span>
+                {note && i === noteAt && <span className="m09-sd-row__note">{note}</span>}
+              </span>
+              {to && <Icon name="chevRight" size={16} className="m09-sd-row__chev" />}
+            </>
+          );
+          return (
+            <li key={r.key} data-type={r.type}>
+              {to ? (
+                <Link to={to} className="m09-sd-row is-link">
+                  {body}
+                </Link>
+              ) : (
+                <div className="m09-sd-row" title={why}>
+                  {body}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -172,11 +222,12 @@ function Group({ title, tone, rows, links, note, noteFor }) {
  * "Before it can be marked ready / processed". Hidden by the page once the schedule is processed.
  * links: { draft, assign, slotChanges, extraHours, profile }
  */
-export function ReviewList({ schedule, links, extraWaits = [] }) {
+export function ReviewList({ schedule, links, isCoordinator = false }) {
   const v = schedule.validation;
   const goal = schedule.status === 'draft' ? 'marked ready' : 'processed';
-  const fixes = fixRows(v.issues);
-  const waits = [...waitRows(v.blockers, schedule.student?.workflow?.blockingStep), ...extraWaits];
+  const blockers = blockerRows(v.blockers, { isCoordinator, forProcess: schedule.status !== 'draft' });
+  const fixes = [...fixRows(v.issues), ...blockers.fix];
+  const waits = [...unpublishedRows(v.issues), ...blockers.wait];
   // "Approved extra hours are not counted yet..." only matters next to an hours problem or an extra-hours request
   const note = v.notes?.[0];
   const isHours = (r) => r.type === 'credit_hours' || r.type === 'extra_hours';
@@ -204,7 +255,8 @@ export function ReviewList({ schedule, links, extraWaits = [] }) {
 }
 
 /** How many rows ReviewList shows (for the disabled buttons' "Fix the n items" title). */
-export function reviewCounts(schedule) {
+export function reviewCounts(schedule, isCoordinator = false) {
   const v = schedule.validation;
-  return { fix: fixRows(v.issues).length, wait: waitRows(v.blockers, schedule.student?.workflow?.blockingStep).length };
+  // fix = the validation fixes only (the viewer's own request decisions are not counted: they are not what the buttons ask to fix)
+  return { fix: fixRows(v.issues).length, wait: unpublishedRows(v.issues).length + blockerRows(v.blockers, { isCoordinator, forProcess: schedule.status !== 'draft' }).wait.length };
 }

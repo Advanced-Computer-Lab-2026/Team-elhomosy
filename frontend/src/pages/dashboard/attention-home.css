@@ -1,0 +1,24 @@
+/* SHARED by Admin Home and Advisor Home (AttentionHome.jsx). Everything is the Coordinator Home's (cd-* in coordinator-dashboard.css);
+   only the short vertical timeline under 640px and the calm "nothing is waiting" message are here. Tokens only. */
+
+/* ---------- the timeline: a short vertical list under 640px (dot · name · date) ---------- */
+@media (max-width: 640px) {
+  .cd-tl.cd-tl--stack { display: flex; flex-direction: column; gap: var(--space-2); height: auto; overflow: visible; }
+  .cd-tl--stack .cd-tl__rail, .cd-tl--stack .cd-tl__lit { display: none; }
+  .cd-tl--stack .cd-tl__pt,
+  .cd-tl--stack .cd-tl__pt.is-first,
+  .cd-tl--stack .cd-tl__pt.is-last { position: static; flex-direction: row; align-items: center; gap: var(--space-2); transform: none; white-space: normal; }
+  .cd-tl--stack .cd-tl__dotwrap,
+  .cd-tl--stack .cd-tl__pt.is-first .cd-tl__dotwrap,
+  .cd-tl--stack .cd-tl__pt.is-last .cd-tl__dotwrap { order: -1; width: 20px; align-self: center; place-items: center; }
+  .cd-tl--stack .cd-tl__name { height: auto; }
+  .cd-tl--stack .cd-tl__when { height: auto; margin-left: auto; text-align: right; }
+}
+
+/* ---------- a column with nothing in it ---------- */
+.ah-empty { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; }
+.ah-empty__icon { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--primary); }
+.ah-empty__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ah-empty__text b { font: 700 15px var(--font-sans); color: var(--text); }
+.ah-empty__text span { font: 400 14px var(--font-sans); color: var(--muted); }
+

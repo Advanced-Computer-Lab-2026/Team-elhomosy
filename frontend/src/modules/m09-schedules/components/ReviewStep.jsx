@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Alert, Button, ConfirmDialog, Modal, TextField, useToast } from '../../../components/ui';
+import { Alert, Button, ConfirmDialog, Modal, TextField, Tooltip, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import WeekGrid from '../../m08-templates/components/WeekGrid'; // Module 8's weekly grid (with its optional tag / clashWith)
 import {
@@ -11,9 +11,7 @@ import {
   REOPEN_REASON_MAX,
 } from '../advisingSchedules';
 import { ReviewList, reviewCounts, weekSessions } from './ScheduleReview';
-import { JourneyFooter } from '../../m05-advisors/journey/JourneyParts';
-import { fetchMandatoryCandidates } from '../../m10-academic/api';
-import { fetchExtraHoursRequests } from '../../m08-templates/api';
+import { JourneyFooter, SavedStatus } from '../../m05-advisors/journey/JourneyParts';
 import '../advising-schedules.css';
 
 /**
@@ -37,37 +35,6 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
   const [reasonError, setReasonError] = useState('');
   const [params, setParams] = useSearchParams();
 
-  // Reqs 64, 83: this student's requests still waiting (shown under "Waiting on others"; they don't block on their own)
-  const [requestWaits, setRequestWaits] = useState([]);
-  const sid = journey?.student?.student?.studentId;
-  useEffect(() => {
-    let alive = true;
-    Promise.all([
-      fetchMandatoryCandidates(studentId).catch(() => ({ items: [] })),
-      sid ? fetchExtraHoursRequests(`search=${encodeURIComponent(sid)}&limit=100`).catch(() => ({ items: [] })) : { items: [] },
-    ]).then(([cand, eh]) => {
-      if (!alive) return;
-      const rows = (cand.items ?? [])
-        .filter((c) => c.removal?.status === 'Pending')
-        .map((c) => ({ key: `removal-${c.courseCode}`, type: 'removal', text: `Removal of ${c.courseCode} is waiting for the coordinator`, kind: 'Waiting · removal request', icon: 'clock', fix: 'removals' }));
-      (eh.items ?? [])
-        .filter((r) => String(r.student?._id) === String(studentId) && (r.status === 'pending' || (r.status === 'approved' && !['Paid', 'Deferred to Next Installment'].includes(r.settlementStatus))))
-        .forEach((r) =>
-          rows.push({
-            key: `eh-${r._id}`,
-            type: 'extra_hours_request',
-            text: `${r.reference ?? 'Extra-hours request'} (+${r.totalHours} h) is ${r.status === 'pending' ? 'waiting for the coordinator' : 'approved, waiting for the student to pay'}`,
-            kind: r.status === 'pending' ? 'Waiting · extra-hours approval' : 'Waiting · payment',
-            icon: 'clock',
-            fix: 'extraHours',
-          })
-        );
-      setRequestWaits(rows);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [studentId, sid]);
   const wantsReopen = params.get('reopen') === '1';
 
   const openReopen = () => {
@@ -163,14 +130,13 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
   const s = schedule;
   const st = s.student;
   const v = s.validation;
-  const counts = reviewCounts(s);
+  const counts = reviewCounts(s, isCoordinator);
   const sessions = weekSessions(s.entries);
   const fixLinks = {
     draft: links[0], // step 1: courses (prerequisites, mandatory, credit hours)
     assign: links[1], // step 2: groups (missing groups, clashes, capacity)
     slotChanges: `/slot-change-requests?${new URLSearchParams({ status: 'pending', ...(st?.studentId ? { search: st.studentId } : {}) })}`,
-    // only the Coordinator's extra-hours list has a search; an Advisor's lists their own students
-    extraHours: isCoordinator && st?.studentId ? `/extra-hours-requests?search=${encodeURIComponent(st.studentId)}` : '/extra-hours-requests',
+    extraHours: st?.studentId ? `/extra-hours-requests?search=${encodeURIComponent(st.studentId)}` : '/extra-hours-requests',
     removals: `/removal-requests?${new URLSearchParams({ ...(st?.studentId ? { search: st.studentId } : {}) })}`,
     profile: isCoordinator ? `/students/${st?._id}` : `/advising-students/${st?._id}`,
   };
@@ -193,55 +159,76 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
   let actions = null;
   if (s.status === 'draft') {
     // the footer is Back + this one action; the reason it is disabled is its tooltip (the fixes are listed above)
-    actions = (
+    // blocked = focusable (aria-disabled), a click does nothing, the reason is only a tooltip (hover and focus)
+    const markButton = (
       <Button
         variant="primary"
         icon="check"
-        disabled={!v.canMarkReady || busy}
-        title={v.canMarkReady ? undefined : `Fix ${items(counts.fix)} first`}
-        onClick={() => setDialog('ready')}
+        className="m05-jr-blockable"
+        disabled={busy}
+        aria-disabled={!v.canMarkReady || undefined}
+        onClick={() => {
+          if (v.canMarkReady) setDialog('ready');
+        }}
       >
         Mark ready for student review
       </Button>
     );
+    actions = v.canMarkReady ? (
+      markButton
+    ) : (
+      <Tooltip text={`Fix ${items(counts.fix)} first`} align="end">
+        {markButton}
+      </Tooltip>
+    );
   } else if (s.status === 'ready_for_review') {
-    actions = (
+    // Blocked: it stays focusable (aria-disabled, not `disabled`) so the reason can be read on hover AND on focus,
+    // in a tooltip linked with aria-describedby. A click does nothing. When it is blocked is unchanged (v.canProcess).
+    const blocked = !v.canProcess;
+    const processButton = (
       <Button
         variant="primary"
         icon="checkCircle"
-        disabled={!v.canProcess || busy}
-        title={v.canProcess ? undefined : slotChanges || extraHours ? processBlocked : `Fix ${items(counts.fix)} first`}
-        onClick={() => setDialog('process')}
+        className="m09-sd-process m05-jr-blockable"
+        disabled={busy}
+        aria-disabled={blocked || undefined}
+        onClick={() => {
+          if (!blocked) setDialog('process');
+        }}
       >
         Process schedule
       </Button>
     );
+    actions = blocked ? (
+      <Tooltip text={slotChanges || extraHours ? processBlocked : `Fix ${items(counts.fix)} first`} align="end">
+        {processButton}
+      </Tooltip>
+    ) : (
+      processButton
+    );
   } else if (s.status === 'processed') {
-    actions = (
-      <Button variant="secondary" icon="pencil" disabled={!v.canReopen || busy} onClick={openReopen}>
+    const reopenButton = (
+      <Button
+        variant="secondary"
+        icon="pencil"
+        className="m05-jr-blockable"
+        disabled={busy}
+        aria-disabled={!v.canReopen || undefined}
+        onClick={() => {
+          if (v.canReopen) openReopen();
+        }}
+      >
         Reopen
       </Button>
     );
-  }
-
-  // the disabled action's reason, as visible text in the footer (the same as its title)
-  let actionNote = null;
-  // only one visible reason stays: processing blocked by requests waiting on others (a link to that row)
-  if (s.status === 'ready_for_review' && !v.canProcess && (slotChanges || extraHours)) {
-    // the reason is a link to its row in "Before it can be processed" (the first blocker, else the section)
-    const toBlocker = () => {
-      const type = slotChanges ? 'slot_change' : extraHours ? 'extra_hours' : null;
-      const el = (type && document.querySelector(`.m09-sd-row[data-type="${type}"]`)) || document.getElementById('m09-sd-review');
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el?.querySelector?.('a, button')?.focus({ preventScroll: true });
-    };
-    actionNote = (
-      <button type="button" className="m09-sd-blocked" onClick={toBlocker}>
-        {processBlocked}
-      </button>
+    actions = v.canReopen ? (
+      reopenButton
+    ) : (
+      <Tooltip text="This schedule can no longer be reopened" align="end">
+        {reopenButton}
+      </Tooltip>
     );
   }
-  else if (s.status === 'processed' && !v.canReopen) actionNote = 'This schedule can no longer be reopened';
 
   return (
     <>
@@ -318,8 +305,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
             <ReviewList
               schedule={s}
               links={fixLinks}
-              // extra-hours requests the server already lists as blockers are not repeated
-              extraWaits={(v.blockers ?? []).some((b) => b.type === 'extra_hours') ? requestWaits.filter((w) => w.type !== 'extra_hours_request') : requestWaits}
+              isCoordinator={isCoordinator}
             />
             <hr className="m09-sd-divider" />
           </>
@@ -344,7 +330,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
 
       </section>
 
-      <JourneyFooter back={links[1]} note={actionNote}>
+      <JourneyFooter back={links[1]} status={<SavedStatus at={s.updatedAt} saving={busy} />}>
         {actions}
       </JourneyFooter>
     </>

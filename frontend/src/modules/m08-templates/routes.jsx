@@ -3,7 +3,7 @@ import TemplateEditorPage from './pages/TemplateEditorPage';
 import StudentGroupsPage from './pages/StudentGroupsPage';
 import SwapGroupsPage from './pages/SwapGroupsPage';
 import PreferencesPage from './pages/PreferencesPage';
-import { ToCoursesStep } from '../m05-advisors/journey/OldScheduleRedirects';
+import { ToPreferences } from '../m05-advisors/journey/OldScheduleRedirects';
 import ExtraHoursRequestsPage from './pages/ExtraHoursRequestsPage';
 
 /**
@@ -21,7 +21,7 @@ const routes = [
   { path: '/swap-groups', element: <SwapGroupsPage />, roles: ['normal_student'] },
   { path: '/preferences', element: <PreferencesPage />, roles: ['advising_student'] },
   // Req 58: the preferences are on the student's page (a drawer) and step 1 of the schedule journey (side panel)
-  { path: '/advising-students/:id/preferences', element: <ToCoursesStep />, roles: ['advisor', 'coordinator'] },
+  { path: '/advising-students/:id/preferences', element: <ToPreferences />, roles: ['advisor', 'coordinator'] },
   { path: '/extra-hours-requests', element: <ExtraHoursRequestsPage />, roles: ['advisor', 'coordinator'] }, // reqs 83-87, 96
 ];
 

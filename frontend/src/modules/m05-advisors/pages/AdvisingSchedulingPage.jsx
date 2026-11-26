@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Avatar, Button, EmptyState, FilterButton, Icon, IconButton, PageHeader, SearchBar, StatusBadge } from '../../../components/ui';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Alert, Avatar, Button, EmptyState, FilterButton, Icon, IconButton, PageHeader, SearchBar, StatusBadge, useFitRows } from '../../../components/ui';
 import useOverlay from '../../../components/ui/useOverlay';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
-import { buildQueue, fetchAdvisingData } from '../journey/queue';
+import { buildQueue, fetchAdvisingData, invalidateAdvisingData } from '../journey/queue';
+import { StudentNameLink } from '../journey/JourneyParts';
 import ScheduleJourney from '../journey/ScheduleJourney';
 import StudentScheduleSteps from '../../m09-schedules/components/StudentScheduleSteps';
 import PreferencesModal from '../components/PreferencesModal';
@@ -17,7 +18,7 @@ import '../advising-scheduling.css';
  * MODULE 5: Advising scheduling, the viewer's WORK QUEUE + the selected student's schedule journey (reqs 62-82).
  *   /advising-scheduling                      no student chosen: the first to-do student opens
  *   /advising-scheduling/:studentId/:step     the selected student's journey
- * The queue is DOCKED: expanded (260px) by default; "«" collapses it to a 64px RAIL (avatars with a step dot);
+ * The queue is DOCKED: expanded (300px) by default; "«" collapses it to a 64px RAIL (avatars with a step dot);
  * "☰ n" (or any empty rail space) docks it open again, the content shifting right. The choice is remembered.
  * Under 1024px only, the queue is a slide-over panel opened from a top bar (a pick, ×, Esc or a click outside
  * closes it).
@@ -44,6 +45,10 @@ const writeLayout = (v) => {
   }
 };
 
+// the student list shows 10 students a page (the rail keeps every avatar)
+const ROW_HEIGHT = 52; // one fixed row height in the student list (px); rows per page = what fits in the panel (useFitRows)
+const HEAD_HEIGHT = 28; // a group heading, its 1px divider included (px)
+
 // the rail's status dot per group
 const DOT = { advisor: 'danger', courses: 'primary', groups: 'info', review: 'warning', process: 'warning', waiting: 'muted' };
 
@@ -63,7 +68,7 @@ export default function AdvisingSchedulingPage() {
   const [tip, setTip] = useState(null); // the rail's tooltip: { text, top, left }
   const advisorOptions = useAdvisorFilterOptions({ includeMe: false, selfId: user?._id });
 
-  const refresh = useCallback(
+  const loadQueue = useCallback(
     () =>
       fetchAdvisingData()
         .then((d) => {
@@ -73,12 +78,45 @@ export default function AdvisingSchedulingPage() {
         .catch((err) => setError(errorMessage(err))),
     []
   );
+  // a refresh is asked for after a change: start from fresh lists (the first load may use the shared copy)
+  const refresh = useCallback(() => {
+    invalidateAdvisingData();
+    return loadQueue();
+  }, [loadQueue]);
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    loadQueue();
+  }, [loadQueue]);
 
   const queue = useMemo(() => (data && user ? buildQueue({ ...data, user, search, advisor }) : null), [data, user, search, advisor]);
   const rows = useMemo(() => queue?.groups.flatMap((g) => g.rows) ?? [], [queue]);
+
+  // the list's page: back to 1 when the search or the advisor filter changes; the selected student's page otherwise
+  const [listPage, setListPage] = useState(1);
+  useEffect(() => setListPage(1), [search, advisor]);
+  // rows per page = the whole rows that fit in the list's height, after the group headings; the page keeps its first student
+  // (rows have one height, headings another: the biggest n such that EVERY page of n rows, headings included, fits)
+  const fitCount = (room) => {
+    const ids = rows.map((r) => r.group);
+    for (let n = Math.max(1, Math.floor(room / ROW_HEIGHT)); n > 1; n -= 1) {
+      let worst = 0;
+      for (let i = 0; i < ids.length; i += n) worst = Math.max(worst, new Set(ids.slice(i, i + n)).size);
+      if (n * ROW_HEIGHT + worst * HEAD_HEIGHT <= room) return n;
+    }
+    return 1;
+  };
+  const fit = useFitRows({ rowHeight: ROW_HEIGHT, table: false, count: fitCount, watch: rows, page: listPage, onPage: setListPage });
+  const pageSize = fit.size;
+  const pagedFor = useRef(null); // the student whose page was last shown (so a new search still starts on page 1)
+  useEffect(() => {
+    if (!studentId || pagedFor.current === studentId) return;
+    const i = rows.findIndex((r) => r.student._id === studentId);
+    if (i < 0) return;
+    pagedFor.current = studentId;
+    setListPage(Math.floor(i / pageSize) + 1);
+  }, [studentId, rows]);
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const shownPage = Math.min(listPage, pages);
+  const pageIds = new Set(rows.slice((shownPage - 1) * pageSize, shownPage * pageSize).map((r) => r.student._id));
   const selected = rows.find((r) => r.student._id === studentId) ?? null;
   const selectedStudent = selected?.student ?? data?.students.find((s) => s._id === studentId) ?? null;
   // Step 2 (Assign groups) needs the room: the queue collapses to the rail there WITHOUT touching the saved choice;
@@ -101,6 +139,14 @@ export default function AdvisingSchedulingPage() {
   // the selected student stays in view (expanded list or rail)
   const listRef = useRef(null);
   const railRef = useRef(null);
+  const fitRef = fit.ref;
+  const setList = useCallback(
+    (node) => {
+      listRef.current = node;
+      fitRef(node); // the side list is what the page size is measured on
+    },
+    [fitRef]
+  );
   useEffect(() => {
     listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     railRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -148,7 +194,7 @@ export default function AdvisingSchedulingPage() {
           )}
         </div>
       </div>
-      <div className="m05-ws-queue__list" ref={where === 'side' ? listRef : undefined}>
+      <div className={`m05-ws-queue__list${pageIds.size >= pageSize ? ' is-full' : ''}`} ref={where === 'side' ? setList : undefined}>
         {!queue && !error && (
           <div className="m05-ws-skel" role="status" aria-label="Loading">
             {Array.from({ length: 7 }, (_, i) => (
@@ -165,13 +211,17 @@ export default function AdvisingSchedulingPage() {
           </Alert>
         )}
         {queue && queue.groups.length === 0 && <p className="m05-ws-none">{search || advisor ? 'No students match.' : 'No students to schedule.'}</p>}
-        {queue?.groups.map((g) => (
-          <section key={g.id} className="m05-ws-group" aria-labelledby={`m05-ws-${where}-${g.id}`}>
+        {/* this page's students, still under their group's heading (the heading counts the whole group) */}
+        {queue?.groups
+          .map((g) => ({ ...g, pageRows: g.rows.filter((r) => pageIds.has(r.student._id)) }))
+          .filter((g) => g.pageRows.length > 0)
+          .map((g) => (
+          <section key={g.id} className="m05-ws-group" style={pageIds.size >= pageSize ? { flexGrow: g.pageRows.length } : undefined} aria-labelledby={`m05-ws-${where}-${g.id}`}>
             <h3 id={`m05-ws-${where}-${g.id}`} className="m05-ws-group__title">
               {g.label} <span>{g.rows.length}</span>
             </h3>
             <ul>
-              {g.rows.map((r) => {
+              {g.pageRows.map((r) => {
                 const isSel = r.student._id === studentId;
                 return (
                   <li key={r.student._id}>
@@ -197,7 +247,23 @@ export default function AdvisingSchedulingPage() {
           </section>
         ))}
       </div>
-      {queue && <footer className="m05-ws-queue__foot">{`${queue.todo} to do · ${queue.waiting} waiting`}</footer>}
+      {/* one line, like the Extra hours list: "Showing 1–7 of 11" left, ‹ Page 1 of 2 › right (its classes, ot-triage__pager) */}
+      {rows.length > 0 && (
+        <nav className="ot-triage__pager m05-ws-foot" aria-label="Student list pages">
+          <span aria-live="polite">{pages > 1 ? `Showing ${(shownPage - 1) * pageSize + 1}–${Math.min(shownPage * pageSize, rows.length)} of ${rows.length}` : `Showing ${rows.length} of ${rows.length}`}</span>
+          {pages > 1 && (
+            <span className="ot-triage__pager-btns">
+              <button type="button" aria-label="Previous page" disabled={shownPage <= 1} onClick={() => setListPage(shownPage - 1)}>
+                <Icon name="chevLeft" size={16} />
+              </button>
+              <span className="ot-triage__pager-page">{`Page ${shownPage} of ${pages}`}</span>
+              <button type="button" aria-label="Next page" disabled={shownPage >= pages} onClick={() => setListPage(shownPage + 1)}>
+                <Icon name="chevRight" size={16} />
+              </button>
+            </span>
+          )}
+        </nav>
+      )}
     </>
   );
 
@@ -348,6 +414,17 @@ export default function AdvisingSchedulingPage() {
  */
 function UnassignedPane({ student, onAssign }) {
   const [prefsOpen, setPrefsOpen] = useState(false);
+  // ?preferences=1 (a student page's "Preferences" button): open them once, then drop the flag from the URL
+  const [query, setQuery] = useSearchParams();
+  useEffect(() => {
+    if (query.get('preferences') !== '1') return;
+    setPrefsOpen(true);
+    setQuery((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('preferences');
+      return next;
+    }, { replace: true });
+  }, [query, setQuery]);
   const [prefs, setPrefs] = useState(undefined);
   useEffect(() => {
     let alive = true;
@@ -364,7 +441,10 @@ function UnassignedPane({ student, onAssign }) {
       <header className="m05-jr-ehead">
         <div className="m05-jr-ehead__who">
           <div className="m05-jr-ehead__title">
-            <h2>{student.fullName}</h2>
+            {/* the name is the way to the student's profile */}
+            <h2>
+              <StudentNameLink to={`/advising-students/${student._id}`} name={student.fullName} />
+            </h2>
             <StatusBadge status={student.workflow?.status || 'Not Started'} />
             <span className="m05-jr-ehead__pill is-warning">Unassigned</span>
           </div>
@@ -373,9 +453,6 @@ function UnassignedPane({ student, onAssign }) {
         <div className="m05-jr-ehead__actions">
           <Button variant="secondary" icon="sliders" onClick={() => setPrefsOpen(true)}>
             Preferences
-          </Button>
-          <Button variant="secondary" icon="user" as={Link} to={`/advising-students/${student._id}`}>
-            Student profile
           </Button>
         </div>
       </header>

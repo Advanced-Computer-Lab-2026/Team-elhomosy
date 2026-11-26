@@ -11,11 +11,16 @@ import { TYPE_LABELS, groupCode } from '../myWeek';
 
 const tone = (c) => (c.tone ? { '--m09-bg': `var(--course-${c.tone}-bg)`, '--m09-fg': `var(--course-${c.tone}-fg)` } : undefined);
 
-export function RegisteredCoursesCard({ courses, selectedId, onSelect, note }) {
+/**
+ * plain (optional): no card of its own, for the side column inside the week's card; the total then sits under the
+ * heading so "Registered courses" never wraps in the narrow column. The rows are the same either way.
+ */
+export function RegisteredCoursesCard({ courses, selectedId, onSelect, note, plain = false }) {
   const total = courses.reduce((sum, c) => sum + (c.credits || 0), 0);
+  const Wrap = plain ? 'section' : Card;
   return (
-    <Card className="m09-panel m09-courses-card">
-      <div className="m09-panel__head">
+    <Wrap className="m09-panel m09-courses-card" aria-label={plain ? 'Registered courses' : undefined}>
+      <div className={`m09-panel__head${plain ? ' m09-panel__head--stack' : ''}`}>
         <h2 className="m09-panel__title">Registered courses</h2>
         <span className="m09-total">
           Total <strong className="m09-total__value">{total}</strong> credit hours
@@ -66,7 +71,7 @@ export function RegisteredCoursesCard({ courses, selectedId, onSelect, note }) {
           })}
         </ul>
       )}
-    </Card>
+    </Wrap>
   );
 }
 

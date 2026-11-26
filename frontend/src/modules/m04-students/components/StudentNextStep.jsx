@@ -17,7 +17,7 @@ export function nextStepFor({ student, role, userId, draftLink, onAssignAdvisor 
         icon: 'layers',
         title: 'Assign a schedule group',
         text: "This student has no weekly schedule until they're placed in a study group.",
-        action: { label: 'Assign group', to: `/student-groups?search=${encodeURIComponent(student.studentId)}` },
+        action: { label: 'Assign group', to: `/student-groups?student=${encodeURIComponent(student._id)}` },
       };
     }
     if (/^coordinator must assign an advisor/i.test(step) && onAssignAdvisor) {

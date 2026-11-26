@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ActiveChips, Alert, Avatar, Button, DataTable, EmptyState, FilterButton, PageHeader, Pagination, SearchBar, SegmentedControl, StatusBadge, useToast } from '../../../components/ui';
+import { ActiveChips, Alert, Avatar, Button, DataTable, EmptyState, FilterButton, PageHeader, Pagination, SearchBar, SegmentedControl, StatusBadge, useFitRows, useToast } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { MAJORS, ADVISING_REASON_LABELS, ADVISING_WORKFLOW_STATUSES, PENDING_REQUEST_TYPE_LABELS } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
-import { fetchAdvisingData } from '../journey/queue';
+import { fetchAdvisingData, invalidateAdvisingData } from '../journey/queue';
 import { createDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
 import { viewerNextStep } from '../journey/continueAction';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
@@ -14,7 +14,7 @@ import InlineChipFilter from '../../m04-students/components/InlineChipFilter.jsx
 import '../../m04-students/students.css'; // InlineChipFilter's toolbar button style (.m04-tool)
 import '../advising-students.css';
 
-const PAGE_SIZE = 20;
+const ROW_HEIGHT = 64; // one fixed row height (px); rows per page = what fits on the screen (useFitRows)
 const MORE_KEYS = ['advisor', 'major', 'semester', 'reason', 'pendingType'];
 const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
@@ -70,6 +70,7 @@ function AdvisingStudentsList() {
     let cancelled = false;
     setLoading(true);
     setError('');
+    if (reload > 0) invalidateAdvisingData(); // after a change (assign an advisor, try again): fresh lists
     fetchAll()
       .then((d) => !cancelled && setData(d))
       .catch((err) => !cancelled && setError(errorMessage(err)))
@@ -96,6 +97,9 @@ function AdvisingStudentsList() {
       ),
     [setParams]
   );
+
+  // rows per page = the whole rows that fit in the space left (the lists are loaded once, so this only slices them)
+  const fit = useFitRows({ rowHeight: ROW_HEIGHT, watch: loading, page, onPage: (p) => update({ page: p }, { keepPage: true }) });
 
   const moreDefs = [
     { id: 'advisor', label: 'Advisor', options: advisorOptions, multiple: true },
@@ -140,7 +144,8 @@ function AdvisingStudentsList() {
       .filter((s) => values.pendingType.length === 0 || (s.workflow?.pendingRequestTypes ?? []).some((t) => values.pendingType.includes(t)))
       .sort((a, b) => new Date(b.workflow?.updatedAt ?? 0) - new Date(a.workflow?.updatedAt ?? 0)); // last updated first
   }, [students, search, values, user?._id, user?.role, needsAction, isCoordinator, data.schedules, scheduleOf, draftOf]);
-  const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const shownPage = Math.min(page, Math.max(1, Math.ceil(rows.length / fit.size)));
+  const pageRows = rows.slice((shownPage - 1) * fit.size, shownPage * fit.size);
 
   const anyFilter = Boolean(search) || Object.values(values).some((v) => v.length > 0);
   // Clear keeps the view (Needs action / All) and drops the search and filters
@@ -151,6 +156,7 @@ function AdvisingStudentsList() {
     setStarting(s._id);
     try {
       await createDraftSchedule(s._id);
+      invalidateAdvisingData();
       toast(`${s.fullName}'s draft started`);
       navigate(s.next.to, { state: fromHere });
     } catch (err) {
@@ -224,8 +230,7 @@ function AdvisingStudentsList() {
     { key: 'advisor', header: 'Advisor', render: advisorOf },
     {
       key: 'status',
-      header: 'Workflow status',
-      align: 'center', // the badges line up under a centred header
+      header: 'Workflow status', // left-aligned, like the other text columns
       render: (s) => (
         <span className="m05-as-status">
           {s.workflow?.status ? <StatusBadge status={s.workflow.status} /> : <span className="ot-muted">—</span>}
@@ -304,7 +309,8 @@ function AdvisingStudentsList() {
           )}
         </span>
         <span className="m05-as-count" aria-live="polite">
-          {loading ? 'Loading…' : `Showing ${rows.length} of ${students.length}`}
+          {/* the footer says "Showing 1–10 of 11"; only a narrowed list adds the one thing it does not */}
+          {!loading && rows.length !== students.length ? `Filtered from ${students.length} students` : ''}
         </span>
       </div>
 
@@ -317,7 +323,7 @@ function AdvisingStudentsList() {
         </Alert>
       )}
 
-      <div className="m05-as-table">
+      <div className="m05-as-table ot-fit" ref={fit.ref}>
         {loading ? (
           <div className="ot-tablewrap m05-as-skel" role="status" aria-label="Loading">
             {Array.from({ length: 6 }, (_, i) => (
@@ -354,7 +360,9 @@ function AdvisingStudentsList() {
         }}
       />
 
-      {!loading && rows.length > PAGE_SIZE && <Pagination page={page} total={rows.length} pageSize={PAGE_SIZE} onChange={(p) => update({ page: p }, { keepPage: true })} />}
+      <div className="ot-fit-foot">
+        {!loading && <Pagination inline page={shownPage} total={rows.length} pageSize={fit.size} onChange={(p) => update({ page: p }, { keepPage: true })} label="Advising students pages" />}
+      </div>
     </>
   );
 }

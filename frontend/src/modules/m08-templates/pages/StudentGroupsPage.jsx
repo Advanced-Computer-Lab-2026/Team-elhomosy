@@ -16,7 +16,9 @@ import '../study-groups.css';
  *   right  the chosen major + semester: search, tabs "Needs a group" · 5CS1 · 5CS2, the students, and per row
  *          "Put in group ▾" / "Move ▾"; ticking rows shows a bar to put / move them all at once
  * The choice is in the URL (?major=CS&semester=5&tab=5CS1). ?group=7CS1 (the Templates page's "Students" link)
- * opens that group's tab.
+ * opens that group's tab. ?student=<id or student ID> (All students / a student's "Assign group") opens THAT student:
+ * their major + semester, their tab, the page they are on, their row ticked and scrolled into view; an unknown
+ * student shows a message (no other student is picked). The old ?search=<student ID> links work the same way.
  */
 
 const NEEDS = 'none'; // the "Needs a group" tab
@@ -49,6 +51,8 @@ export default function StudentGroupsPage() {
   const [picked, setPicked] = useState(() => new Set()); // student ids ticked on this tab
   const [saving, setSaving] = useState(null); // what is being saved: 'bar:<groupId>' or 'row:<studentId>'
   const [assignError, setAssignError] = useState('');
+  const [focusId, setFocusId] = useState(null); // the student asked for in the URL (?student=)
+  const [notFound, setNotFound] = useState(''); // ?student= matched nobody
 
   // each published template's free seats (its detail has every group's remaining seats)
   const [seatsLeft, setSeatsLeft] = useState({});
@@ -138,6 +142,9 @@ export default function StudentGroupsPage() {
         (prev) => {
           const next = new URLSearchParams(prev);
           next.delete('group');
+          // a choice made here replaces the student the page was opened on
+          next.delete('student');
+          next.delete('search');
           Object.entries(changes).forEach(([k, v]) => (v == null ? next.delete(k) : next.set(k, v)));
           return next;
         },
@@ -157,8 +164,28 @@ export default function StudentGroupsPage() {
     setAssignError('');
   }, [scope]);
 
+  // ?student= (or the old ?search=<student ID>): open that student's major + semester + tab
+  const wanted = params.get('student') ?? params.get('search');
+  useEffect(() => {
+    if (!wanted || loading || error) return;
+    const st = students.find((x) => x._id === wanted || x.studentId === wanted);
+    if (!st) {
+      setNotFound(wanted);
+      setFocusId(null);
+      return;
+    }
+    setNotFound('');
+    setFocusId(st._id);
+    const want = { major: st.major, semester: String(st.semester), tab: st.currentGroup ?? NEEDS };
+    if (params.get('major') !== want.major || params.get('semester') !== want.semester || params.get('tab') !== want.tab) {
+      // replace: Back still goes to the page the user came from
+      setParams({ ...want, student: st._id }, { replace: true });
+    }
+  }, [wanted, loading, error, students, params, setParams]);
+
   const chooseRow = (r) => {
     setSearch('');
+    setNotFound('');
     setUrl({ major: r.major, semester: r.semester, tab: null });
   };
 
@@ -167,6 +194,18 @@ export default function StudentGroupsPage() {
   const onTab = here.filter((s) => (tab === NEEDS ? !s.currentGroup : s.currentGroup === tab));
   const matching = q ? onTab.filter((s) => [s.fullName, s.studentId, s.email].some((v) => v?.toLowerCase().includes(q))) : onTab;
   const pageRows = matching.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // the student asked for: their page, their row ticked (the bar offers "Put them in a group"), scrolled into view
+  const focusDone = useRef(null);
+  useEffect(() => {
+    if (!focusId || focusDone.current === focusId) return;
+    const i = matching.findIndex((st) => st._id === focusId);
+    if (i < 0) return;
+    focusDone.current = focusId;
+    setPage(Math.floor(i / PAGE_SIZE) + 1);
+    setPicked(new Set([focusId]));
+    window.requestAnimationFrame(() => document.querySelector('.m08-sg-table tr.is-target')?.scrollIntoView({ block: 'center' }));
+  }, [focusId, matching]);
   const allPicked = pageRows.length > 0 && pageRows.every((s) => picked.has(s._id));
   const togglePage = () =>
     setPicked((cur) => {
@@ -301,6 +340,12 @@ export default function StudentGroupsPage() {
     <>
       {header}
 
+      {notFound && (
+        <Alert tone="warning" title="Student not found">
+          {`No normal student this term matches "${notFound}". Advising students get their groups in Advising scheduling; pick a major and semester to continue.`}
+        </Alert>
+      )}
+
       <div className="m08-sg">
         {/* ---- left: majors and semesters ---- */}
         <nav className="m08-sg-side" aria-label="Majors and semesters">
@@ -389,7 +434,15 @@ export default function StudentGroupsPage() {
               </div>
 
               <div className="m08-sg-tabs">
-                <Tabs tabs={tabs} value={tab} onChange={(id) => setUrl({ tab: id })} label={`Study groups of ${label}`} />
+                <Tabs
+                  tabs={tabs}
+                  value={tab}
+                  onChange={(id) => {
+                    setNotFound('');
+                    setUrl({ tab: id });
+                  }}
+                  label={`Study groups of ${label}`}
+                />
               </div>
 
               {assignError && (
@@ -423,7 +476,7 @@ export default function StudentGroupsPage() {
                   caption={`${label}: ${isNeeds ? 'students without a group' : `students in ${tab}`}`}
                   rows={pageRows}
                   roomy
-                  rowClassName={(s) => (picked.has(s._id) ? 'is-picked' : undefined)}
+                  rowClassName={(s) => [picked.has(s._id) && 'is-picked', s._id === focusId && 'is-target'].filter(Boolean).join(' ') || undefined}
                   columns={[
                     {
                       key: 'pick',

@@ -7,10 +7,12 @@ import { PROBATION_GPA, formatGpa } from '../recordLabels';
  *   points   [{ label, short, gpa }] oldest first     current  { label, short } | null
  */
 const W = 300;
-const H = 70;
+const DEFAULT_H = 70;
 const PAD = { x: 8, top: 10, bottom: 10 };
 
-export default function GpaSparkline({ points, current = null }) {
+/** height (optional, default 70): the viewBox height, so a page can draw a flatter line at the same width. */
+export default function GpaSparkline({ points, current = null, height = DEFAULT_H }) {
+  const H = height;
   if (points.length === 0) return <p className="m10-x-muted">No graded terms yet.</p>;
 
   const gpas = points.map((p) => p.gpa);

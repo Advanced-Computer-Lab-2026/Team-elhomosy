@@ -77,8 +77,9 @@ async function loadHome() {
 
 /* ------------------------------------------------------------------ the dates as a timeline */
 
-/** points: [{ key, label, date, tone: 'plain' | 'deadline', hint? }], placed by date from today to the last one */
-function Timeline({ points }) {
+/** points: [{ key, label, date, tone: 'plain' | 'deadline', hint? }], placed by date from today to the last one.
+ *  Also used by the student homes (StudentHomeParts). */
+export function Timeline({ points }) {
   const now = Date.now();
   const shown = points.filter((p) => p.date && new Date(p.date).getTime() >= now - DAY).sort((a, b) => new Date(a.date) - new Date(b.date));
   if (!shown.length) return null;

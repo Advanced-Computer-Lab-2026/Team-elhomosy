@@ -1,15 +1,18 @@
-import { useState } from 'react';
-import { Button, ConfirmDialog, Icon, StatusBadge, useToast } from '../../../components/ui';
+import { useEffect, useState } from 'react';
+import { Button, Icon, Modal, Pagination, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
+import { toneForStatus } from '../../../config/statusTones';
 import { withdrawSlotChange } from '../../m07-offerings/api';
 import { TYPE_LABELS, groupCode } from '../myWeek';
 
 /**
  * Advising students' My week (reqs 31-33 + 40-42 on one page): the parts that differ from the Normal student's.
- *  - RequestChangeNote  a small card under Registered courses: click a class to ask for a change, until the deadline
- *                       (req 40; the pop-up itself is Module 7's RequestChangeModal), or why changes are closed
- *  - MyChangeRequests   under the week: pending requests with Withdraw (req 42), then the answered ones with their
- *                       status and the Advisor / Coordinator response, collapsed under "Past requests (N)" (req 41)
+ *  - RequestChangeNote  a small note in the side column under Registered courses: click a class to ask for a change,
+ *                       until the deadline (req 40; the pop-up itself is Module 7's RequestChangeModal), or why
+ *                       changes are closed
+ *  - RequestsModal      the "Pending requests" and "Past requests" pop-ups (from the page header): pending ones with
+ *                       an inline Withdraw (req 42), answered ones with their status and the Advisor / Coordinator
+ *                       response (req 41); two-line rows, 4 to a page
  * The change-request data is Module 7's GET /offerings/my-slot-changes ({ schedule: { canRequest, reason, term },
  * groups: [{ course, slotType, group, pendingRequestId }], requests }).
  */
@@ -24,6 +27,10 @@ export const groupOf = (slotData, session) =>
 
 /* ------------------------------------------------------------------ request a change (small note) */
 
+/**
+ * Reqs 40, 81: a small note in the side column under Registered courses: "Request a change" (click a class in your
+ * week, until the deadline) while changes are open, or "Changes are closed" with the reason.
+ */
 export function RequestChangeNote({ slotData }) {
   const schedule = slotData?.schedule;
   if (!slotData) return null;
@@ -75,86 +82,104 @@ function responseText(r) {
   return `${r.responseNote ? `"${r.responseNote}"` : 'No message'}${by}`;
 }
 
-export function MyChangeRequests({ requests, onChanged, sectionId }) {
+/** A request's status as coloured text (statusTones: Pending amber, Approved green, Rejected red, Withdrawn grey). */
+function StatusText({ status }) {
+  const label = STATUS_LABEL[status] ?? status;
+  return <span className={`m09-creq__status is-${toneForStatus(label)}`}>{label}</span>;
+}
+
+const PAGE_SIZE = 4; // so a pop-up never needs a scroll bar at 1440 x 900
+
+/**
+ * Reqs 41-42: one of the advising student's two request pop-ups, opened from the page header, from the data the page
+ * already has (slotData.requests, Module 7's GET /offerings/my-slot-changes). No tabs, no headings, no boxes: each
+ * request is a two-line row between hairlines, 4 to a page (shared Pagination).
+ *   line 1  "CSEN 701 Tutorial T01 · Mon 11:45"           the status as coloured text on the right
+ *   line 2  (muted) the note (pending) or the Advisor's / Coordinator's response and who (past; an approved one also
+ *           names the new group) · "Sent 26 Nov 2026"
+ *   kind="pending"  Withdraw on the right of each row; it asks inline ("Confirm withdraw" / "Cancel", no second
+ *                   pop-up), withdraws (same API call and toast as before) and calls onChanged, so the row moves to
+ *                   Past requests and both header counts refresh. Empty: "No pending requests."
+ *   kind="past"     Empty: "No past requests yet."
+ */
+export function RequestsModal({ kind, open, onClose, requests = [], onChanged }) {
   const toast = useToast();
-  const [withdrawing, setWithdrawing] = useState(null);
+  const isPending = kind === 'pending';
+  const [confirmId, setConfirmId] = useState(null); // the pending request whose Withdraw is being confirmed
   const [busy, setBusy] = useState(false);
-  const [pastOpen, setPastOpen] = useState(false);
+  const [page, setPage] = useState(1);
 
-  const pending = requests.filter((r) => r.status === 'pending');
-  const past = requests.filter((r) => r.status !== 'pending');
-  if (requests.length === 0) return null;
+  const items = requests.filter((r) => (r.status === 'pending') === isPending);
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  useEffect(() => {
+    if (page > pages) setPage(pages); // a withdrawn request leaves the list: stay on a real page
+  }, [page, pages]);
+  useEffect(() => {
+    if (!open) setConfirmId(null);
+  }, [open]);
 
-  const withdraw = async () => {
+  const withdraw = async (r) => {
     setBusy(true);
     try {
-      await withdrawSlotChange(withdrawing._id);
+      await withdrawSlotChange(r._id);
       toast('Your request was withdrawn.');
     } catch (err) {
       toast(errorMessage(err), { tone: 'danger' });
     } finally {
       setBusy(false);
-      setWithdrawing(null);
+      setConfirmId(null);
       onChanged?.();
     }
   };
 
+  const shown = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   return (
-    <section id={sectionId} className="m09-creq" aria-labelledby="m09-creq-title">
-      <h2 id="m09-creq-title" className="m09-panel__title">
-        Change requests
-      </h2>
-
-      {pending.length > 0 ? (
-        <ul className="m09-creq__list">
-          {pending.map((r) => (
-            <li key={r._id} className="m09-creq__row">
-              <SlotText r={r} />
-              <span className="m09-creq__note">{r.note ? `"${r.note}"` : 'No note'}</span>
-              <span className="ot-muted">Sent {date(r.createdAt)}</span>
-              <StatusBadge status="Pending" />
-              <Button size="sm" variant="secondary" onClick={() => setWithdrawing(r)}>
-                Withdraw
-              </Button>
-            </li>
-          ))}
-        </ul>
+    <Modal open={open} onClose={onClose} title={isPending ? 'Pending requests' : 'Past requests'} width={640} className="m09-creqpop">
+      {items.length === 0 ? (
+        <p className="m09-creq__empty">{isPending ? 'No pending requests.' : 'No past requests yet.'}</p>
       ) : (
-        <p className="m09-panel__note">No pending requests.</p>
-      )}
-
-      {past.length > 0 && (
-        <div className="m09-creq__past">
-          <button type="button" className="m09-creq__toggle" aria-expanded={pastOpen} onClick={() => setPastOpen((v) => !v)}>
-            <Icon name={pastOpen ? 'chevDown' : 'chevRight'} size={14} />
-            Past requests ({past.length})
-          </button>
-          {pastOpen && (
-            <ul className="m09-creq__list">
-              {past.map((r) => (
-                <li key={r._id} className="m09-creq__row is-past">
-                  <SlotText r={r} />
-                  <span className="m09-creq__note">{responseText(r)}</span>
-                  <span className="ot-muted">Sent {date(r.createdAt)}</span>
-                  <StatusBadge status={STATUS_LABEL[r.status] ?? r.status} />
+        <>
+          <ul className="m09-creq__list">
+            {shown.map((r) => {
+              const confirming = confirmId === r._id;
+              const detail = isPending ? (r.note ? `"${r.note}"` : 'No note') : responseText(r);
+              return (
+                <li key={r._id} className="m09-creq__row">
+                  <div className="m09-creq__main">
+                    <div className="m09-creq__line">
+                      <SlotText r={r} />
+                      <StatusText status={r.status} />
+                    </div>
+                    <p className="m09-creq__meta">
+                      {detail} · Sent {date(r.createdAt)}
+                    </p>
+                  </div>
+                  {isPending && (
+                    <span className="m09-creq__actions">
+                      {confirming ? (
+                        <>
+                          <Button size="sm" variant="primary" loading={busy} onClick={() => withdraw(r)}>
+                            Confirm withdraw
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmId(null)}>
+                            Cancel
+                          </Button>
+                        </>
+                      ) : (
+                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirmId(r._id)}>
+                          Withdraw
+                        </Button>
+                      )}
+                    </span>
+                  )}
                 </li>
-              ))}
-            </ul>
-          )}
-        </div>
+              );
+            })}
+          </ul>
+          {items.length > PAGE_SIZE && <Pagination page={page} total={items.length} pageSize={PAGE_SIZE} onChange={setPage} label={isPending ? 'Pending requests pages' : 'Past requests pages'} />}
+        </>
       )}
-
-      <ConfirmDialog
-        open={Boolean(withdrawing)}
-        onClose={() => setWithdrawing(null)}
-        onConfirm={withdraw}
-        loading={busy}
-        tone="info"
-        title="Withdraw this request?"
-        confirmLabel="Withdraw request"
-      >
-        {withdrawing && `Your request to change your ${withdrawing.course.code} ${TYPE_LABELS[withdrawing.slotType].toLowerCase()} is cancelled. You can send a new one later.`}
-      </ConfirmDialog>
-    </section>
+    </Modal>
   );
 }

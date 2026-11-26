@@ -2,68 +2,64 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button, EmptyState } from '../../components/ui';
 import api, { errorMessage } from '../../api/client';
-import { TYPE_LABEL, sessionRows } from '../../modules/m07-offerings/groupText';
-import {
-  AllClear, AttentionList, HomeCard, HomeColumns, HomeSkeleton, KeyDates, Pill, StatusRow, Stepper, SummaryStrip, TermHeader,
-  dayMonth, plural, teachingWeek, todayLong,
-} from './HomeParts';
+import { HomeCard, HomeSkeleton, teachingWeek } from './HomeParts';
+import { AttentionSection, HomeBand, SummaryStrip, keyDatePoints } from './AttentionHome';
 
-const DRAFT_ROWS = 8; // the rest are one click away on the Offerings page
+/**
+ * Administrator Home (journey 18 "Prepare a new term"), on the shared parts (AttentionHome.jsx):
+ *   1. The teal band: welcome, the term, the bell, the key dates (Today -> advising deadline -> teaching ends).
+ *   2. Summary: offerings published (published / draft) · teaching term (weeks done / weeks left).
+ *   3. Needs your attention, laid out like the Coordinator Home: one row per CATEGORY (count, what), each a link to the page that lists them.
+ *        Left column   Set up: draft offerings · published offerings missing a group type their course needs
+ *        Right column  Out of seats: courses where EVERY group of a type is full (lectures, tutorials, labs),
+ *                      then Students and accounts: advising students without an advisor · students on probation.
+ */
 
-/* ------------------------------------------------------------------ helpers */
-
-const utcDate = (value, opts) => new Date(value).toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
-
-/** "1 lecture · 4 tutorials · 2 labs" */
-const groupsText = (c = {}) =>
-  [c.lecture && plural(c.lecture, 'lecture'), c.tutorial && plural(c.tutorial, 'tutorial'), c.lab && plural(c.lab, 'lab')].filter(Boolean).join(' · ') ||
-  'No groups yet';
-
-/** "Sun · Slot 2 · C7.201" (first meeting time; the rest after a comma) */
-const whenText = (sessions) =>
-  sessionRows(sessions)
-    .map((r) => [r.days, r.slot ? `Slot ${r.slot}` : r.time, r.room].join(' · '))
-    .join(', ');
+const TYPES = [
+  { id: 'lecture', hours: 'lectureHours', full: 'Lectures all full' },
+  { id: 'tutorial', hours: 'tutorialHours', full: 'Tutorials all full' },
+  { id: 'lab', hours: 'labHours', full: 'Labs all full' },
+];
 
 /* ------------------------------------------------------------------ data */
 
 /**
- * Everything the Admin Home needs, in one go (one spinner, one retry):
- *   current term + deadlines, catalogue size, published + draft offerings of the current term, and the full groups.
- * Full groups: the offerings list has no seat numbers, so each published offering is opened (GET /offerings/:id,
- * whose groups carry remainingCapacity). A term has a few dozen offerings, so this stays small.
+ * Everything the Admin Home needs, in one go (one skeleton, one retry): the current term + deadlines, the published and
+ * draft offerings, each published offering opened (its groups' seats and its course's lecture / tutorial / lab hours),
+ * the advising students without an advisor, the students on probation, and the unread count for the bell.
+ * The last three are optional: if one fails, its row is left out.
  */
 async function loadHome() {
+  const soft = (p, fallback = null) => p.catch(() => fallback);
+  const unread = soft(api.get('/notifications/unread-count').then((r) => r.data.unreadCount ?? 0), 0);
   let current;
   try {
     current = (await api.get('/catalogue/terms/current')).data;
   } catch (err) {
-    if (err?.response?.status === 404) return { term: null };
+    if (err?.response?.status === 404) return { term: null, unread: await unread };
     throw err;
   }
-  const [courses, published, drafts] = await Promise.all([
-    api.get('/catalogue/courses', { params: { limit: 1 } }).then((r) => r.data),
+  const [published, drafts, noAdvisor, probation] = await Promise.all([
     api.get('/offerings', { params: { status: 'published', limit: 100 } }).then((r) => r.data),
-    api.get('/offerings', { params: { status: 'draft', limit: 100 } }).then((r) => r.data),
+    api.get('/offerings', { params: { status: 'draft', limit: 1 } }).then((r) => r.data),
+    soft(api.get('/students', { params: { type: 'advising', advisor: 'none', limit: 1 } }).then((r) => r.data.total ?? 0)),
+    soft(api.get('/notifications/probation-warnings', { params: { limit: 1 } }).then((r) => r.data.total ?? 0)),
   ]);
   const details = await Promise.all(published.items.map((o) => api.get(`/offerings/${o._id}`).then((r) => r.data.offering)));
-  const fullGroups = details.flatMap((o) =>
-    (o.groups ?? [])
-      .filter((g) => g.maxCapacity > 0 && (g.remainingCapacity ?? g.maxCapacity - (g.assignedCount ?? 0)) <= 0)
-      .map((g) => ({ offering: o, group: g }))
-  );
-  return { term: current.term, deadlines: current, courseCount: courses.total ?? 0, published, drafts, fullGroups };
+  return { term: current.term, deadlines: current, published, drafts, details, noAdvisor, probation, unread: await unread };
 }
+
+/* ------------------------------------------------------------------ helpers */
+
+const pick = (n, one, many) => (n === 1 ? one : many);
+const byCode = (a, b) => a.course.code.localeCompare(b.course.code, undefined, { numeric: true });
+const addGroupLink = (offering, type) => `/offerings?${new URLSearchParams({ open: offering._id, add: 'groups', type })}`;
+/** "lab" / "tutorial or lab" / "lecture, tutorial or lab" */
+const orList = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words[0]);
 
 /* ------------------------------------------------------------------ page */
 
-/**
- * Administrator Home (journey 18 "Prepare a new term"), on the shared Home layout (HomeParts.jsx). One card:
- *   term header -> summary strip (term progress · offerings published; the deadlines are in Key dates) -> what is left to open the
- *   term + the 4 setup steps -> "Needs attention" (draft offerings, full groups) beside "Key dates".
- * No current term: only "No current term" + "Create a term".
- */
-export default function AdminDashboard() {
+export default function AdminDashboard({ user }) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
 
   const load = useCallback(() => {
@@ -79,185 +75,169 @@ export default function AdminDashboard() {
   useEffect(() => load(), [load]);
 
   const { loading, error, data } = state;
-  const term = data?.term;
 
-  let body;
-  if (loading && !data) {
-    body = <HomeSkeleton />;
-  } else if (error) {
-    body = (
-      <Alert tone="danger" title="The Home page couldn't load">
-        {error}{' '}
-        <Button size="sm" variant="secondary" onClick={load}>
-          Try again
-        </Button>
-      </Alert>
-    );
-  } else if (!term) {
-    body = (
-      <EmptyState
-        icon="calendar"
-        title="No current term"
-        description="Create a term and set it as current to start preparing it."
-        action={
-          <Button variant="primary" icon="plus" as={Link} to="/terms">
-            Create a term
+  if (error) {
+    return (
+      <HomeCard>
+        <Alert tone="danger" title="Could not load your Home">
+          {error}{' '}
+          <Button size="sm" variant="secondary" onClick={load}>
+            Try again
           </Button>
-        }
-      />
+        </Alert>
+      </HomeCard>
     );
-  } else {
-    const { deadlines, courseCount, published, drafts, fullGroups } = data;
-    const termName = term.name ?? `${term.season} ${term.academicYear}`;
-    const draftCount = drafts.total ?? 0;
-    const publishedCount = published.total ?? 0;
-    const deadlinesSet = Boolean(deadlines.advisingDeadline && deadlines.swapDeadline);
-
-    const steps = [
-      { label: 'Term created', done: true }, // the term's name is the page title
-      {
-        label: 'Deadlines set',
-        done: deadlinesSet,
-        sub: deadlinesSet ? 'Advising and swap' : 'Advising and swap deadlines', // the dates are in Key dates
-        explain: 'Set the advising and swap deadlines so students and advisors know when requests close.',
-        action: { label: 'Set the deadlines', to: '/terms' },
-      },
-      {
-        label: 'Courses ready',
-        done: courseCount > 0,
-        sub: courseCount > 0 ? `${plural(courseCount, 'course')} in the catalogue` : 'No courses yet',
-        explain: 'Add courses to the catalogue first: offerings are made from them.',
-        action: { label: 'Add courses', to: '/courses' },
-      },
-      {
-        label: 'Offerings published',
-        done: publishedCount > 0 && draftCount === 0,
-        sub: draftCount > 0 ? `${plural(draftCount, 'draft')} left` : publishedCount > 0 ? 'All published' : 'None yet', // the counts are in the strip above
-        ...(draftCount > 0
-          ? {
-              explain: `${plural(draftCount, 'offering')} ${draftCount === 1 ? 'is' : 'are'} still ${draftCount === 1 ? 'a draft' : 'drafts'}, so coordinators and advisors can't use ${draftCount === 1 ? 'it' : 'them'} for scheduling yet.`,
-              action: { label: 'Review drafts', to: '/offerings?status=draft' },
-            }
-          : {
-              explain: "Create the term's offerings (groups, times, rooms and seats) so schedules can be built.",
-              action: { label: 'Create offerings', to: '/offerings' },
-            }),
-      },
-    ];
-    const done = steps.filter((s) => s.done).length;
-    const next = steps.find((s) => !s.done);
-    const left = steps.length - done;
-
-    const week = teachingWeek(term.teachingStart, term.teachingEnd);
-    const totalOfferings = publishedCount + draftCount;
-
-    const draftRows = drafts.items.slice(0, DRAFT_ROWS).map((o) => ({
-      key: o._id,
-      lead: o.course.code,
-      title: o.course.name,
-      sub: groupsText(o.groupCounts),
-      action: { label: 'Review', to: `/offerings?open=${o._id}`, aria: `Review ${o.course.code}` },
-    }));
-    const fullRows = fullGroups.map(({ offering: o, group: g }) => ({
-      key: g._id,
-      lead: o.course.code,
-      title: `${TYPE_LABEL[g.type] ?? g.type} ${g.groupNumber}`,
-      sub: whenText(g.sessions),
-      right: <span className="home-seats">{`${g.assignedCount ?? g.maxCapacity} / ${g.maxCapacity} seats`}</span>,
-      action: { label: 'Add a group', to: `/offerings?open=${o._id}&add=groups&type=${g.type}`, aria: `Add a group to ${o.course.code}` },
-    }));
-
-    body = (
-      <>
-        <TermHeader
-          title={termName}
-          pill={<Pill tone="accent">Current term</Pill>}
-          line={`${todayLong()} · ${dayMonth(term.teachingStart)} – ${utcDate(term.teachingEnd, { day: 'numeric', month: 'short', year: 'numeric' })}`}
-        />
-
-        <SummaryStrip
-          items={[
-            {
-              label: 'Term progress',
-              value: week.week === 0 ? 'Week 0' : `Week ${week.week}`,
-              unit: `of ${week.total}`,
-              bar: [{ value: week.week, tone: 'primary' }],
-              max: week.total,
-              barLabel: `Week ${week.week} of ${week.total}`,
-            },
-            {
-              label: 'Offerings published',
-              value: publishedCount,
-              unit: `of ${totalOfferings}`,
-              bar: [
-                { value: publishedCount, tone: 'primary' },
-                { value: draftCount, tone: 'warning' },
-              ],
-              max: totalOfferings,
-              barLabel: `${publishedCount} published, ${draftCount} drafts`,
-            },
-          ]}
-        />
-
-        {next ? (
-          <StatusRow
-            title={left === 1 ? 'One step left to open this term' : `${left} steps left to open this term`}
-            pill={<Pill tone="warning">{`${done} of ${steps.length} done`}</Pill>}
-            text={next.explain}
-            action={
-              <Button variant="secondary" as={Link} to={next.action.to}>
-                {next.action.label}
-              </Button>
-            }
-          >
-            <Stepper steps={steps} />
-          </StatusRow>
-        ) : (
-          <StatusRow
-            title="This term is ready for scheduling"
-            pill={<Pill tone="success">{`${done} of ${steps.length} done`}</Pill>}
-            text="Nothing is waiting on you."
-            action={
-              <Button variant="secondary" as={Link} to="/offerings">
-                View offerings
-              </Button>
-            }
-          >
-            <Stepper steps={steps} />
-          </StatusRow>
-        )}
-
-        <HomeColumns
-          left={
-            <AttentionList
-              groups={[
-                {
-                  id: 'drafts',
-                  title: 'Draft offerings',
-                  hint: 'Not visible for scheduling yet',
-                  tone: 'warning',
-                  rows: draftRows,
-                  more: draftCount > draftRows.length ? { label: `+${draftCount - draftRows.length} more drafts ›`, to: '/offerings?status=draft' } : null,
-                },
-                { id: 'full', title: 'Full groups', hint: 'No seats left for new students', tone: 'danger', rows: fullRows },
-              ]}
-              empty={<AllClear text="Nothing needs your attention" />}
-            />
-          }
-          right={
-            <KeyDates
-              edit={{ to: '/terms' }}
-              items={[
-                { label: 'Advising deadline', date: deadlines.advisingDeadline },
-                { label: 'Swap deadline', date: deadlines.swapDeadline },
-                { label: 'Teaching ends', date: term.teachingEnd },
-              ]}
-            />
-          }
-        />
-      </>
+  }
+  if (loading && !data) {
+    return (
+      <HomeCard busy>
+        <HomeSkeleton />
+      </HomeCard>
     );
   }
 
-  return <HomeCard busy={loading}>{body}</HomeCard>;
+  const { term, unread } = data;
+
+  // ---- no current term: only the band and the way to create one
+  if (!term) {
+    return (
+      <div className="cd">
+        <HomeBand user={user} term={null} unread={unread} />
+        <section className="cd-attn" aria-labelledby="cd-attn-title">
+          <div className="cd-attn__head">
+            <h2 id="cd-attn-title">Needs your attention</h2>
+          </div>
+          <EmptyState
+            icon="calendar"
+            title="No current term"
+            description="Create a term and set it as current to start preparing it."
+            action={
+              <Button variant="primary" icon="plus" as={Link} to="/terms">
+                Create a term
+              </Button>
+            }
+          />
+        </section>
+      </div>
+    );
+  }
+
+  const { deadlines, published, drafts, details, noAdvisor, probation } = data;
+  const termName = term.name ?? `${term.season} ${term.academicYear}`;
+  const draftCount = drafts.total ?? 0;
+  const publishedCount = published.total ?? 0;
+  const totalOfferings = publishedCount + draftCount;
+  const week = teachingWeek(term.teachingStart, term.teachingEnd);
+  const offerings = [...details].sort(byCode);
+  const groupsOf = (o, type) => (o.groups ?? []).filter((g) => g.type === type);
+
+  // ---- Set up
+  // Missing groups: a published offering whose course has hours of a type (lecture / tutorial / lab) but no group of it
+  const missing = offerings
+    .map((o) => ({ o, types: TYPES.filter((t) => (o.course?.[t.hours] ?? 0) > 0 && groupsOf(o, t.id).length === 0).map((t) => t.id) }))
+    .filter((m) => m.types.length);
+  const missingTypes = TYPES.map((t) => t.id).filter((t) => missing.some((m) => m.types.includes(t)));
+  const setupRows = [
+    draftCount > 0 && {
+      key: 'drafts',
+      n: draftCount,
+      title: 'Draft offerings',
+      sub: pick(draftCount, "not published, so students can't see it", "not published, so students can't see them"),
+      action: 'Review',
+      to: '/offerings?status=draft',
+    },
+    missing.length > 0 && {
+      key: 'missing',
+      n: missing.length,
+      title: 'Missing groups',
+      sub: `${pick(missing.length, 'published course', 'published courses')} with no ${orList(missingTypes)} group yet`,
+      action: 'Add a group',
+      // the offerings list has no "missing groups" filter: the first such offering, with "Add groups" open
+      to: addGroupLink(missing[0].o, missing[0].types[0]),
+    },
+  ].filter(Boolean);
+
+  // ---- Out of seats: courses where every (capped) group of a type has no seat left
+  const seatRows = TYPES.map((t) => {
+    const courses = offerings
+      .map((o) => ({ o, groups: groupsOf(o, t.id).filter((g) => g.maxCapacity > 0) }))
+      .filter(({ groups }) => groups.length && groups.every((g) => (g.remainingCapacity ?? g.maxCapacity - (g.assignedCount ?? 0)) <= 0));
+    if (!courses.length) return null;
+    const seats = courses.reduce((sum, c) => sum + c.groups.reduce((s, g) => s + g.maxCapacity, 0), 0);
+    const first = courses[0].o;
+    return {
+      key: t.id,
+      n: courses.length,
+      title: t.full,
+      sub: `${first.course.code}${courses.length > 1 ? ` + ${courses.length - 1} more` : ''} · 0 of ${seats} seats left`,
+      action: 'Add a group',
+      // the offerings list has no "full" filter: the first such course, with "Add groups" open for that type
+      to: addGroupLink(first, t.id),
+    };
+  }).filter(Boolean);
+
+  // ---- Students and accounts: a row only when its count is known and above 0; one row each column, filled from the left
+  const peopleRows = [
+    noAdvisor > 0 && {
+      key: 'no-advisor',
+      n: noAdvisor,
+      title: 'Students without an advisor',
+      sub: 'assign one so they can start advising',
+      action: 'Assign',
+      to: '/students?type=advising&advisor=none',
+    },
+    probation > 0 && {
+      key: 'probation',
+      n: probation,
+      title: 'Probation warnings',
+      sub: pick(probation, 'student who dropped below the required GPA', 'students who dropped below the required GPA'),
+      action: 'Review',
+      to: '/probation-warnings',
+    },
+  ].filter(Boolean);
+  const sum = (rows) => rows.reduce((t, r) => t + r.n, 0);
+
+  return (
+    <div className="cd">
+      <HomeBand
+        user={user}
+        term={termName}
+        unread={unread}
+        points={keyDatePoints({ advisingDate: deadlines.advisingDeadline, swapDate: deadlines.swapDeadline, teachingEnd: term.teachingEnd })}
+      />
+
+      <SummaryStrip
+        stats={[
+          {
+            label: 'Offerings',
+            value: publishedCount,
+            words: `of ${totalOfferings} published`,
+            bar: [
+              { key: 'done', n: publishedCount, label: 'Published' },
+              { key: 'mid', n: draftCount, label: 'Draft' },
+            ],
+          },
+          {
+            label: 'Teaching term',
+            value: week.week,
+            words: `of ${week.total} weeks`,
+            bar: [
+              { key: 'done', n: week.week, label: 'done' },
+              { key: 'none', n: Math.max(0, week.total - week.week), label: 'weeks left' },
+            ],
+          },
+        ]}
+      />
+
+      <AttentionSection
+        columns={[
+          [{ id: 'setup', title: 'Set up', chip: pick(sum(setupRows), '1 offering', `${sum(setupRows)} offerings`), rows: setupRows, empty: 'Nothing to set up' }],
+          [
+            { id: 'seats', title: 'Out of seats', chip: pick(sum(seatRows), '1 course', `${sum(seatRows)} courses`), rows: seatRows, empty: 'No courses out of seats' },
+            { id: 'people', title: 'Students and accounts', rows: peopleRows },
+          ],
+        ]}
+      />
+    </div>
+  );
 }

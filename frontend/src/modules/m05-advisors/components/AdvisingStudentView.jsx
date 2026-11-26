@@ -16,6 +16,7 @@ import { fetchStudentPreferences } from '../../m08-templates/api';
 import { rankedKinds } from '../../m08-templates/preferences';
 import PreferencesModal from './PreferencesModal';
 import { continueAction } from '../journey/continueAction';
+import { invalidateAdvisingData } from '../journey/queue';
 import { ASSIGNMENT_ACTION_LABELS, formatDate, majorLabel, reasonLabel } from '../utils';
 import AssignAdvisorModal from './AssignAdvisorModal';
 import StudentActivityHistory from '../../m01-auth/components/StudentActivityHistory';
@@ -64,6 +65,9 @@ function scheduleTextOf(student, { hasSchedule, mine }) {
   else if (/^student /i.test(step)) explain = `${name} is checking the schedule and may ask for slot changes.`;
   else if (/^coordinator must assign an advisor/i.test(step)) explain = `No one can build ${name}'s schedule until the coordinator assigns an advisor.`;
   else if (/^coordinator /i.test(step)) explain = 'The coordinator has to do this before anyone else can continue.';
+  // "Advisor must choose the courses" is this viewer's next thing to do: "Next: choose the courses" (the other steps stay as they are)
+  const own = /^advisor must (.+)/i.exec(step);
+  if (own) return { label: 'Next step', line: `Next: ${own[1].charAt(0).toLowerCase()}${own[1].slice(1)}`, explain };
   return { label: 'Blocking step', line: step, explain };
 }
 
@@ -129,7 +133,7 @@ export default function AdvisingStudentView({ id }) {
   const [scheduleError, setScheduleError] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false); // Coordinator: the schedule processing history pop-up (req 123)
-  const [draft, setDraft] = useState(undefined); // the draft-schedule response (own advisor only); null = not readable
+  const [draftRaw, setDraftRaw] = useState(undefined); // the draft-schedule response, asked for at once; only the own advisor's is used (null = not readable)
   const [prefs, setPrefs] = useState(undefined); // req 58: { preferences } (null when none submitted)
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [assigning, setAssigning] = useState(false); // Coordinator: the assign / reassign advisor pop-up (req 14)
@@ -147,10 +151,11 @@ export default function AdvisingStudentView({ id }) {
   useEffect(() => load(), [load]);
 
   const student = data?.student;
-  const sid = student?._id;
+  // The student's id is in the URL, so these four requests start at once, in parallel with the student itself (they used to
+  // wait for it). Each ignores its answer when the page was left or the student changed (also under StrictMode's double effect).
+  const sid = id;
   // Req 59 (Module 10): allowance + bachelor eligibility; if it fails, those two rows show "—"
   useEffect(() => {
-    if (!sid) return undefined;
     let alive = true;
     setEligibility(null);
     fetchEligibility(sid)
@@ -162,7 +167,6 @@ export default function AdvisingStudentView({ id }) {
   }, [sid]);
   // Req 31: the student's current weekly schedule
   useEffect(() => {
-    if (!sid) return undefined;
     let alive = true;
     setSchedule(undefined);
     setScheduleError('');
@@ -177,22 +181,19 @@ export default function AdvisingStudentView({ id }) {
   // The draft decides the steps and the Continue button. Only the student's own advisor may read it (403 otherwise).
   const mineId = student && (student.advisor?._id === user?._id || (user?.role === 'coordinator' && student.advisor)) ? student._id : null;
   useEffect(() => {
-    if (!mineId) {
-      setDraft(null);
-      return undefined;
-    }
     let alive = true;
-    setDraft(undefined);
-    fetchDraftSchedule(mineId)
-      .then((d) => alive && setDraft(d))
-      .catch(() => alive && setDraft(null));
+    setDraftRaw(undefined);
+    fetchDraftSchedule(id)
+      .then((d) => alive && setDraftRaw(d))
+      .catch(() => alive && setDraftRaw(null)); // a 403 for someone else's student: not readable
     return () => {
       alive = false;
     };
-  }, [mineId]);
+  }, [id]);
+  // once the student is known: the draft counts only when this viewer may read it (as before); until then it is "still loading"
+  const draft = student ? (mineId ? draftRaw : null) : undefined;
   // Req 58: the student's scheduling preferences (read-only)
   useEffect(() => {
-    if (!sid) return undefined;
     let alive = true;
     setPrefs(undefined);
     fetchStudentPreferences(sid)
@@ -270,6 +271,13 @@ export default function AdvisingStudentView({ id }) {
         Assign advisor
       </Button>
     );
+  } else if (canEdit && draft === undefined) {
+    // the draft is still coming: the button's place is kept (same size) so nothing pops in or moves
+    boxButton = (
+      <Button variant="secondary" disabled aria-busy="true">
+        Continue
+      </Button>
+    );
   } else if (canEdit && draft !== undefined) {
     if (next.create) {
       boxButton = (
@@ -280,6 +288,7 @@ export default function AdvisingStudentView({ id }) {
             setStarting(true);
             try {
               await createDraftSchedule(student._id);
+              invalidateAdvisingData();
               navigate(next.to);
             } catch (err) {
               toast(errorMessage(err), { tone: 'danger' });

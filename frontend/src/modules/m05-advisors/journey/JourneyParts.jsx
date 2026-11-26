@@ -1,27 +1,69 @@
 import { createContext, useContext } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Icon } from '../../../components/ui';
+import { Alert, Button, Icon, Tooltip } from '../../../components/ui';
 import './journey.css';
 
 /** Pieces of the advising schedule journey (ScheduleJourney) that the step components use. */
 
-/** The sticky footer of every step: "Back" on the left (not on step 1), the step's action(s) on the right. */
-export function JourneyFooter({ back, note, children }) {
+/**
+ * The sticky footer of every step, one row: the status on the far left (status: e.g. <SavedStatus />), and on the far right
+ * "Back" (not on step 1) then the step's action(s). The reason an action is blocked is never text here: it is the
+ * action's Tooltip (hover and keyboard focus), on a button that stays focusable (aria-disabled, class m05-jr-blocked).
+ */
+export function JourneyFooter({ back, status, children }) {
   return (
     <div className="m05-jr-foot">
-      <span>
+      <span className="m05-jr-foot__status">{status}</span>
+      <span className="m05-jr-foot__right">
         {back && (
           <Button variant="secondary" icon="arrowLeft" as={Link} to={back}>
             Back
           </Button>
         )}
-      </span>
-      <span className="m05-jr-foot__right">
-        {/* why the action is disabled, as visible text (never only a tooltip) */}
-        {note && <span className="m05-jr-foot__note">{note}</span>}
         {children}
       </span>
     </div>
+  );
+}
+
+/**
+ * The student's name in a journey header: a link to their profile that looks like one (a dotted underline always; teal and a solid
+ * underline on hover and keyboard focus; a tooltip "Open Yara's profile" BELOW the name, so the card's top edge never clips it).
+ * The hit area is at least 44px tall.
+ */
+export function StudentNameLink({ to, name }) {
+  return (
+    <Tooltip text={`Open ${name.split(' ')[0]}'s profile`} placement="bottom" align="start">
+      <Link to={to} className="m05-jr-ehead__name">
+        <span className="m05-jr-ehead__nametext">{name}</span>
+      </Link>
+    </Tooltip>
+  );
+}
+
+/** Set by the journey: true when a coordinator is looking at an advisor's draft (the footer then says "· under your name"). */
+export const CoordinatorEditContext = createContext(false);
+
+const savedText = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * The footer's small muted status: "Saving…" · "Saved 26 Nov, 01:09" · "Not saved yet". For a coordinator on an advisor's draft it
+ * adds "· under your name" and an info button whose tooltip (hover and focus) gives the full sentence.
+ */
+export function SavedStatus({ at, saving = false }) {
+  const coordinator = useContext(CoordinatorEditContext);
+  const text = saving ? 'Saving…' : at ? `Saved ${savedText(at)}` : 'Not saved yet';
+  return (
+    <span className="m05-jr-saved" aria-live="polite">
+      <span>{coordinator ? `${text} · Under your name` : text}</span>
+      {coordinator && (
+        <Tooltip text="As coordinator you can edit this draft; your changes are saved under your name.">
+          <button type="button" className="m05-jr-saved__info" aria-label="About editing as coordinator">
+            <Icon name="info" size={15} />
+          </button>
+        </Tooltip>
+      )}
+    </span>
   );
 }
 
