@@ -204,7 +204,8 @@
 }
 
 /* staff view of one student's academic history: one sheet with the header, the tabs and the open tab */
-.m10-s-sheet { display: flex; flex-direction: column; gap: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); padding: var(--space-5) var(--space-6) var(--space-6); }
+/* the advisor / coordinator page: one card down to the bottom of the page on every tab (like the student's own page) */
+.m10-s-sheet { flex: 1 0 auto; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); padding: var(--space-5) var(--space-6) var(--space-6); }
 .m10-s-sheet .ot-backhead { margin: 0; padding: 0 0 var(--space-4); border-bottom: 1px solid var(--border); }
 .m10-s-stats { display: flex; align-items: center; gap: var(--space-5); }
 .m10-s-stat { display: flex; flex-direction: column; gap: 2px; }
@@ -285,7 +286,10 @@
 .m10-x-page { gap: 14px; padding: 20px var(--space-8) 20px; }
 
 /* req 54: the summary strip, one line: the six facts on the left, GPA per term on the right */
-.m10-x-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+/* Desktop: ALWAYS one row (never wrap), so the chart is on the right on every tab and for every student; a page
+   scroll bar or a long major / advisor name only makes the facts wrap inside their own column. Narrow screens
+   (max-width 900px, below) stack the chart under the facts. */
+.m10-x-strip { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px 28px; margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .m10-x-strip--loading { display: block; }
 .m10-x-strip__facts { display: flex; flex-wrap: wrap; align-content: center; gap: 8px 20px; flex: 0 1 auto; min-width: 0; margin: 0; }
 .m10-x-strip__fact { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -297,7 +301,9 @@
 /* the chart, right of the facts: "GPA per term ↑ better · - - probation 3.70" on one line above it, the line
    (viewBox 300 x 32: about 42-49px tall at 400-460px wide), then under each point its term and GPA on three lines:
    about 100px in all, the same as before. It takes the room the facts leave (at least 340px, at most 460px). */
-.m10-x-strip__chart { display: flex; flex-direction: column; gap: 4px; flex: 1 1 380px; min-width: 340px; max-width: 460px; }
+/* flex-shrink 100: when the row is tight the chart gives up its room first (down to 320px), and only then do the
+   facts wrap onto a second line */
+.m10-x-strip__chart { display: flex; flex-direction: column; gap: 4px; flex: 1 100 380px; min-width: 320px; max-width: 460px; }
 .m10-x-strip__charthead { display: flex; align-items: baseline; gap: 12px; font: 400 12.5px var(--font-sans); color: var(--muted); white-space: nowrap; }
 .m10-x-strip__better { font-size: 11px; cursor: help; }
 /* the probation note, with a dashed swatch in the probation line's own colour (.m10-x-warn) */
@@ -329,6 +335,7 @@
 }
 /* narrow: the facts first, the chart under them, full width */
 @media (max-width: 900px) {
+  .m10-x-strip { flex-wrap: wrap; }
   .m10-x-strip__facts, .m10-x-strip__chart { flex-basis: 100%; }
   .m10-x-strip__chart { max-width: 420px; }
 }

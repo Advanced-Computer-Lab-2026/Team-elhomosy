@@ -96,6 +96,7 @@ export default function StudentAcademicHistoryPage() {
         studentId={id}
         staff
         onLoaded={setHistory}
+        remainingPageSize={6} /* like the student's own page: pages, no page scroll at 1440 x 900 */
         planExtras={
           eligibility && (
             <>
