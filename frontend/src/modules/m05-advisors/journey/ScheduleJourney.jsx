@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { Alert, BackLink, Button, ConfirmDialog, Icon, PageHeader, StatusBadge, useToast } from '../../../components/ui';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Alert, BackLink, Button, ConfirmDialog, PageHeader, StatusBadge, useToast } from '../../../components/ui';
 import PreferencesModal from '../components/PreferencesModal';
 import { rankedKinds } from '../../m08-templates/preferences';
 import { useAuth } from '../../../context/AuthContext';
@@ -10,7 +10,7 @@ import StudentScheduleSteps, { STEP_PATHS, scheduleStepLinks } from '../../m09-s
 import ChooseCoursesStep from '../../m06-catalogue/components/ChooseCoursesStep';
 import AssignGroupsStep from '../../m07-offerings/components/AssignGroupsStep';
 import ReviewStep from '../../m09-schedules/components/ReviewStep';
-import { EditGuardContext, JourneyFooter, StepLocked } from './JourneyParts';
+import { CoordinatorEditContext, EditGuardContext, JourneyFooter, StepLocked, StudentNameLink } from './JourneyParts';
 import { fetchAdvisingStudent } from '../api';
 import './journey.css';
 
@@ -93,8 +93,22 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
     };
   }, [id, isCoordinator]);
 
+  // a coordinator viewing an advisor's draft: the last part of the meta line under the name (never for the advisor's own)
+  const draftOf = isCoordinator && advisorName ? [`${advisorName}'s draft`] : [];
+
   // Req 58: the student's preferences, read-only, in a pop-up from the header
   const [prefsOpen, setPrefsOpen] = useState(false);
+  // ?preferences=1 (a student page's "Preferences" button): open them once, then drop the flag from the URL
+  const [query, setQuery] = useSearchParams();
+  useEffect(() => {
+    if (query.get('preferences') !== '1') return;
+    setPrefsOpen(true);
+    setQuery((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('preferences');
+      return next;
+    }, { replace: true });
+  }, [query, setQuery]);
 
   // Ask once per session (and student) before the coordinator's first change to an advisor's draft
   const [askEdit, setAskEdit] = useState(false);
@@ -196,22 +210,22 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
         <header className="m05-jr-ehead">
           <div className="m05-jr-ehead__who">
             <div className="m05-jr-ehead__title">
-              <h2>{student.fullName}</h2>
+              {/* the name is the way to the student's profile */}
+              <h2>
+                <StudentNameLink to={profile} name={student.fullName} />
+              </h2>
               {s.workflow?.status && <StatusBadge status={s.workflow.status} />}
               {s.academicStanding === 'probation' && <span className="m05-jr-ehead__pill">On probation</span>}
             </div>
             <p className="m05-jr-ehead__meta">
               {/* the ID is in the queue and on the profile; the hours are on step 1's credit line */}
-              {[s.major === 'UNDECLARED' ? 'Undeclared' : s.major, `semester ${s.currentSemester}`].join(' · ')}
+              {[s.major === 'UNDECLARED' ? 'Undeclared' : s.major, `semester ${s.currentSemester}`, ...draftOf].join(' · ')}
             </p>
           </div>
           <div className="m05-jr-ehead__actions">
             {headerActions}
             <Button variant="secondary" icon="sliders" onClick={() => setPrefsOpen(true)}>
               Preferences
-            </Button>
-            <Button variant="secondary" icon="user" as={Link} to={profile}>
-              Student profile
             </Button>
           </div>
         </header>
@@ -220,7 +234,7 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
         className="m05-jr-head"
         // "draft schedule" while it is still a draft (or not started); once it is ready / processed, "schedule"
         title={`${student.fullName}'s ${!schedule || schedule.status === 'draft' ? 'draft schedule' : 'schedule'}`}
-        subtitle={<span className="m05-jr-sub">{[s.major === 'UNDECLARED' ? 'Undeclared' : s.major, `semester ${s.currentSemester}`, term?.name].filter(Boolean).join(' · ')}</span>}
+        subtitle={<span className="m05-jr-sub">{[s.major === 'UNDECLARED' ? 'Undeclared' : s.major, `semester ${s.currentSemester}`, term?.name, ...draftOf].filter(Boolean).join(' · ')}</span>}
         actions={
           <>
             <Button variant="secondary" icon="sliders" onClick={() => setPrefsOpen(true)}>
@@ -243,13 +257,7 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
         groupsComplete={groupsComplete}
         isCoordinator={isCoordinator}
       />
-      {isCoordinator && advisorName && (
-        <p className="m05-jr-coord">
-          <Icon name="info" size={15} />
-          {`${advisorName}'s draft. As coordinator you can edit it; changes are saved under your name.`}
-        </p>
-      )}
-      {content}
+      <CoordinatorEditContext.Provider value={Boolean(isCoordinator && advisorName)}>{content}</CoordinatorEditContext.Provider>
       </EditGuardContext.Provider>
 
       <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} name={student.fullName} preferences={data.preferences ?? null} />

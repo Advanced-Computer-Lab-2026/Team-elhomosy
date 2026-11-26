@@ -63,6 +63,9 @@ function scheduleTextOf(student, { hasSchedule, mine }) {
   else if (/^student /i.test(step)) explain = `${name} is checking the schedule and may ask for slot changes.`;
   else if (/^coordinator must assign an advisor/i.test(step)) explain = `No one can build ${name}'s schedule until the coordinator assigns an advisor.`;
   else if (/^coordinator /i.test(step)) explain = 'The coordinator has to do this before anyone else can continue.';
+  // "Advisor must choose the courses" is this viewer's next thing to do: "Next: choose the courses" (the other steps stay as they are)
+  const own = /^advisor must (.+)/i.exec(step);
+  if (own) return { label: 'Next step', line: `Next: ${own[1].charAt(0).toLowerCase()}${own[1].slice(1)}`, explain };
   return { label: 'Blocking step', line: step, explain };
 }
 

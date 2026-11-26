@@ -81,11 +81,15 @@
     flex-wrap: wrap;
   }
   .m05-jr-foot {
-    flex-direction: column-reverse;
+    flex-direction: column; /* the status wraps above the buttons */
     align-items: stretch;
   }
-  .m05-jr-foot > span:first-child:empty {
+  .m05-jr-foot__status:empty {
     display: none;
+  }
+  .m05-jr-foot__status {
+    flex: none;
+    min-height: 0;
   }
   .m05-jr-foot__right {
     flex-direction: column-reverse;
@@ -136,30 +140,50 @@
 }
 
 /* coordinator editing an advisor's draft: one neutral line under the stepper */
-.m05-jr-coord {
+/* a footer action that is blocked: focusable (its tooltip says why), looks disabled, does nothing on click */
+.m05-jr-blockable[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.m05-jr-blockable.ot-btn--primary[aria-disabled="true"]:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.m05-jr-blockable.ot-btn--secondary[aria-disabled="true"]:hover {
+  background: var(--surface);
+}
+
+/* the footer's status, far left: small, muted, centred, never moves the buttons */
+.m05-jr-foot__status {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  margin: 0;
+}
+.m05-jr-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   font: 400 13px var(--font-sans);
   color: var(--muted);
 }
-.m05-jr-coord svg {
-  flex: none;
+.m05-jr-saved__info {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-button);
+  background: transparent;
   color: var(--info);
+  cursor: pointer;
 }
-/* the reason a footer action is disabled, as visible text */
-.m05-jr-foot__note {
-  align-self: center;
-  font: 500 13px var(--font-sans);
-  color: var(--warning);
+.m05-jr-saved__info:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
-@media (max-width: 600px) {
-  .m05-jr-foot__note {
-    text-align: center;
-  }
-}
-
 /* the step's card fills the page down to the footer (on every step) */
 .m05-jr {
   flex: 1 0 auto;
@@ -210,6 +234,42 @@
   margin: 0;
   font: 700 20px var(--font-sans);
   color: var(--text);
+}
+/* the student's name is the link to their profile: a dotted underline always says so */
+.m05-jr-ehead__name {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+.m05-jr-ehead__name::before {
+  content: '';
+  position: absolute;
+  inset: -12px -4px; /* a 44px-tall target without making the header taller */
+}
+.m05-jr-ehead__nametext {
+  text-decoration: underline dotted 1px var(--border-strong);
+  text-underline-offset: 4px;
+}
+.m05-jr-ehead__name:hover,
+.m05-jr-ehead__name:focus-visible {
+  color: var(--primary);
+}
+.m05-jr-ehead__name:hover .m05-jr-ehead__nametext,
+.m05-jr-ehead__name:focus-visible .m05-jr-ehead__nametext {
+  text-decoration: underline solid 1px var(--primary);
+  text-underline-offset: 2px;
+}
+.m05-jr-ehead__name:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* its tooltip opens below the name, 6px away */
+.m05-jr-ehead__title .ot-tip--bottom .ot-tip__bubble {
+  top: calc(100% + 6px);
 }
 .m05-jr-ehead__pill {
   padding: 2px 8px;

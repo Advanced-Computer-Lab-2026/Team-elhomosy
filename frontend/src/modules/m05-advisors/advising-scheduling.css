@@ -13,7 +13,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -56,22 +56,31 @@
 .m05-ws-queue__list {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 var(--space-2) var(--space-3);
 }
-.m05-ws-queue__foot {
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border);
-  font: 500 12px var(--font-sans);
-  color: var(--muted);
+/* the groups share the height by their rows, and every row grows evenly, so the last row meets the footer (no gap) */
+.m05-ws-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
 }
-.m05-ws-group + .m05-ws-group {
-  margin-top: var(--space-3);
+/* a FULL page: the groups share the height by their rows and every row grows evenly (the last row meets the footer).
+   A page with fewer students keeps the fixed row height from the top, with empty space below. */
+.m05-ws-queue__list.is-full .m05-ws-group {
+  flex: 1 1 auto;
 }
 .m05-ws-group__title {
+  box-sizing: border-box;
+  height: 28px; /* fixed, counted in the page size */
+  flex: none;
+  display: flex;
+  align-items: center;
   margin: 0;
-  padding: var(--space-2) var(--space-2) var(--space-1);
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--border);
   font: 600 11px var(--font-sans);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -82,22 +91,44 @@
   font-weight: 500;
 }
 .m05-ws-group ul {
+  flex: none;
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.m05-ws-group li {
+  flex: none;
+  height: 52px; /* one fixed height in every group and on every page (useFitRows counts them) */
+  display: flex;
+}
+.m05-ws-queue__list.is-full .m05-ws-group ul {
+  flex: 1;
+}
+.m05-ws-queue__list.is-full .m05-ws-group li {
+  flex: 1 1 52px;
+  height: auto;
+  min-height: 52px;
+}
+/* rows as in the Extra hours list: full width, 1px dividers, soft teal when selected */
 .m05-ws-row {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-2) + 3px);
-  border-left: 3px solid transparent;
-  border-radius: var(--radius-xs);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
   color: var(--muted);
   text-decoration: none;
 }
+.m05-ws-queue__list > .m05-ws-group:last-child li:last-child .m05-ws-row {
+  border-bottom: none; /* the footer's own line closes the list */
+}
 .m05-ws-row:hover {
-  background: var(--bg);
+  background: var(--surface-alt);
 }
 .m05-ws-row:focus-visible {
   outline: 2px solid var(--primary);
@@ -105,15 +136,13 @@
 }
 .m05-ws-row.is-selected {
   background: var(--accent-soft);
-  border-left-color: var(--primary);
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
 }
 .m05-ws-row__text {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 .m05-ws-row__name {
   font: 600 14px var(--font-sans);
@@ -123,7 +152,7 @@
   white-space: nowrap;
 }
 .m05-ws-row__meta {
-  font: 400 12px var(--font-sans);
+  font: 400 13px var(--font-sans);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -131,8 +160,7 @@
 }
 /* waiting on others: muted, still clickable (the journey is read-only there) */
 .m05-ws-row.is-muted .m05-ws-row__name {
-  font-weight: 500;
-  color: var(--muted);
+  color: var(--muted); /* same size and weight as every other row */
 }
 .m05-ws-none {
   margin: var(--space-3) var(--space-2);
@@ -241,7 +269,7 @@
     padding: var(--space-4) var(--space-4) 0;
   }
   .m05-ws-overlay {
-    width: min(260px, 100%);
+    width: min(300px, 100%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -396,7 +424,7 @@
   bottom: 0;
   left: 0;
   z-index: 31;
-  width: 260px;
+  width: 300px;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -518,4 +546,14 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
+/* the student list's pages (10 students a page), under the list */
+.m05-ws-foot {
+  flex: none;
+  min-height: 48px;
+  flex-wrap: nowrap;
+  font-size: 14px;
+}
+.m05-ws-foot > span:first-child {
+  white-space: nowrap;
 }

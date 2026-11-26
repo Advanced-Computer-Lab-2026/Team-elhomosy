@@ -463,23 +463,75 @@
   justify-content: space-between;
   width: 100%;
 }
-.m07-ed-remove {
-  padding: 0;
+/* Assign groups: each group is a toggle button (click = select, click again = deselect); a group that is full or
+   would clash shows disabled with its reason. Selected = a filled check box + tint + outline (never colour alone). */
+.m07-ag-opt__btn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2);
   border: 0;
-  background: none;
-  font: 600 12px var(--font-sans);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--danger);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.m07-ed-remove:hover {
-  text-decoration: underline;
+.m07-ag-opt__btn:hover:not([aria-disabled="true"]) {
+  background: var(--surface-alt);
 }
-.m07-ed-remove:focus-visible {
+.m07-ag-opt__btn:focus-visible {
   outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 4px;
+  outline-offset: -2px;
+}
+.m07-ag-opt.is-selected .m07-ag-opt__btn {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.m07-ag-opt__box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--on-primary);
+}
+.m07-ag-opt.is-selected .m07-ag-opt__box {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.m07-ag-opt.is-off .m07-ag-opt__btn {
+  cursor: not-allowed;
+}
+.m07-ag-opt__swap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--primary);
+}
+.m07-ag-opt__link {
+  font-weight: 600;
+  color: var(--primary);
+}
+.m07-ag-opt.is-off .m07-ag-opt__box {
+  border-style: dashed;
+  background: var(--surface-alt);
+}
+.m07-ag-opt.is-off .m08-ed-radio__top strong {
+  color: var(--muted);
+}
+.m08-ed-part:disabled .m07-ag-opt__btn {
+  cursor: progress;
 }
 .m07-ed-radio__view {
   padding: 8px 10px;
@@ -487,5 +539,118 @@
 .m07-ed-error {
   margin: 0;
   font: 500 13px var(--font-sans);
+  color: var(--danger);
+}
+
+/* ---------- the hover / focus preview in the week (display only; WeekGrid's `ghosts`) ---------- */
+.ot-sched__ghost {
+  position: absolute;
+  inset: 3px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1.5px dashed var(--primary);
+  background: var(--accent-soft);
+  color: var(--primary);
+  opacity: 0.7;
+  font: 500 11px/1.3 var(--font-sans);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: m07-ag-ghost-in 0.12s ease-out;
+}
+.ot-sched__ghost.is-swap {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.ot-sched__ghost.is-blocked {
+  border-color: var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+/* the group a click would replace: dimmed with a dashed outline */
+.ot-sched__block.m07-ag-dim {
+  opacity: 0.45;
+  outline: 1.5px dashed var(--warning) !important;
+  outline-offset: -2px;
+}
+/* a selected group under the pointer: a subtle ring */
+.ot-sched__block.m07-ag-hl {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+@keyframes m07-ag-ghost-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.7;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ot-sched__ghost {
+    animation: none;
+  }
+}
+.ot-sched__ghost > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- two or more groups in one slot (WeekGrid `stackClashes`): stacked in equal parts, never overlapping ---------- */
+.ot-sched__clash {
+  position: absolute;
+  inset: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ot-sched__clashitem {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  border: 1.5px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+  overflow: hidden;
+}
+.ot-sched__clashitem.is-ghost {
+  border-style: dashed;
+}
+.ot-sched__clashitem .ot-sched__code,
+.ot-sched__clashsub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 11px/1.15 var(--font-sans);
+}
+.ot-sched__clashsub {
+  font-weight: 500;
+}
+.ot-sched__clashtop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ot-sched__clashflag {
+  flex: none;
+  font: 600 11px/1.15 var(--font-sans);
+  color: var(--danger);
+}
+.ot-sched__clashmore {
+  flex: none;
+  font: 600 11px/1 var(--font-sans);
   color: var(--danger);
 }

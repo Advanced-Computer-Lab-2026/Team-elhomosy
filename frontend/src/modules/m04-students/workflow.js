@@ -88,7 +88,7 @@ export function actionFor(student, isCoordinator) {
   const who = waitingOn(step);
   if (who === WAIT.DONE) return null;
   if (/^coordinator must assign a schedule group/i.test(step)) {
-    return { kind: 'link', to: `/student-groups?search=${encodeURIComponent(student.studentId)}`, label: 'Assign group', primary: true };
+    return { kind: 'link', to: `/student-groups?student=${encodeURIComponent(student._id)}`, label: 'Assign group', primary: true };
   }
   if (/^coordinator must assign an advisor/i.test(step)) return { kind: 'assign-advisor', label: 'Assign advisor', primary: true };
   if (/slot-change request/i.test(step)) {

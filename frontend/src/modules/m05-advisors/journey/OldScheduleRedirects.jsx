@@ -7,7 +7,7 @@ import { fetchAdvisingSchedule } from '../../m09-schedules/advisingSchedules';
  * Old advising-scheduling URLs (bookmarks, notifications, other pages) -> the student's schedule journey
  * (/advising-students/:id/schedule/courses | groups | review).
  *   /advising-students/:studentId/draft-schedule, /students/:studentId/draft-schedule -> .../schedule/courses
- *   /advising-students/:id/preferences                                              -> .../schedule/courses (req 58 is there)
+ *   /advising-students/:id/preferences                                              -> .../courses?preferences=1 (opens the student's preferences)
  *   /assign-groups?schedule|open|draft=<scheduleId>                                  -> .../schedule/groups
  *   /assign-groups                                                                   -> /advising-students?status=needs-action
  *   /advising-schedules/:scheduleId (?reopen=1 kept)                                -> .../schedule/review
@@ -19,6 +19,12 @@ import { fetchAdvisingSchedule } from '../../m09-schedules/advisingSchedules';
 export function ToCoursesStep() {
   const { studentId, id } = useParams();
   return <Navigate replace to={`/advising-scheduling/${studentId ?? id}/courses`} />;
+}
+
+/** /advising-students/:id/preferences -> the student's journey with their preferences open (req 58) */
+export function ToPreferences() {
+  const { id } = useParams();
+  return <Navigate replace to={`/advising-scheduling/${id}/courses?preferences=1`} />;
 }
 
 /** /advising-students/:id/schedule/:step (the journey's old URL) -> /advising-scheduling/:id/:step, the ONE journey URL */

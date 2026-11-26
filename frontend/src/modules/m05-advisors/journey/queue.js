@@ -37,19 +37,36 @@ export async function fetchAdvisingData() {
 /* ------------------------------------------------------------------ the queue */
 
 // The groups, in order. todo: counts in "n to do" and in the sidebar bubble.
+// The waiting students, split by the reason each row already shows (placeOf's meta), then Processed last.
+const WAITING_GROUPS = [
+  { id: 'wait-student', label: 'Waiting on student', todo: false }, // student reviewing
+  { id: 'wait-advisor', label: 'Waiting on advisor', todo: false }, // a complete draft the advisor still has to mark ready (and its "n issues")
+  { id: 'wait-requests', label: 'Pending requests', todo: false }, // slot-change request, extra hours pending
+  { id: 'wait-payment', label: 'Awaiting payment', todo: false }, // awaiting payment, payment deferred
+  { id: 'processed', label: 'Processed', todo: false },
+];
 const ADVISOR_GROUPS = [
   { id: 'courses', label: 'Choose courses', todo: true },
   { id: 'groups', label: 'Assign groups', todo: true },
   { id: 'review', label: 'Review & mark ready', todo: true },
-  { id: 'waiting', label: 'Waiting on others', todo: false },
+  ...WAITING_GROUPS,
 ];
 const COORDINATOR_GROUPS = [
   { id: 'advisor', label: 'Needs an advisor', todo: true },
   { id: 'courses', label: 'Choose courses', todo: true },
   { id: 'groups', label: 'Assign groups', todo: true },
   { id: 'process', label: 'Ready to process', todo: true },
-  { id: 'waiting', label: 'Waiting on others', todo: false },
+  ...WAITING_GROUPS,
 ];
+
+/** Which waiting group a waiting row belongs to, from its meta (the reason it shows). */
+function waitingGroupOf(meta) {
+  if (meta === 'student reviewing') return 'wait-student';
+  if (meta === 'slot-change request' || meta === 'extra hours pending') return 'wait-requests';
+  if (meta === 'awaiting payment' || meta === 'payment deferred') return 'wait-payment';
+  if (meta === 'processed') return 'processed';
+  return 'wait-advisor'; // "ready to mark", "n issues": the advisor's step
+}
 
 // "Waiting on others": a short state for each workflow status
 const WAITING_META = {
@@ -123,7 +140,8 @@ export function buildQueue({ students = [], schedules, drafts, user, search = ''
     const place = placeOf({ student: s, schedule: sch, draft, role, userId: user?._id });
     if (!place) continue;
     const next = continueAction({ student: s, schedule: sch ? { status: sch.status, courseCount: sch.courseCount } : null, draft, userId: user?._id, role });
-    rows.push({ student: s, ...place, to: next.to ?? `/advising-scheduling/${s._id}/courses`, muted: place.group === 'waiting' });
+    const waits = place.group === 'waiting';
+    rows.push({ student: s, ...place, group: waits ? waitingGroupOf(place.meta) : place.group, to: next.to ?? `/advising-scheduling/${s._id}/courses`, muted: waits });
   }
   // inside a group: the longest waiting first (oldest update)
   rows.sort((a, b) => new Date(a.student.workflow?.updatedAt ?? 0) - new Date(b.student.workflow?.updatedAt ?? 0));
