@@ -167,6 +167,23 @@
 .ot-pager__pages { display: flex; gap: 6px; align-items: center; }
 .ot-pager__page { height: 32px; min-width: 32px; border: none; border-radius: var(--radius-button); background: transparent; font: 600 13px var(--font-sans); color: var(--text); cursor: pointer; }
 .ot-pager__page[aria-current="page"] { background: var(--primary); color: var(--on-primary); font-weight: 700; }
+/* Pagination inline: the footer under a table. "Showing x–y of n" far left, the page buttons far right, 44px targets */
+.ot-pager--inline { justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: 14px; }
+.ot-pager--inline .ot-pager__pages { flex-wrap: nowrap; justify-content: flex-end; gap: var(--space-1); margin-left: auto; }
+.ot-pager--inline .ot-pager__pages > span { color: var(--muted); min-width: 20px; text-align: center; } /* the "…": plain muted text */
+.ot-pager--inline .ot-pager__page, .ot-pager--inline .ot-btn { height: 36px; min-width: 36px; }
+.ot-pager--inline .ot-pager__page:hover:not([aria-current="page"]) { background: var(--surface-alt); }
+.ot-pager--inline .ot-pager__page:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* A table that fills the space left on the screen (hook: useFitRows). Whole rows of one height, no inner scrollbar.
+   Phones (<= 600px) keep natural row heights and the page scrolls. */
+.ot-fit-foot { flex: none; min-height: 36px; }
+@media (min-width: 601px) {
+  .ot-fit { flex: 1 1 0; min-height: var(--fit-min, 0); display: flex; flex-direction: column; }
+  .ot-fit > .ot-tablewrap { flex: 1; min-height: 0; overflow: hidden; }
+  .ot-fit .ot-table tbody tr[data-clickable] { height: var(--fit-row, auto); }
+  .ot-fit .ot-tablewrap .ot-table tbody tr[data-clickable] td { padding-top: 0; padding-bottom: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 
 /* Page header */
 .ot-pagehead { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -311,6 +328,9 @@
 
 /* Toast stack */
 .ot-toasts { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.ot-toast__action { border: none; background: none; padding: 4px 6px; border-radius: var(--radius-button); font: 700 13px var(--font-sans); color: #ffffff; text-decoration: underline; cursor: pointer; }
+.ot-toast__action:hover { background: var(--sidebar-active); }
+.ot-toast__action:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
 .ot-toast--danger { background: var(--danger); }
 
 /* Accessibility helper */
@@ -370,3 +390,15 @@ body.ot-scroll-locked { overflow: hidden; }
    as the Status / Filters buttons; the selected segment is a pill inside it, 4px from every edge. Colours unchanged. */
 .ot-seg--pill { align-items: center; height: 46px; padding: 4px; gap: 4px; border-radius: var(--radius-pill); box-shadow: var(--shadow-xs); box-sizing: border-box; }
 .ot-seg--pill .ot-seg__item { height: 36px; border-radius: var(--radius-pill); }
+
+/* Tooltip (components/ui/Tooltip.jsx): on hover and on keyboard focus; Esc hides it */
+.ot-tip { position: relative; display: inline-flex; }
+.ot-tip__bubble { position: absolute; z-index: 40; width: max-content; max-width: 280px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--text); font: 500 13px/1.4 var(--font-sans); color: var(--surface); box-shadow: var(--shadow-popover); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s ease; }
+.ot-tip--top .ot-tip__bubble { bottom: calc(100% + 8px); }
+.ot-tip--bottom .ot-tip__bubble { top: calc(100% + 8px); }
+.ot-tip--center .ot-tip__bubble { left: 50%; transform: translateX(-50%); }
+.ot-tip--start .ot-tip__bubble { left: 0; }
+.ot-tip--end .ot-tip__bubble { right: 0; }
+.ot-tip:hover .ot-tip__bubble, .ot-tip:focus-within .ot-tip__bubble { opacity: 1; visibility: visible; }
+.ot-tip.is-hidden .ot-tip__bubble { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .ot-tip__bubble { transition: none; } }
