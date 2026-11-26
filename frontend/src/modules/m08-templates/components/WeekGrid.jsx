@@ -25,10 +25,15 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  *   - highlightKeys: groupKeys drawn with a 2px dashed border in their course colour (e.g. the group just picked)
  *   - twoLine:       each block is "<CODE>" on line 1 and "<tag> · <room>" on line 2 (one line each, ellipsis)
  *   - className (on a session): an extra class on its block, e.g. a fade-in / fade-out / ghost (Module 7's step 2)
+ * ghosts (optional, display only; Module 7's step 2 hover preview): [{ day, startTime, endTime, room, code, tag, state }] drawn OVER
+ *   their slot (position: absolute, so nothing moves), aria-hidden, state = a class suffix (is-free | is-swap | is-blocked).
+ * stackClashes (optional; Module 7's step 2): a slot with two or more groups in it (a real clash, or a hovered clashing ghost)
+ *   shows them stacked in equal parts of the SAME cell (never overlapping, the row does not grow), a red "Clash" flag, and
+ *   "+n more" after the second. Without it, clashes look as before.
  * compact: smaller cells (the template pop-up); rooms are hidden unless showRooms
  * rowHeight / showRooms: fine-tune (e.g. a tight full schedule that still shows rooms)
  */
-export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover, rowHeight, showRooms, highlightKeys, twoLine = false }) {
+export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover, rowHeight, showRooms, highlightKeys, twoLine = false, ghosts = [], stackClashes = false }) {
   const minHeight = rowHeight ?? (compact ? 44 : 66); // compact (pop-ups): 6 rows fit a 768px-high laptop screen
   const rooms = showRooms ?? !compact;
 
@@ -46,6 +51,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
 
       {DAYS.map((day, row) => {
         const today = sessions.filter((s) => s.day === day);
+        const ghostsToday = ghosts.filter((g) => g.day === day);
         const firstRow = row === 0 ? { borderTop: 'none' } : undefined;
         return (
           <Fragment key={day}>
@@ -53,7 +59,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
             <div className="ot-sched__day" role="rowheader" style={firstRow}>
               {shortDay(day)}
             </div>
-            {today.length === 0 ? (
+            {today.length === 0 && ghostsToday.length === 0 ? (
               <div className="ot-sched__off" style={{ height: minHeight, ...firstRow }}>
                 <Icon name="moon" size={14} />
                 Day off
@@ -62,12 +68,36 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
               GUC_SLOTS.map((slot, col) => {
                 const here = today.filter((s) => slotIndexOf(s) === col);
                 const chosenHere = here.filter((s) => !s.variant).length;
+                const ghostsHere = ghostsToday.filter((g) => slotIndexOf(g) === col);
+                // clash stacking: the groups already here, then a hovered clashing (replaceable) group
+                const clashItems = stackClashes ? [...here.filter((s) => !s.variant).map((s) => ({ ...s, ghost: false })), ...ghostsHere.filter((g) => g.state === 'swap').map((g) => ({ ...g, ghost: true }))] : [];
+                if (clashItems.length > 1) {
+                  const shown = clashItems.slice(0, 2);
+                  const more = clashItems.length - shown.length;
+                  const line = (s) => `${s.code} ${s.tag ?? TYPE_SHORT[s.type]}${s.room ? ` · ${s.room}` : ''}`;
+                  return (
+                    <div key={slot.slot} className="ot-sched__cell" role="cell" style={{ height: 'auto', minHeight, ...firstRow, position: 'relative' }}>
+                      <div className="ot-sched__clash" role="group" aria-label={`Clash: ${clashItems.map(line).join(' and ')}`}>
+                        {shown.map((s, k) => (
+                          <div key={k} className={`ot-sched__clashitem${s.ghost ? ' is-ghost' : ''}`} title={line(s)}>
+                            <span className="ot-sched__clashtop">
+                              <span className="ot-sched__code">{s.code}</span>
+                              {k === 0 && <span className="ot-sched__clashflag">Clash</span>}
+                            </span>
+                            <span className="ot-sched__clashsub">{s.room ? `${s.tag ?? TYPE_SHORT[s.type]} · ${s.room}` : s.tag ?? TYPE_SHORT[s.type]}</span>
+                          </div>
+                        ))}
+                        {more > 0 && <span className="ot-sched__clashmore">{`+${more} more`}</span>}
+                      </div>
+                    </div>
+                  );
+                }
                 return (
                   <div
                     key={slot.slot}
                     className="ot-sched__cell"
                     role="cell"
-                    style={{ height: 'auto', minHeight, ...firstRow, display: 'flex', flexDirection: 'column', gap: 3 }}
+                    style={{ height: 'auto', minHeight, ...firstRow, display: 'flex', flexDirection: 'column', gap: 3, position: 'relative' }}
                   >
                     {here.map((s, k) => (
                       <Block
@@ -82,6 +112,12 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
                         highlighted={Boolean(s.groupKey && highlightKeys?.includes(s.groupKey))}
                         twoLine={twoLine}
                       />
+                    ))}
+                    {ghostsHere.map((g, k) => (
+                      <div key={`ghost${k}`} className={`ot-sched__ghost is-${g.state}`} aria-hidden="true">
+                        <span className="ot-sched__code">{g.code}</span>
+                        <span>{g.room ? `${g.tag} · ${g.room}` : g.tag}</span>
+                      </div>
                     ))}
                   </div>
                 );
