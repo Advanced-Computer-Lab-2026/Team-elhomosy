@@ -23,7 +23,40 @@ export async function allPages(fetchPage) {
  * Every advising student, plus what decides the next step: the current term's schedules (status, courses) and the
  * drafts' group progress. The last two are optional: if one fails, it is null and the callers fall back.
  */
-export async function fetchAdvisingData() {
+// ONE shared in-flight request, and the result kept for 5 seconds: the sidebar badge, the page and a step all ask for the same lists, so
+// they get the same promise / copy. invalidateAdvisingData() drops it (call it after anything that changes a schedule or a student).
+const CACHE_MS = 5000;
+let inflight = null;
+let cached = null;
+let cachedAt = 0;
+let generation = 0; // an invalidate while a load is running keeps that (older) result out of the cache
+
+export function invalidateAdvisingData() {
+  generation += 1;
+  cached = null;
+  inflight = null;
+}
+
+export function fetchAdvisingData() {
+  if (cached && Date.now() - cachedAt < CACHE_MS) return Promise.resolve(cached);
+  if (inflight) return inflight;
+  const mine = generation;
+  const promise = loadAdvisingData()
+    .then((d) => {
+      if (mine === generation) {
+        cached = d;
+        cachedAt = Date.now();
+      }
+      return d;
+    })
+    .finally(() => {
+      if (inflight === promise) inflight = null;
+    });
+  inflight = promise;
+  return promise;
+}
+
+async function loadAdvisingData() {
   const [students, schedules, drafts] = await Promise.all([
     allPages((page) => fetchAdvisingStudents(`page=${page}&limit=100`)),
     allPages((page) => fetchAdvisingSchedules(`page=${page}&limit=100`)).catch(() => null),

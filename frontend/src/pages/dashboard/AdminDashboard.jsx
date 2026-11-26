@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom';
 import { Alert, Button, EmptyState } from '../../components/ui';
 import api, { errorMessage } from '../../api/client';
 import { HomeCard, HomeSkeleton, teachingWeek } from './HomeParts';
-import { AttentionColumns, HomeBand, SectionHead, SummaryStrip, keyDatePoints } from './AttentionHome';
+import { AttentionSection, HomeBand, SummaryStrip, keyDatePoints } from './AttentionHome';
 
 /**
  * Administrator Home (journey 18 "Prepare a new term"), on the shared parts (AttentionHome.jsx):
  *   1. The teal band: welcome, the term, the bell, the key dates (Today -> advising deadline -> teaching ends).
  *   2. Summary: offerings published (published / draft) · teaching term (weeks done / weeks left).
- *   3. Needs your attention: one row per CATEGORY (count, what, next step), each a link to the page that lists them.
- *        Set up        draft offerings · published offerings missing a group type their course needs
- *        Out of seats  courses where EVERY group of a type is full (lectures, tutorials, labs)
- *   4. Students and accounts: advising students without an advisor · students on probation.
+ *   3. Needs your attention, laid out like the Coordinator Home: one row per CATEGORY (count, what), each a link to the page that lists them.
+ *        Left column   Set up: draft offerings · published offerings missing a group type their course needs
+ *        Right column  Out of seats: courses where EVERY group of a type is full (lectures, tutorials, labs),
+ *                      then Students and accounts: advising students without an advisor · students on probation.
  */
 
 const TYPES = [
@@ -101,10 +101,12 @@ export default function AdminDashboard({ user }) {
   // ---- no current term: only the band and the way to create one
   if (!term) {
     return (
-      <div className="ah">
+      <div className="cd">
         <HomeBand user={user} term={null} unread={unread} />
-        <section className="ah-attn" aria-labelledby="ah-attn-title">
-          <SectionHead id="ah-attn-title" title="Needs your attention" />
+        <section className="cd-attn" aria-labelledby="cd-attn-title">
+          <div className="cd-attn__head">
+            <h2 id="cd-attn-title">Needs your attention</h2>
+          </div>
           <EmptyState
             icon="calendar"
             title="No current term"
@@ -141,7 +143,7 @@ export default function AdminDashboard({ user }) {
       n: draftCount,
       title: 'Draft offerings',
       sub: pick(draftCount, "not published, so students can't see it", "not published, so students can't see them"),
-      right: { text: 'Review', tone: 'plain' },
+      action: 'Review',
       to: '/offerings?status=draft',
     },
     missing.length > 0 && {
@@ -149,7 +151,7 @@ export default function AdminDashboard({ user }) {
       n: missing.length,
       title: 'Missing groups',
       sub: `${pick(missing.length, 'published course', 'published courses')} with no ${orList(missingTypes)} group yet`,
-      right: { text: 'Add a group', tone: 'plain' },
+      action: 'Add a group',
       // the offerings list has no "missing groups" filter: the first such offering, with "Add groups" open
       to: addGroupLink(missing[0].o, missing[0].types[0]),
     },
@@ -168,7 +170,7 @@ export default function AdminDashboard({ user }) {
       n: courses.length,
       title: t.full,
       sub: `${first.course.code}${courses.length > 1 ? ` + ${courses.length - 1} more` : ''} · 0 of ${seats} seats left`,
-      right: { text: 'Add a group', tone: 'late' },
+      action: 'Add a group',
       // the offerings list has no "full" filter: the first such course, with "Add groups" open for that type
       to: addGroupLink(first, t.id),
     };
@@ -181,6 +183,7 @@ export default function AdminDashboard({ user }) {
       n: noAdvisor,
       title: 'Students without an advisor',
       sub: 'assign one so they can start advising',
+      action: 'Assign',
       to: '/students?type=advising&advisor=none',
     },
     probation > 0 && {
@@ -188,14 +191,14 @@ export default function AdminDashboard({ user }) {
       n: probation,
       title: 'Probation warnings',
       sub: pick(probation, 'student who dropped below the required GPA', 'students who dropped below the required GPA'),
+      action: 'Review',
       to: '/probation-warnings',
     },
   ].filter(Boolean);
-  const peopleColumns = [0, 1].map((i) => ({ id: `people-${i}`, rows: peopleRows[i] ? [peopleRows[i]] : [] }));
-  const hasPeople = peopleRows.length > 0;
+  const sum = (rows) => rows.reduce((t, r) => t + r.n, 0);
 
   return (
-    <div className="ah">
+    <div className="cd">
       <HomeBand
         user={user}
         term={termName}
@@ -226,34 +229,15 @@ export default function AdminDashboard({ user }) {
         ]}
       />
 
-      <section className="ah-attn" aria-labelledby="ah-attn-title">
-        <SectionHead id="ah-attn-title" title="Needs your attention" link={{ label: 'All offerings ›', to: '/offerings' }} />
-        <AttentionColumns
-          columns={[
-            {
-              id: 'setup',
-              title: 'Set up',
-              desc: "Offerings students can't use yet",
-              rows: setupRows,
-              empty: { title: 'Nothing to set up', text: 'Every offering is published.' },
-            },
-            {
-              id: 'seats',
-              title: 'Out of seats',
-              desc: 'Courses where every group of a type is full',
-              rows: seatRows,
-              empty: { title: 'No courses out of seats', text: 'Every course still has seats.' },
-            },
-          ]}
-        />
-      </section>
-
-      {hasPeople && (
-        <section className="ah-attn" aria-labelledby="ah-people-title">
-          <SectionHead id="ah-people-title" title="Students and accounts" note="People who need an administrator" />
-          <AttentionColumns columns={peopleColumns} />
-        </section>
-      )}
+      <AttentionSection
+        columns={[
+          [{ id: 'setup', title: 'Set up', chip: pick(sum(setupRows), '1 offering', `${sum(setupRows)} offerings`), rows: setupRows, empty: 'Nothing to set up' }],
+          [
+            { id: 'seats', title: 'Out of seats', chip: pick(sum(seatRows), '1 course', `${sum(seatRows)} courses`), rows: seatRows, empty: 'No courses out of seats' },
+            { id: 'people', title: 'Students and accounts', rows: peopleRows },
+          ],
+        ]}
+      />
     </div>
   );
 }

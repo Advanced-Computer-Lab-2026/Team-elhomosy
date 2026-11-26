@@ -32,7 +32,7 @@ const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'nu
  * data / setData / reload: the journey's draft-schedule response; links: the three step pages.
  */
 // onSaved (optional): after Save draft, instead of going to the student's page (Advising scheduling stays on the step)
-export default function ChooseCoursesStep({ data, setData, reload: load, studentId, isCoordinator, links, onSaved }) {
+export default function ChooseCoursesStep({ data, setData, reload: load, studentId, isCoordinator, links, onSaved, prefetch }) {
   const toast = useToast();
   const navigate = useNavigate();
   const guard = useEditGuard(); // a coordinator is asked once before changing an advisor's draft
@@ -55,9 +55,12 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   // 'eh' | 'removal': the small list behind an hours-block chip
   const sid = data.student?.student?.studentId;
   const loadRequests = useCallback(() => {
-    fetchMandatoryCandidates(studentId)
-      .then((d) => setRemovals(new Map((d.items ?? []).filter((c) => c.removal).map((c) => [c.courseCode, c.removal]))))
-      .catch(() => {});
+    // the first time, the journey's early requests (started with the draft) are used; later calls fetch again
+    const early = prefetch?.current?.id === studentId ? prefetch.current : null;
+    if (early) prefetch.current = { ...prefetch.current, mandatory: null, options: null };
+    (early?.mandatory ?? fetchMandatoryCandidates(studentId).then((d) => ({ d }), () => ({ d: null }))).then(({ d }) => {
+      if (d) setRemovals(new Map((d.items ?? []).filter((c) => c.removal).map((c) => [c.courseCode, c.removal])));
+    });
     if (sid) {
       fetchRemovalRequests(`search=${encodeURIComponent(sid)}&limit=100`)
         .then((d) =>
@@ -71,11 +74,9 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         .catch(() => {});
     }
     if (isAdvisor) {
-      fetchExtraHoursOptions(studentId)
-        .then(setEhOptions)
-        .catch(() => setEhOptions(null));
+      (early?.options ?? fetchExtraHoursOptions(studentId).then((d) => ({ d }), () => ({ d: null }))).then(({ d }) => setEhOptions(d ?? null));
     }
-  }, [studentId, sid, isAdvisor]);
+  }, [studentId, sid, isAdvisor, prefetch]);
   useEffect(() => {
     loadRequests();
   }, [loadRequests]);

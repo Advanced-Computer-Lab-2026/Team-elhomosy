@@ -1,7 +1,5 @@
-/* SHARED by Admin Home and Advisor Home (AttentionHome.jsx). The teal band and its timeline are the Coordinator Home's
-   (cd-band, cd-tl in coordinator-dashboard.css); everything else here is new "ah-" classes. Tokens only. */
-
-.ah { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; font-family: var(--font-sans); }
+/* SHARED by Admin Home and Advisor Home (AttentionHome.jsx). Everything is the Coordinator Home's (cd-* in coordinator-dashboard.css);
+   only the short vertical timeline under 640px and the calm "nothing is waiting" message are here. Tokens only. */
 
 /* ---------- the timeline: a short vertical list under 640px (dot · name · date) ---------- */
 @media (max-width: 640px) {
@@ -17,69 +15,6 @@
   .cd-tl--stack .cd-tl__when { height: auto; margin-left: auto; text-align: right; }
 }
 
-/* ---------- 2. the summary strip: 1.6fr | 1fr, a 1px divider, 32px either side of it ---------- */
-.ah-stats { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-.ah-stat { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.ah-stat:first-child { padding-right: var(--space-8); }
-.ah-stat + .ah-stat { padding-left: var(--space-8); border-left: 1px solid var(--border); }
-.ah-stat__label { font: 600 14px var(--font-sans); color: var(--muted); }
-.ah-stat__line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); font: 400 17px var(--font-sans); color: var(--muted); }
-.ah-stat__line strong { font: 700 34px/1.05 var(--font-sans); letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
-
-.ah-bar { display: flex; gap: 2px; height: 10px; border-radius: var(--radius-pill); overflow: hidden; background: var(--border-strong); }
-.ah-bar span { min-width: 4px; }
-.ah-bar .is-done { background: var(--primary); }
-.ah-bar .is-mid { background: color-mix(in srgb, var(--primary) 35%, var(--surface)); }
-.ah-bar .is-none { background: var(--border-strong); }
-
-.ah-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
-.ah-legend span { display: inline-flex; align-items: center; gap: 7px; font: 500 13px var(--font-sans); color: var(--muted); }
-.ah-legend span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
-.ah-legend .is-done::before { background: var(--primary); }
-.ah-legend .is-mid::before { background: color-mix(in srgb, var(--primary) 35%, var(--surface)); }
-
-/* ---------- 3. "Needs your attention" + the quiet link, a 2px dark rule under it ---------- */
-.ah-attn { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
-.ah-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding-bottom: 10px; border-bottom: 2px solid var(--text); }
-.ah-head h2 { margin: 0; font: 700 26px/1.2 var(--font-sans); letter-spacing: -0.01em; color: var(--text); }
-.ah-head__note { font: 400 14px var(--font-sans); color: var(--muted); text-align: right; }
-.ah-head__link { font: 600 14px var(--font-sans); color: var(--primary); text-decoration: none; white-space: nowrap; border-radius: var(--radius-xs); }
-.ah-head__link:hover { text-decoration: underline; }
-.ah-head__link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-
-/* ---------- 4. two columns (1fr | 1fr) with a 1px divider ---------- */
-.ah-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.ah-col { display: flex; flex-direction: column; min-width: 0; }
-.ah-col:first-child { padding-right: var(--space-8); }
-.ah-col + .ah-col { padding-left: var(--space-8); border-left: 1px solid var(--border); }
-
-/* column title (24px, teal) + one-line description (14px, muted), 4px apart */
-.ah-col__title { margin: 0; font: 700 24px/1.2 var(--font-sans); letter-spacing: -0.01em; color: var(--primary); }
-.ah-col__desc { margin: var(--space-1) 0 0; font: 400 14px var(--font-sans); color: var(--muted); }
-
-/* the rows sit 14px under the description */
-.ah-col__desc + .ah-rows, .ah-col__desc + .ah-empty { margin-top: 14px; }
-
-/* ---------- rows: the whole row is one link ---------- */
-.ah-rows { margin: 0; padding: 0; list-style: none; }
-.ah-rows li + li { border-top: 1px solid var(--border); }
-.ah-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto 16px; align-items: center; gap: var(--space-3); margin: 0 -10px; padding: 13px 10px; border-radius: var(--radius-control); color: var(--text); text-decoration: none; cursor: pointer; transition: background .12s ease; }
-.ah-row:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
-.ah-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
-
-/* the count: 30px bold, centred in a 48px box */
-.ah-row__n { display: grid; place-items: center; font: 700 30px/1 var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; }
-
-.ah-row__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ah-row__text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px var(--font-sans); color: var(--text); }
-.ah-row__text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13.5px var(--font-sans); color: var(--muted); }
-
-.ah-row__right { font: 400 14px var(--font-sans); color: var(--text); white-space: nowrap; text-align: right; }
-.ah-row__right.is-muted { color: var(--muted); }
-.ah-row__right.is-late { color: var(--warning); font-weight: 700; }
-.ah-row__chev { display: inline-grid; place-items: center; color: var(--muted); }
-.ah-row:hover .ah-row__chev { color: var(--primary); }
-
 /* ---------- a column with nothing in it ---------- */
 .ah-empty { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; }
 .ah-empty__icon { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--primary); }
@@ -87,23 +22,3 @@
 .ah-empty__text b { font: 700 15px var(--font-sans); color: var(--text); }
 .ah-empty__text span { font: 400 14px var(--font-sans); color: var(--muted); }
 
-/* ---------- under 1100px: the stats and the columns stack (no divider lines) ---------- */
-@media (max-width: 1100px) {
-  .ah-stats, .ah-cols { grid-template-columns: minmax(0, 1fr); }
-  .ah-stats { gap: var(--space-5); }
-  .ah-stat:first-child, .ah-col:first-child { padding-right: 0; }
-  .ah-stat + .ah-stat, .ah-col + .ah-col { padding-left: 0; border-left: none; }
-  .ah-col + .ah-col { padding-top: var(--space-8); }
-}
-
-/* ---------- phones: a tighter row; the right text moves under the subtitle ---------- */
-@media (max-width: 640px) {
-  .ah-stat__line strong { font-size: 30px; }
-  .ah-row { grid-template-columns: 40px minmax(0, 1fr) 16px; row-gap: 2px; }
-  .ah-row__n { font-size: 26px; }
-  .ah-row__right { grid-column: 2; grid-row: 2; text-align: left; font-size: 13.5px; }
-  .ah-row__chev { grid-column: 3; grid-row: 1 / span 2; }
-  .ah-row__n { grid-row: 1 / span 2; }
-  .ah-head { flex-wrap: wrap; }
-  .ah-head h2 { font-size: 22px; }
-}

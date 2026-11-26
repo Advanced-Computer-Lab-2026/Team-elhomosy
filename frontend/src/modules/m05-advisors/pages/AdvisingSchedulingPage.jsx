@@ -4,7 +4,7 @@ import { Alert, Avatar, Button, EmptyState, FilterButton, Icon, IconButton, Page
 import useOverlay from '../../../components/ui/useOverlay';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
-import { buildQueue, fetchAdvisingData } from '../journey/queue';
+import { buildQueue, fetchAdvisingData, invalidateAdvisingData } from '../journey/queue';
 import { StudentNameLink } from '../journey/JourneyParts';
 import ScheduleJourney from '../journey/ScheduleJourney';
 import StudentScheduleSteps from '../../m09-schedules/components/StudentScheduleSteps';
@@ -68,7 +68,7 @@ export default function AdvisingSchedulingPage() {
   const [tip, setTip] = useState(null); // the rail's tooltip: { text, top, left }
   const advisorOptions = useAdvisorFilterOptions({ includeMe: false, selfId: user?._id });
 
-  const refresh = useCallback(
+  const loadQueue = useCallback(
     () =>
       fetchAdvisingData()
         .then((d) => {
@@ -78,9 +78,14 @@ export default function AdvisingSchedulingPage() {
         .catch((err) => setError(errorMessage(err))),
     []
   );
+  // a refresh is asked for after a change: start from fresh lists (the first load may use the shared copy)
+  const refresh = useCallback(() => {
+    invalidateAdvisingData();
+    return loadQueue();
+  }, [loadQueue]);
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    loadQueue();
+  }, [loadQueue]);
 
   const queue = useMemo(() => (data && user ? buildQueue({ ...data, user, search, advisor }) : null), [data, user, search, advisor]);
   const rows = useMemo(() => queue?.groups.flatMap((g) => g.rows) ?? [], [queue]);

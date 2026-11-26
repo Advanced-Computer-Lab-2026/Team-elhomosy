@@ -4,7 +4,7 @@ import { ActiveChips, Alert, Avatar, Button, DataTable, EmptyState, FilterButton
 import { useAuth } from '../../../context/AuthContext';
 import { MAJORS, ADVISING_REASON_LABELS, ADVISING_WORKFLOW_STATUSES, PENDING_REQUEST_TYPE_LABELS } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
-import { fetchAdvisingData } from '../journey/queue';
+import { fetchAdvisingData, invalidateAdvisingData } from '../journey/queue';
 import { createDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
 import { viewerNextStep } from '../journey/continueAction';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
@@ -70,6 +70,7 @@ function AdvisingStudentsList() {
     let cancelled = false;
     setLoading(true);
     setError('');
+    if (reload > 0) invalidateAdvisingData(); // after a change (assign an advisor, try again): fresh lists
     fetchAll()
       .then((d) => !cancelled && setData(d))
       .catch((err) => !cancelled && setError(errorMessage(err)))
@@ -155,6 +156,7 @@ function AdvisingStudentsList() {
     setStarting(s._id);
     try {
       await createDraftSchedule(s._id);
+      invalidateAdvisingData();
       toast(`${s.fullName}'s draft started`);
       navigate(s.next.to, { state: fromHere });
     } catch (err) {

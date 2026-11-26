@@ -10,6 +10,9 @@ import StudentScheduleSteps, { STEP_PATHS, scheduleStepLinks } from '../../m09-s
 import ChooseCoursesStep from '../../m06-catalogue/components/ChooseCoursesStep';
 import AssignGroupsStep from '../../m07-offerings/components/AssignGroupsStep';
 import ReviewStep from '../../m09-schedules/components/ReviewStep';
+import { invalidateAdvisingData } from './queue';
+import { fetchMandatoryCandidates } from '../../m10-academic/api';
+import { fetchExtraHoursOptions } from '../../m08-templates/api';
 import { CoordinatorEditContext, EditGuardContext, JourneyFooter, StepLocked, StudentNameLink } from './JourneyParts';
 import { fetchAdvisingStudent } from '../api';
 import './journey.css';
@@ -74,11 +77,32 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
   // a step's change (it reloads, or sets the new draft) also refreshes the work queue around an embedded journey
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
-  const reload = useCallback(() => load().then(() => onChangedRef.current?.()), [load]);
+  // a change (a step reloads, or sets the new draft) drops the shared work-queue lists, so the queue around it refetches fresh ones
+  const reload = useCallback(
+    () =>
+      load().then(() => {
+        invalidateAdvisingData();
+        onChangedRef.current?.();
+      }),
+    [load]
+  );
   const setDataAndNotify = useCallback((d) => {
     setData(d);
+    invalidateAdvisingData();
     onChangedRef.current?.();
   }, []);
+
+  // The requests Choose courses needs that do NOT depend on the draft start now, together with the draft itself, instead of after it
+  // returns (the step used to start them on mount, i.e. after the draft). The step takes these first answers once, then fetches itself.
+  const prefetch = useRef(null);
+  useEffect(() => {
+    if (here !== 0 || prefetch.current?.id === id) return; // only Choose courses (step 1) uses them
+    prefetch.current = {
+      id,
+      mandatory: fetchMandatoryCandidates(id).then((d) => ({ d }), () => ({ d: null })),
+      options: isCoordinator ? null : fetchExtraHoursOptions(id).then((d) => ({ d }), () => ({ d: null })),
+    };
+  }, [id, isCoordinator, here]);
 
   // Coordinator: whose draft this is (the draft API has only the advisor's id), for the info line and the guard
   const [advisorName, setAdvisorName] = useState(null);
@@ -183,7 +207,7 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
   const profile = `/advising-students/${id}`;
   // embedded: Save draft stays here (the queue refreshes) instead of going to the student's page
   const onSaved = embedded ? () => reload() : undefined;
-  const stepProps = { data, setData: setDataAndNotify, reload, studentId: id, isCoordinator, links, onSaved };
+  const stepProps = { data, setData: setDataAndNotify, reload, studentId: id, isCoordinator, links, onSaved, prefetch };
 
   let content;
   if (here === 0) content = <ChooseCoursesStep {...stepProps} />;

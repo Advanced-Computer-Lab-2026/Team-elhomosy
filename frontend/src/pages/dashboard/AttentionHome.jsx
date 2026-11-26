@@ -6,12 +6,12 @@ import './coordinator-dashboard.css'; // the teal band and its timeline (cd-band
 import './attention-home.css';
 
 /**
- * SHARED by Admin Home and Advisor Home (the Coordinator Home does not use this file):
- *   <HomeBand />         the flat teal band: "Welcome, <name>", the term, the bell, and the key dates (Timeline)
- *   <SummaryStrip />     two stats (1.6fr | 1fr): grey label, big number + words, a segmented bar, a small legend
- *   <SectionHead />      a 26px section heading + a quiet link or muted note on the right, a 2px dark rule under it
- *   <AttentionColumns /> two columns divided by a 1px line; each: optional title + description, then category rows
- *   <CategoryRow />      one whole-row link per CATEGORY: big count, title + subtitle, right text, chevron
+ * SHARED by Admin Home and Advisor Home (the Coordinator Home does not use this file, but its cd-* styles do the work:
+ * the two Homes are built to look exactly like it):
+ *   <HomeBand />          the flat teal band: "Welcome, <name>", the term, the bell, and the key dates (Timeline)
+ *   <SummaryStrip />      cd-stand: a big number + its words, the segmented cd-bar, the cd-legend; two stats, a 1px line between
+ *   <AttentionSection />  cd-attn: "Needs your attention" + "{N} items", two columns of groups (cd-group: title + chip + rows)
+ *   <Row />               cd-row: count tile, title + sub, the age block (days · since + bar) or nothing, a chevron; one link
  * No names on the Home: each row links to the page that lists those items.
  */
 
@@ -22,17 +22,15 @@ export const daysAgo = (d) => Math.max(0, Math.floor((Date.now() - new Date(d).g
 /** "2 students" / "1 student" */
 export const countWords = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /**
- * The right text of a row from the dates of its items: "waiting 2 days" for one item, "longest wait 8 days" for more
- * ("today" when 0). Late (orange, bold) from 7 days. null when no item has a date (the row then shows no wait).
+ * How long the OLDEST of these dates has waited: { days, since, late } ("late" from 7 days), or null when no item has a date
+ * (the row then shows no age block).
  */
 export function waitOf(dates) {
   const times = dates.filter(Boolean).map((d) => new Date(d).getTime());
   if (!times.length) return null;
-  const d = daysAgo(Math.min(...times));
-  return {
-    text: `${dates.length === 1 ? 'waiting' : 'longest wait'} ${d === 0 ? 'today' : plural(d, 'day')}`,
-    tone: d >= LATE_DAYS ? 'late' : 'plain',
-  };
+  const since = Math.min(...times);
+  const days = daysAgo(since);
+  return { days, since, late: days >= LATE_DAYS };
 }
 
 /** q: { url, params, ...anything }. Resolves to { ...q, n, items } (empty when the list fails: the Home still shows). */
@@ -127,29 +125,31 @@ export function HomeBand({ user, term, unread = 0, points }) {
 /* ------------------------------------------------------------------ the summary strip */
 
 /**
- * stats: [{ label, value, words, bar: [{ key: 'done' | 'mid' | 'none', n, label }] }]
- * The legend names the bar's colours (no numbers: the big number says it). A stat at zero shows an empty grey bar.
+ * stats: [{ label, value, words, bar: [{ key: 'done' | 'mid' | 'none', n, label }] }]  ('mid' is the coordinator's "in progress" tint)
+ * Same markup as the Coordinator's "where things stand" (cd-stand): the big number and its words on one line, the bar, the legend.
  */
 export function SummaryStrip({ stats }) {
+  const tone = (k) => (k === 'mid' ? 'work' : k);
   return (
-    <div className="ah-stats">
+    <div className="cd-stand">
       {stats.map((s) => {
         const parts = s.bar.filter((b) => b.n > 0);
         return (
-          <section key={s.label} className="ah-stat" aria-label={s.label}>
-            <span className="ah-stat__label">{s.label}</span>
-            <span className="ah-stat__line">
-              <strong>{s.value}</strong> {s.words}
-            </span>
-            <span className="ah-bar" role="img" aria-label={s.bar.map((b) => `${b.n} ${b.label}`).join(', ')}>
+          <section key={s.label} className="cd-stand__col" aria-label={s.label}>
+            <div className="cd-stand__line">
+              <span>
+                <strong>{s.value}</strong> {s.words}
+              </span>
+            </div>
+            <span className="cd-bar" role="img" aria-label={s.bar.map((b) => `${b.n} ${b.label}`).join(', ')}>
               {parts.map((b) => (
-                <span key={b.key} className={`is-${b.key}`} style={{ flexGrow: b.n }} />
+                <span key={b.key} className={`is-${tone(b.key)}`} style={{ flexGrow: b.n }} />
               ))}
             </span>
-            <span className="ah-legend" aria-hidden="true">
-              {s.bar.map((b) => (
-                <span key={b.key} className={`is-${b.key}`}>
-                  {b.label}
+            <span className="cd-legend">
+              {parts.map((b) => (
+                <span key={b.key} className={`is-${tone(b.key)}`}>
+                  {b.n} {b.label}
                 </span>
               ))}
             </span>
@@ -162,88 +162,113 @@ export function SummaryStrip({ stats }) {
 
 /* ------------------------------------------------------------------ needs your attention */
 
-/** A section heading (26px) with a quiet link or a muted note on the right, and a 2px dark rule under it. */
-export function SectionHead({ id, title, link, note }) {
-  return (
-    <div className="ah-head">
-      <h2 id={id}>{title}</h2>
-      {link && (
-        <Link to={link.to} className="ah-head__link">
-          {link.label}
-        </Link>
-      )}
-      {note && <span className="ah-head__note">{note}</span>}
-    </div>
-  );
-}
-
 /**
- * One whole-row link for one category.
- * r: { key, n, title, sub, right?: { text, tone: 'plain' | 'muted' | 'late' }, to, aria? }
+ * One whole-row link for one category (the Coordinator's Row).
+ * r: { key, n, title, sub?, to, action?, age?: { days, since, late } }
  */
-export function CategoryRow({ r }) {
+function Row({ r }) {
   return (
-    <li>
-      <Link to={r.to} className="ah-row" aria-label={r.aria ?? [`${r.title}: ${r.n} ${r.sub ?? ''}`.trim(), r.right?.text].filter(Boolean).join(', ')}>
-        <span className="ah-row__n">{r.n}</span>
-        <span className="ah-row__text">
-          <b title={r.title}>{r.title}</b>
-          {r.sub && <span title={r.sub}>{r.sub}</span>}
+    <li className="cd-item">
+      <Link to={r.to} className={`cd-row${r.age ? ' has-age' : ''}`} aria-label={`${r.action ?? 'Open'}: ${r.title} (${r.n})`}>
+        <b className="cd-row__n">{r.n}</b>
+        <span className="cd-row__text" title={r.sub}>
+          <b>{r.title}</b>
+          {r.sub && <span>{r.sub}</span>}
         </span>
-        <span className={`ah-row__right${r.right ? ` is-${r.right.tone}` : ''}`}>{r.right?.text}</span>
-        <span className="ah-row__chev" aria-hidden="true">
-          <Icon name="chevRight" size={16} />
-        </span>
+        {r.age && (
+          <span className="cd-age">
+            <span className="cd-age__line">
+              <b className={r.age.late ? 'is-late' : ''}>{plural(r.age.days, 'day')}</b>
+              <span>· since {dayMonth(r.age.since)}</span>
+            </span>
+            <span className="cd-age__track">
+              <span className={r.age.late ? 'is-late' : ''} style={{ width: `${Math.max(6, Math.min(100, (r.age.days / 14) * 100))}%` }} />
+            </span>
+          </span>
+        )}
+        <Icon name="chevRight" size={18} className="cd-row__go" />
       </Link>
     </li>
   );
 }
 
-/**
- * column: { id, title?, desc?, rows, empty?: { title, text } }
- * A column without rows shows its calm empty state (or nothing, when it has no `empty`).
- */
-function Column({ column }) {
-  const titleId = column.title ? `ah-col-${column.id}` : undefined;
+/** The calm "nothing here" line (a check icon and a short text) under a group's heading. */
+function Calm({ text }) {
   return (
-    <section className="ah-col" aria-labelledby={titleId}>
-      {column.title && (
-        <>
-          <h3 id={titleId} className="ah-col__title">
-            {column.title}
-          </h3>
-          <p className="ah-col__desc">{column.desc}</p>
-        </>
-      )}
-      {column.rows.length > 0 ? (
-        <ul className="ah-rows">
-          {column.rows.map((r) => (
-            <CategoryRow key={r.key} r={r} />
-          ))}
-        </ul>
-      ) : (
-        column.empty && (
-          <div className="ah-empty">
-            <span className="ah-empty__icon" aria-hidden="true">
-              <Icon name="check" size={18} />
-            </span>
-            <span className="ah-empty__text">
-              <b>{column.empty.title}</b>
-              <span>{column.empty.text}</span>
-            </span>
-          </div>
-        )
-      )}
-    </section>
+    <div className="ah-empty">
+      <span className="ah-empty__icon" aria-hidden="true">
+        <Icon name="check" size={18} />
+      </span>
+      <span className="ah-empty__text">
+        <b>{text}</b>
+      </span>
+    </div>
   );
 }
 
-export function AttentionColumns({ columns }) {
+/**
+ * One group (the Coordinator's Group): a title, an optional count chip on the right, then its rows (oldest first when they have an age).
+ * A group without rows is not drawn, unless it has `empty`: then its heading stays with that calm line under it.
+ */
+function Group({ title, chip, rows, empty }) {
+  if (!rows.length && !empty) return null;
+  if (!rows.length) {
+    return (
+      <div className="cd-group">
+        <div className="cd-group__head">
+          <h3>{title}</h3>
+        </div>
+        <Calm text={empty} />
+      </div>
+    );
+  }
+  const sorted = [...rows].sort((a, b) => (b.age?.days ?? -1) - (a.age?.days ?? -1));
   return (
-    <div className="ah-cols">
-      {columns.map((c) => (
-        <Column key={c.id} column={c} />
-      ))}
+    <div className="cd-group">
+      <div className="cd-group__head">
+        <h3>{title}</h3>
+        {chip && <span className="cd-chip is-purple">{chip}</span>}
+      </div>
+      <ul className="cd-rows">
+        {sorted.map((r) => (
+          <Row key={r.key} r={r} />
+        ))}
+      </ul>
     </div>
+  );
+}
+
+/**
+ * "Needs your attention": the heading with "{N} items" on the right ("· oldest first" when the rows carry an age), then ALWAYS the
+ * same two columns (so every person's Home has the same shape) while there is at least one item. A column's main group keeps its
+ * heading with a calm line when it is empty (`empty`); the other groups are drawn only when they have rows. With no item at all:
+ * one calm message and no columns.
+ *   columns: [[{ id, title, chip?, rows, empty? }, ...], [...]]
+ */
+export function AttentionSection({ columns, emptyText = 'Nothing is waiting on you today' }) {
+  const rows = columns.flat().flatMap((g) => g.rows);
+  const aged = rows.some((r) => r.age);
+  return (
+    <section className="cd-attn" aria-labelledby="cd-attn-title">
+      <div className="cd-attn__head">
+        <h2 id="cd-attn-title">Needs your attention</h2>
+        {rows.length > 0 && <span>{`${plural(rows.length, 'item')}${aged ? ' · oldest first' : ''}`}</span>}
+      </div>
+      {rows.length === 0 ? (
+        <div className="cd-attn__empty">
+          <Calm text={emptyText} />
+        </div>
+      ) : (
+        <div className="cd-attn__cols">
+          {columns.map((c, i) => (
+            <div key={i} className="cd-attn__col">
+              {c.map((g) => (
+                <Group key={g.id} title={g.title} chip={g.chip} rows={g.rows} empty={g.empty} />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

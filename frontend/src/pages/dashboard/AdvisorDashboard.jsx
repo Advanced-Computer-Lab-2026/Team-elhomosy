@@ -3,17 +3,16 @@ import { Alert, Button } from '../../components/ui';
 import api, { errorMessage } from '../../api/client';
 import { allPages, buildQueue, fetchAdvisingData } from '../../modules/m05-advisors/journey/queue';
 import { HomeCard, HomeSkeleton } from './HomeParts';
-import { AttentionColumns, HomeBand, SectionHead, SummaryStrip, countWords, fetchInbox, keyDatePoints, waitOf } from './AttentionHome';
+import { AttentionSection, HomeBand, SummaryStrip, countWords, fetchInbox, keyDatePoints, waitOf } from './AttentionHome';
 
 /**
  * Advisor Home (AttentionHome.jsx). Only the advisor's OWN students count: buildQueue keeps them, the request lists
  * are scoped to them by the API, and the probation list is narrowed to them here.
  *   1. The teal band: welcome, the term, the bell, the key dates (Today -> advising deadline -> teaching ends).
  *   2. Summary: advising progress (processed / in progress / not started) · waiting on you (need you / does not).
- *   3. Needs your attention: one row per CATEGORY (count, what, longest wait), each a link to the page with the names.
- *        Your turn   Choose courses, Assign groups, Review & process (the Advising scheduling queue's to-do groups)
- *        Requests    slot changes, mandatory-course removals
- *   4. Students at risk: on probation.
+ *   3. Needs your attention, laid out like the Coordinator Home: one row per CATEGORY (count, what, how long the oldest has waited),
+ *      each a link to the page with the names. Left column: Your turn (Choose courses, Assign groups, Review & process).
+ *      Right column: Requests (slot changes, mandatory-course removals), then Students at risk (on probation).
  * A removed advisor keeps the account but loses advisor features (req 12): the API's message shows instead.
  */
 
@@ -116,7 +115,7 @@ export default function AdvisorDashboard({ user }) {
     n: t.list.length,
     title: t.title,
     sub: pick(t.list.length, t.sub),
-    right: waitOf(t.list.map((r) => r.student.workflow?.updatedAt)),
+    age: waitOf(t.list.map((r) => r.student.workflow?.updatedAt)),
     // Advising students has no "step" filter: the longest-waiting student's workspace at this step, where the
     // queue on the left lists every student of the step
     to: t.list[0].to,
@@ -130,7 +129,7 @@ export default function AdvisorDashboard({ user }) {
       n: q.n,
       title: q.title,
       sub: pick(q.n, q.sub),
-      right: waitOf(q.items.map((it) => it.createdAt)),
+      age: waitOf(q.items.map((it) => it.createdAt)),
       to: q.to,
     }));
 
@@ -147,8 +146,9 @@ export default function AdvisorDashboard({ user }) {
     ? [{ key: 'probation', n: onProbation, title: 'On probation', sub: pick(onProbation, ['student on academic probation', 'students on academic probation']), to: '/probation-warnings' }]
     : [];
 
+  const sum = (rows) => rows.reduce((t, r) => t + r.n, 0);
   return (
-    <div className="ah">
+    <div className="cd">
       <HomeBand
         user={user}
         term={term ? term.name ?? `${term.season} ${term.academicYear}` : null}
@@ -180,39 +180,15 @@ export default function AdvisorDashboard({ user }) {
         ]}
       />
 
-      <section className="ah-attn" aria-labelledby="ah-attn-title">
-        <SectionHead id="ah-attn-title" title="Needs your attention" link={{ label: 'My students ›', to: '/advising-students?advisor=me' }} />
-        <AttentionColumns
-          columns={[
-            {
-              id: 'turn',
-              title: 'Your turn',
-              desc: 'Advising steps only you can do',
-              rows: turnRows,
-              empty: { title: 'No students waiting for you', text: 'Every student is either processed or waiting on someone else.' },
-            },
-            {
-              id: 'requests',
-              title: 'Requests',
-              desc: 'Sent by students, waiting for your answer',
-              rows: requestRows,
-              empty: { title: 'No open requests', text: 'New slot changes and removals will show up here.' },
-            },
-          ]}
-        />
-      </section>
-
-      {riskRows.length > 0 && (
-        <section className="ah-attn" aria-labelledby="ah-risk-title">
-          <SectionHead id="ah-risk-title" title="Students at risk" note="Students who may need your help early" />
-          <AttentionColumns
-            columns={[
-              { id: 'probation', rows: riskRows },
-              { id: 'risk-2', rows: [] },
-            ]}
-          />
-        </section>
-      )}
+      <AttentionSection
+        columns={[
+          [{ id: 'turn', title: 'Your turn', chip: countWords(sum(turnRows), 'student'), rows: turnRows, empty: 'No students waiting for you' }],
+          [
+            { id: 'requests', title: 'Requests', chip: countWords(sum(requestRows), 'open request'), rows: requestRows, empty: 'No open requests' },
+            { id: 'risk', title: 'Students at risk', rows: riskRows },
+          ],
+        ]}
+      />
     </div>
   );
 }
