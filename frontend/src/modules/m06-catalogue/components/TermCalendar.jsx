@@ -1,219 +1,161 @@
-import { deadlineWhen, formatDay, periodProgress } from '../termUtils.js';
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../../../components/ui';
+import { MONTH_NAMES, WEEKDAYS, addMonths, dayMonthLong, dayNum, monthOf, monthWeeks } from '../termDates.js';
 
 /**
- * Academic Terms: the selected term as ONE calendar (reqs 16, 17). Everything comes from the term's own dates
- * (termStart/End, teachingStart/End, advisingDeadline, swapDeadline): one month card per month of the term, weeks
- * Saturday → Friday, the teaching week number in a narrow first column, days banded by phase (teaching / before
- * teaching / exams and break / outside the term), marked days (term start/end, teaching start/end, deadlines,
- * today) as buttons with a tooltip, and that month's key dates under each grid. The last card is the legend.
- * onEditDate(field): a deadline day was clicked (opens the term's Edit dates form on that date).
+ * Academic Terms: ONE month of the selected term (reqs 16, 17), built here (no calendar library).
+ *   Title row   "December 2026" + one joined control "‹ | Today | ›" (the only arrows on the page).
+ *   Grid        weeks Saturday -> Friday; a narrow first column "Week N" inside the teaching weeks.
+ *   Day cells   deadline days: orange tint + bar + solid orange pills · term / teaching days: teal tint + bar + teal pills.
+ *               Pills never wrap: each pill shows the full name when it fits the cell, else the short one, else (very
+ *               narrow) a coloured dot + the short name; the full name is always in the title.
+ *   Today       bold number, a 2px dark outline and a small "Today" tag.
+ * props: model (termModel) · month { y, m } · onMonth({ y, m }) · today (a day) · flash (a day to highlight briefly)
  */
 
-const DAY = 24 * 60 * 60 * 1000;
-const COLS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-const utcDay = (d) => {
-  const x = new Date(d);
-  return Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate());
-};
-const todayUtc = () => {
-  const n = new Date();
-  return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
-};
-const col = (t) => (new Date(t).getUTCDay() + 1) % 7; // Sat 0 … Fri 6
-const fmt = (t, o) => new Date(t).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
-const dayMonth = (t) => formatDay(t); // "15 Dec", "19 Sep"
-const dayMonthLong = (t) => fmt(t, { day: 'numeric', month: 'long' }); // "15 December"
-/** "12 – 18 Sep" in one month, else "19 Sep – 31 Dec" */
-const range = (a, b) => (fmt(a, { month: 'numeric', year: 'numeric' }) === fmt(b, { month: 'numeric', year: 'numeric' }) ? `${fmt(a, { day: 'numeric' })} – ${dayMonth(b)}` : `${dayMonth(a)} – ${dayMonth(b)}`);
+const WEEK_COL = 56; // the "Week N" column
+const CELL_PAD = 20; // a day cell's side padding + the 4px bar
+const PILL_PAD = 14; // a pill's side padding
 
-const MARKERS = [
-  { field: 'termStart', kind: 'term', name: 'Term starts' },
-  { field: 'teachingStart', kind: 'teach', name: 'Teaching starts' },
-  { field: 'advisingDeadline', kind: 'deadline', name: 'Advising deadline' },
-  { field: 'swapDeadline', kind: 'deadline', name: 'Swap deadline' },
-  { field: 'teachingEnd', kind: 'teach', name: 'Teaching ends' },
-  { field: 'termEnd', kind: 'term', name: 'Term ends' },
-];
-const PRIORITY = { deadline: 0, term: 1, teach: 2, today: 3 };
-
-/** Everything the calendar and the page header need, from the term's dates. */
-export function termCalendarModel(term) {
-  const tStart = utcDay(term.termStart);
-  const tEnd = utcDay(term.termEnd);
-  const teachStart = utcDay(term.teachingStart);
-  const teachEnd = utcDay(term.teachingEnd);
-  const today = todayUtc();
-  const past = tEnd < today;
-  const teachSat = teachStart - col(teachStart) * DAY; // the Saturday of teaching week 1
-  const weekOf = (rowSat) => (rowSat + 6 * DAY >= teachStart && rowSat <= teachEnd ? Math.round((rowSat - teachSat) / (7 * DAY)) + 1 : null);
-  const teachingWeeks = weekOf(teachEnd - col(teachEnd) * DAY);
-  const termWeeks = Math.ceil((tEnd - tStart + DAY) / (7 * DAY));
-  const teaching = periodProgress(term.teachingStart, term.teachingEnd);
-  const currentWeek = !past && today >= teachStart && today <= teachEnd ? weekOf(today - col(today) * DAY) : null;
-
-  // marked days: date -> [{ kind, name, field }]
-  const marks = new Map();
-  const add = (t, m) => marks.set(t, [...(marks.get(t) ?? []), m]);
-  MARKERS.forEach((m) => term[m.field] && add(utcDay(term[m.field]), m));
-  if (!past && today >= tStart && today <= tEnd) add(today, { kind: 'today', name: 'Today' });
-
-  const phase = (t) => (t < tStart || t > tEnd ? 'out' : t < teachStart ? 'before' : t <= teachEnd ? 'teaching' : 'after');
-
-  // the deadlines still to come (for the "Next deadline" pill)
-  const upcoming = past
-    ? []
-    : MARKERS.filter((m) => m.kind === 'deadline' && term[m.field] && deadlineWhen(term[m.field]).text !== 'passed')
-        .map((m) => ({ ...m, t: utcDay(term[m.field]), when: deadlineWhen(term[m.field]) }))
-        .sort((a, b) => a.t - b.t);
-
-  // one card per month from the term start to the term end
-  const months = [];
-  for (let d = new Date(Date.UTC(new Date(tStart).getUTCFullYear(), new Date(tStart).getUTCMonth(), 1)); d.getTime() <= tEnd; d.setUTCMonth(d.getUTCMonth() + 1)) {
-    const first = d.getTime();
-    const last = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0);
-    const rows = [];
-    for (let sat = first - col(first) * DAY; sat <= last; sat += 7 * DAY) {
-      rows.push({ week: weekOf(sat), days: Array.from({ length: 7 }, (_, i) => sat + i * DAY).map((t) => (t >= first && t <= last ? t : null)) });
-    }
-    const weeks = rows.map((r) => r.week).filter(Boolean);
-    const keys = [...marks.entries()].filter(([t]) => t >= first && t <= last).sort(([a], [b]) => a - b).flatMap(([t, ms]) => ms.map((m) => ({ t, ...m })));
-    months.push({ first, rows, weeks: weeks.length ? [Math.min(...weeks), Math.max(...weeks)] : null, keys });
-  }
-
-  return { tStart, tEnd, teachStart, teachEnd, today, past, teachingWeeks, termWeeks, teaching, currentWeek, marks, phase, months, upcoming };
+/** The width of a pill's text in the page font (12px, 600), measured once per label. */
+const widths = new Map();
+let ctx = null;
+function textWidth(text) {
+  if (widths.has(text)) return widths.get(text);
+  if (!ctx && typeof document !== 'undefined') ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return text.length * 7;
+  ctx.font = `600 12px ${getComputedStyle(document.body).fontFamily}`;
+  const w = Math.ceil(ctx.measureText(text).width);
+  if (document.fonts?.status === 'loaded') widths.set(text, w); // remember only once DM Sans is in
+  return w;
 }
 
-function MarkedDay({ t, marks, phase, onEditDate }) {
-  const sorted = [...marks].sort((a, b) => PRIORITY[a.kind] - PRIORITY[b.kind]);
-  const main = sorted.find((m) => m.kind !== 'today')?.kind ?? null;
-  const isToday = marks.some((m) => m.kind === 'today');
-  const names = sorted.map((m) => m.name);
-  const deadline = sorted.find((m) => m.kind === 'deadline');
-  const label = `${dayMonthLong(t)}, ${names.map((n) => n.toLowerCase()).join(', ')}`;
-  return (
-    <button
-      type="button"
-      className={`m06-cal__day is-${phase} is-marked${main ? ` mk-${main}` : ''}${isToday ? ' mk-today' : ''}`}
-      aria-label={deadline ? `${label}. Edit the deadline` : label}
-      data-tip={`${dayMonth(t)} · ${names.join(' · ')}`}
-      onClick={deadline ? () => onEditDate?.(deadline.field) : undefined}
-    >
-      <span>{fmt(t, { day: 'numeric' })}</span>
-    </button>
-  );
+/** 'full' | 'short' | 'dot' for one event in a cell of this width */
+function pillMode(e, cellWidth) {
+  const room = cellWidth - CELL_PAD;
+  if (textWidth(e.name) + PILL_PAD <= room) return 'full';
+  if (textWidth(e.short) + PILL_PAD <= room) return 'short';
+  return 'dot';
 }
 
-export default function TermCalendar({ term, onEditDate }) {
-  const m = termCalendarModel(term);
-  const tail = (k) => {
-    if (k.kind === 'deadline') {
-      const w = deadlineWhen(new Date(k.t));
-      return <span className={`m06-cal__tail${w.text === 'passed' ? '' : ' is-soon'}`}>{w.text}</span>;
-    }
-    if (k.kind === 'today' && m.currentWeek) return <span className="m06-cal__tail">{`Week ${m.currentWeek} of ${m.teachingWeeks}`}</span>;
-    return null;
-  };
+export default function TermCalendar({ model, month, onMonth, today, flash }) {
+  const gridRef = useRef(null);
+  const [cellWidth, setCellWidth] = useState(0);
+  const [, setFontsReady] = useState(false);
+  // measure again once the web font has loaded (the first measure may use the fallback font)
+  useEffect(() => {
+    let alive = true;
+    document.fonts?.ready.then(() => alive && setFontsReady(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // the pills' wording follows the real width of a cell (the sidebar can collapse, the window can shrink)
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return undefined;
+    const measure = () => setCellWidth((el.clientWidth - WEEK_COL) / 7);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const prev = addMonths(month, -1);
+  const next = addMonths(month, 1);
+  const thisMonth = monthOf(today);
+  const onThisMonth = thisMonth.y === month.y && thisMonth.m === month.m;
+  const name = (mm) => `${MONTH_NAMES[mm.m]} ${mm.y}`;
 
   return (
-    <div className="m06-cal">
-      {m.months.map((mo) => (
-        <section key={mo.first} className="m06-cal__month" aria-label={fmt(mo.first, { month: 'long', year: 'numeric' })}>
-          <header className="m06-cal__mhead">
-            <h3>{fmt(mo.first, { month: 'long', year: 'numeric' })}</h3>
-            {mo.weeks && <span>{mo.weeks[0] === mo.weeks[1] ? `Week ${mo.weeks[0]}` : `Weeks ${mo.weeks[0]} – ${mo.weeks[1]}`}</span>}
-          </header>
-          <div className="m06-cal__grid" role="grid" aria-label={`${fmt(mo.first, { month: 'long' })}, weeks Saturday to Friday`}>
-            <div className="m06-cal__row" role="row">
-              <span className="m06-cal__wk" role="columnheader" aria-label="Teaching week" />
-              {COLS.map((c) => (
-                <span key={c} className={`m06-cal__dow${c === 'Fri' ? ' is-weekend' : ''}`} role="columnheader" aria-label={c}>
-                  {c.slice(0, 2)}
-                </span>
-              ))}
+    <section className="m06-cal" aria-labelledby="m06-cal-title">
+      <div className="m06-cal__top">
+        <h2 id="m06-cal-title" className="m06-cal__title" aria-live="polite">
+          {MONTH_NAMES[month.m]} <span>{month.y}</span>
+        </h2>
+        <div className="m06-seg" role="group" aria-label="Change month">
+          <button type="button" className="m06-seg__btn" aria-label={`Previous month, ${name(prev)}`} onClick={() => onMonth(prev)}>
+            <Icon name="chevLeft" size={16} />
+          </button>
+          <button type="button" className="m06-seg__btn m06-seg__today" aria-label={`Go to this month, ${name(thisMonth)}`} aria-pressed={onThisMonth} onClick={() => onMonth(thisMonth)}>
+            Today
+          </button>
+          <button type="button" className="m06-seg__btn" aria-label={`Next month, ${name(next)}`} onClick={() => onMonth(next)}>
+            <Icon name="chevRight" size={16} />
+          </button>
+        </div>
+      </div>
+
+      <div ref={gridRef} className="m06-cal__grid" role="table" aria-label={name(month)}>
+        <div className="m06-cal__row m06-cal__row--head" role="row">
+          <span className="m06-cal__wk" role="columnheader">
+            <span className="ot-sr-only">Teaching week</span>
+          </span>
+          {WEEKDAYS.map((d) => (
+            <span key={d} className="m06-cal__dow" role="columnheader">
+              {d}
+            </span>
+          ))}
+        </div>
+
+        {monthWeeks(month).map((w) => {
+          const week = model.weekOf(w.sat);
+          return (
+            <div key={w.sat} className="m06-cal__row" role="row">
+              <span className="m06-cal__wk" role="rowheader">
+                {week ? `Week ${week}` : ''}
+              </span>
+              {w.days.map((t) => {
+                const inMonth = monthOf(t).m === month.m;
+                const events = inMonth ? model.byDay.get(t) ?? [] : [];
+                const isToday = t === today;
+                const kind = events.some((e) => e.kind === 'deadline') ? 'deadline' : events.length ? 'term' : null;
+                const label = inMonth && (events.length || isToday) ? [dayMonthLong(t), ...events.map((e) => e.name), isToday ? 'today' : null].filter(Boolean).join(', ') : undefined;
+                return (
+                  <div
+                    // a new flash remounts the cell, so the highlight restarts even on the same day
+                    key={flash?.t === t ? `${t}-${flash.n}` : t}
+                    role="cell"
+                    aria-label={label}
+                    className={[
+                      'm06-day',
+                      !inMonth && 'is-out',
+                      kind && `is-${kind}`,
+                      isToday && inMonth && 'is-today',
+                      flash?.t === t && inMonth && 'is-flash',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <span className="m06-day__top">
+                      <span className="m06-day__num">{dayNum(t)}</span>
+                      {isToday && inMonth && (
+                        <span className="m06-day__today" aria-hidden="true">
+                          Today
+                        </span>
+                      )}
+                    </span>
+                    {events.length > 0 && (
+                      <span className="m06-day__events" aria-hidden="true">
+                        {events.map((e) => {
+                          const mode = cellWidth ? pillMode(e, cellWidth) : 'short';
+                          return (
+                            <span key={e.field} className={`m06-pill is-${e.kind}${mode === 'dot' ? ' is-dot' : ''}`} title={e.name}>
+                              {mode === 'full' ? e.name : e.short}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            {mo.rows.map((r) => (
-              <div key={r.days.find((x) => x !== null)} className="m06-cal__row" role="row">
-                <span className={`m06-cal__wk${r.week && r.week === m.currentWeek ? ' is-now' : ''}`} role="rowheader">
-                  {r.week ? `W${r.week}` : ''}
-                </span>
-                {r.days.map((t, i) => {
-                  if (t === null) return <span key={i} className="m06-cal__day is-blank" role="gridcell" />;
-                  const ph = m.phase(t);
-                  const marks = m.marks.get(t);
-                  return marks ? (
-                    <span key={i} role="gridcell" className="m06-cal__cell">
-                      <MarkedDay t={t} marks={marks} phase={ph} onEditDate={onEditDate} />
-                    </span>
-                  ) : (
-                    <span key={i} role="gridcell" className={`m06-cal__day is-${ph}${i === 6 ? ' is-weekend' : ''}`}>
-                      <span>{fmt(t, { day: 'numeric' })}</span>
-                    </span>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-          <hr className="m06-cal__div" />
-          {mo.keys.length === 0 ? (
-            <p className="m06-cal__none">No key dates</p>
-          ) : (
-            <ul className="m06-cal__keys">
-              {mo.keys.map((k) => (
-                <li key={`${k.t}-${k.name}`}>
-                  <span className={`m06-cal__sw mk-${k.kind}`} aria-hidden="true" />
-                  <span className="m06-cal__kdate">{dayMonth(k.t)}</span>
-                  <span className="m06-cal__kname">{k.name}</span>
-                  {tail(k)}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ))}
-
-      <section className="m06-cal__month m06-cal__legend" aria-label="How to read it">
-        <header className="m06-cal__mhead">
-          <h3>How to read it</h3>
-        </header>
-        <ul className="m06-cal__keys">
-          <li>
-            <span className="m06-cal__sw ph-teaching" aria-hidden="true" />
-            <span className="m06-cal__kname">{`Teaching · ${m.teachingWeeks} weeks · ${range(m.teachStart, m.teachEnd)}`}</span>
-          </li>
-          {m.tStart < m.teachStart && (
-            <li>
-              <span className="m06-cal__sw ph-before" aria-hidden="true" />
-              <span className="m06-cal__kname">{`Before teaching · ${range(m.tStart, m.teachStart - DAY)}`}</span>
-            </li>
-          )}
-          {m.teachEnd < m.tEnd && (
-            <li>
-              <span className="m06-cal__sw ph-after" aria-hidden="true" />
-              <span className="m06-cal__kname">{`Exams and break · ${range(m.teachEnd + DAY, m.tEnd)}`}</span>
-            </li>
-          )}
-        </ul>
-        <hr className="m06-cal__div" />
-        <ul className="m06-cal__keys">
-          <li>
-            <span className="m06-cal__sw mk-term" aria-hidden="true" />
-            <span className="m06-cal__kname">Term start / end</span>
-          </li>
-          <li>
-            <span className="m06-cal__sw mk-teach" aria-hidden="true" />
-            <span className="m06-cal__kname">Teaching start / end</span>
-          </li>
-          <li>
-            <span className="m06-cal__sw mk-deadline" aria-hidden="true" />
-            <span className="m06-cal__kname">Deadline (click to edit)</span>
-          </li>
-          <li>
-            <span className="m06-cal__sw mk-today" aria-hidden="true" />
-            <span className="m06-cal__kname">Today</span>
-          </li>
-        </ul>
-        <p className="m06-cal__none">{`W${m.currentWeek ?? 1} = teaching week ${m.currentWeek ?? 1}. Weeks run Saturday to Friday. The whole term is ${m.termWeeks} weeks.`}</p>
-      </section>
-    </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

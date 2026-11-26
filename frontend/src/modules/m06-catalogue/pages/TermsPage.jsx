@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -9,27 +9,56 @@ import {
   EmptyState,
   PageHeader,
   Select,
-  Spinner,
   Switch,
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { createTerm, fetchTerms, updateTerm } from '../termsApi.js';
 import TermPicker from '../components/TermPicker.jsx';
-import TermCalendar, { termCalendarModel } from '../components/TermCalendar.jsx';
-import { SEASON_OPTIONS, emptyForm, formFromTerm, formatDay, yearOptions } from '../termUtils.js';
+import TermCalendar from '../components/TermCalendar.jsx';
+import ImportantDates from '../components/ImportantDates.jsx';
+import { SEASON_OPTIONS, emptyForm, formFromTerm, yearOptions } from '../termUtils.js';
+import { initialMonth, monthOf, termModel, todayDay } from '../termDates.js';
 import '../terms.css';
 
 const NEW = 'new';
+const COLLAPSE_KEY = 'm06-terms-dates-collapsed';
+const readCollapsed = () => {
+  try {
+    return window.localStorage.getItem(COLLAPSE_KEY) === '1';
+  } catch {
+    return false; // storage blocked: the sidebar starts open
+  }
+};
+const writeCollapsed = (v) => {
+  try {
+    window.localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0');
+  } catch {
+    // storage blocked: the choice lasts until the page reloads
+  }
+};
+
+/** true while the window is at least `min` px wide */
+function useWide(min) {
+  const query = `(min-width: ${min}px)`;
+  const [wide, setWide] = useState(() => (typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia(query).matches));
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+    const mq = window.matchMedia(query);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, [query]);
+  return wide;
+}
 
 /**
  * Academic Terms (Module 6, admin): reqs 16 (create) and 17 (edit).
- * HEADER "Academic Terms" + "+ New term" (opens the form empty).
- * ROW    the term picker (‹ · name + status ▾ · ›), "Week X of Y of teaching"; right: "Next deadline: …" + Edit dates
- *        (+ Set as current for another term).
- * BELOW  the selected term as ONE calendar (TermCalendar): a card per month, weeks Saturday → Friday, phases,
- *        marked days and each month's key dates, then a legend. A deadline day opens Edit dates on that date.
- *        "Edit dates" turns it into the existing form (Cancel / Save); "Set as current" asks first.
+ * HEADER  "Academic Terms" · right: Edit dates, New term, the bell (PageHeader).
+ *         Under the title: the Term dropdown (TermPicker): every term, newest first; "Set … as current" at the bottom of its list.
+ * BODY    the selected term as ONE month calendar (TermCalendar) + the "Important dates" sidebar (ImportantDates),
+ *         which collapses to a 64px rail (remembered). A sidebar date shows its month and highlights the day.
+ *         Edit dates / New term turn the body into the existing form (Cancel / Save); "Set as current" asks first.
  * Validation, the current-term logic and the API calls are unchanged.
  */
 export default function TermsPage() {
@@ -49,6 +78,14 @@ export default function TermsPage() {
   const [settingCurrent, setSettingCurrent] = useState(false);
   const [actionError, setActionError] = useState('');
 
+  // the calendar: which month, which day to highlight, and the sidebar's open / rail state
+  const today = todayDay();
+  const [month, setMonth] = useState(() => monthOf(today));
+  const [flash, setFlash] = useState(null); // { t, n }
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const wide = useWide(1100);
+  const calRef = useRef(null);
+
   const selectedTerm = useMemo(() => terms.find((t) => t._id === selectedId) || null, [terms, selectedId]);
   // Newest first: by academic year, then Summer > Spring > Winter within a year
   const sortedTerms = useMemo(
@@ -67,6 +104,9 @@ export default function TermsPage() {
     setFieldErrors({});
     setActionError('');
     setEditing(false);
+    // another term: the calendar opens on this month (current term) or the month its teaching starts
+    setMonth(initialMonth(term));
+    setFlash(null);
   }, []);
 
   const startNew = () => {
@@ -77,7 +117,7 @@ export default function TermsPage() {
     setEditing(true);
   };
 
-  // Load all terms once; open the current one (or the newest) on the right.
+  // Load all terms once; open the current one (or the newest).
   const load = useCallback(
     async (idToSelect) => {
       try {
@@ -164,22 +204,30 @@ export default function TermsPage() {
   // the shared calendar field (components/ui/Calendar.jsx) instead of the browser's date input
   const date = (field, label) => <DateField id={`m06-date-${field}`} label={label} value={form[field] ?? ''} onChange={setField(field)} error={fieldErrors[field]} />;
 
-  // a deadline day on the calendar: the Edit dates form, focused on that date
-  const [focusField, setFocusField] = useState(null);
-  const editDate = (field) => {
-    setEditing(true);
-    setFocusField(field);
+  const model = useMemo(() => (selectedTerm ? termModel(selectedTerm, today) : null), [selectedTerm, today]);
+
+  // a sidebar date: show its month and highlight the day for a moment
+  const pickDate = (e) => {
+    setMonth(monthOf(e.t));
+    setFlash({ t: e.t, n: Date.now() });
+    if (!wide) {
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      calRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    }
   };
   useEffect(() => {
-    if (!editing || !focusField) return;
-    const el = document.getElementById(`m06-date-${focusField}`);
-    el?.scrollIntoView({ block: 'center' });
-    el?.focus();
-    setFocusField(null);
-  }, [editing, focusField]);
-  const model = selectedTerm ? termCalendarModel(selectedTerm) : null;
-  const next = model?.upcoming[0] ?? null;
-  const hasDeadlines = Boolean(selectedTerm?.advisingDeadline || selectedTerm?.swapDeadline);
+    if (!flash) return undefined;
+    const id = window.setTimeout(() => setFlash(null), 1800);
+    return () => window.clearTimeout(id);
+  }, [flash]);
+
+  const toggleDates = () =>
+    setCollapsed((v) => {
+      writeCollapsed(!v);
+      return !v;
+    });
+
+  const showBody = !loading && !loadError;
 
   return (
     <>
@@ -187,13 +235,25 @@ export default function TermsPage() {
         title="Academic Terms"
         className="m06-terms-head"
         actions={
-          <Button variant="primary" icon="plus" onClick={startNew} disabled={loading}>
-            New term
-          </Button>
+          <>
+            <Button variant="secondary" icon="pencil" onClick={() => setEditing(true)} disabled={loading || !selectedTerm || editing}>
+              Edit dates
+            </Button>
+            <Button variant="primary" icon="plus" onClick={startNew} disabled={loading}>
+              New term
+            </Button>
+          </>
         }
       />
 
-      {loading && <Spinner />}
+      {loading && (
+        <div className="m06-skel" role="status" aria-label="Loading terms">
+          <div className="m06-skel__body">
+            <span className="m06-skel__b m06-skel__cal" />
+            <span className="m06-skel__b m06-skel__side" />
+          </div>
+        </div>
+      )}
 
       {!loading && loadError && (
         <Alert tone="danger" title="Could not load terms">
@@ -204,104 +264,88 @@ export default function TermsPage() {
         </Alert>
       )}
 
-      {!loading && !loadError && (
+      {showBody && (
         <div className="m06-terms">
           {sortedTerms.length > 0 && !isNew && (
-            <div className="m06-terms__bar">
-              <div className="m06-terms__left">
-                <TermPicker terms={sortedTerms} selectedId={selectedId} onSelect={select} onNew={startNew} />
-                {model?.currentWeek && <span className="m06-terms__week">{`Week ${model.currentWeek} of ${model.teachingWeeks} of teaching`}</span>}
+            <TermPicker terms={sortedTerms} selectedId={selectedId} onSelect={select} onSetCurrent={() => setConfirmCurrent(true)} />
+          )}
+
+          {actionError && <Alert tone="danger">{actionError}</Alert>}
+
+          {!editing && !selectedTerm && terms.length === 0 && (
+            <EmptyState
+              icon="calendar"
+              title="No terms yet"
+              description="Create the first academic term: its dates, teaching weeks and deadlines."
+              action={
+                <Button variant="primary" icon="plus" onClick={startNew}>
+                  New term
+                </Button>
+              }
+            />
+          )}
+
+          {!editing && selectedTerm && model && (
+            <div className="m06-terms__body">
+              <div ref={calRef} className="m06-terms__cal">
+                <TermCalendar model={model} month={month} onMonth={setMonth} today={today} flash={flash} />
               </div>
-              {!editing && selectedTerm && (
-                <div className="m06-terms__right">
-                  {next && <span className="m06-terms__next">{`Next deadline: ${formatDay(next.t)} · ${next.when.text}`}</span>}
-                  {!selectedTerm.isCurrent && (
-                    <Button variant="secondary" loading={settingCurrent} onClick={() => setConfirmCurrent(true)}>
-                      Set as current
-                    </Button>
-                  )}
-                  <Button variant="secondary" icon="pencil" onClick={() => setEditing(true)}>
-                    Edit dates
-                  </Button>
-                </div>
-              )}
+              <ImportantDates model={model} today={today} collapsed={collapsed} canCollapse={wide} onToggle={toggleDates} onPick={pickDate} />
             </div>
           )}
 
-          <div className="m06-terms__main">
-            {actionError && <Alert tone="danger">{actionError}</Alert>}
+          {editing && (
+            <Card className="m06-term-details">
+              <CardHeader title={isNew ? 'New term' : `Edit ${selectedTerm?.name ?? 'term'}`} icon={isNew ? 'plus' : 'pencil'} />
 
-            {!editing && selectedTerm && !hasDeadlines && (
-              <p className="m06-terms__empty">No deadlines set yet. Add them with Edit dates.</p>
-            )}
-            {!editing && selectedTerm && <TermCalendar term={selectedTerm} onEditDate={editDate} />}
+              {formError && <Alert tone="danger">{formError}</Alert>}
 
-            {!editing && !selectedTerm && terms.length === 0 && (
-              <EmptyState
-                icon="calendar"
-                title="No terms yet"
-                description="Create the first academic term: its dates, teaching weeks and deadlines."
-                action={
-                  <Button variant="primary" icon="plus" onClick={startNew}>
-                    New term
-                  </Button>
-                }
-              />
-            )}
-
-            {editing && (
-              <Card className="m06-term-details">
-                <CardHeader title={isNew ? 'New term' : `Edit ${selectedTerm?.name ?? 'term'}`} icon={isNew ? 'plus' : 'pencil'} />
-
-                {formError && <Alert tone="danger">{formError}</Alert>}
-
-                <section className="m06-term-section">
-                  <h3 className="m06-term-section__title">Term</h3>
-                  <div className="m06-term-grid m06-term-grid--3">
-                    <Select
-                      label="Academic year"
-                      icon="calendar"
-                      options={yearOptions(form.academicYear)}
-                      value={form.academicYear}
-                      onChange={setField('academicYear')}
-                      placeholder="Select year"
-                    />
-                    <Select label="Season" options={SEASON_OPTIONS} value={form.season} onChange={setField('season')} placeholder="Select season" />
-                    <div className="m06-term-switch">
-                      <Switch label="Current term" checked={form.isCurrent} onChange={setField('isCurrent')} />
-                    </div>
+              <section className="m06-term-section">
+                <h3 className="m06-term-section__title">Term</h3>
+                <div className="m06-term-grid m06-term-grid--3">
+                  <Select
+                    label="Academic year"
+                    icon="calendar"
+                    options={yearOptions(form.academicYear)}
+                    value={form.academicYear}
+                    onChange={setField('academicYear')}
+                    placeholder="Select year"
+                  />
+                  <Select label="Season" options={SEASON_OPTIONS} value={form.season} onChange={setField('season')} placeholder="Select season" />
+                  <div className="m06-term-switch">
+                    <Switch label="Current term" checked={form.isCurrent} onChange={setField('isCurrent')} />
                   </div>
-                </section>
-
-                <section className="m06-term-section">
-                  <h3 className="m06-term-section__title">Dates</h3>
-                  <div className="m06-term-grid m06-term-grid--2">
-                    {date('termStart', 'Term start')}
-                    {date('termEnd', 'Term end')}
-                    {date('teachingStart', 'Teaching start')}
-                    {date('teachingEnd', 'Teaching end')}
-                  </div>
-                </section>
-
-                <section className="m06-term-section">
-                  <h3 className="m06-term-section__title">Deadlines</h3>
-                  <div className="m06-term-grid m06-term-grid--2">
-                    {date('advisingDeadline', 'Advising deadline')}
-                    {date('swapDeadline', 'Normal-student swap deadline')}
-                  </div>
-                </section>
-
-                <div className="m06-term-actions">
-                  <Button variant="ghost" onClick={cancel} disabled={saving}>
-                    Cancel
-                  </Button>
-                  <Button variant="primary" icon="check" onClick={save} loading={saving}>
-                    {isNew ? 'Create term' : 'Save term'}
-                  </Button>
                 </div>
-              </Card>
-            )}
-          </div>
+              </section>
+
+              <section className="m06-term-section">
+                <h3 className="m06-term-section__title">Dates</h3>
+                <div className="m06-term-grid m06-term-grid--2">
+                  {date('termStart', 'Term start')}
+                  {date('termEnd', 'Term end')}
+                  {date('teachingStart', 'Teaching start')}
+                  {date('teachingEnd', 'Teaching end')}
+                </div>
+              </section>
+
+              <section className="m06-term-section">
+                <h3 className="m06-term-section__title">Deadlines</h3>
+                <div className="m06-term-grid m06-term-grid--2">
+                  {date('advisingDeadline', 'Advising deadline')}
+                  {date('swapDeadline', 'Normal-student swap deadline')}
+                </div>
+              </section>
+
+              <div className="m06-term-actions">
+                <Button variant="ghost" onClick={cancel} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button variant="primary" icon="check" onClick={save} loading={saving}>
+                  {isNew ? 'Create term' : 'Save term'}
+                </Button>
+              </div>
+            </Card>
+          )}
         </div>
       )}
 
