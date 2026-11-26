@@ -5,8 +5,9 @@ import { Alert, Button, Card, EmptyState, PageHeader, Spinner, useToast } from '
 import { useAuth } from '../../../context/AuthContext';
 // Req 116 (Module 2): calendar sync is a pop-up opened from this page
 import CalendarSyncModal, { hasCalendarResult } from '../../m02-notifications/components/CalendarSyncModal';
-import MyWeekGrid from '../components/MyWeekGrid';
-import { RegisteredCoursesCard } from '../components/MyWeekPanels';
+// The week: the SAME grid the advisor sees on /advising-students/:id (Module 8's WeekGrid)
+import WeekGrid from '../../m08-templates/components/WeekGrid';
+import { RegisteredCoursesCard, RegisteredCoursesRow } from '../components/MyWeekPanels';
 import { buildWeek } from '../myWeek';
 // Advising students: the registered courses above the week, change requests beside and under it (reqs 32, 40-42)
 import { MyChangeRequests, RequestChangeNote, groupOf } from '../components/AdvisingScheduleParts';
@@ -15,8 +16,12 @@ import RequestChangeModal from '../../m07-offerings/components/RequestChangeModa
 import '../my-week.css';
 
 /**
- * MODULE 9, reqs 31-33 and 49: "My week" for Normal and Advising Students. It replaces the former Weekly schedule
- * and Registered courses pages (and a course's details page): /my-courses and /my-courses/:id now land here.
+ * MODULE 9, reqs 31-33 and 49: "Weekly schedule" for Normal and Advising Students. It replaces the former Weekly
+ * schedule and Registered courses pages (and a course's details page): /my-courses and /my-courses/:id now land here.
+ * The title is the shared PageHeader; the week is in one card with the term / group / review status on its head line,
+ * drawn with the advisor's own grid (Module 8's WeekGrid, as on /advising-students/:id): code, LEC/TUT/LAB, name,
+ * room, striped "Day off" rows, the same course colours. A class is a button (WeekGrid's optional onPick); the
+ * selected course is outlined (highlightKeys); a class with a pending change says "Change pending" (optional note).
  *  - 31: the week (GUC slots across, days down)
  *  - 32: registered courses with their credit hours and the total, beside the week
  *  - 33: select a course (a class in the week or a row beside it; ?course=<id>): its lecture, tutorial and lab are
@@ -127,7 +132,7 @@ export default function MySchedulePage() {
   if (error) {
     return (
       <>
-        <PageHeader title="My week" />
+        <PageHeader title="Weekly schedule" />
         <Alert tone="danger" title="Could not load your schedule">
           {error}
         </Alert>
@@ -140,7 +145,7 @@ export default function MySchedulePage() {
     const empty = updating ? NO_SCHEDULE.updating : (NO_SCHEDULE[user?.student?.studentType] ?? NO_SCHEDULE.normal);
     return (
       <div className="m09-myweek">
-        <PageHeader title="My week" subtitle="Your courses and time slots for the current term" />
+        <PageHeader title="Weekly schedule" />
         <Card>
           <EmptyState
             icon="calendar"
@@ -171,8 +176,8 @@ export default function MySchedulePage() {
   }
 
   const processed = schedule.status === 'processed';
-  // Normal: term and group only. Advising: term and where the schedule is (ready for review / processed).
-  const subtitle = [
+  // The card's head line. Normal: term and group only. Advising: term and where the schedule is (ready for review / processed).
+  const termLine = [
     schedule.term ? `${schedule.term.season} ${schedule.term.academicYear}` : null,
     !isAdvising && user?.student?.studyGroup ? `Group ${user.student.studyGroup}` : null,
     isAdvising ? (processed ? (schedule.processedAt ? `processed ${day(schedule.processedAt)}` : 'processed') : 'ready for your review') : null,
@@ -194,6 +199,23 @@ export default function MySchedulePage() {
     }
     setPicked({ key: session.key, item });
   };
+
+  // The week in WeekGrid's shape: the course colour (tone 1-5 -> color 0-4, the advisor's order too), every class of a
+  // course shares its groupKey so the selected course is outlined, a click selects (normal) or picks (advising), and
+  // advising classes with a pending request get "Change pending" under the name.
+  const gridSessions = week.sessions.map((s) => ({
+    day: s.day,
+    startTime: s.startTime,
+    endTime: s.endTime,
+    room: s.room,
+    code: s.code,
+    name: s.name,
+    type: s.type,
+    color: s.tone - 1,
+    groupKey: s.courseId,
+    onPick: () => (isAdvising ? pickClass(s) : select(s.courseId)),
+    note: isAdvising ? flagOf(s) ?? undefined : undefined,
+  }));
 
   const handlePrint = () => window.print();
 
@@ -228,8 +250,7 @@ export default function MySchedulePage() {
   return (
     <div className="ot-page m09-myweek">
       <PageHeader
-        title="My week"
-        subtitle={subtitle}
+        title="Weekly schedule"
         actions={
           processed && (
             <>
@@ -248,23 +269,18 @@ export default function MySchedulePage() {
         }
       />
 
-      {/* The week with the registered courses beside it (advising: plus the small "Request a change" note) */}
-      <div className="m09-layout">
-        <div className="m09-layout__main">
-          <Card className="m09-week-card">
-            <MyWeekGrid
-              sessions={week.sessions}
-              selectedId={selectedId}
-              onSelect={select}
-              {...(isAdvising ? { onPick: pickClass, pickedKey: picked?.key ?? null, flagOf } : {})}
-            />
-          </Card>
-        </div>
-        <div className="m09-layout__side">
-          <RegisteredCoursesCard courses={week.courses} selectedId={selectedId} onSelect={select} />
+      {/* ONE full-width card: the top row (term · status, and for advising students the "Changes are closed" /
+          "Click a class to request a change" line), the week, then the registered courses under a hairline */}
+      <Card className="m09-weekcard">
+        <div className="m09-weekcard__head">
+          {termLine && <span className="m09-weekcard__meta">{termLine}</span>}
           {isAdvising && <RequestChangeNote slotData={slotData} />}
         </div>
-      </div>
+        <div className="m09-weekcard__grid">
+          <WeekGrid sessions={gridSessions} showRooms highlightKeys={selectedId ? [selectedId] : []} />
+        </div>
+        <RegisteredCoursesRow courses={week.courses} selectedId={selectedId} onSelect={select} />
+      </Card>
 
       {isAdvising && <MyChangeRequests sectionId="m09-change-requests" requests={slotData?.requests ?? []} onChanged={loadSlotChanges} />}
       {isAdvising && (
@@ -281,14 +297,11 @@ export default function MySchedulePage() {
             padding: 0 !important;
             margin: 0 !important;
           }
-          .m09-week-scroll {
+          .m09-weekcard__grid {
             overflow: visible !important;
           }
           /* Force background colors to print */
-          .m09-layout {
-            grid-template-columns: 1fr !important;
-          }
-          .m09-week__block, .m09-week__off, .m09-week__day, .m09-week__cell, .m09-courses__row, .m09-details, .m09-total {
+          .ot-sched__block, .ot-sched__off, .ot-sched__day, .ot-sched__cell, .ot-sched__slot, .m09-regrow__item, .m09-regrow__bar, .m09-total {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }

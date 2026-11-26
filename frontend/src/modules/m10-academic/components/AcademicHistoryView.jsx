@@ -15,7 +15,10 @@ import GraduationPlanOverview from "./GraduationPlanOverview";
  * Tabs: Transcript (one term at a time, with its totals and the year's PDF; this is the former Completed + Transcript
  * pair, they showed the same grades) · Current · Remaining · Mandatory candidates (req 61) · Graduation plan and exit exam.
  * planExtras (optional) is shown at the top of the last tab (the bachelor project and the exit exam controls).
- * onLoaded (optional, should be stable, e.g. a useState setter) receives the loaded history.
+ * onLoaded (optional, should be stable, e.g. a useState setter) receives the loaded history, then the whole record
+ * from useStudentRecord ({ history, transcripts, sections, current, … }) as a second argument.
+ * Without `staff` (the student's own page, studentId="me") the tabs are Transcript, Current, Remaining.
+ * remainingPageSize (optional): rows per page on the Remaining tab (RemainingCourses' default, 9, when left out).
  * The open tab is kept in the URL (?tab=transcript|current|remaining|mandatory|plan) and the selected term in ?selected=.
  */
 
@@ -45,7 +48,7 @@ function CurrentCourses({ current }) {
   );
 }
 
-export default function AcademicHistoryView({ studentId, staff = false, onLoaded, planExtras = null }) {
+export default function AcademicHistoryView({ studentId, staff = false, onLoaded, planExtras = null, remainingPageSize }) {
   const record = useStudentRecord(studentId);
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
@@ -53,7 +56,7 @@ export default function AcademicHistoryView({ studentId, staff = false, onLoaded
   const canViewPlans = staff && ["advisor", "coordinator"].includes(user?.role);
 
   useEffect(() => {
-    if (record.history) onLoaded?.(record.history);
+    if (record.history) onLoaded?.(record.history, record);
   }, [record.history, onLoaded]);
 
   const setParam = (key, value, fallback) =>
@@ -114,7 +117,7 @@ export default function AcademicHistoryView({ studentId, staff = false, onLoaded
           />
         )}
         {tab === "current" && <CurrentCourses current={current} />}
-        {tab === "remaining" && <RemainingCourses remaining={history.remaining} />}
+        {tab === "remaining" && <RemainingCourses remaining={history.remaining} pageSize={remainingPageSize} />}
         {staff && tab === "mandatory" && <MandatoryCandidates studentId={studentId} />}
         {canViewPlans && tab === "plan" && (
           <div className="ot-col">

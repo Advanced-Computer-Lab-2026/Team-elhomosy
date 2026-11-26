@@ -124,18 +124,8 @@
    anything else that still uses them.
    ===================================================================================================== */
 
-/* header: cumulative GPA in the top right */
-.m10-x-headline { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: var(--space-2); }
-.m10-x-headline__label { font: 400 13px var(--font-sans); color: var(--muted); }
-.m10-x-headline__value { font: 600 30px/1.1 var(--font-sans); letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
-.m10-x-headline__standing { font: 600 13px var(--font-sans); cursor: help; }
-.m10-x-headline__standing.is-warning { color: var(--warning); }
-.m10-x-headline__standing.is-success { color: var(--success); }
-
 /* one white sheet: tabs and content on the left, the record on the right */
-.m10-x-sheet { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); padding: 0 var(--space-8); }
-.m10-x-main { display: flex; flex-direction: column; gap: 26px; min-width: 0; padding: 30px 36px 40px 0; border-right: 1px solid var(--border); }
-.m10-x-side { display: flex; flex-direction: column; gap: 30px; min-width: 0; padding: 34px 0 40px 32px; }
+.m10-x-sheet { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
 
 /* tabs: words, the open one highlighted in mint */
 .m10-x-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -14px; }
@@ -146,7 +136,7 @@
 .m10-x-tabs__count { font: 700 12px var(--font-sans); color: var(--danger); }
 
 /* a tab's content: teal bar on the left, 24px title, one grey line */
-.m10-x-sec { display: flex; flex-direction: column; gap: 18px; padding-left: 22px; border-left: 4px solid var(--primary); min-width: 0; }
+.m10-x-sec { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .m10-x-sec__head { display: flex; flex-direction: column; gap: 4px; }
 .m10-x-sec__head--row { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-4); }
 .m10-x-sec__head h2 { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
@@ -192,11 +182,6 @@
 .m10-x-cell-name { font-weight: 500; }
 
 /* right column: GPA line + record */
-.m10-x-gpa { display: flex; flex-direction: column; gap: 6px; }
-.m10-x-gpa__head { display: flex; justify-content: space-between; align-items: baseline; font: 400 12px var(--font-sans); color: var(--muted); }
-.m10-x-gpa__ends { display: flex; justify-content: space-between; gap: var(--space-2); font: 400 11px var(--font-sans); color: var(--muted); }
-.m10-x-gpa__ends b { color: var(--text); font-weight: 600; }
-.m10-x-gpa__ends b.m10-x-warn { color: #B7791F; }
 .m10-x-spark { display: block; width: 100%; height: auto; overflow: visible; }
 .m10-x-spark__prob { stroke: #B7791F; stroke-width: 1; stroke-dasharray: 3 4; opacity: .7; }
 .m10-x-spark__probtext { fill: #B7791F; font: 400 10px var(--font-sans); }
@@ -205,28 +190,15 @@
 .m10-x-spark__dot { fill: var(--surface); stroke: var(--primary); stroke-width: 1.5; }
 .m10-x-spark__dot.is-last { fill: var(--primary); }
 .m10-x-spark__now { fill: var(--surface); stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 2 2; }
-.m10-x-record h2 { margin: 0 0 6px; font: 600 15px var(--font-sans); color: var(--text); }
-.m10-x-record dl { margin: 0; }
-.m10-x-record dl > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: 10px 0; border-top: 1px solid var(--border); font: 400 14px var(--font-sans); }
-.m10-x-record dt { color: var(--muted); }
-.m10-x-record dd { margin: 0; font-weight: 500; color: var(--text); text-align: right; }
 
-/* smaller screens: the record goes under the content */
-@media (max-width: 1080px) {
-  .m10-x-sheet { grid-template-columns: minmax(0, 1fr); padding: 0 var(--space-6); }
-  .m10-x-main { padding: var(--space-8) 0; border-right: 0; border-bottom: 1px solid var(--border); }
-  .m10-x-side { padding: var(--space-8) 0; }
-}
 @media (max-width: 640px) {
-  .m10-x-sheet { padding: 0 var(--space-4); border-radius: var(--radius-card); }
-  .m10-x-sec { padding-left: 14px; }
+  .m10-x-sheet { border-radius: var(--radius-card); }
   .m10-x-sec__head h2, .m10-tp--heading .m10-tp__button { font-size: 20px; }
   .m10-x-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
   .m10-x-row__code { grid-column: 1 / -1; }
   .m10-x-row__hours { display: none; }
   .m10-x-row--plain { grid-template-columns: minmax(0, 1fr) auto; }
   .m10-x-row--plain .m10-x-row__hours { display: block; }
-  .m10-x-headline { align-items: flex-start; }
 }
 
 /* staff view of one student's academic history: one sheet with the header, the tabs and the open tab */
@@ -302,30 +274,63 @@
 .m10-xe__empty { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 @media (max-width: 720px) { .m10-xe__cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); } }
 
-/* ---- the title and the GPA inside the card (the shared header keeps only the bell) ---- */
-.m10-x-pagehead .ot-pagehead__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.m10-x-sheet { display: flex; flex-direction: column; padding: 36px var(--space-8) 0; }
-.m10-x-sheethead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-4); padding-bottom: 24px; border-bottom: 1px solid var(--border); }
-.m10-x-sheethead__title { font: 600 32px/1.15 var(--font-sans); letter-spacing: -.025em; color: var(--text); }
-.m10-x-sheethead .m10-x-headline { margin-right: 0; }
-.m10-x-sheetbody { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); }
+/* ---- the student page's card (same rule as My extra hours): below the shared PageHeader, the full width of the
+   content area and down to the bottom of the viewport. No side column: the summary strip on top, then the staff
+   page's tabs (AcademicHistoryView) across the full width. ---- */
+.m10-x-sheet { flex: 1 0 auto; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; }
+/* No page scroll at 1440 x 900: tighter card padding and gaps. Everything below is scoped to .m10-x-page (the
+   student's own page), so the staff page (.m10-s-sheet) keeps its own spacing. */
+.m10-x-page { gap: 14px; padding: 20px var(--space-8) 20px; }
+
+/* req 54: the summary strip, one line: the six facts on the left, GPA per term on the right */
+.m10-x-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.m10-x-strip--loading { display: block; }
+.m10-x-strip__facts { display: flex; flex-wrap: wrap; align-content: center; gap: 8px 20px; flex: 0 1 auto; min-width: 0; margin: 0; }
+.m10-x-strip__fact { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.m10-x-strip__fact dt { font: 400 12.5px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.m10-x-strip__fact dd { margin: 0; font: 600 16px var(--font-sans); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m10-x-strip__standing { cursor: help; }
+.m10-x-strip__standing.is-success { color: var(--success); }
+.m10-x-strip__standing.is-warning { color: var(--warning); }
+/* the chart, right of the facts: "GPA per term ↑ better · - - probation 3.70" on one line above it, the line
+   (viewBox 300 x 32: about 42-49px tall at 400-460px wide), then under each point its term and GPA on three lines:
+   about 100px in all, the same as before. It takes the room the facts leave (at least 340px, at most 460px). */
+.m10-x-strip__chart { display: flex; flex-direction: column; gap: 4px; flex: 1 1 380px; min-width: 340px; max-width: 460px; }
+.m10-x-strip__charthead { display: flex; align-items: baseline; gap: 12px; font: 400 12.5px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.m10-x-strip__better { font-size: 11px; cursor: help; }
+/* the probation note, with a dashed swatch in the probation line's own colour (.m10-x-warn) */
+.m10-x-strip__prob { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; }
+.m10-x-strip__swatch { width: 14px; border-top: 1.5px dashed currentColor; }
+.m10-x-page .m10-x-spark__probtext { display: none; } /* the sparkline's own label would sit on the line */
+.m10-x-strip__terms { position: relative; height: 39px; margin: 0; padding: 0; list-style: none; }
+.m10-x-strip__term { position: absolute; top: 0; transform: translateX(-50%); font: 400 10.5px/13px var(--font-sans); color: var(--muted); text-align: center; white-space: nowrap; }
+/* the term's GPA under its label: the latest graded term bold, probation-range GPAs amber, the running term muted */
+.m10-x-strip__gpa { font-weight: 500; font-variant-numeric: tabular-nums; }
+.m10-x-strip__gpa:not(.m10-x-warn):not(.is-now) { color: var(--text); } /* .m10-x-warn keeps the probation line's amber */
+.m10-x-strip__gpa.is-latest { font-weight: 700; }
+.m10-x-strip__gpa.is-now { font-weight: 400; color: var(--muted); }
+.m10-x-strip__term.is-first { transform: none; text-align: left; }
+.m10-x-strip__term.is-last { transform: translateX(-100%); text-align: right; }
+
+/* the staff view's tabs inside this card: the same components, a little tighter on this page only */
+.m10-x-page .m10-s-view { flex: 1 0 auto; gap: 16px; }        /* tabs -> term dropdown row */
+.m10-x-page .m10-x-sec { gap: 14px; }                         /* term dropdown row -> first course row */
+.m10-x-page .m10-x-row { padding-top: 10px; padding-bottom: 10px; } /* course rows: between the staff 15px and 8px */
+.m10-x-page .m10-s-total { padding-top: 10px; }
+.m10-x-page .m10-s-sec { gap: 12px; }                         /* Current and Remaining: heading / table / pagination */
+
+/* course names wrap instead of widening a table */
+.m10-x-cell-name { display: block; min-width: 160px; white-space: normal; }
+
 @media (max-width: 1080px) {
-  .m10-x-sheet { padding: 28px var(--space-6) 0; }
-  .m10-x-sheetbody { grid-template-columns: minmax(0, 1fr); }
+  .m10-x-page { padding: 20px var(--space-6) 24px; }
+}
+/* narrow: the facts first, the chart under them, full width */
+@media (max-width: 900px) {
+  .m10-x-strip__facts, .m10-x-strip__chart { flex-basis: 100%; }
+  .m10-x-strip__chart { max-width: 420px; }
 }
 @media (max-width: 640px) {
-  .m10-x-sheet { padding: 22px var(--space-4) 0; }
-  .m10-x-sheethead__title { font-size: 26px; }
-  .m10-x-sheethead { flex-direction: column; align-items: flex-start; }
-}
-
-/* ---- no sideways scrolling: a slimmer right column, and long course names wrap instead of widening the table ---- */
-.m10-x-sheetbody { grid-template-columns: minmax(0, 1fr) 300px; }
-.m10-x-main { padding-right: 28px; }
-.m10-x-side { padding-left: 28px; }
-.m10-x-cell-name { display: block; min-width: 160px; white-space: normal; }
-@media (max-width: 1080px) {
-  .m10-x-sheetbody { grid-template-columns: minmax(0, 1fr); }
-  .m10-x-main { padding-right: 0; }
-  .m10-x-side { padding-left: 0; }
+  .m10-x-page { padding: 20px var(--space-4) 28px; }
+  .m10-x-strip__facts { gap: 12px 24px; }
 }

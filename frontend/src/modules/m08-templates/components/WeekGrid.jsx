@@ -18,6 +18,8 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  *   Optional on plain sessions (other pages leave them out and look the same as before):
  *   - tag:       text instead of the type, e.g. "LEC 1" (the group number with its type)
  *   - clashWith: e.g. "MATH 501 TUT 4": danger border + light danger background + "Clashes with ..." under the code
+ *   - onPick:    makes the block a button (Module 9's My schedule: select the course / request a slot change)
+ *   - note:      one small line under the name, e.g. "Change pending" (Module 9's My schedule)
  * hoverKey / onHover(groupKey | null): highlight every session of the group under the mouse.
  * Optional (the template editor; other pages leave them out and look the same as before):
  *   - highlightKeys: groupKeys drawn with a 2px dashed border in their course colour (e.g. the group just picked)
@@ -155,6 +157,7 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover, highlight
       )}
       {s.variant === 'swap' && <span style={{ fontSize: 11, fontWeight: 600 }}>{s.owner}</span>}
       {!s.variant && s.clashWith && <span style={{ font: '600 11px/1.25 var(--font-sans)' }}>{`Clashes with ${s.clashWith}`}</span>}
+      {!s.variant && s.note && <span className="ot-sched__note" style={{ font: '600 11px/1.25 var(--font-sans)' }}>{s.note}</span>}
       {rooms && !stacked && (
         <span className="ot-sched__room">
           <Icon name="pin" size={11} />
@@ -166,7 +169,8 @@ function Block({ s, clash, stacked, rooms, compact, hoverKey, onHover, highlight
 
   const hoverProps = s.groupKey && onHover ? { onMouseEnter: () => onHover(s.groupKey), onMouseLeave: () => onHover(null) } : {};
 
-  if (s.variant === 'option' || s.variant === 'swap') {
+  // option / swap blocks, and a plain block with onPick (optional; other pages leave it out), are buttons
+  if (s.variant === 'option' || s.variant === 'swap' || (!s.variant && s.onPick)) {
     return (
       <button type="button" className={s.className ? `ot-sched__block ${s.className}` : 'ot-sched__block'} data-clickable="true" style={style} title={title} aria-label={title} onClick={s.onPick} onFocus={hoverProps.onMouseEnter} onBlur={hoverProps.onMouseLeave} {...hoverProps}>
         {content}

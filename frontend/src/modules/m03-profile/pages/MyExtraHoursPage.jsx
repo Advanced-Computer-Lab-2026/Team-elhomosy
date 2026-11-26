@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Button, ConfirmDialog, EmptyState, Spinner, Alert, Icon, useToast } from '../../../components/ui';
+import { PageHeader, Button, ConfirmDialog, EmptyState, Spinner, Alert, Icon, Modal, useToast } from '../../../components/ui';
 import { toneForStatus } from '../../../config/statusTones';
 import ExtraHoursStatusPath from '../components/ExtraHoursStatusPath';
 import PaymentDocumentModal from '../components/PaymentDocumentModal';
@@ -12,17 +12,17 @@ import '../my-extra-hours.css';
 /**
  * The advising student's extra-hours requests, showing only what reqs 88, 90-95 and 97 need (the wallet history,
  * req 89, stays on the Wallet page):
- *  Header   one fact: "Awaiting your choice · EGP x · N requests", or "Nothing to pay".
+ *  The shared PageHeader holds the title (as on Students); one white card below it fills the content area.
  *  Two text tabs (?tab=topay|past; default To pay while anything awaits a choice, else Past requests):
  *  To pay   one block per request Awaiting Payment Choice: its courses and total (req 88), step 1 = two tiles
  *           (radio inputs) Pay now / Add to my next installment, saved with PATCH /choice (req 90; it stays awaiting
  *           until confirmed), step 2 = pay from the wallet or with PayPal (req 91; PayPal returns here with
  *           ?record=&paypal=, a failed / cancelled attempt can be retried, req 93) or confirm the next installment
- *           (req 92).
- *  Past requests  one line each on a fixed grid (number · hours · total · short status · chevron); one opens in place
- *           (?request=): its full status, its status path from the
- *           history (req 95), its courses if it was approved (req 88), and its payment / deferred-charge records
- *           (req 97) with the receipt or deferred confirmation (req 94, the existing PaymentDocumentModal).
+ *           (req 92). Step 2 is always shown (disabled until a choice) and keeps one height, so the card never jumps.
+ *  Past requests  one hairline row each on a fixed grid (number · hours · total · short status · chevron); a row
+ *           opens a pop-up (?request=): number, full status and total, its courses if it was approved (req 88), its
+ *           payment / deferred-charge records (req 97) with the receipt or deferred confirmation (req 94, the
+ *           existing PaymentDocumentModal), and its status history as a vertical timeline (req 95).
  * All requests and payments are loaded at once (limit 100): a student has only a few.
  */
 
@@ -88,15 +88,50 @@ const documentLabel = (r) => {
   if (r.settlementOption === 'next_installment' && r.status === 'outstanding') return 'Deferred confirmation';
   return null;
 };
-const settlementText = (r) =>
-  r.settlementOption === 'pay_now'
-    ? `${SETTLEMENT_OPTION_LABELS.pay_now} · ${PAYMENT_METHOD_LABELS[r.method] ?? '—'}`
-    : `${SETTLEMENT_OPTION_LABELS.next_installment} · ${r.installment?.label ?? '—'}`;
+const longDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
+/**
+ * Req 97: a record's second line: settlement option · method or installment · date, then for a failed / cancelled
+ * PayPal attempt its reason ("Pay now · PayPal · 21 Feb 2026 · Card declined (sandbox)").
+ * The date is when it was paid / confirmed, or when the attempt started.
+ */
+const recordLine = (r, reason) =>
+  [
+    SETTLEMENT_OPTION_LABELS[r.settlementOption],
+    r.settlementOption === 'pay_now' ? PAYMENT_METHOD_LABELS[r.method] : r.installment?.label,
+    longDate(r.paidAt ?? r.confirmedAt ?? r.createdAt),
+    r.settlementOption === 'pay_now' && ['failed', 'cancelled'].includes(r.status) ? reason : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+/**
+ * The reasons of a request's failed / cancelled records, by record reference. The payment list has no history, so
+ * they come from the request's history (GET …/history: each record event carries its reference and note).
+ */
+function useRecordReasons(requestId) {
+  const [reasons, setReasons] = useState({});
+  useEffect(() => {
+    let alive = true;
+    api
+      .get(`/profile/extra-hours-requests/${requestId}/history`)
+      .then(({ data }) => {
+        if (!alive) return;
+        const found = {};
+        for (const e of data.events ?? []) if (e.reference && e.note && ['Failed', 'Cancelled'].includes(e.label)) found[e.reference] = e.note;
+        setReasons(found);
+      })
+      .catch(() => {}); // the line just has no reason
+    return () => {
+      alive = false;
+    };
+  }, [requestId]);
+  return reasons;
+}
 
 /* ------------------------------------------------------------------ shared pieces */
 
-/** Req 88: the courses as hairline rows, then the total. */
-function CourseLines({ request }) {
+/** Req 88: the courses as hairline rows, then the total (left out in the pop-up, whose header shows it). */
+function CourseLines({ request, showTotal = true }) {
   const courses = request.courses ?? []; // older requests have no itemized courses
   return (
     <>
@@ -133,12 +168,14 @@ function CourseLines({ request }) {
       ) : (
         <p className="m03-x-muted">This request has no itemized courses.</p>
       )}
-      <div className="m03-x-total">
-        <span>
-          Total <b>{plural(hoursOf(request), 'credit hour')}</b>
-        </span>
-        <strong>{money(request.amount)}</strong>
-      </div>
+      {showTotal && (
+        <div className="m03-x-total">
+          <span>
+            Total <b>{plural(hoursOf(request), 'credit hour')}</b>
+          </span>
+          <strong>{money(request.amount)}</strong>
+        </div>
+      )}
     </>
   );
 }
@@ -183,10 +220,13 @@ const TILES = [
 ];
 
 /** Reqs 88, 90-93: one request waiting for the student's payment choice. */
-function ToPayBlock({ request, walletBalance, onSettled }) {
+function ToPayBlock({ request, walletBalance, startOn = null, onSettled }) {
   const toast = useToast();
   const name = useId();
-  const [chosen, setChosen] = useState(request.settlementOption);
+  // Nothing is selected when the page opens, even if an option was saved before (PATCH /choice keeps the last
+  // click on the server). Only right after a failed / cancelled PayPal attempt does it start on Pay now (startOn),
+  // so the "Last PayPal attempt… Retry" line is shown (req 93).
+  const [chosen, setChosen] = useState(startOn);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(null); // 'installment' | 'wallet' | null
   const [error, setError] = useState('');
@@ -235,6 +275,13 @@ function ToPayBlock({ request, walletBalance, onSettled }) {
   };
 
   const short = walletBalance != null && walletBalance < request.amount;
+  const shown = TILES.some((t) => t.value === chosen) ? chosen : 'none';
+  // one step-2 layer: visible when it is the chosen one, otherwise hidden (keeps its space) and inert (not focusable)
+  const layer = (key) => ({
+    className: `m03-eh-act__layer${shown === key ? '' : ' is-hidden'}`,
+    inert: shown !== key,
+    'aria-hidden': shown === key ? undefined : true,
+  });
 
   return (
     <article className="m03-x-topay" aria-labelledby={`${name}-title`}>
@@ -268,40 +315,55 @@ function ToPayBlock({ request, walletBalance, onSettled }) {
         </div>
       </fieldset>
 
-      {error && <Alert tone="danger">{error}</Alert>}
-
-      {chosen && (
-        <div className="m03-x-act">
+      {/* Step 2 is always there. Its three layers share one grid cell (my-extra-hours.css), so the area keeps the
+          height of the tallest one; only the active layer is visible, the others are hidden and inert. */}
+      <div className="m03-eh-act">
+        <div {...layer('none')}>
           <p className="m03-x-step">
-            <span className="m03-x-step__num">2</span> {chosen === 'pay_now' ? 'Pay it' : 'Confirm it'}
+            <span className="m03-x-step__num">2</span> Confirm your choice
           </p>
-          {chosen === 'pay_now' ? (
-            <>
-              {request.lastFailedAttempt && <FailedAttempt attempt={request.lastFailedAttempt} requestId={request._id} />}
-              <div className="m03-x-act__buttons">
-                <Button variant="primary" icon="wallet" className="m03-x-bigbtn" disabled={saving || short} onClick={() => setConfirming('wallet')}>
-                  Pay from wallet{walletBalance != null ? ` (balance ${money(walletBalance)})` : ''}
-                </Button>
-                <Button icon="send" className="m03-x-bigbtn" loading={saving && !confirming} disabled={saving} onClick={payByCard}>
-                  Pay with PayPal
-                </Button>
-              </div>
-              {short && (
-                <p className="m03-x-act__why">
-                  Your wallet is {money(request.amount - walletBalance)} short, so pay with PayPal or add it to your next installment.
-                </p>
-              )}
-              <p className="m03-x-muted">PayPal opens in its sandbox (test mode, no real money) and charges in USD at a demo rate.</p>
-            </>
-          ) : (
-            <div className="m03-x-act__buttons">
-              <Button variant="primary" icon="check" className="m03-x-bigbtn" disabled={saving} onClick={() => setConfirming('installment')}>
-                Confirm: add {money(request.amount)} to my next installment
-              </Button>
-            </div>
-          )}
+          <div className="m03-x-act__buttons">
+            <Button variant="primary" icon="check" className="m03-x-bigbtn" disabled>
+              Confirm
+            </Button>
+          </div>
+          <p className="m03-eh-act__hint">Choose how to pay</p>
         </div>
-      )}
+
+        <div {...layer('pay_now')}>
+          <p className="m03-x-step">
+            <span className="m03-x-step__num">2</span> Pay it
+          </p>
+          {request.lastFailedAttempt && <FailedAttempt attempt={request.lastFailedAttempt} requestId={request._id} />}
+          <div className="m03-x-act__buttons">
+            <Button variant="primary" icon="wallet" className="m03-x-bigbtn" disabled={saving || short} onClick={() => setConfirming('wallet')}>
+              Pay from wallet{walletBalance != null ? ` (balance ${money(walletBalance)})` : ''}
+            </Button>
+            <Button icon="send" className="m03-x-bigbtn" loading={saving && !confirming && chosen === 'pay_now'} disabled={saving} onClick={payByCard}>
+              Pay with PayPal
+            </Button>
+          </div>
+          {short && (
+            <p className="m03-x-act__why">
+              Your wallet is {money(request.amount - walletBalance)} short, so pay with PayPal or add it to your next installment.
+            </p>
+          )}
+          <p className="m03-x-muted">PayPal opens in its sandbox (test mode, no real money) and charges in USD at a demo rate.</p>
+        </div>
+
+        <div {...layer('next_installment')}>
+          <p className="m03-x-step">
+            <span className="m03-x-step__num">2</span> Confirm it
+          </p>
+          <div className="m03-x-act__buttons">
+            <Button variant="primary" icon="check" className="m03-x-bigbtn" disabled={saving} onClick={() => setConfirming('installment')}>
+              Confirm: add {money(request.amount)} to my next installment
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {error && <Alert tone="danger">{error}</Alert>}
 
       <p className="m03-x-muted">This stays {AWAITING_CHOICE} until you confirm an option.</p>
 
@@ -322,77 +384,102 @@ function ToPayBlock({ request, walletBalance, onSettled }) {
 
 /* ------------------------------------------------------------------ Past requests */
 
-/** One past request: a compact line that opens in place (reqs 88, 94, 95, 97). */
-function PastRequest({ request, payments, open, onToggle, onOpenDocument }) {
-  const panelId = useId();
+/** One past request: a hairline row on a fixed grid; the whole row opens the request's pop-up. */
+function PastRow({ request, onOpen }) {
   const status = statusOf(request);
-  const approved = request.status !== 'rejected';
-
   return (
-    <li className={`m03-x-past${open ? ' is-open' : ''}`}>
-      <button type="button" className="m03-x-past__row" aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
+    <li className="m03-x-past">
+      <button type="button" className="m03-x-past__row" aria-haspopup="dialog" onClick={onOpen}>
         <span className="m03-x-past__ref">{request.reference ?? 'Request'}</span>
         <span className="m03-x-past__hours">{plural(hoursOf(request), 'hour')}</span>
         <span className="m03-x-past__amount">{money(request.amount)}</span>
         <span className={`m03-x-past__status m03-x-status is-${toneForStatus(status)}`} title={status}>
           {SHORT_STATUS[status] ?? status}
         </span>
-        <Icon name="chevDown" size={16} className={`m03-x-past__chev${open ? ' is-open' : ''}`} />
+        <Icon name="chevRight" size={16} className="m03-x-past__chev" />
       </button>
-      {open && (
-        <div id={panelId} className="m03-x-past__body">
-          <p className="m03-x-past__full">
-            Status <span className={`m03-x-status is-${toneForStatus(status)}`}>{status}</span>
-          </p>
-          <ExtraHoursStatusPath requestId={request._id} />
-          {approved && <CourseLines request={request} />}
-          {payments.length > 0 && (
-            <ul className="m03-x-records" aria-label="Payments and deferred charges">
-              {payments.map((p) => {
-                const doc = documentLabel(p);
-                const label = FINANCIAL_STATUS_LABELS[p.status] ?? p.status;
-                return (
-                  <li key={p._id} className="m03-x-record">
-                    <span className="m03-x-record__ref ot-mono">{p.reference}</span>
-                    <span className="m03-x-record__how">{settlementText(p)}</span>
-                    <span className={`m03-x-status is-${toneForStatus(label)}`}>{label}</span>
-                    <span className="m03-x-record__doc">
-                      {doc && (
-                        <button type="button" className="m03-x-link" onClick={() => onOpenDocument(p._id)}>
-                          {doc}
-                        </button>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
     </li>
   );
 }
 
-/* ------------------------------------------------------------------ page */
+/**
+ * Reqs 88, 94, 95, 97: one past request in a pop-up that never scrolls. Header (one line): number + full status, and
+ * "EGP x · n credit hours" on the right; then two columns: Courses (if approved) and Payment on the left, the status
+ * History on the right. Closed with the Modal's ×, Escape or a backdrop click. A Receipt / Deferred confirmation
+ * link swaps this pop-up for the document pop-up (the page hides this one meanwhile); only one is ever on screen.
+ */
+function RequestModal({ request, payments, onClose, onOpenDocument }) {
+  const status = statusOf(request);
+  const approved = request.status !== 'rejected';
+  const reasons = useRecordReasons(request._id);
+  const newestFirst = [...payments].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-/** The header fact: what is owed right now. */
-function OwedFact({ awaiting }) {
-  if (!awaiting.length) {
-    return (
-      <div className="m03-x-fact">
-        <strong className="is-quiet">Nothing to pay</strong>
-      </div>
-    );
-  }
   return (
-    <div className="m03-x-fact is-due">
-      <span>Awaiting your choice</span>
-      <strong>{money(awaiting.reduce((s, r) => s + r.amount, 0))}</strong>
-      <em>{plural(awaiting.length, 'request')}</em>
-    </div>
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        <span className="m03-ehm__title">
+          <span className="m03-ehm__ref">{request.reference ?? 'Extra-hours request'}</span>
+          <span className={`m03-ehm__status m03-x-status is-${toneForStatus(status)}`}>{status}</span>
+          <span className="m03-ehm__total">
+            <strong>{money(request.amount)}</strong> · {plural(hoursOf(request), 'credit hour')}
+          </span>
+        </span>
+      }
+      width={1000}
+      className="m03-ehm"
+    >
+      <div className="m03-ehm__cols">
+        <div className="m03-ehm__col">
+          {approved && (
+            <section className="m03-ehm__sec" aria-label="Courses">
+              <h3 className="m03-ehm__label">Courses</h3>
+              <CourseLines request={request} showTotal={false} />
+            </section>
+          )}
+
+          <section className="m03-ehm__sec" aria-label="Payment">
+            <h3 className="m03-ehm__label">Payment</h3>
+            {payments.length > 0 ? (
+              <ul className="m03-x-records" aria-label="Payments and deferred charges">
+                {newestFirst.map((p) => {
+                  const doc = documentLabel(p);
+                  const label = FINANCIAL_STATUS_LABELS[p.status] ?? p.status;
+                  return (
+                    <li key={p._id} className="m03-x-record">
+                      <div className="m03-x-record__main">
+                        <p className="m03-x-record__top">
+                          <span className="m03-x-record__ref ot-mono">{p.reference}</span>
+                          <span className={`m03-x-status is-${toneForStatus(label)}`}>{label}</span>
+                        </p>
+                        <p className="m03-x-record__meta">{recordLine(p, reasons[p.reference])}</p>
+                      </div>
+                      {doc && (
+                        <Button variant="secondary" size="sm" icon="file" onClick={() => onOpenDocument(p._id)}>
+                          {doc}
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="m03-x-muted">No payment or deferred-charge records.</p>
+            )}
+          </section>
+        </div>
+
+        <section className="m03-ehm__col m03-ehm__col--side m03-ehm__sec" aria-label="History">
+          <h3 className="m03-ehm__label">History</h3>
+          <ExtraHoursStatusPath requestId={request._id} />
+        </section>
+      </div>
+    </Modal>
   );
 }
+
+/* ------------------------------------------------------------------ page */
 
 /** Reqs 88, 90-95, 97: the advising student's decided extra-hours requests, what to pay and what happened. */
 export default function MyExtraHoursPage() {
@@ -406,6 +493,7 @@ export default function MyExtraHoursPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [paypalResult, setPaypalResult] = useState(null); // { tone, title, text } after coming back from PayPal
   const paypalHandled = useRef(false);
+  const [retryRecordId, setRetryRecordId] = useState(null); // the PayPal attempt that just failed / was cancelled
 
   // Reqs 91, 93: back from PayPal (?record=…&paypal=return|cancel): finish the attempt once, then show the result.
   useEffect(() => {
@@ -418,7 +506,9 @@ export default function MyExtraHoursPage() {
       .post(`/profile/my-payments/${recordId}/complete-gateway`, { cancelled: paypal === 'cancel' })
       .then(({ data }) => {
         const { status, reference } = data.payment;
-        // A failed or cancelled attempt is shown once, on its request, next to "Retry" (req 93).
+        // A failed or cancelled attempt is shown once, on its request, next to "Retry" (req 93): that request's
+        // block starts on Pay now (only on this return; a reload or a tab switch starts with nothing selected).
+        if (status !== 'paid') setRetryRecordId(recordId);
         if (status === 'paid') setPaypalResult({ tone: 'success', title: `Payment received (${reference})`, text: 'Your extra hours are now active. The receipt is under Past requests.' });
       })
       .catch((err) => setPaypalResult({ tone: 'danger', title: 'Could not finish the PayPal payment', text: errorMessage(err) }))
@@ -468,33 +558,31 @@ export default function MyExtraHoursPage() {
   const counts = { topay: awaiting.length, past: past.length };
   const paymentsOf = (r) => payments.filter((p) => String(p.request?._id ?? p.request) === String(r._id));
   const ready = !loading && !error;
+  const openRequest = ready ? past.find((r) => String(r._id) === openId) : null; // ?request= opens past requests only
 
   return (
     <>
-      {/* With requests, the title and the amount sit in the card's top row; the shared header keeps only the bell
-          (its h1 stays for screen readers, visually hidden by .m03-eh-pagehead). */}
-      <PageHeader title="My extra hours" className={ready && requests.length > 0 ? 'm03-eh-pagehead' : undefined} />
+      <PageHeader title="My extra hours" />
       {paypalResult && (
         <Alert tone={paypalResult.tone} title={paypalResult.title}>
           {paypalResult.text}
         </Alert>
       )}
       {error && <Alert tone="danger">{error}</Alert>}
-      {loading && <Spinner label="Loading your requests…" />}
-      {ready && requests.length === 0 && (
-        <div className="m03-x m03-eh m03-x--empty">
-          <EmptyState icon="file" title="No decided extra-hours requests" description="Requests appear here once the Coordinator approves or rejects them." />
+
+      {/* loading / no requests: the same card, with the spinner or the empty state in it */}
+      {!error && (loading || requests.length === 0) && (
+        <div className="m03-x m03-eh m03-eh--state">
+          {loading ? (
+            <Spinner label="Loading your requests…" />
+          ) : (
+            <EmptyState icon="file" title="No decided extra-hours requests" description="Requests appear here once the Coordinator approves or rejects them." />
+          )}
         </div>
       )}
 
       {ready && requests.length > 0 && (
         <div className="m03-x m03-eh">
-          <div className="m03-eh-head">
-            <span className="m03-eh-head__title" aria-hidden="true">
-              My extra hours
-            </span>
-            <OwedFact awaiting={awaiting} />
-          </div>
           <div className="m03-x-tabs" role="tablist" aria-label="My extra hours">
             {TABS.map((t) => (
               <button
@@ -516,7 +604,13 @@ export default function MyExtraHoursPage() {
             <section id="m03-panel-topay" role="tabpanel" aria-labelledby="m03-tab-topay" className={awaiting.length ? 'm03-x-sec' : undefined}>
               {awaiting.length ? (
                 awaiting.map((r) => (
-                  <ToPayBlock key={`${r._id}-${reloadKey}`} request={r} walletBalance={walletBalance} onSettled={() => setReloadKey((k) => k + 1)} />
+                  <ToPayBlock
+                    key={`${r._id}-${reloadKey}`}
+                    request={r}
+                    walletBalance={walletBalance}
+                    startOn={retryRecordId && String(r.lastFailedAttempt?._id) === retryRecordId ? 'pay_now' : null}
+                    onSettled={() => setReloadKey((k) => k + 1)}
+                  />
                 ))
               ) : (
                 <p className="m03-x-muted">Nothing to pay right now.</p>
@@ -525,18 +619,11 @@ export default function MyExtraHoursPage() {
           )}
 
           {tab === 'past' && (
-            <section id="m03-panel-past" role="tabpanel" aria-labelledby="m03-tab-past" className="m03-x-pastsec">
+            <section id="m03-panel-past" role="tabpanel" aria-labelledby="m03-tab-past">
               {past.length ? (
                 <ul className="m03-x-pastlist">
                   {past.map((r) => (
-                    <PastRequest
-                      key={r._id}
-                      request={r}
-                      payments={paymentsOf(r)}
-                      open={openId === r._id}
-                      onToggle={() => setParam('request', openId === r._id ? null : r._id)}
-                      onOpenDocument={setDocumentFor}
-                    />
+                    <PastRow key={r._id} request={r} onOpen={() => setParam('request', r._id)} />
                   ))}
                 </ul>
               ) : (
@@ -547,6 +634,12 @@ export default function MyExtraHoursPage() {
         </div>
       )}
 
+      {/* One pop-up at a time: a document link hides the request pop-up and opens the document (req 94); closing the
+          document (Close, ×, Escape, backdrop) clears documentFor, so the request pop-up comes back. ?request= stays
+          in the URL throughout, so a reload opens the request pop-up. */}
+      {openRequest && !documentFor && (
+        <RequestModal request={openRequest} payments={paymentsOf(openRequest)} onClose={() => setParam('request', null)} onOpenDocument={setDocumentFor} />
+      )}
       <PaymentDocumentModal recordId={documentFor} open={Boolean(documentFor)} onClose={() => setDocumentFor(null)} />
     </>
   );

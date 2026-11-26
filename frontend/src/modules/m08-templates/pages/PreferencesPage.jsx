@@ -4,7 +4,8 @@ import { errorMessage } from '../../../api/client';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
 import { fetchMyPreferences, saveMyPreferences } from '../api';
 import { shortDay } from '../schedule';
-import { KIND, emptyPreferences, itemText, rankedKinds } from '../preferences';
+import { KIND, KIND_TITLE, emptyPreferences, itemText, rankedKinds } from '../preferences';
+import InlinePicker from '../components/InlinePicker';
 import '../preferences.css';
 
 const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -12,34 +13,26 @@ const formatDateTime = (d) =>
   new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const daysLeft = (d) => Math.max(0, Math.ceil((new Date(d) - new Date()) / 86400000));
 
-// Time ranges are picked from the GUC slot times, so they always line up with real classes
-const TIMES = [...new Set(GUC_SLOTS.flatMap((s) => [s.start, s.end]))].sort();
-const RANGE_DAYS = [{ value: 'Any', label: 'any day' }, ...DAYS.map((d) => ({ value: d, label: d }))];
+// Time ranges are picked as GUC slots (GUC_SLOTS): From slot -> To slot, saved as the From slot's start time and the
+// To slot's end time (the same data as before). The menus show each slot's time as a muted hint.
+const RANGE_DAYS = [{ value: 'Any', label: 'Any day' }, ...DAYS.map((d) => ({ value: d, label: d }))];
+const SLOT_OPTIONS = GUC_SLOTS.map((s) => ({ value: s.slot, label: `Slot ${s.slot}`, hint: `${s.start}–${s.end}` }));
+const slotOf = (n) => GUC_SLOTS.find((s) => s.slot === Number(n));
 const NOTE_MAX = 1000;
 
-// "I would like ..." — each option finishes the sentence. Grouped by what it is about.
-const OPTION_ROWS = [
-  { label: 'A whole day', options: [['desiredDaysOff', 'no classes'], ['avoidedDays', 'fewer classes'], ['preferredDays', 'my classes']] },
-  { label: 'Certain hours', options: [['avoidedTimeRanges', 'no classes'], ['preferredTimeRanges', 'my classes']] },
-  { label: 'My group', options: [['preferredGroups', 'to be in group']] },
+// Req 57's six preference types in three labelled rows, named exactly as in the advisor's view (KIND_TITLE in
+// preferences.js, which the advisor's "<student>'s preferences" pop-up uses too). One selection across all rows.
+const TYPE_ROWS = [
+  { label: 'Days', keys: ['desiredDaysOff', 'preferredDays', 'avoidedDays'] },
+  { label: 'Times', keys: ['preferredTimeRanges', 'avoidedTimeRanges'] },
+  { label: 'Groups', keys: ['preferredGroups'] },
 ];
-const PHRASE = Object.fromEntries(OPTION_ROWS.flatMap((r) => r.options));
 
-// The title of a kind's row in the ranked list, in the same words as the options
-const LIST_TITLE = {
-  desiredDaysOff: 'No classes on',
-  avoidedDays: 'Fewer classes on',
-  preferredDays: 'My classes on',
-  avoidedTimeRanges: 'No classes during',
-  preferredTimeRanges: 'My classes during',
-  preferredGroups: 'Group',
-};
-
-// The days a day kind can't take because another kind already has them (the backend refuses these too)
+// The days a day type can't take because another type already has them (the backend refuses these too)
 const CONFLICTS = {
-  preferredDays: [['avoidedDays', 'fewer classes'], ['desiredDaysOff', 'no classes']],
-  avoidedDays: [['preferredDays', 'my classes']],
-  desiredDaysOff: [['preferredDays', 'my classes']],
+  preferredDays: ['avoidedDays', 'desiredDaysOff'],
+  avoidedDays: ['preferredDays'],
+  desiredDaysOff: ['preferredDays'],
 };
 
 /** Saved preferences -> the editable draft (priorityOrder kept as the ranked filled kinds). */
@@ -52,10 +45,9 @@ const bodyOf = (d) => {
   const { updatedAt: _ignored, ...rest } = d;
   return { ...rest, priorityOrder: rankedKinds(d) };
 };
-const joinDays = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
 const overlaps = (r, day, slot) => (r.day === 'Any' || r.day === day) && r.start < slot.end && slot.start < r.end;
 
-/** A sketch of the week the list asks for (read from the draft only). Higher rules win: no classes > no hours > my hours > fewer > my day. */
+/** A sketch of the week the list asks for (read from the draft only). Higher rules win: Days off > Avoided times > Preferred times > Avoided days > Preferred days. */
 function WeekSketch({ draft }) {
   const cell = (day, slot) => {
     if (draft.desiredDaysOff.includes(day)) return 'off';
@@ -87,11 +79,11 @@ function WeekSketch({ draft }) {
         ))}
       </div>
       <ul className="pf-week__key">
-        <li><span className="pf-week__swatch pf-week__cell--off" />no classes all day</li>
-        <li><span className="pf-week__swatch pf-week__cell--free" />no classes then</li>
-        <li><span className="pf-week__swatch pf-week__cell--hours" />my classes then</li>
-        <li><span className="pf-week__swatch pf-week__cell--day" />my classes that day</li>
-        <li><span className="pf-week__swatch pf-week__cell--fewer" />fewer classes that day</li>
+        <li><span className="pf-week__swatch pf-week__cell--off" />{KIND_TITLE.desiredDaysOff}</li>
+        <li><span className="pf-week__swatch pf-week__cell--free" />{KIND_TITLE.avoidedTimeRanges}</li>
+        <li><span className="pf-week__swatch pf-week__cell--hours" />{KIND_TITLE.preferredTimeRanges}</li>
+        <li><span className="pf-week__swatch pf-week__cell--day" />{KIND_TITLE.preferredDays}</li>
+        <li><span className="pf-week__swatch pf-week__cell--fewer" />{KIND_TITLE.avoidedDays}</li>
       </ul>
     </section>
   );
@@ -111,8 +103,8 @@ export default function PreferencesPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  // The "I would like" form
-  const [kind, setKind] = useState('desiredDaysOff');
+  // The "Add a preference" form: no type is chosen until the student clicks one
+  const [kind, setKind] = useState(null);
   const [days, setDays] = useState([]);
   const [range, setRange] = useState({ day: 'Any', start: '08:15', end: '11:30' });
   const [group, setGroup] = useState('');
@@ -137,17 +129,22 @@ export default function PreferencesPage() {
     setKind(key);
     setDays([]);
   };
+  const input = kind ? KIND[kind].input : null; // 'days' | 'range' | 'group', or null before a type is chosen
+  // the range being composed, as slot numbers (it is always on slot boundaries; default Slot 1 -> Slot 2)
+  const fromSlot = (GUC_SLOTS.find((s) => s.start === range.start) ?? GUC_SLOTS[0]).slot;
+  const toSlot = (GUC_SLOTS.find((s) => s.end === range.end) ?? GUC_SLOTS.at(-1)).slot;
   /** Why a day can't be picked: { full, short } or null. */
   const dayBlocked = (day) => {
+    if (input !== 'days') return null;
     if (draft[kind].includes(day)) return { full: 'Already in your list', short: 'in list' };
-    const clash = CONFLICTS[kind]?.find(([other]) => draft[other].includes(day));
-    return clash ? { full: `Already "${clash[1]}" in your list`, short: 'taken' } : null;
+    const clash = CONFLICTS[kind]?.find((other) => draft[other].includes(day));
+    return clash ? { full: `Already in ${KIND_TITLE[clash]}`, short: 'taken' } : null;
   };
   const toggleDay = (day) => setDays((cur) => (cur.includes(day) ? cur.filter((d) => d !== day) : [...cur, day]));
 
   const groupNumber = Number(group);
-  const input = KIND[kind].input;
   const addProblem = (() => {
+    if (!input) return 'Choose a preference type';
     if (input === 'days') return days.length ? '' : 'Pick at least one day';
     if (input === 'range') return draft[kind].some((r) => sameRange(r, range)) ? 'This time range is already in your list' : '';
     if (group === '') return 'Type a group number';
@@ -155,13 +152,23 @@ export default function PreferencesPage() {
     return draft.preferredGroups.includes(groupNumber) ? `Group ${groupNumber} is already in your list` : '';
   })();
 
-  // What the student is about to add, as a sentence
-  const sentence =
-    input === 'days'
-      ? `${PHRASE[kind]} on ${joinDays(DAYS.filter((d) => days.includes(d)))}`
-      : input === 'range'
-        ? `${PHRASE[kind]} on ${range.day === 'Any' ? 'any day' : range.day} from ${range.start} to ${range.end}`
-        : `${PHRASE[kind]} ${group}`;
+  // What the student is about to add, in the list's (and the advisor's) words: "Days off — Sunday, Monday"
+  const preview = !input
+    ? ''
+    : `${KIND_TITLE[kind]} — ${
+        input === 'days'
+          ? DAYS.filter((d) => days.includes(d)).map((d) => itemText(kind, d)).join(', ')
+          : input === 'range'
+            ? itemText(kind, range)
+            : itemText(kind, groupNumber)
+      }`;
+  // one picker layer: visible when it is the active one, otherwise hidden (keeps its space) and inert
+  const shownLayer = input ?? 'none';
+  const layer = (key) => ({
+    className: `pf-picker__layer${shownLayer === key ? '' : ' is-hidden'}`,
+    inert: shownLayer !== key,
+    'aria-hidden': shownLayer === key ? undefined : true,
+  });
 
   const add = () => {
     if (addProblem) return;
@@ -240,23 +247,18 @@ export default function PreferencesPage() {
           {open && (
             <div className="pf-left">
               <section className="pf-compose" aria-labelledby="pf-compose-title">
-                <h2 id="pf-compose-title">I would like</h2>
+                <h2 id="pf-compose-title">Add a preference</h2>
 
-                <div className="pf-options">
-                  {OPTION_ROWS.map((row) => (
-                    <div key={row.label} className="pf-options__row">
-                      <span className="pf-options__label">{row.label}</span>
-                      <div role="radiogroup" aria-label={row.label} className="pf-options__list">
-                        {row.options.map(([key, label]) => (
-                          <button
-                            key={key}
-                            type="button"
-                            role="radio"
-                            aria-checked={kind === key}
-                            className="pf-option"
-                            onClick={() => pickKind(key)}
-                          >
-                            {label}
+                <div role="radiogroup" aria-label="Preference type" className="pf-types">
+                  {TYPE_ROWS.map((row) => (
+                    <div key={row.label} role="group" aria-label={row.label} className="pf-types__row">
+                      <span className="pf-types__label" aria-hidden="true">
+                        {row.label}
+                      </span>
+                      <div className="pf-types__list">
+                        {row.keys.map((key) => (
+                          <button key={key} type="button" role="radio" aria-checked={kind === key} className="pf-option" onClick={() => pickKind(key)}>
+                            {KIND_TITLE[key]}
                           </button>
                         ))}
                       </div>
@@ -264,9 +266,13 @@ export default function PreferencesPage() {
                   ))}
                 </div>
 
-                {input === 'days' && (
-                  <div className="pf-cont">
-                    <span className="pf-cont__word">on</span>
+                {/* the picker for the chosen type; all layers share one cell, so the height never changes */}
+                <div className="pf-picker">
+                  <div {...layer('none')}>
+                    <p className="pf-picker__hint">Choose a preference type</p>
+                  </div>
+
+                  <div {...layer('days')}>
                     <div className="pf-days" role="group" aria-label="Which day?">
                       {DAYS.map((day) => {
                         const blocked = dayBlocked(day);
@@ -288,61 +294,50 @@ export default function PreferencesPage() {
                       })}
                     </div>
                   </div>
-                )}
 
-                {input === 'range' && (
-                  <p className="pf-cont pf-cont--line">
-                    <span className="pf-cont__word">on</span>
-                    <select className="pf-inline" aria-label="Day" value={range.day} onChange={(e) => setRange((r) => ({ ...r, day: e.target.value }))}>
-                      {RANGE_DAYS.map((d) => (
-                        <option key={d.value} value={d.value}>{d.label}</option>
-                      ))}
-                    </select>
-                    <span className="pf-cont__word">from</span>
-                    <select
-                      className="pf-inline"
-                      aria-label="From"
-                      value={range.start}
-                      onChange={(e) => {
-                        const start = e.target.value;
-                        setRange((r) => ({ ...r, start, end: r.end > start ? r.end : TIMES[TIMES.indexOf(start) + 1] }));
+                  {/* the same dropdown as the Schedule templates page (InlinePicker): Day · From slot · To slot */}
+                  <div {...layer('range')}>
+                    <InlinePicker label="Day" value={range.day} options={RANGE_DAYS} onChange={(day) => setRange((r) => ({ ...r, day }))} />
+                    <InlinePicker
+                      label="From"
+                      value={fromSlot}
+                      options={SLOT_OPTIONS}
+                      onChange={(n) => {
+                        const from = slotOf(n);
+                        // To can't be before From: it moves to From when From passes it
+                        setRange((r) => ({ ...r, start: from.start, end: toSlot >= from.slot ? r.end : from.end }));
                       }}
-                    >
-                      {TIMES.slice(0, -1).map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
-                    </select>
-                    <span className="pf-cont__word">to</span>
-                    <select className="pf-inline" aria-label="To" value={range.end} onChange={(e) => setRange((r) => ({ ...r, end: e.target.value }))}>
-                      {TIMES.filter((t) => t > range.start).map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
-                    </select>
-                  </p>
-                )}
-
-                {input === 'group' && (
-                  <p className="pf-cont pf-cont--line">
-                    <span className="pf-cont__word">number</span>
-                    <input
-                      className="pf-inline pf-inline--number"
-                      aria-label="Group number"
-                      type="number"
-                      min={1}
-                      step={1}
-                      placeholder="3"
-                      value={group}
-                      onChange={(e) => setGroup(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && add()}
                     />
-                  </p>
-                )}
+                    <InlinePicker
+                      label="To"
+                      value={toSlot}
+                      options={SLOT_OPTIONS.filter((o) => o.value >= fromSlot)}
+                      onChange={(n) => setRange((r) => ({ ...r, end: slotOf(n).end }))}
+                    />
+                  </div>
+
+                  <div {...layer('group')}>
+                    <label className="pf-field">
+                      <span className="pf-field__label">Group number</span>
+                      <input
+                        className="pf-inline pf-inline--number"
+                        type="number"
+                        min={1}
+                        step={1}
+                        placeholder="3"
+                        value={group}
+                        onChange={(e) => setGroup(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && add()}
+                      />
+                    </label>
+                  </div>
+                </div>
 
                 <div className="pf-compose__foot">
-                  <span className="pf-sentence" aria-live="polite">
-                    {addProblem || (
+                  <span className="pf-preview" aria-live="polite">
+                    {input === null ? '' : addProblem || (
                       <>
-                        I would like <strong>{sentence}</strong>.
+                        Adds <strong>{preview}</strong>
                       </>
                     )}
                   </span>
@@ -392,7 +387,7 @@ export default function PreferencesPage() {
                   >
                     <span className={`pf-rail__num${i === 0 ? ' pf-rail__num--first' : ''}`}>{i + 1}</span>
                     <span className="pf-rail__body">
-                      <span className="pf-rail__title">{LIST_TITLE[key]}</span>
+                      <span className="pf-rail__title">{KIND_TITLE[key]}</span>
                       <span className="pf-rail__items">
                         {draft[key].map((item, idx) => (
                           <span key={itemText(key, item)} className="pf-rail__value">
@@ -420,7 +415,7 @@ export default function PreferencesPage() {
             {open ? (
               <div className="pf-note">
                 <label htmlFor="pref-note">
-                  Note to your advisor <span>optional</span>
+                  Note to your advisor
                 </label>
                 <textarea
                   id="pref-note"

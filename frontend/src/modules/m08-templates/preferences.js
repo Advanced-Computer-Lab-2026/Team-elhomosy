@@ -1,4 +1,4 @@
-import { shortDay } from './schedule';
+import { GUC_SLOTS } from '../../constants/enums';
 
 /**
  * Scheduling preferences (reqs 57, 58): the six kinds a student can state, how each item reads, and the
@@ -35,8 +35,18 @@ export const emptyPreferences = () => ({
   priorityOrder: [],
 });
 
-/** "Thu 13:45–17:15" / "Any day 08:15–13:15" */
-export const rangeText = (r) => `${r.day === 'Any' ? 'Any day' : shortDay(r.day)} ${r.start}–${r.end}`;
+/**
+ * A time range in slots when it starts and ends on GUC slot boundaries: "Any day · Slots 1–3", "Tuesday · Slot 5".
+ * Otherwise (older ranges that don't line up with the slots) the times: "Any day · 09:45–11:45".
+ * Used by the student's page and the advisor's pop-up (itemText), so both read the same.
+ */
+export const rangeText = (r) => {
+  const day = r.day === 'Any' ? 'Any day' : r.day;
+  const from = GUC_SLOTS.find((s) => s.start === r.start);
+  const to = GUC_SLOTS.find((s) => s.end === r.end);
+  const when = from && to && from.slot <= to.slot ? (from.slot === to.slot ? `Slot ${from.slot}` : `Slots ${from.slot}–${to.slot}`) : `${r.start}–${r.end}`;
+  return `${day} · ${when}`;
+};
 
 /** How one item of a kind reads on a tag. */
 export function itemText(kind, item) {

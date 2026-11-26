@@ -1,6 +1,3 @@
-import { useState } from 'react';
-import { Modal } from '../../../components/ui';
-import GpaChart from './GpaChart';
 import GpaSparkline from './GpaSparkline';
 import { REGULAR_SECTION_KEYS } from '../useStudentRecord';
 import { PROBATION_GPA, STANDING_LABELS, formatGpa } from '../recordLabels';
@@ -20,88 +17,135 @@ export const gpaPoints = (sections) =>
     .map((s) => ({ label: s.label, gpa: s.gpa, short: shortLabel(s.label) }));
 
 /**
- * MODULE 10 (req 54): the cumulative GPA and standing, shown in the page header's top right.
- * The GUC scale note sits in the tooltip of the standing.
+ * Where GpaSparkline puts point i of `slots`, as a % of its width (its viewBox is 300 wide with an 8px side padding),
+ * so the term labels under the line sit under their points.
  */
-export function GpaHeadline({ gpa, standing }) {
-  return (
-    <div className="m10-x-headline">
-      <span className="m10-x-headline__label">Cumulative GPA</span>
-      <span className="m10-x-headline__value">{formatGpa(gpa)}</span>
-      {standing && (
-        <span
-          className={`m10-x-headline__standing is-${standing === 'probation' ? 'warning' : 'success'}`}
-          title={`GUC scale: 0.7 is best, probation from ${PROBATION_GPA.toFixed(2)}.`}
-        >
-          {standing === 'probation' ? 'On probation' : STANDING_LABELS[standing] ?? standing}
-        </span>
-      )}
-    </div>
-  );
+const SPARK_W = 300;
+const SPARK_PAD = 8;
+const pointLeft = (i, slots) => ((slots === 1 ? SPARK_W / 2 : SPARK_PAD + (i * (SPARK_W - SPARK_PAD * 2)) / (slots - 1)) / SPARK_W) * 100;
+
+/**
+ * Which term labels fit under the line without touching. Each label is three short lines ("Win" / "24/25" / "2.94",
+ * or "in progress" for the running term); its width is estimated from its longest line (about 6.2px a character at
+ * 10.5px, bold digits included) and placed at the chart's NARROWEST width (340px, the CSS min-width), so it never
+ * overlaps at any wider size. The first and the last label are always shown; a middle one is shown only if it keeps
+ * a 6px gap to the previous shown label and to the last one. Returns a Set of the indexes to show.
+ */
+const MIN_CHART_PX = 340;
+const CHAR_PX = 6.2;
+const GAP_PX = 6;
+function visibleLabels(lines) {
+  const n = lines.length;
+  if (n <= 1) return new Set(n ? [0] : []);
+  const box = (i) => {
+    const w = Math.max(...lines[i].map((s) => s.length)) * CHAR_PX;
+    const x = (pointLeft(i, n) / 100) * MIN_CHART_PX;
+    if (i === 0) return [x, x + w]; // left-aligned at the first point
+    if (i === n - 1) return [x - w, x]; // right-aligned at the last point
+    return [x - w / 2, x + w / 2];
+  };
+  const last = box(n - 1);
+  const shown = new Set([0]);
+  let edge = box(0)[1];
+  for (let i = 1; i < n - 1; i += 1) {
+    const [l, r] = box(i);
+    if (l >= edge + GAP_PX && r + GAP_PX <= last[0]) {
+      shown.add(i);
+      edge = r;
+    }
+  }
+  shown.add(n - 1);
+  return shown;
 }
 
 /**
- * MODULE 10 (req 54): the right column of the Academic history page: GPA per term as a small line (the full chart
- * opens from "See all terms"), then the student's record (completed hours, semester, major, advisor).
- *   student   history.student · sections / current: from useStudentRecord
+ * MODULE 10 (req 54): the summary strip at the top of the student's own Academic history card.
+ *   Left   the record as small label / value pairs in one row: Cumulative GPA · Standing (green for good standing,
+ *          amber on probation; the GUC scale note in its tooltip) · Completed hours · Semester · Major · Advisor.
+ *   Right  GPA per term: "GPA per term ↑ better · - - probation 3.70", the line (GpaSparkline: dots, dashed probation
+ *          line, dotted in-progress end), and under each point its term and GPA ("Win 24/25" / "2.94"; the latest
+ *          graded term in bold, a GPA in the probation range in the probation line's amber, the running term
+ *          "in progress"). Labels that would touch are left out (first and last always shown).
+ *   student   history.student · standing: the student's academic standing (none: no Standing pair)
+ *   sections / current: from useStudentRecord
  */
-export default function RecordAside({ student, sections, current }) {
-  const [chartOpen, setChartOpen] = useState(false);
+export default function RecordStrip({ student, standing, sections, current }) {
   const points = gpaPoints(sections);
   const cur = current ? { label: current.label, short: shortLabel(current.label) } : null;
-  const first = points[0];
-  const last = points.at(-1);
-  const major = student.major === 'UNDECLARED' ? 'Undeclared' : student.major ?? '—';
+  const terms = [...points.map((p) => ({ ...p, value: formatGpa(p.gpa) })), ...(cur ? [{ ...cur, value: 'in progress' }] : [])];
+  const shown = visibleLabels(terms.map((t) => [...t.short.split(' '), t.value]));
+  const latest = points.length - 1; // the latest graded term (points are oldest first)
+  const probation = standing === 'probation';
   const facts = [
+    ['Cumulative GPA', formatGpa(student.gpa)],
+    ...(standing
+      ? [
+          [
+            'Standing',
+            <span
+              className={`m10-x-strip__standing is-${probation ? 'warning' : 'success'}`}
+              title={`GUC scale: 0.7 is best, probation from ${PROBATION_GPA.toFixed(2)}.`}
+            >
+              {probation ? 'On probation' : STANDING_LABELS[standing] ?? standing}
+            </span>,
+          ],
+        ]
+      : []),
     ['Completed hours', student.completedHours ?? '—'],
     ['Semester', student.currentSemester ?? '—'],
-    ['Major', major],
+    ['Major', student.major === 'UNDECLARED' ? 'Undeclared' : student.major ?? '—'],
     ['Advisor', student.advisor?.fullName ?? 'Not assigned yet'],
   ];
-  const tone = (g) => (g >= PROBATION_GPA ? 'm10-x-warn' : '');
 
   return (
-    <aside className="m10-x-side" aria-label="Your record">
-      <section className="m10-x-gpa">
-        <div className="m10-x-gpa__head">
-          <span>GPA per term</span>
-          {points.length > 0 && (
-            <button type="button" className="m10-x-link" onClick={() => setChartOpen(true)}>
-              See all terms
-            </button>
-          )}
-        </div>
-        <GpaSparkline points={points} current={cur} />
-        {points.length > 0 && (
-          <div className="m10-x-gpa__ends">
-            <span>
-              {first.short} <b className={tone(first.gpa)}>{formatGpa(first.gpa)}</b>
-            </span>
-            {points.length > 1 && (
-              <span>
-                {last.short} <b className={tone(last.gpa)}>{formatGpa(last.gpa)}</b>
-              </span>
-            )}
-            {cur && <span>{cur.short} in progress</span>}
+    <section className="m10-x-strip" aria-label="Your record">
+      <dl className="m10-x-strip__facts">
+        {facts.map(([k, v]) => (
+          <div key={k} className="m10-x-strip__fact">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
           </div>
+        ))}
+      </dl>
+
+      {/* The probation text is in the title line, not on the chart, so it never covers the line or the dots (the
+          sparkline's own text is hidden on this page, academic-record.css). */}
+      <div className="m10-x-strip__chart">
+        <div className="m10-x-strip__charthead">
+          <span>GPA per term</span>
+          <span className="m10-x-strip__better" title="On the GUC scale 0.7 is the best GPA, so higher on the line is better.">
+            ↑ better
+          </span>
+          <span className="m10-x-strip__prob">
+            <span className="m10-x-strip__swatch m10-x-warn" aria-hidden="true" />
+            probation {PROBATION_GPA.toFixed(2)}
+          </span>
+        </div>
+        <GpaSparkline points={points} current={cur} height={32} />
+        {terms.length > 0 && points.length > 0 && (
+          <ol className="m10-x-strip__terms" aria-hidden="true">
+            {terms.map((t, i) => {
+              if (!shown.has(i)) return null;
+              const [season, year] = t.short.split(' ');
+              const isNow = i >= points.length;
+              // the end labels line up with the chart's edges instead of overflowing it (one term: centred)
+              const edge = terms.length === 1 ? '' : i === 0 ? ' is-first' : i === terms.length - 1 ? ' is-last' : '';
+              const valueClass = isNow
+                ? 'm10-x-strip__gpa is-now'
+                : `m10-x-strip__gpa${i === latest ? ' is-latest' : ''}${t.gpa >= PROBATION_GPA ? ' m10-x-warn' : ''}`;
+              return (
+                <li key={t.label} className={`m10-x-strip__term${edge}`} style={{ left: `${pointLeft(i, terms.length)}%` }}>
+                  {season}
+                  <br />
+                  {year}
+                  <br />
+                  <span className={valueClass}>{t.value}</span>
+                </li>
+              );
+            })}
+          </ol>
         )}
-      </section>
-
-      <section className="m10-x-record">
-        <h2>Your record</h2>
-        <dl>
-          {facts.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <Modal open={chartOpen} onClose={() => setChartOpen(false)} title="GPA per term" description="0.7 is the best GPA, so higher on the chart is better." width={640}>
-        <GpaChart points={points} current={cur} />
-      </Modal>
-    </aside>
+      </div>
+    </section>
   );
 }

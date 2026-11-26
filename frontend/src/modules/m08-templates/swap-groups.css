@@ -108,7 +108,7 @@
 .m08-mine { display: flex; flex-direction: column; gap: 26px; }
 .m08-mine__open,
 .m08-mine__past { display: flex; flex-direction: column; gap: 10px; }
-.m08-openreq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 14px 16px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface)); }
+.m08-openreq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 14px 16px; background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface)); }
 .m08-openreq__groups { font: 600 16px var(--font-sans); color: var(--text); }
 .m08-openreq__withdraw.ot-btn { margin-left: auto; border-color: var(--danger); color: var(--danger); }
 .m08-pastrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(110px, 0.7fr) minmax(150px, 0.8fr) 50px; align-items: baseline; gap: var(--space-3); }

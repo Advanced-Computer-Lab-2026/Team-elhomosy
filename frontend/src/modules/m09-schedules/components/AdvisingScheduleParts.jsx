@@ -6,8 +6,8 @@ import { TYPE_LABELS, groupCode } from '../myWeek';
 
 /**
  * Advising students' My week (reqs 31-33 + 40-42 on one page): the parts that differ from the Normal student's.
- *  - RequestChangeNote  a small card under Registered courses: click a class to ask for a change, until the deadline
- *                       (req 40; the pop-up itself is Module 7's RequestChangeModal), or why changes are closed
+ *  - RequestChangeNote  one muted line in the week card's top row: click a class to ask for a change, until the
+ *                       deadline (req 40; the pop-up itself is Module 7's RequestChangeModal), or "Changes are closed"
  *  - MyChangeRequests   under the week: pending requests with Withdraw (req 42), then the answered ones with their
  *                       status and the Advisor / Coordinator response, collapsed under "Past requests (N)" (req 41)
  * The change-request data is Module 7's GET /offerings/my-slot-changes ({ schedule: { canRequest, reason, term },
@@ -24,31 +24,23 @@ export const groupOf = (slotData, session) =>
 
 /* ------------------------------------------------------------------ request a change (small note) */
 
+/**
+ * Reqs 40, 81: one short muted line in the week card's top row, beside the term: "🔒 Changes are closed" (the reason
+ * in its tooltip), or, while changes are open, "⇄ Click a class to request a change, until 9 Dec 2026".
+ */
 export function RequestChangeNote({ slotData }) {
   const schedule = slotData?.schedule;
   if (!slotData) return null;
+  const open = Boolean(schedule?.canRequest);
+  const until = open && schedule.term?.advisingDeadline ? `, until ${date(schedule.term.advisingDeadline)}` : '';
   return (
-    <aside className="m09-reqnote" aria-label="Request a change">
-      <span className="m09-reqnote__icon" aria-hidden="true">
-        <Icon name={schedule?.canRequest ? 'swap' : 'lock'} size={16} />
-      </span>
-      <span className="m09-reqnote__text">
-        {schedule?.canRequest ? (
-          <>
-            <b>Request a change</b>
-            <span>
-              Click a class in your week to ask your advisor for a different group
-              {schedule.term?.advisingDeadline ? `, until ${date(schedule.term.advisingDeadline)}` : ''}.
-            </span>
-          </>
-        ) : (
-          <>
-            <b>Changes are closed</b>
-            <span>{schedule?.reason || 'You can no longer ask for changes to this schedule.'}</span>
-          </>
-        )}
-      </span>
-    </aside>
+    <span
+      className={`m09-reqline${open ? ' is-open' : ''}`}
+      title={open ? 'Click a class in your week to ask your advisor for a different group.' : schedule?.reason || 'You can no longer ask for changes to this schedule.'}
+    >
+      <Icon name={open ? 'swap' : 'lock'} size={13} aria-hidden="true" />
+      {open ? `Click a class to request a change${until}` : 'Changes are closed'}
+    </span>
   );
 }
 

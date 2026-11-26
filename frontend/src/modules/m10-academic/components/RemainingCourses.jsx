@@ -8,7 +8,7 @@ import { EmptyState, Note, Pagination, Tag } from "../../../components/ui";
  * remaining = { declared, items } from the history API (declared is false for an undeclared major).
  */
 
-const PAGE_SIZE = 9;
+const PAGE_SIZE = 9; // the default; a page can pass a smaller pageSize (the student's own page does)
 
 function prerequisitesCell(row) {
   if (row.prerequisitesText) return row.prerequisitesText;
@@ -24,7 +24,7 @@ function prerequisitesCell(row) {
 
 const bandOf = (r) => (r.semester != null && r.semester !== "" ? `Semester ${r.semester}` : "Electives and project");
 
-export default function RemainingCourses({ remaining }) {
+export default function RemainingCourses({ remaining, pageSize = PAGE_SIZE }) {
   const [page, setPage] = useState(1);
   const items = remaining.items ?? [];
   useEffect(() => setPage(1), [remaining]);
@@ -32,7 +32,7 @@ export default function RemainingCourses({ remaining }) {
   if (!remaining.declared) return <Note>Remaining courses will appear once a major is declared.</Note>;
   if (items.length === 0) return <EmptyState icon="checkCircle" title="No remaining courses" />;
 
-  const pageItems = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageItems = items.slice((page - 1) * pageSize, page * pageSize);
   const body = [];
   let band = null;
   pageItems.forEach((r, i) => {
@@ -76,7 +76,7 @@ export default function RemainingCourses({ remaining }) {
           <tbody>{body}</tbody>
         </table>
       </div>
-      <Pagination page={page} total={items.length} pageSize={PAGE_SIZE} onChange={setPage} />
+      <Pagination page={page} total={items.length} pageSize={pageSize} onChange={setPage} />
     </section>
   );
 }
