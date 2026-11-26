@@ -1,6 +1,15 @@
 /* Module 3: My profile (reqs 4, 15). Tokens only.
    The house style (house.css): one white sheet (.m03-x), then hairline rows (label left, value right), as on My extra
-   hours and Graduation plan. No teal bar and no coloured values on this page: every value is plain dark text. */
+   hours and Graduation plan. On top, a teal banner with the initials circle overlapping its bottom edge. Every value
+   is plain dark text. */
+
+/* ---------- Banner + initials circle ---------- */
+/* The banner runs edge to edge: the sheet clips it to its rounded corners and has no top padding. */
+.m03-pf.m03-x { gap: 24px; padding-top: 0; overflow: hidden; }
+.m03-pf-cover { height: 120px; margin: 0 -40px; background: var(--primary); }
+/* Pulled up by the sheet's gap (24px) plus half the circle (44px), so it sits on the banner's bottom edge.
+   The white ring separates it from the banner. */
+.m03-pf-avatar { display: inline-flex; align-self: flex-start; margin-top: -68px; border-radius: 50%; box-shadow: 0 0 0 4px var(--surface); }
 
 /* ---------- The section: 24px name, "role · email" in grey, then the facts ---------- */
 .m03-pf-sec { display: flex; flex-direction: column; gap: 22px; }
@@ -19,5 +28,7 @@
 .m03-pf-list dd { margin: 0; font-weight: 500; color: var(--text); text-align: right; overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
+  .m03-pf.m03-x { gap: 24px; padding-top: 0; } /* house.css changes the gap and padding here; keep ours */
+  .m03-pf-cover { height: 90px; margin: 0 -18px; } /* house.css side padding is 18px on small screens */
   .m03-pf-list { grid-template-columns: minmax(0, 1fr); } /* one fact per line on small screens */
 }

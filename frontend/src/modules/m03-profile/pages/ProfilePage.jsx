@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Button, Alert, Spinner } from '../../../components/ui';
+import { PageHeader, Avatar, Button, Alert, Spinner } from '../../../components/ui';
 import { ROLE_LABELS } from '../labels';
 import '../house.css';
 import '../profile.css';
@@ -40,8 +40,9 @@ function groupsOf(s) {
 
 /**
  * Req 4: my profile, with what applies to my role; req 15: my assigned advisor (advising students).
- * House style, like My extra hours and Graduation plan: one sheet with your name, then "role · GUC email", then for
- * students short titled groups of hairline rows (as "Your record" on Academic history), all values in plain text.
+ * House style, like My extra hours and Graduation plan: one sheet with a teal banner and your initials circle on top,
+ * then your name and "role · GUC email", then for students short titled groups of hairline rows (as "Your record" on
+ * Academic history), all values in plain text.
  * Staff see only the name and that line, which is all req 4 asks for them. The page opens from your name at the
  * bottom of the sidebar.
  */
@@ -72,7 +73,11 @@ export default function ProfilePage() {
       {!profile && !error && <Spinner label="Loading your profile…" />}
       {profile && (
         <div className="m03-x m03-pf">
+          <div className="m03-pf-cover" aria-hidden="true" />
           <section className="m03-pf-sec">
+            <span className="m03-pf-avatar">
+              <Avatar name={profile.fullName} size={88} brand />
+            </span>
             <div className="m03-pf-sec__head">
               <h2>{profile.fullName}</h2>
               {/* Req 4: the role, once, as plain text */}
