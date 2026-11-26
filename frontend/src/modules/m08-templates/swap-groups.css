@@ -39,18 +39,13 @@
 .m08-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .m08-link--inline { font-size: inherit; vertical-align: baseline; }
 
-/* ---------- my current group: one slim read-only strip ---------- */
-.m08-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(260px, 340px); align-items: center; gap: var(--space-6); padding: 14px 22px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
-.m08-strip__group { display: flex; flex-direction: column; gap: 1px; padding-right: var(--space-6); border-right: 1px solid var(--border); }
-.m08-strip__label { font: 500 12px var(--font-sans); color: var(--muted); }
-.m08-strip__name { font: 600 24px/1.15 var(--font-sans); letter-spacing: -.01em; color: var(--text); }
-.m08-strip__sub { font: 400 13px var(--font-sans); color: var(--muted); }
-.m08-strip__facts { display: flex; flex-wrap: wrap; gap: 6px 32px; margin: 0; }
-.m08-strip__facts > div { display: flex; flex-direction: column; gap: 2px; }
-.m08-strip__facts dt { font: 400 12px var(--font-sans); color: var(--muted); }
-.m08-strip__facts dd { margin: 0; font: 600 14px var(--font-sans); color: var(--text); }
-.m08-strip__week { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
-.m08-strip__week .m08-thumb { width: 100%; }
+/* ---------- the tabs row: tabs on the left, the swap deadline on the right ---------- */
+.m08-tabrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px var(--space-4); }
+.m08-close { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); white-space: nowrap; cursor: default; }
+.m08-close b { font-weight: 600; color: var(--text); }
+.m08-close em { font-style: normal; font-weight: 600; color: var(--primary); }
+.m08-close.is-soon em { color: var(--warning); }
+.m08-close.is-closed b { color: var(--muted); }
 
 /* ---------- Find a group ---------- */
 .m08-find { display: flex; flex-direction: column; gap: 18px; }
@@ -58,13 +53,21 @@
 .m08-find__titles { display: flex; flex-direction: column; gap: 3px; }
 .m08-find__count { margin: 0; font: 600 16px var(--font-sans); color: var(--text); }
 
-/* the groups: a 2-column grid split by hairlines, no boxed cards */
-.m08-grps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
-.m08-grp { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 20px 18px 16px; border-bottom: 1px solid var(--border); box-shadow: inset 3px 0 0 transparent; transition: background-color .15s ease, box-shadow .15s ease; }
-.m08-grp:nth-child(odd) { border-right: 1px solid var(--border); }
+/* the groups: my current group first, then the groups I can swap to, as equal columns (3 per row) */
+.m08-grps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.m08-grp { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px; border-radius: var(--radius-list); box-shadow: inset 3px 0 0 transparent; transition: background-color .15s ease, box-shadow .15s ease; }
 .m08-grp:hover { background: color-mix(in srgb, var(--surface-alt) 60%, var(--surface)); }
 .m08-grp.is-chosen { background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); box-shadow: inset 3px 0 0 var(--primary); }
-.m08-grp__head { display: flex; align-items: center; gap: 10px; }
+.m08-grp--mine, .m08-grp--mine:hover { background: var(--surface-alt); }
+.m08-grp--mine .m08-thumb__cell:not(.is-busy) { background: var(--surface); }
+.m08-grp--mine .m08-thumb__off { background: repeating-linear-gradient(135deg, var(--border) 0 1px, var(--surface) 1px 6px); }
+.m08-grp__who { display: flex; flex-direction: column; gap: 2px; }
+.m08-grp__label { font: 400 12.5px var(--font-sans); color: var(--muted); }
+.m08-grp--mine .m08-grp__label { font-weight: 600; color: var(--nav-active-text); }
+.m08-grp__fixed { align-self: flex-end; font: 400 12px var(--font-sans); color: var(--muted); }
+.m08-grps .m08-thumb__cell, .m08-grps .m08-thumb__off { height: 26px; }
+.m08-grps .m08-thumb__cell.is-busy { font-size: 11px; }
+.m08-grp__head { display: flex; align-items: flex-start; gap: 10px; }
 .m08-grp__name { font: 600 20px var(--font-sans); letter-spacing: -.01em; color: var(--text); }
 .m08-grp__match { font: 600 12px var(--font-sans); color: var(--primary); }
 .m08-grp__head > :last-child { margin-left: auto; }
@@ -89,10 +92,14 @@
 .m08-req__group { color: var(--primary); }
 .m08-req__meta { margin: -6px 0 0; font: 400 13.5px var(--font-sans); color: var(--text); }
 .m08-req__weeks { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(170px, 0.6fr); align-items: start; gap: var(--space-4); }
-.m08-req__week { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-list); }
-.m08-req__week.is-after { border-color: var(--primary); }
-.m08-req__weeklabel { font: 600 12px var(--font-sans); color: var(--muted); }
-.m08-req__week.is-after .m08-req__weeklabel { color: var(--primary); }
+.m08-req__week { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 18px; border-radius: var(--radius-list); background: var(--surface-alt); }
+/* same look as Find a group: no borders; my week now in the grey panel, the week after in a soft teal one */
+.m08-req__week.is-after { background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
+.m08-req__week .m08-thumb__cell:not(.is-busy) { background: var(--surface); }
+.m08-req__week .m08-thumb__off { background: repeating-linear-gradient(135deg, var(--border) 0 1px, var(--surface) 1px 6px); }
+.m08-req__week .m08-thumb__cell, .m08-req__week .m08-thumb__off { height: 26px; }
+.m08-req__week .m08-thumb__cell.is-busy { font-size: 11px; }
+.m08-req__weeklabel { font: 600 12.5px var(--font-sans); color: var(--nav-active-text); }
 .m08-req__arrow { align-self: center; color: var(--muted); }
 .m08-req__changes { display: flex; flex-direction: column; gap: 10px; padding-left: var(--space-4); border-left: 1px solid var(--border); }
 .m08-req__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
@@ -111,9 +118,11 @@
 .m08-openreq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 14px 16px; background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface)); }
 .m08-openreq__groups { font: 600 16px var(--font-sans); color: var(--text); }
 .m08-openreq__withdraw.ot-btn { margin-left: auto; border-color: var(--danger); color: var(--danger); }
-.m08-pastrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(110px, 0.7fr) minmax(150px, 0.8fr) 50px; align-items: baseline; gap: var(--space-3); }
-.m08-pastrow__groups { font: 500 14px var(--font-sans); color: var(--text); }
-.m08-pastrow .m08-link { justify-self: end; }
+/* both My requests tables: the shared DataTable, like Financial records (status badge + its own Date column) */
+.m08-mine .ot-table { font-size: 14px; }
+.m08-reqcell { font: 500 14px var(--font-sans); color: var(--text); }
+.m08-mine .ot-table { table-layout: fixed; }
+.m08-mine .ot-table td:first-child { white-space: normal; }
 
 /* ---------- The compact complete week: days down, slot times across, labelled blocks ---------- */
 .m08-thumb { display: grid; grid-template-columns: 22px repeat(5, minmax(0, 1fr)); gap: 3px 4px; align-items: center; }
@@ -127,21 +136,16 @@
 
 /* ---------- Smaller screens ---------- */
 @media (max-width: 1100px) {
+  .m08-grps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .m08-req__weeks { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .m08-req__changes { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 8px 28px; padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--border); }
 }
 @media (max-width: 760px) {
   .m08-x { padding: 22px 18px 26px; }
-  .m08-strip { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: 14px 16px; }
-  .m08-strip__group { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0; border-right: 0; }
-  .m08-strip__week { align-items: stretch; }
-  .m08-strip__week .m08-link { align-self: flex-end; }
   .m08-grps { grid-template-columns: minmax(0, 1fr); }
-  .m08-grp:nth-child(odd) { border-right: 0; }
   .m08-req__weeks { grid-template-columns: minmax(0, 1fr); }
   .m08-req__arrow { justify-self: center; transform: rotate(90deg); }
   .m08-req__note { text-align: left; flex-basis: 100%; }
-  .m08-pastrow { grid-template-columns: minmax(0, 1fr) auto; }
   .m08-sendbar { margin: 0 -18px -26px; padding: 12px 18px; }
   .m08-openreq__withdraw.ot-btn { margin-left: 0; }
 }
