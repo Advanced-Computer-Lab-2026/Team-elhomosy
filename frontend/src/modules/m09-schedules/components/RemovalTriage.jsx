@@ -229,11 +229,9 @@ export default function RemovalTriage({ id, onDecided }) {
 
         {/* the request: the course, then who asked and when */}
         <section className="m09-rq">
-          <span className="m09-rq__eyebrow">Request</span>
           <h3 className="m09-rq__title">{course.name ?? course.code} Removal</h3>
           <p className="m09-rq__sub">
-            <span className="ot-mono">{course.code}</span>
-            {course.creditHours != null && ` · ${course.creditHours} credit hours`} · Requested by <b>{advisorName}</b>, on {formatDate(r.createdAt)}
+            {course.creditHours != null && `${course.creditHours} credit hours · `}Requested by <b>{advisorName}</b>, on {formatDate(r.createdAt)}
           </p>
         </section>
 
