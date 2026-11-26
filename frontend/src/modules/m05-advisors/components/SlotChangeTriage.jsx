@@ -192,6 +192,8 @@ export default function SlotChangeTriage({ id, onDecided }) {
   const current = alts?.current ?? r.currentGroup;
   const studentLink = s ? (isCoordinator ? `/students/${s._id}` : `/advising-students/${s._id}`) : null;
   const firstName = s?.fullName?.split(' ')[0] ?? 'the student';
+  // the viewer decided this request themselves: say "you", not their own name
+  const reviewedByMe = Boolean(r.reviewedBy) && String(r.reviewedBy._id) === String(user?._id);
 
   const decide = async () => {
     setSaving(true);
@@ -217,7 +219,7 @@ export default function SlotChangeTriage({ id, onDecided }) {
   // The dates sit under the title; there is no separate timeline.
   const when = [
     `Sent ${formatDate(r.createdAt)}`,
-    decided && `${approved ? 'Approved' : 'Rejected'}${r.reviewedBy ? ` by ${r.reviewedBy.fullName}` : ''} ${formatDate(r.reviewedAt)}`,
+    decided && `${approved ? 'Approved' : 'Rejected'}${r.reviewedBy ? ` by ${reviewedByMe ? 'you' : r.reviewedBy.fullName}` : ''} ${formatDate(r.reviewedAt)}`,
     r.status === 'withdrawn' && `Withdrawn ${formatDate(r.withdrawnAt)}`,
   ].filter(Boolean);
 
@@ -350,7 +352,7 @@ export default function SlotChangeTriage({ id, onDecided }) {
           </TriageSection>
         )}
 
-        {decided && <Quote label={`Reply from ${r.reviewedBy?.fullName ?? 'the reviewer'}`} text={r.responseNote} hideEmpty />}
+        {decided && <Quote label={reviewedByMe ? 'Your reply' : `Reply from ${r.reviewedBy?.fullName ?? 'the reviewer'}`} text={r.responseNote} hideEmpty />}
       </TriageDetail>
 
       <DecisionConfirm

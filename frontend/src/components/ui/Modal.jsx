@@ -30,7 +30,7 @@ export default function Modal({ open, onClose, title, description, icon, req, fo
       >
         <div className="ot-modal__head">
           {icon && (
-            <span className="ot-cardhead__icon" style={{ width: 38, height: 38, borderRadius: 11 }}>
+            <span className="ot-cardhead__icon" style={{ width: 40, height: 40, borderRadius: "50%" }}>
               <Icon name={icon} size={18} />
             </span>
           )}

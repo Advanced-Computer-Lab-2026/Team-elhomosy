@@ -12,7 +12,7 @@ import "./calendar.css";
  *   <Calendar mode="range" value={{ from, to }} onChange={setRange} />      a range (filters: "Submitted between")
  *   <DateField label="Term start" value={v} onChange={setV} error={e} />    a form field that opens the calendar
  *
- * Gets you there fast: quick picks (Today, Last 7 days…), a click on the month name jumps to any month or year,
+ * Gets you there fast: quick picks for a single day (Today, Yesterday; a range has none), a click on the month name jumps to any month or year,
  * and the keyboard works (arrows move a day / week, PageUp / PageDown a month, Enter picks).
  */
 
@@ -44,9 +44,6 @@ export const formatDay = (iso, { short = false } = {}) => {
   if (!d) return "";
   return d.toLocaleDateString("en-GB", short ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
 };
-
-/** The From / To boxes: no year when it is this year, so they fit narrow menus */
-const endLabel = (iso) => formatDay(iso, { short: fromIso(iso).getFullYear() === new Date().getFullYear() });
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -142,7 +139,7 @@ export default function Calendar({ mode = "single", value, onChange, min, max, p
   const tabIso = days.some((d) => d.iso === focusIso) ? focusIso : days.find((d) => d.inMonth).iso;
   const today = todayIso();
   const end = to || (pickingEnd && hover >= from ? hover : "");
-  const quick = presets ? presetsFor(mode) : [];
+  const quick = presets && !range ? presetsFor(mode) : []; // a range has no quick picks: just click its two days
   const isQuick = (p) => (range ? p.value.from === from && p.value.to === to : p.value === single);
   const hasValue = range ? Boolean(from || to) : Boolean(single);
 
@@ -159,18 +156,10 @@ export default function Calendar({ mode = "single", value, onChange, min, max, p
       )}
 
       {range && (
-        // which end the next click sets, and what is chosen so far
-        <div className="ot-cal__ends" aria-live="polite">
-          <span className={cx("ot-cal__end", !pickingEnd && "is-next")}>
-            <small>From</small>
-            {from ? endLabel(from) : "Pick a day"}
-          </span>
-          <Icon name="arrowRight" size={14} />
-          <span className={cx("ot-cal__end", pickingEnd && "is-next")}>
-            <small>To</small>
-            {to ? endLabel(to) : pickingEnd ? "Pick a day" : "—"}
-          </span>
-        </div>
+        // the chosen dates are already shown on the filter above, so only a hint of which end the next click sets
+        <p className="ot-cal__hint" aria-live="polite">
+          {pickingEnd ? "Choose the end day" : "Choose the start day"}
+        </p>
       )}
 
       <div className="ot-cal__head">
@@ -248,16 +237,13 @@ export default function Calendar({ mode = "single", value, onChange, min, max, p
         </div>
       )}
 
-      <div className="ot-cal__foot">
-        <button type="button" className="ot-cal__link" onClick={() => moveFocus(today)}>
-          Go to today
-        </button>
-        {hasValue && (
+      {hasValue && (
+        <div className="ot-cal__foot">
           <button type="button" className="ot-cal__link" onClick={() => onChange?.(range ? { from: "", to: "" } : "")}>
             Clear
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { Alert, PageHeader, Spinner } from '../../../components/ui';
 import api, { errorMessage } from '../../../api/client';
 import { fetchMyExitExams, fetchMyGraduationPlan } from '../api';
 import '../graduation-plan.css';
-import GraduationRoad, { ExamCard } from '../components/GraduationRoad';
+import GraduationRoad, { ExamCard, lastTerm, sortTerms } from '../components/GraduationRoad';
 
 /**
  * MODULE 2: Graduation plan (advising students).
@@ -18,11 +18,6 @@ import GraduationRoad, { ExamCard } from '../components/GraduationRoad';
 
 const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
-// Within an academic year the terms run Winter, Spring, Summer; each season keeps one colour.
-const SEASON_ORDER = { Winter: 0, Spring: 1, Summer: 2 };
-const sortTerms = (terms = []) =>
-  [...terms].sort((a, b) => String(a.year).localeCompare(String(b.year)) || (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9));
-
 /** The top right of the header: when the student graduates, or that no plan is accepted yet. */
 function PlanHeadline({ plan, terms }) {
   if (!plan) {
@@ -34,7 +29,7 @@ function PlanHeadline({ plan, terms }) {
       </div>
     );
   }
-  const last = terms.at(-1);
+  const last = lastTerm(terms);
   return (
     <div className="m02-gp-headline">
       <span className="m02-gp-headline__label">You graduate after</span>

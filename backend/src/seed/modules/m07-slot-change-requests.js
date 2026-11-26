@@ -29,6 +29,8 @@ const PLAN = [
     requests: [
       { course: 'CSEN 701', type: 'tutorial', status: 'approved', by: 'advisor', daysAgo: 3, note: 'I would prefer a tutorial on a different day.' },
       { course: 'DMET 703', type: 'lecture', status: 'withdrawn', daysAgo: 2, note: 'Wrong course, sorry.' },
+      // pending again for the same course (the first one was approved): see CONTEST, it competes with Youssef's request
+      { course: 'CSEN 701', type: 'tutorial', status: 'pending', daysAgo: 0, note: 'The tutorial I was moved to is too early. Could I move again?' },
     ],
   },
   {
@@ -45,6 +47,13 @@ const PLAN = [
     ],
   },
 ];
+
+/**
+ * CONTEST (to test req 48, "only the first approval gets the last seat"): Youssef's and Malak's pending CSEN 701 tutorial
+ * requests can only move to ONE group, and that group has exactly ONE free seat left (every other tutorial group of the
+ * offering is full). Approve one of them and the other must be refused with "no seat left".
+ */
+const CONTEST = { course: 'CSEN 701', type: 'tutorial', students: ['Youssef Ibrahim', 'Malak Hany'] };
 
 /**
  * A) Drafts for reqs 75-78: an Advisor/Coordinator chooses each course's lecture, tutorial and lab group.
@@ -133,6 +142,45 @@ async function seedDrafts(term) {
   }
 }
 
+/** The sessions of everything in a schedule except one group type of one offering (what the student still attends). */
+function otherSessions(schedule, offerings, skipOfferingId, skipType) {
+  const out = [];
+  for (const e of schedule.entries) {
+    const o = offerings.find((x) => String(x._id) === String(e.offering));
+    if (!o) continue;
+    for (const type of ['lecture', 'tutorial', 'lab']) {
+      if (String(e.offering) === String(skipOfferingId) && type === skipType) continue;
+      const g = e[`${type}Group`] && o.groups.id(e[`${type}Group`]);
+      if (g) out.push(...g.sessions);
+    }
+  }
+  return out;
+}
+
+/** CONTEST: leave exactly one free seat, in a group both students can move to without a clash. */
+async function seedContest(term) {
+  const offerings = await CourseOffering.find({ term: term._id, isPublished: true }).populate('course', 'code');
+  const offering = offerings.find((o) => o.course.code === CONTEST.course);
+  if (!offering) return;
+  const people = await Promise.all(CONTEST.students.map((name) => User.findOne({ fullName: name, role: 'student' })));
+  const schedules = await Promise.all(people.map((p) => p && StudentSchedule.findOne({ student: p._id, term: term._id })));
+  if (schedules.some((sc) => !sc)) return;
+
+  const currents = schedules.map((sc) => sc.entries.find((e) => String(e.offering) === String(offering._id))?.[`${CONTEST.type}Group`]);
+  if (currents.some((c) => !c)) return;
+  const busy = schedules.map((sc) => otherSessions(sc, offerings, offering._id, CONTEST.type));
+  const groups = offering.groups.filter((g) => g.type === CONTEST.type);
+  const target = groups.find(
+    (g) => !currents.some((c) => String(c) === String(g._id)) && busy.every((taken) => !g.sessions.some((s) => taken.some((t) => clashes(s, t))))
+  );
+  if (!target) return;
+
+  for (const g of groups) {
+    const assigned = g._id.equals(target._id) ? Math.max(0, g.maxCapacity - 1) : g.maxCapacity; // one seat left, here only
+    await CourseOffering.updateOne({ _id: offering._id }, { $set: { 'groups.$[g].assignedCount': assigned } }, { arrayFilters: [{ 'g._id': g._id }] });
+  }
+}
+
 export default async function seed(ctx) {
   const term = ctx.currentTerm;
   await seedDrafts(term);
@@ -188,4 +236,6 @@ export default async function seed(ctx) {
     }
     await syncSlotChangeWorkflow(student._id);
   }
+
+  await seedContest(term);
 }

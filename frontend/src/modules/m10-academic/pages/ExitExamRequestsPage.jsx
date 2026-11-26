@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { EmptyState, SearchBar, TriageLayout, timeAgo, useTriageSelection, fitPageSize } from "../../../components/ui";
+import { Button, EmptyState, SearchBar, TriageLayout, timeAgo, useTriageSelection, fitPageSize } from "../../../components/ui";
 import { useAuth } from "../../../context/AuthContext";
 import { errorMessage } from "../../../api/client";
 import useUrlFilters from "../../../hooks/useUrlFilters";
@@ -28,7 +28,7 @@ export default function ExitExamRequestsPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === "coordinator";
   const [fitSize, setFitSize] = useState(fitPageSize);
-  const { search, setSearch, filters, setFilters, page, setPage, queryString } = useUrlFilters(["status"], { pageSize: fitSize });
+  const { search, setSearch, filters, setFilters, clearAll, page, setPage, queryString } = useUrlFilters(["status"], { pageSize: fitSize });
   const [data, setData] = useState({ items: [], total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -77,7 +77,22 @@ export default function ExitExamRequestsPage() {
       })}
       pager={{ page, total: data.total, pageSize: fitSize, onChange: setPage }}
       onPageSizeChange={setFitSize}
-      empty={<EmptyState icon="file" title="No exit-exam requests" description="Advisors request an exit exam from a student's graduation plan." />}
+      empty={
+        search || Object.keys(filters).length > 0 ? (
+          <EmptyState
+            icon="search"
+            title="No exit-exam requests match"
+            description="Try another search or clear a filter."
+            action={
+              <Button size="sm" onClick={clearAll}>
+                Clear filters
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState icon="file" title="No exit-exam requests" description="Advisors request an exit exam from a student's graduation plan." />
+        )
+      }
     >
       {triage.openId && (triage.selected || !loading) && (
         <ExitExamTriage key={`${triage.openId}-${reloadKey}`} request={triage.selected} isCoordinator={isCoordinator} onDecided={onDecided} />

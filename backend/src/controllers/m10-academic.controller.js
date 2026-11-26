@@ -677,6 +677,15 @@ function projectedSemester(semester, fromIdx, toIdx) {
  * Either way the plan is saved as a PRIVATE Draft (only this advisor can see it). Saving again updates that draft.
  * 201 created / 200 updated { plan, summary, warnings }
  */
+/**
+ * A graduation plan is made when the student is in semester 8: the three terms left are semesters 9 and 10 and an extra
+ * summer, so the plan shows that they can finish within one year (req 113). Earlier, more than three terms remain; from
+ * semester 9 on the plan already exists (the running Winter cannot be planned, and after it the terms are gone).
+ * Only STARTING a plan is limited: a draft that was begun in semester 8 can still be updated and submitted.
+ * (Exit-exam requests are not limited by semester: they only need exactly one failed course, req 108.)
+ */
+export const GRADUATION_PLAN_SEMESTER = 8;
+
 async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
   const student = await resolveStudent(req);
   if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
@@ -684,6 +693,15 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
       403,
       "You can only create a graduation plan for your own advising students",
     );
+  if (mode === "create" && student.student.currentSemester !== GRADUATION_PLAN_SEMESTER) {
+    const n = student.student.currentSemester;
+    throw new ApiError(
+      409,
+      n > GRADUATION_PLAN_SEMESTER
+        ? `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, so ${student.fullName} (semester ${n}) should already have one.`
+        : `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, when three terms are left. ${student.fullName} is in semester ${n}: more than three terms remain.`,
+    );
+  }
 
   const isDraft = req.body?.draft === true;
   const bodyTerms = req.body?.terms;
@@ -1070,20 +1088,28 @@ async function findExitExamCandidates(student, attempts) {
 
 /**
  *   GET /api/academic/<student _id>/exit-exam     (advisor: their own request; coordinator: any)
- * 200 { request, candidate, failedRemaining }. candidate = the one failed course an exit exam could cover, or null.
+ * 200 { request, requests, candidate, failedRemaining }. request = the newest one; requests = all of them, newest first,
+ * each with courseName and decidedBy { fullName, role } (the page lists them); candidate = the one failed course an
+ * exit exam could cover, or null.
  */
 export const getExitExam = asyncHandler(async (req, res) => {
   const student = await resolveStudent(req);
   const filter = { student: student._id };
   if (req.user.role === ROLES.ADVISOR) filter.advisor = req.user._id;
-  const request = await ExitExamRequest.findOne(filter)
+  const requests = await ExitExamRequest.find(filter)
     .sort({ createdAt: -1 })
+    .populate("decidedBy", "fullName role")
     .lean();
+  const request = requests[0] ?? null;
+  const names = new Map(
+    (await Course.find({ code: { $in: requests.map((r) => r.courseCode) } }, "code name").lean()).map((c) => [c.code, c.name]),
+  );
 
   const attempts = await loadAttempts(student._id);
   const candidates = await findExitExamCandidates(student, attempts);
   res.json({
     request: request ?? null,
+    requests: requests.map((r) => ({ ...r, courseName: names.get(r.courseCode) ?? null })),
     candidate:
       candidates.length === 1
         ? {

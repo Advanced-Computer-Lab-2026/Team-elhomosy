@@ -5,11 +5,11 @@ import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import '../../m05-advisors/slot-changes.css';
 import RemovalTriage from '../components/RemovalTriage';
-import { fetchRemovalRequests, fetchRemovalFilterOptions, REASON_TYPE_LABELS, REMOVAL_STATUSES } from '../removalRequests';
+import { fetchRemovalRequests, fetchRemovalFilterOptions, REMOVAL_STATUSES } from '../removalRequests';
 import '../removal-requests.css';
 
 const dayLabel = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const FILTER_KEYS = ['advisor', 'status', 'reasonType', 'from', 'to'];
+const FILTER_KEYS = ['advisor', 'status', 'from', 'to']; // req 67: advisor, status, submission date
 const isPending = (r) => r.status === 'Pending';
 
 /** The URL keeps plain dates (YYYY-MM-DD); the API gets the start / end of those LOCAL days, so "to" is inclusive. Same as Module 5. */
@@ -24,7 +24,7 @@ function apiQuery(queryString) {
 
 /**
  * MODULE 9 (reqs 65-69): mandatory-course removal requests as a split triage view.
- *  - 65: every request of the current term, all statuses, newest first (an Advisor sees the ones they made)
+ *  - 65: every request of the current term, all statuses, newest first (an Advisor sees the ones they made and those of their current students)
  *  - 66: search by student ID, course code or Advisor name / GUC email
  *  - 67: filter by Advisor, status, reason type and submission date range
  *  - 68-69: the open request on the right (RemovalTriage), decided by the Coordinator with a required reply
@@ -69,7 +69,6 @@ export default function RemovalRequestsPage() {
     () => [
       { id: 'status', label: 'Status', options: REMOVAL_STATUSES, multiple: true },
       ...(isAdvisor ? [] : [{ id: 'advisor', label: 'Advisor', options: advisors.map((a) => ({ value: a._id, label: a.fullName })), multiple: true }]),
-      { id: 'reasonType', label: 'Reason type', options: Object.entries(REASON_TYPE_LABELS).map(([value, label]) => ({ value, label })), multiple: true },
     ],
     [advisors, isAdvisor]
   );
@@ -92,7 +91,7 @@ export default function RemovalRequestsPage() {
   return (
     <TriageLayout
       title={data.term ? `Removals · ${data.term.name}` : 'Removals'}
-      search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search removal requests by student ID, course code or advisor" />}
+      search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search removal requests by student ID, name or GUC email, course code, or advisor name or email" />}
       filters={{
         defs: filterDefs,
         values: filters,

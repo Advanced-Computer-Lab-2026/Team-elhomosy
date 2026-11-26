@@ -129,6 +129,7 @@ export default function RemovalTriage({ id, onDecided }) {
   const m = r.mandatory;
   const pending = r.status === 'Pending';
   const advisorName = r.advisor?.fullName ?? 'the Advisor';
+  const advisorIsMe = Boolean(r.advisor?._id) && String(r.advisor._id) === String(user?._id); // an Advisor reading their own request
   const firstName = s?.fullName?.split(' ')[0] ?? 'the student';
   const studentLink = s?._id ? (canDecide ? `/students/${s._id}` : `/advising-students/${s._id}`) : null;
 
@@ -159,7 +160,7 @@ export default function RemovalTriage({ id, onDecided }) {
 
   const ask = (decision) => {
     if (!note.trim()) {
-      setActionError('Write a reply for the Advisor first. It is required for this decision.');
+      setActionError('Please write a reply to the advisor before you decide.');
       return;
     }
     setActionError('');
@@ -231,7 +232,7 @@ export default function RemovalTriage({ id, onDecided }) {
         <section className="m09-rq">
           <h3 className="m09-rq__title">{course.name ?? course.code} Removal</h3>
           <p className="m09-rq__sub">
-            {course.creditHours != null && `${course.creditHours} credit hours · `}Requested by <b>{advisorName}</b>, on {formatDate(r.createdAt)}
+            {course.creditHours != null && `${course.creditHours} credit hours · `}Requested by <b>{advisorIsMe ? 'you' : advisorName}</b>, on {formatDate(r.createdAt)}
           </p>
         </section>
 

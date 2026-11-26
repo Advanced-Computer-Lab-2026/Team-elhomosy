@@ -1,22 +1,19 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Alert, Button, Spinner, EmptyState, DataTable } from "../../../components/ui";
-import { useAuth } from "../../../context/AuthContext";
+import { Alert, Spinner, EmptyState, DataTable } from "../../../components/ui";
 import useStudentRecord from "../useStudentRecord";
 import SemesterCards from "./SemesterCards";
 import RemainingCourses from "./RemainingCourses";
 import MandatoryCandidates from "./MandatoryCandidates";
-import GraduationPlanBuilder from "./GraduationPlanBuilder";
-import GraduationPlanOverview from "./GraduationPlanOverview";
 
 /**
  * MODULE 10: the staff view of one advising student's academic history (advisor, coordinator), inside the page's sheet.
- *   <AcademicHistoryView studentId={id} staff onLoaded={setHistory} planExtras={<>…</>} />
+ *   <AcademicHistoryView studentId={id} staff onLoaded={setHistory} />
  * Tabs: Transcript (one term at a time, with its totals and the year's PDF; this is the former Completed + Transcript
- * pair, they showed the same grades) · Current · Remaining · Mandatory candidates (req 61) · Graduation plan and exit exam.
- * planExtras (optional) is shown at the top of the last tab (the bachelor project and the exit exam controls).
+ * pair, they showed the same grades) · Current · Remaining · Mandatory candidates (req 61). The graduation plan and the
+ * exit exam are not here: they are buttons on the student's page, with their own pages.
  * onLoaded (optional, should be stable, e.g. a useState setter) receives the loaded history.
- * The open tab is kept in the URL (?tab=transcript|current|remaining|mandatory|plan) and the selected term in ?selected=.
+ * The open tab is kept in the URL (?tab=transcript|current|remaining|mandatory) and the selected term in ?selected=.
  */
 
 const BASE_TABS = [
@@ -45,12 +42,9 @@ function CurrentCourses({ current }) {
   );
 }
 
-export default function AcademicHistoryView({ studentId, staff = false, onLoaded, planExtras = null }) {
+export default function AcademicHistoryView({ studentId, staff = false, onLoaded }) {
   const record = useStudentRecord(studentId);
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
-  const canBuildPlan = staff && user?.role === "advisor";
-  const canViewPlans = staff && ["advisor", "coordinator"].includes(user?.role);
 
   useEffect(() => {
     if (record.history) onLoaded?.(record.history);
@@ -70,12 +64,10 @@ export default function AcademicHistoryView({ studentId, staff = false, onLoaded
   const tabs = [
     ...BASE_TABS,
     ...(staff ? [{ id: "mandatory", label: "Mandatory candidates" }] : []),
-    ...(canViewPlans ? [{ id: "plan", label: "Graduation plan and exit exam" }] : []),
   ];
   const raw = searchParams.get("tab");
   const wanted = LEGACY_TABS[raw] ?? raw;
   const tab = tabs.some((t) => t.id === wanted) ? wanted : "transcript";
-  const planView = searchParams.get("planView") === "builder" && canBuildPlan ? "builder" : "overview";
 
   if (record.loading) return <Spinner />;
   if (record.error) return <Alert tone="danger">{record.error}</Alert>;
@@ -116,30 +108,6 @@ export default function AcademicHistoryView({ studentId, staff = false, onLoaded
         {tab === "current" && <CurrentCourses current={current} />}
         {tab === "remaining" && <RemainingCourses remaining={history.remaining} />}
         {staff && tab === "mandatory" && <MandatoryCandidates studentId={studentId} />}
-        {canViewPlans && tab === "plan" && (
-          <div className="ot-col">
-            {canBuildPlan && planView === "builder" ? (
-              <>
-                <div>
-                  <Button size="sm" variant="ghost" icon="chevLeft" onClick={() => setParam("planView", "builder", "builder")}>
-                    Back to the plan
-                  </Button>
-                </div>
-                <GraduationPlanBuilder history={history} studentId={studentId} />
-              </>
-            ) : (
-              <>
-                <GraduationPlanOverview
-                  studentId={studentId}
-                  history={history}
-                  nowLabel={current?.label}
-                  onEdit={canBuildPlan ? () => setParam("planView", "builder") : undefined}
-                />
-                {planExtras}
-              </>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

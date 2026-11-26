@@ -1,13 +1,12 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
-import Icon from "./Icon";
 import "./triage.css";
 
 /**
  * The top of a request on every decision page (slot changes, removals, extra hours, graduation plans, exit exams),
  * so they all open the same way:
  *
- *   Mohanad Saad →  ● Pending          (the name opens the profile: teal + underline + arrow on hover)
+ *   Mohanad Saad  ● Pending            (the name opens the profile: a faint underline, green and bolder on hover)
  *   64-18215 · CS · Semester 3 · Sent 24 Nov 2026
  *   💬 Tutorial clashes with my part-time job. Any morning tutorial works.
  *   ─────────────────────────────────────────────────────────────────────────────
@@ -30,8 +29,7 @@ export default function RequestHeader({ name, status, profile, meta = [], note, 
           <h2 className="ot-rh__name">
             {profile ? (
               <Link className="ot-rh__link" to={profile.to} state={profile.state} title="Open the student's profile">
-                <span className="ot-rh__link-text">{name}</span>
-                <Icon name="arrowRight" size={16} />
+                {name}
               </Link>
             ) : (
               name

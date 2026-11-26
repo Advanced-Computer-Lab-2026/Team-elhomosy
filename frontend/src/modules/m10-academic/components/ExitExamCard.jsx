@@ -17,6 +17,8 @@ import { decideExitExam, fetchExitExam, requestExitExam } from "../api";
  * MODULE 10, reqs 108 + 109: the advisor requests an exit exam when exactly one failed course remains and cannot be
  * placed in a next term; the coordinator approves or rejects it with a response note.
  * An approved exit exam lets that course stay unassigned in the graduation plan.
+ * Shown as a list of the student's requests: the course and its status on the left, the Coordinator's answer (who and
+ * when) on the right, like the student's own Graduation plan page.
  */
 
 const REASONS = [
@@ -31,6 +33,9 @@ const REASONS = [
 ];
 const reasonLabel = (v) => REASONS.find((r) => r.value === v)?.label ?? "";
 
+const TONE = { Approved: "success", Rejected: "danger", Pending: "warning" };
+const ICON = { Approved: "checkCircle", Rejected: "x", Pending: "clock" };
+
 const textareaStyle = {
   width: "100%",
   minHeight: 90,
@@ -42,7 +47,7 @@ const textareaStyle = {
   boxSizing: "border-box",
 };
 
-export default function ExitExamCard({ studentId }) {
+export default function ExitExamCard({ studentId, onChanged, openRequest = 0, modalOnly = false }) {
   const toast = useToast();
   const { user } = useAuth();
   const isAdvisor = user?.role === "advisor";
@@ -50,6 +55,7 @@ export default function ExitExamCard({ studentId }) {
 
   const [data, setData] = useState(null);
   const [modal, setModal] = useState(null); // 'request' | 'Approved' | 'Rejected' | null
+  const [target, setTarget] = useState(null); // the request an Approve / Reject is for
   const [reasonType, setReasonType] = useState("no_valid_placement");
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -64,10 +70,23 @@ export default function ExitExamCard({ studentId }) {
     load();
   }, [load]);
 
-  if (!data) return null;
-  const { request, candidate } = data;
+  // the plan builder's "Request exit exam" button opens the same request form
+  useEffect(() => {
+    if (!openRequest || !data?.candidate) return;
+    setTarget(null);
+    setModal("request");
+    setText("");
+    setErrors([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
 
-  const open = (kind) => {
+  if (!data) return null;
+  const { candidate } = data;
+  const requests = data.requests ?? (data.request ? [data.request] : []);
+  const request = requests.find((r) => String(r._id) === String(target)) ?? data.request;
+
+  const open = (kind, id = null) => {
+    setTarget(id);
     setModal(kind);
     setText("");
     setErrors([]);
@@ -94,6 +113,7 @@ export default function ExitExamCard({ studentId }) {
       }
       setModal(null);
       load();
+      onChanged?.();
     } catch (err) {
       const body = err?.response?.data;
       setErrors(
@@ -106,13 +126,13 @@ export default function ExitExamCard({ studentId }) {
     }
   };
 
-  const TONE = { Approved: "success", Rejected: "danger", Pending: "warning" };
-  const ICON = { Approved: "check", Rejected: "x", Pending: "clock" };
+  // the advisor can ask when exactly one failed course remains and no request exists for it yet
+  const canAsk = isAdvisor && candidate && !requests.some((r) => r.courseCode === candidate.courseCode);
+  const when = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 
-  let body;
-  if (!request) {
-    body =
-      isAdvisor && candidate ? (
+  const body = (
+    <>
+      {canAsk && (
         <div className="m10-xe__empty">
           <p className="m10-xe__text">
             {candidate.courseCode} ({candidate.courseName}) is the student's only remaining failed course. If it cannot
@@ -122,63 +142,77 @@ export default function ExitExamCard({ studentId }) {
             Request exit exam
           </Button>
         </div>
-      ) : (
-        <p className="m10-xe__text is-muted">No exit-exam request.</p>
-      );
-  } else {
-    const tone = TONE[request.status] ?? "neutral";
-    body = (
-      <>
-        <div className="m10-xe__status">
-          <span className={`m10-xe__icon is-${tone}`}>
-            <Icon name={ICON[request.status] ?? "clock"} size={18} />
-          </span>
-          <strong className={`m10-xe__word is-${tone}`}>{request.status}</strong>
-          <Tag>{request.courseCode}</Tag>
-        </div>
-        <div className="m10-xe__cols">
-          <div>
-            <span className="m10-xe__label">Coordinator's response</span>
-            <p className="m10-xe__text">
-              {request.coordinatorNotes || (request.status === "Pending" ? "Waiting for the Coordinator." : "No note.")}
-            </p>
-          </div>
-          <div>
-            <span className="m10-xe__label">Advisor's suggestion</span>
-            <p className="m10-xe__text is-small">
-              {reasonLabel(request.reasonType) && <b>{reasonLabel(request.reasonType)}. </b>}
-              {request.reason || "No explanation."}
-            </p>
-          </div>
-        </div>
-        {request.status === "Approved" && (
-          <p className="m10-xe__hint">
-            {request.courseCode} can stay unassigned in the graduation plan: it is covered by the exit exam.
-          </p>
-        )}
-        {request.status === "Rejected" && isAdvisor && (
-          <p className="m10-xe__hint">Place {request.courseCode} in a valid term before submitting the graduation plan.</p>
-        )}
-        {request.status === "Pending" && isCoordinator && (
-          <div className="ot-row" style={{ gap: "var(--space-2)" }}>
-            <Button variant="primary" icon="check" onClick={() => open("Approved")}>
-              Approve
-            </Button>
-            <Button variant="danger" icon="x" onClick={() => open("Rejected")}>
-              Reject
-            </Button>
-          </div>
-        )}
-      </>
-    );
-  }
+      )}
+      {requests.length === 0 && !canAsk && <p className="m10-xe__text is-muted">No exit-exam request.</p>}
+      {requests.length > 0 && (
+        <ul className="m10-xl">
+          {requests.map((r) => {
+            const tone = TONE[r.status] ?? "neutral";
+            const decided = r.status !== "Pending";
+            return (
+              <li key={r._id} className="m10-xl__row">
+                <div className="m10-xl__course">
+                  <b>
+                    {r.courseCode}
+                    {r.courseName ? ` ${r.courseName}` : ""}
+                  </b>
+                  <span className={`m10-xl__status is-${tone}`}>
+                    <Icon name={ICON[r.status] ?? "clock"} size={15} />
+                    {r.status === "Pending" ? "Waiting for the Coordinator" : r.status}
+                  </span>
+                </div>
+                <div className="m10-xl__answer">
+                  {decided ? (
+                    <>
+                      <p className="m10-xl__text">{r.coordinatorNotes || "No note."}</p>
+                      <span className="m10-xl__by">
+                        {r.decidedBy?.fullName ?? "The Coordinator"}
+                        {r.decidedBy?.role === "coordinator" ? ", Coordinator" : ""}
+                        {r.decidedAt ? ` · ${when(r.decidedAt)}` : ""}
+                      </span>
+                    </>
+                  ) : (
+                    <p className="m10-xl__text is-muted">
+                      {isCoordinator ? "Waiting for your answer." : "No answer yet. You get a notification when the Coordinator decides."}
+                    </p>
+                  )}
+                  {(reasonLabel(r.reasonType) || r.reason) && (
+                    <p className="m10-xl__why">
+                      <b>Advisor's suggestion: </b>
+                      {reasonLabel(r.reasonType) && `${reasonLabel(r.reasonType)}. `}
+                      {r.reason || ""}
+                    </p>
+                  )}
+                  {r.status === "Approved" && <p className="m10-xl__why">{r.courseCode} can stay unassigned in the graduation plan: it is covered by the exit exam.</p>}
+                  {r.status === "Rejected" && isAdvisor && <p className="m10-xl__why">Place {r.courseCode} in a valid term before submitting the graduation plan.</p>}
+                  {r.status === "Pending" && isCoordinator && (
+                    <div className="ot-row" style={{ gap: "var(--space-2)", marginTop: 8 }}>
+                      <Button variant="primary" icon="check" onClick={() => open("Approved", r._id)}>
+                        Approve
+                      </Button>
+                      <Button variant="danger" icon="x" onClick={() => open("Rejected", r._id)}>
+                        Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
 
   return (
     <>
-      <section className="m10-xe" aria-label="Exit exam">
-        <span className="m10-gp__label">Exit exam</span>
-        {body}
-      </section>
+      {/* modalOnly: the plan builder's Exit exam lane shows the status and only needs the request form */}
+      {!modalOnly && (
+        <section className="m10-xe" aria-label="Exit exam">
+          <span className="m10-gp__label">Exit exam</span>
+          {body}
+        </section>
+      )}
 
       <Modal
         open={modal !== null}

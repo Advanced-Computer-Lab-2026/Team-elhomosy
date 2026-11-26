@@ -51,7 +51,7 @@ async function loadHome() {
     if (err?.response?.status !== 404) throw err;
   }
   const soft = (p, fallback = null) => p.catch(() => fallback);
-  const [inbox, work, noAdvisor, advisors, noGroup, allNormal, reminders, unread] = await Promise.all([
+  const [inbox, work, swaps, noAdvisor, advisors, noGroup, allNormal, reminders, unread] = await Promise.all([
     Promise.all(
       INBOXES.map((q) =>
         soft(
@@ -64,6 +64,7 @@ async function loadHome() {
       )
     ),
     api.get('/auth/pending-work', { params: { studentType: 'advising', limit: 1 } }).then((r) => r.data),
+    soft(api.get('/auth/pending-work', { params: { studentType: 'normal', limit: 1 } }).then((r) => r.data)), // the group swaps (req 122)
     soft(api.get('/auth/pending-work', { params: { studentType: 'advising', advisor: 'none', limit: 100 } }).then((r) => r.data), { items: [], total: 0 }),
     soft(api.get('/advisors', { params: { inSystem: 'true', limit: 100 } }).then((r) => r.data.items ?? []), []),
     soft(api.get('/templates/students', { params: { group: 'none', limit: 100 } }).then((r) => r.data), { items: [], total: 0 }),
@@ -71,7 +72,7 @@ async function loadHome() {
     soft(api.get('/notifications/deadline-reminders', { params: { limit: 1 } }).then((r) => r.data)),
     soft(api.get('/notifications/unread-count').then((r) => r.data.unreadCount ?? 0), 0),
   ]);
-  return { current, inbox, work, noAdvisor, advisors, noGroup, allNormal, reminders, unread };
+  return { current, inbox, work, swaps, noAdvisor, advisors, noGroup, allNormal, reminders, unread };
 }
 
 /* ------------------------------------------------------------------ the dates as a timeline */
@@ -202,7 +203,7 @@ export default function CoordinatorDashboard({ user }) {
     );
   }
 
-  const { current, inbox, work, noAdvisor, advisors, noGroup, allNormal, reminders, unread } = data;
+  const { current, inbox, work, swaps, noAdvisor, advisors, noGroup, allNormal, reminders, unread } = data;
   const term = current?.term ?? null;
   const advisingDate = current?.advisingDeadline ?? term?.advisingDeadline ?? null;
   const swapDate = current?.swapDeadline ?? term?.swapDeadline ?? null;
@@ -230,6 +231,11 @@ export default function CoordinatorDashboard({ user }) {
   const notStarted = statusCount('Not Started');
   const working = Math.max(0, total - processed - inReview - notStarted);
   const inGroup = Math.max(0, allNormal - noGroup.total);
+  // group swaps of normal students (req 122): the open ones and the completed ones
+  const normal = swaps?.summary?.byStudentType?.find((g) => g.studentType === 'normal');
+  const swapCount = (s) => normal?.statuses?.find((x) => x.status === s)?.count ?? 0;
+  const swapsOpen = swapCount('Swap Request Open');
+  const swapsDone = swapCount('Swap Completed');
   const bar = [
     { key: 'done', n: processed, label: 'processed' },
     { key: 'review', n: inReview, label: 'in student review' },
@@ -282,6 +288,14 @@ export default function CoordinatorDashboard({ user }) {
   const assignTotal = assignRows.reduce((n, r) => n + r.n, 0);
 
   const followRows = [
+    swapsOpen + swapsDone > 0 && {
+      key: 'swaps',
+      n: swapsOpen + swapsDone,
+      title: swapsOpen + swapsDone === 1 ? 'Group swap' : 'Group swaps',
+      sub: `${swapsOpen} open · ${swapsDone} completed`,
+      action: 'See swaps',
+      to: '/students?type=normal&status=Swap+Request+Open%2CSwap+Completed',
+    },
     draftTotal > 0 && {
       key: 'drafts',
       n: draftTotal,

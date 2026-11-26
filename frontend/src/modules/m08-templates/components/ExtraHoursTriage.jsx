@@ -179,7 +179,7 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
 
   const ask = (kind) => {
     if (kind !== 'withdraw' && !note.trim()) {
-      setActionError('Write a reply for the Advisor first. It is required for this decision.');
+      setActionError('Please write a reply to the advisor before you decide.');
       return;
     }
     setActionError('');

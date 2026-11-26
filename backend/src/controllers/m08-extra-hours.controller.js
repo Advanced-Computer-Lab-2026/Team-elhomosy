@@ -393,7 +393,7 @@ export const withdrawExtraHoursRequest = asyncHandler(async (req, res) => {
 
 /**
  * GET /extra-hours?search=&advisor=&decision=&settlementOption=&settlementStatus=&page=&limit=
- * Coordinator: every request (84), search by student ID (85), filters (86). Advisor: only the requests they sent.
+ * Coordinator: every request (84), search by student ID (85; the name works too), filters (86). Advisor: only the requests they sent, with the same search.
  */
 export const listExtraHoursRequests = asyncHandler(async (req, res) => {
   const { page, limit, skip } = paging(req.query);
@@ -402,7 +402,9 @@ export const listExtraHoursRequests = asyncHandler(async (req, res) => {
 
   const search = String(req.query.search ?? '').trim();
   if (search) {
-    const students = await User.find({ role: ROLES.STUDENT, 'student.studentId': { $regex: escapeRegex(search), $options: 'i' } }).select('_id').lean();
+    // the student ID (req 85), or the name, so an Advisor can also find a student by name
+    const rx = { $regex: escapeRegex(search), $options: 'i' };
+    const students = await User.find({ role: ROLES.STUDENT, $or: [{ 'student.studentId': rx }, { fullName: rx }] }).select('_id').lean();
     filter.student = { $in: students.map((s) => s._id) };
   }
 

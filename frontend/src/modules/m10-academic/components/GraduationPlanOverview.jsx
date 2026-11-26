@@ -12,11 +12,15 @@ import { fetchExitExam, fetchGraduationPlan } from "../api";
  *   studentId, history (the loaded academic history), nowLabel (the running term's name or undefined), onEdit (advisors)
  */
 
+// A graduation plan always reads Winter, Spring, Summer; the plan graduates after the latest term by date.
 const SEASONS = ["Winter", "Spring", "Summer"];
+const SHORT = { Winter: "W", Spring: "Sp", Summer: "Su" };
+const TONE = { Winter: 2, Spring: 1, Summer: 0 };
 const termIndex = (t) => Number(String(t.year).slice(0, 4)) * 3 + SEASONS.indexOf(t.season);
+const bySeason = (a, b) => SEASONS.indexOf(a.season) - SEASONS.indexOf(b.season) || String(a.year).localeCompare(String(b.year));
 const termLabel = (t) => `${t.season} ${t.year}`;
 
-export default function GraduationPlanOverview({ studentId, history, nowLabel, onEdit }) {
+export default function GraduationPlanOverview({ studentId, history, nowLabel, onEdit, unavailable }) {
   const [plan, setPlan] = useState(undefined); // undefined = loading, null = none
   const [exam, setExam] = useState(null);
   const [error, setError] = useState("");
@@ -40,7 +44,8 @@ export default function GraduationPlanOverview({ studentId, history, nowLabel, o
   if (plan === undefined) return <Spinner />;
 
   const byKey = new Map((history.remaining?.items ?? []).map((i) => [i.planKey, i]));
-  const terms = [...(plan?.terms ?? [])].sort((a, b) => termIndex(a) - termIndex(b));
+  const terms = [...(plan?.terms ?? [])].sort(bySeason);
+  const latest = terms.reduce((m, x) => (!m || termIndex(x) > termIndex(m) ? x : m), null);
   const request = exam?.request;
   const examLine = request ? `Exit exam ${request.status.toLowerCase()}.` : "No exit-exam request.";
 
@@ -50,7 +55,7 @@ export default function GraduationPlanOverview({ studentId, history, nowLabel, o
         <span className="m10-gp__label">Graduation plan</span>
         <span className="m10-gp__top-right">
           {plan && <StatusBadge status={plan.status} />}
-          {onEdit && (
+          {onEdit && (plan || !unavailable) && (
             <Button size="sm" icon={plan?.status === "Draft" || !plan ? "pencil" : "eye"} onClick={onEdit}>
               {!plan ? "Build plan" : plan.status === "Draft" ? "Edit plan" : "Open plan builder"}
             </Button>
@@ -61,8 +66,8 @@ export default function GraduationPlanOverview({ studentId, history, nowLabel, o
       {!plan ? (
         <EmptyState
           icon="grad"
-          title="No graduation plan yet"
-          description={onEdit ? "Build one to place every remaining course in a future term." : "The student's advisor has not built a plan yet."}
+          title={unavailable ? "No graduation plan for this student" : "No graduation plan yet"}
+          description={unavailable ?? (onEdit ? "Build one to place every remaining course in a future term." : "The student's advisor has not built a plan yet.")}
         />
       ) : (
         <>
@@ -87,9 +92,9 @@ export default function GraduationPlanOverview({ studentId, history, nowLabel, o
                 const rows = (t.plannedCourses ?? []).map((key) => byKey.get(key) ?? { planKey: key });
                 const hours = rows.reduce((n, r) => n + (r.creditHours ?? 0), 0);
                 return (
-                  <li key={`${t.season}-${t.year}`} className={`m10-gp__step tone-${i % 3}`}>
+                  <li key={`${t.season}-${t.year}`} className={`m10-gp__step tone-${TONE[t.season] ?? i % 3}`}>
                     <div className="m10-gp__head">
-                      <span className="m10-gp__dot">{i + 1}</span>
+                      <span className="m10-gp__dot" title={t.season}>{SHORT[t.season] ?? i + 1}</span>
                     </div>
                     <strong className="m10-gp__term">
                       {termLabel(t)}
@@ -123,7 +128,7 @@ export default function GraduationPlanOverview({ studentId, history, nowLabel, o
                 </div>
                 <strong>Graduation</strong>
                 <span className="m10-gp__note">
-                  {terms.length ? `After ${termLabel(terms[terms.length - 1])}, once every course is passed.` : "Once every course is passed."}
+                  {latest ? `After ${termLabel(latest)}, once every course is passed.` : "Once every course is passed."}
                 </span>
               </li>
             </ol>

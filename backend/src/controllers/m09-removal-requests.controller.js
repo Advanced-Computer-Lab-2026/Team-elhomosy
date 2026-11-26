@@ -6,6 +6,7 @@ import { escapeRegex, paging, toArray } from '../utils/query.js';
 import { ROLES } from '../constants/enums.js';
 import { mandatoryStatus, SCHEDULE_STATUS } from '../services/m09-schedule-rules.js';
 import { releaseSlot } from '../services/seats.js';
+import { notifyMandatoryRemovalDecided } from '../services/notificationEvents.js';
 
 /**
  * MODULE 9: the Coordinator's review of mandatory-course removal requests (reqs 65-68; approve / reject is req 69).
@@ -64,7 +65,7 @@ const codeRegex = (text) =>
   );
 
 /**
- * Req 66: one search box over student ID, course code, Advisor name and Advisor GUC email
+ * Req 66: one search box over student ID (also the student's name and GUC email), course code, Advisor name and Advisor GUC email
  * (case-insensitive, partial). Returns a Mongo condition, or null when the box is empty.
  */
 async function searchCondition(rawSearch) {
@@ -72,7 +73,7 @@ async function searchCondition(rawSearch) {
   if (!search) return null;
   const rx = new RegExp(escapeRegex(search), 'i');
   const [studentIds, advisorIds] = await Promise.all([
-    User.distinct('_id', { role: ROLES.STUDENT, 'student.studentId': rx }),
+    User.distinct('_id', { role: ROLES.STUDENT, $or: [{ 'student.studentId': rx }, { fullName: rx }, { email: rx }] }),
     User.distinct('_id', { role: ROLES.ADVISOR, $or: [{ fullName: rx }, { email: rx }] }),
   ]);
   return {
@@ -98,7 +99,7 @@ function listItem(r, courses) {
 
 /**
  *   GET /api/schedules/removal-requests?search=&advisor=<id>,<id>&status=Pending,Approved&reasonType=a,b&from=&to=&page=&limit=
- *   - search      student ID, course code ("csen202" finds "CSEN 202"), Advisor name or GUC email   (req 66)
+ *   - search      student ID, name or GUC email, course code ("csen202" finds "CSEN 202"), Advisor name or GUC email   (req 66)
  *   - advisor     ids of the Advisors who submitted the requests                                      (req 67)
  *   - status      Pending | Approved | Rejected                                                       (req 67)
  *   - reasonType  wrong_designation_makeup | deferral_over_157_hours | deferral_restricted_pair
@@ -126,8 +127,12 @@ export const listRemovalRequests = asyncHandler(async (req, res) => {
   const search = await searchCondition(q.search);
   if (search) and.push(search);
   if (advisorValues) and.push({ advisor: { $in: advisorValues.map((v) => new mongoose.Types.ObjectId(v)) } });
-  // An Advisor follows the removal requests they made (Requests inbox); only the Coordinator sees everyone's.
-  if (req.user.role === ROLES.ADVISOR) and.push({ advisor: req.user._id });
+  // An Advisor follows the removal requests they made AND those of the students assigned to them now (a student may
+  // have been reassigned since the request was made); only the Coordinator sees everyone's.
+  if (req.user.role === ROLES.ADVISOR) {
+    const mine = await User.distinct('_id', { role: ROLES.STUDENT, 'student.assignedAdvisor': req.user._id });
+    and.push({ $or: [{ advisor: req.user._id }, { student: { $in: mine } }] });
+  }
   if (statuses) and.push({ status: { $in: statuses } });
   if (reasonTypes) and.push({ reasonType: { $in: reasonTypes } });
   if (from || to) and.push({ createdAt: { ...(from && { $gte: from }), ...(to && { $lte: to }) } });
@@ -175,7 +180,10 @@ export const getRemovalRequest = asyncHandler(async (req, res) => {
   const request = await requestDetails(req.params.id);
   if (!request) throw new ApiError(404, 'Removal request not found');
   if (req.user.role === ROLES.ADVISOR && String(request.advisor?._id) !== String(req.user._id)) {
-    throw new ApiError(403, 'You can only open the removal requests you made');
+    const student = await User.findById(request.student?._id, 'student.assignedAdvisor').lean();
+    if (String(student?.student?.assignedAdvisor) !== String(req.user._id)) {
+      throw new ApiError(403, 'You can only open the removal requests you made or those of your own students');
+    }
   }
   res.json({ request });
 });
@@ -268,6 +276,9 @@ export const decideRemovalRequest = asyncHandler(async (req, res) => {
   } finally {
     await session.endSession();
   }
+  // tell the Advisor who asked (Module 2's notification, req 69); a failure here never undoes the decision
+  const decided = await MandatoryRemovalRequest.findById(req.params.id).lean();
+  if (decided) await notifyMandatoryRemovalDecided(decided, req.user);
   res.json({ request: await requestDetails(req.params.id), scheduleChange });
 });
 

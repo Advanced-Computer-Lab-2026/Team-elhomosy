@@ -151,7 +151,7 @@ export default function OfferingsPage() {
               description="Try another search or clear the filter."
               action={
                 <Button size="sm" onClick={clearSearchAndFilters}>
-                  Clear
+                  Clear filters
                 </Button>
               }
             />

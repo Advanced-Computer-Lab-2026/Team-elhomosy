@@ -72,7 +72,7 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
 
   const ask = (decision) => {
     if (!note.trim()) {
-      setActionError("Write a reply for the Advisor first. It is required for this decision.");
+      setActionError("Please write a reply to the advisor before you decide.");
       return;
     }
     setActionError("");

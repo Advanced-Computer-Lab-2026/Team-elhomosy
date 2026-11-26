@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import useCameFrom from '../../../hooks/useCameFrom';
 import { Alert, BackLink, useSavedParent, Button, DataTable, EmptyState, Icon, Modal, PageHeader, StatusBadge, useToast } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
@@ -117,6 +118,10 @@ function Skeleton() {
 export default function AdvisingStudentView({ id }) {
   const { user } = useAuth();
   const fromAllStudents = Boolean(useSavedParent('/students')) && user?.role === 'coordinator';
+  // Opened from a request or another page (Slot changes, Removals, Extra hours, ...): "<- that page" leads back to the
+  // request you were on (its URL keeps ?open=)
+  const came = useCameFrom();
+  const cameFromPage = came?.to && !/^\/(students|advising-students)(\/|\?|$)/.test(came.to) ? came : null;
   const [data, setData] = useState(null);
   const [error, setError] = useState(null); // { message, notFound }
   const [eligibility, setEligibility] = useState(null);
@@ -199,7 +204,13 @@ export default function AdvisingStudentView({ id }) {
   }, [sid]);
 
   // Level 1: back to the list it was opened from: "All students" (the Coordinator's row click there), else "Advising students"
-  const back = fromAllStudents ? <BackLink to="/students" label="All students" /> : <BackLink to="/advising-students" label="Advising students" />;
+  const back = cameFromPage ? (
+    <BackLink to={cameFromPage.to.split('?')[0]} label={cameFromPage.label} />
+  ) : fromAllStudents ? (
+    <BackLink to="/students" label="All students" />
+  ) : (
+    <BackLink to="/advising-students" label="Advising students" />
+  );
 
   if (error) {
     return (
@@ -351,6 +362,9 @@ export default function AdvisingStudentView({ id }) {
               to={/* its BackLink returns here, for both roles */ `/advising-students/${student._id}/academic-history`}
             >
               Academic history
+            </Button>
+            <Button icon="flag" as={Link} to={`/advising-students/${student._id}/graduation-plan`}>
+              Graduation plan &amp; exit exam
             </Button>
           </>
         }

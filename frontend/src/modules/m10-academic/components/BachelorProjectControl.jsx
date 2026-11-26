@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   Alert,
   Button,
-  Card,
   Modal,
   Note,
   Select,
@@ -104,7 +103,7 @@ export default function BachelorProjectControl({
             <Tag>Not added yet</Tag>
           )}
         </div>
-        <Button variant="primary" icon="check" onClick={openModal}>
+        <Button variant="secondary" icon="check" onClick={openModal}>
           {bachelorProjectSeason ? "Change season" : "Add bachelor project"}
         </Button>
       </div>
@@ -113,12 +112,11 @@ export default function BachelorProjectControl({
 
   return (
     <>
-      <Card>
-        <div style={{ fontWeight: 700, marginBottom: 8 }}>
-          Bachelor project in the schedule
-        </div>
+      {/* a plain section under the exit exam (same look), not a box */}
+      <section className="m10-xe" aria-label="Bachelor project">
+        <span className="m10-gp__label">Bachelor project</span>
         {body}
-      </Card>
+      </section>
 
       <Modal
         open={open}

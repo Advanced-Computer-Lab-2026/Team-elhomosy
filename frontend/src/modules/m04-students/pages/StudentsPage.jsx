@@ -44,8 +44,8 @@ export default function StudentsPage() {
   const fromHere = { from: location.pathname + location.search }; // a child's BackLink returns to this list as it is
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
-  const [params, setParams] = useSearchParams();
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
+  const [params] = useSearchParams();
+  const { search, setSearch, filters, setFilters, clearAll, setParam, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0 });
   const [counts, setCounts] = useState({});
   const [options, setOptions] = useState({ advisors: [], blockingSteps: [], semesters: [] });
@@ -56,17 +56,7 @@ export default function StudentsPage() {
   const [refresh, setRefresh] = useState(0);
 
   const tab = TAB_IDS.includes(params.get('tab')) ? params.get('tab') : 'all';
-  const setTab = (id) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (id === 'all') next.delete('tab');
-        else next.set('tab', id);
-        next.delete('page');
-        return next;
-      },
-      { replace: true }
-    );
+  const setTab = (id) => setParam({ tab: id === 'all' ? '' : id });
 
   useEffect(() => {
     let cancelled = false;
@@ -246,8 +236,7 @@ export default function StudentsPage() {
                   <Button
                     size="sm"
                     onClick={() => {
-                      setSearch('');
-                      setFilters({});
+                      clearAll();
                       setTab('all');
                     }}
                   >

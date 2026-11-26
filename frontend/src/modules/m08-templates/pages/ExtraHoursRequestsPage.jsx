@@ -23,7 +23,7 @@ export default function ExtraHoursRequestsPage() {
   const isCoordinator = user?.role === 'coordinator';
   const toast = useToast();
   const [fitSize, setFitSize] = useState(fitPageSize);
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize });
+  const { search, setSearch, filters, setFilters, clearAll, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -77,7 +77,7 @@ export default function ExtraHoursRequestsPage() {
             </Button>
           )
         }
-        search={isCoordinator ? <SearchBar value={search} onSearch={setSearch} placeholder="Search student ID" label="Search extra-hours requests by student ID" /> : null}
+        search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search extra-hours requests by student name or ID" />}
         filters={{ defs: filterDefs, values: filters, onChange: setFilters }}
         activeFilters={Object.keys(filters).length}
         items={items}
@@ -97,7 +97,14 @@ export default function ExtraHoursRequestsPage() {
           <EmptyState
             icon="file"
             title={hasFilters ? 'No requests match' : 'No extra-hours requests yet'}
-            description={hasFilters ? 'Try a different student ID or clear a filter.' : isCoordinator ? 'Requests from advisors appear here.' : 'Use "New" to ask for extra hours.'}
+            description={hasFilters ? 'Try a different student name or ID, or clear a filter.' : isCoordinator ? 'Requests from advisors appear here.' : 'Use "New" to ask for extra hours.'}
+            action={
+              hasFilters ? (
+                <Button size="sm" onClick={clearAll}>
+                  Clear filters
+                </Button>
+              ) : null
+            }
           />
         }
       >

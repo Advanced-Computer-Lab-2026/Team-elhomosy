@@ -8,12 +8,11 @@ import {
 import { Alert, BackLink, PageHeader } from "../../../components/ui";
 import { useAuth } from "../../../context/AuthContext";
 import AcademicHistoryView from "../components/AcademicHistoryView";
-import BachelorProjectControl from "../components/BachelorProjectControl";
 import { fetchEligibility } from "../api";
-import ExitExamCard from "../components/ExitExamCard";
 import "../academic-record.css";
 /**
- * MODULE 10 (reqs 54, 55, 56, 59, 60, 61, 103, 106): an advising student's academic history, for advisors and coordinators.
+ * MODULE 10 (reqs 54, 55, 56, 59, 61): an advising student's academic history, for advisors and coordinators.
+ * The graduation plan and the exit exam have their own pages (buttons on the student's page).
  *   /advising-students/:id/academic-history   (link from Module 5's student page; advisor, coordinator)
  *   /students/:id/academic-history            (link from Module 4's student page; coordinator)
  * The path decides the breadcrumb, so it leads back to the page the user came from (no browser back button
@@ -33,7 +32,6 @@ export default function StudentAcademicHistoryPage() {
   const [history, setHistory] = useState(null);
   const [eligibility, setEligibility] = useState(null);
   const [eligibilityError, setEligibilityError] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
 
   // Req 59: advising reason, credit-hour allowance, workflow status, bachelor-project eligibility.
   useEffect(() => {
@@ -51,7 +49,7 @@ export default function StudentAcademicHistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, reloadKey]);
+  }, [id]);
 
   const underStudents = pathname.startsWith("/students/");
 
@@ -92,19 +90,7 @@ export default function StudentAcademicHistoryPage() {
       </div>
       {eligibilityError && <Alert tone="danger">{eligibilityError}</Alert>}
 
-      <AcademicHistoryView
-        studentId={id}
-        staff
-        onLoaded={setHistory}
-        planExtras={
-          eligibility && (
-            <>
-              <ExitExamCard studentId={id} />
-              <BachelorProjectControl studentId={id} eligibility={eligibility} onChanged={() => setReloadKey((k) => k + 1)} />
-            </>
-          )
-        }
-      />
+      <AcademicHistoryView studentId={id} staff onLoaded={setHistory} />
     </div>
   );
 }

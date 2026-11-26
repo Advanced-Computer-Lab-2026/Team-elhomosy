@@ -103,11 +103,12 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
   const pending = r.status === "Pending";
   const profileLink = s?._id ? (isCoordinator ? `/students/${s._id}` : `/advising-students/${s._id}`) : null;
   const advisorName = r.advisor?.fullName ?? "the Advisor";
+  const advisorIsMe = Boolean(r.advisor?._id) && String(r.advisor._id) === String(user?._id); // an Advisor reading their own request
   const decidedByMe = Boolean(r.decidedBy) && String(r.decidedBy._id) === String(user?._id);
 
   const ask = (decision) => {
     if (!note.trim()) {
-      setActionError("Write a reply for the Advisor first. It is required for this decision.");
+      setActionError("Please write a reply to the advisor before you decide.");
       return;
     }
     setActionError("");
@@ -187,7 +188,7 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
                 <span className="m10-ee__tag">{REASON_LABELS[r.reasonType] ?? "Not given"}</span>
                 <blockquote className="m10-ee__quote">
                   {r.reason ? r.reason : <span className="ot-muted">No explanation was added.</span>}
-                  <cite>{advisorName}</cite>
+                  <cite>{advisorIsMe ? "You" : advisorName}</cite>
                 </blockquote>
               </dd>
             </div>

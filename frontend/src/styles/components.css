@@ -66,6 +66,8 @@
 .ot-select__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ot-select__placeholder { color: var(--muted); }
 .ot-menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 100%; max-height: 260px; overflow: auto; margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-list); box-shadow: var(--shadow-popover); }
+/* a list drawn in a portal over everything (Select): fixed to the viewport, above pop-ups */
+.ot-menu--float { position: fixed; z-index: 1000; top: auto; right: auto; }
 .ot-menu__item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm); font: 500 14px var(--font-sans); color: var(--text); cursor: pointer; white-space: nowrap; }
 .ot-menu__item:hover, .ot-menu__item[data-active="true"] { background: var(--surface-alt); }
 .ot-menu__item[aria-selected="true"] { color: var(--primary); font-weight: 700; }
@@ -226,10 +228,12 @@
 .ot-modal > [hidden] { display: none; } /* a hidden part must not add an empty gap */
 .ot-modal .ot-table th { padding-top: 8px; padding-bottom: 8px; }
 .ot-modal .ot-table td { padding-top: 7px; padding-bottom: 7px; }
-.ot-modal__head { display: flex; align-items: center; gap: 10px; }
-.ot-modal__title { margin: 0; font: 700 18px var(--font-sans); }
-.ot-modal__desc { font: 400 12px var(--font-sans); color: var(--muted); }
-.ot-modal__foot { display: flex; justify-content: flex-end; gap: 8px; }
+/* Every pop-up: a round icon, the title, one muted line under it; the content; a hairline, then the buttons */
+.ot-modal__head { display: flex; align-items: flex-start; gap: 14px; }
+.ot-modal__head .ot-cardhead__icon { flex: none; }
+.ot-modal__title { margin: 0; font: 700 19px/1.3 var(--font-sans); letter-spacing: -.005em; text-wrap: balance; }
+.ot-modal__desc { margin-top: 3px; font: 400 13px/1.4 var(--font-sans); color: var(--muted); }
+.ot-modal__foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--border); }
 /* Dialog and drawer footers: squarer buttons, and Close / Cancel is an outlined button (the main action is the green one) */
 .ot-modal__foot .ot-btn, .ot-drawer__foot .ot-btn { border-radius: var(--radius-sm); }
 .ot-modal__foot .ot-btn--ghost, .ot-drawer__foot .ot-btn--ghost { border-color: var(--border); background: var(--surface); }

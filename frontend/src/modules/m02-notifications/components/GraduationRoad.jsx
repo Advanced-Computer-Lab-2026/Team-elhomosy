@@ -7,18 +7,22 @@ import '../graduation-plan.css';
  * so the road always runs to the end, however many terms the plan has. Winter is blue, Spring teal, Summer amber.
  * Used by the student's own Graduation plan page (viewer="student") and the Coordinator's Graduation plans review
  * (viewer="staff": the same road, worded about "the plan" and "the Advisor").
- *   terms:  [{ season, year, hours, courses: [{ code, name, creditHours }] }] in time order
+ *   terms:  [{ season, year, hours, courses: [{ code, name, creditHours }] }] in Winter, Spring, Summer order (sortTerms)
  *   subtitle: optional line under the title
  *   exams:  [{ _id, course: { code, name }, status, requestedBy, requestedAt, coordinatorNotes, decidedBy, decidedAt }]
  */
 
 const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
-// Within an academic year the terms run Winter, Spring, Summer; each season keeps one colour.
+// A graduation plan always reads Winter, Spring, Summer (that is its timeline); each season keeps one colour.
 const SEASON_ORDER = { Winter: 0, Spring: 1, Summer: 2 };
 const SEASON_TONE = { Winter: 2, Spring: 1, Summer: 3 };
+const SEASON_SHORT = { Winter: 'W', Spring: 'Sp', Summer: 'Su' };
 export const sortTerms = (terms = []) =>
-  [...terms].sort((a, b) => String(a.year).localeCompare(String(b.year)) || (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9));
+  [...terms].sort((a, b) => (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9) || String(a.year).localeCompare(String(b.year)));
+/** The term the student graduates after: the latest one by date (not the last column). */
+export const lastTerm = (terms = []) =>
+  terms.reduce((m, t) => (!m || Number(String(t.year).slice(0, 4)) * 3 + (SEASON_ORDER[t.season] ?? 0) > Number(String(m.year).slice(0, 4)) * 3 + (SEASON_ORDER[m.season] ?? 0) ? t : m), null);
 const tone = (season) => ({ '--gp-bg': `var(--course-${SEASON_TONE[season] ?? 1}-bg)`, '--gp-fg': `var(--course-${SEASON_TONE[season] ?? 1}-fg)` });
 
 const EXAM_TONE = { Approved: 'is-ok', Rejected: 'is-bad', Pending: 'is-wait' };
@@ -57,7 +61,7 @@ export function ExamCard({ r, staff }) {
 
 export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = 'student', title, subtitle }) {
   const staff = viewer === 'staff';
-  const last = terms.at(-1);
+  const last = lastTerm(terms);
   return (
     <section className="m02-gp-roadcard" aria-labelledby="m02-road-title">
       <h2 id="m02-road-title" className="m02-gp-roadcard__title">
@@ -84,7 +88,7 @@ export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = '
         {terms.map((t, i) => (
           <li key={`${t.season}-${t.year}`} className="m02-gp-stop" style={tone(t.season)}>
             <span className="m02-gp-stop__track">
-              <span className="m02-gp-stop__dot">{i + 1}</span>
+              <span className="m02-gp-stop__dot" title={t.season}>{SEASON_SHORT[t.season] ?? i + 1}</span>
               <span className="m02-gp-stop__line" />
             </span>
             <span className="m02-gp-stop__head">
