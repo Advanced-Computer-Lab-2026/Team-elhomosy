@@ -4,6 +4,12 @@
    Those rules are copied here as m08-x-* so this page doesn't depend on another module's stylesheet. */
 
 .m08-swap { display: flex; flex-direction: column; gap: var(--space-4); }
+/* All three tabs: the page and its white card fill the content area down to the bottom (no grey gap underneath).
+   On Find a group the panel grows with the card, so the send bar sits at the card's bottom edge (still sticky). */
+.m08-swap { flex: 1 0 auto; }
+.m08-swap > .m08-x { flex: 1 0 auto; }
+.m08-find { flex: 1 0 auto; }
+.m08-find > .m08-sendbar { margin-top: auto; }
 
 /* ---------- house style ---------- */
 .m08-x-fact { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: var(--space-2); cursor: default; }

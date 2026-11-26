@@ -12,59 +12,15 @@ import { TYPE_LABELS, groupCode } from '../myWeek';
 const tone = (c) => (c.tone ? { '--m09-bg': `var(--course-${c.tone}-bg)`, '--m09-fg': `var(--course-${c.tone}-fg)` } : undefined);
 
 /**
- * Req 32 (+ 33): the registered courses UNDER the week, inside its card: "Registered courses" with "Total N credit
- * hours" on the right, then one compact row of items (course-colour bar, code, name, hours) that wraps only when it
- * must. An item selects its course (its classes are outlined in the week); the selected one shows its instructors
- * in its tooltip.
+ * plain (optional): no card of its own, for the side column inside the week's card; the total then sits under the
+ * heading so "Registered courses" never wraps in the narrow column. The rows are the same either way.
  */
-export function RegisteredCoursesRow({ courses, selectedId, onSelect }) {
+export function RegisteredCoursesCard({ courses, selectedId, onSelect, note, plain = false }) {
   const total = courses.reduce((sum, c) => sum + (c.credits || 0), 0);
+  const Wrap = plain ? 'section' : Card;
   return (
-    <section className="m09-regrow" aria-labelledby="m09-regrow-title">
-      <div className="m09-regrow__head">
-        <h2 id="m09-regrow-title" className="m09-regrow__title">
-          Registered courses
-        </h2>
-        <span className="m09-total">
-          Total <strong className="m09-total__value">{total}</strong> credit hours
-        </span>
-      </div>
-      {courses.length === 0 ? (
-        <p className="m09-panel__note">You are not registered for any course this term yet.</p>
-      ) : (
-        <ul className="m09-regrow__list">
-          {courses.map((c) => {
-            const selected = c.id === selectedId;
-            const people = c.instructors?.length ? ` · ${c.instructors.join(', ')}` : '';
-            return (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  className={`m09-regrow__item${selected ? ' is-selected' : ''}`}
-                  style={tone(c)}
-                  aria-pressed={selected}
-                  title={`${c.code} ${c.name} · ${c.credits} credit hours${people}`}
-                  onClick={() => onSelect(c.id)}
-                >
-                  <span className="m09-regrow__bar" aria-hidden="true" />
-                  <span className="m09-regrow__code">{c.code}</span>
-                  <span className="m09-regrow__name">{c.name}</span>
-                  <span className="m09-regrow__hours">{c.credits} h</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-export function RegisteredCoursesCard({ courses, selectedId, onSelect, note }) {
-  const total = courses.reduce((sum, c) => sum + (c.credits || 0), 0);
-  return (
-    <Card className="m09-panel m09-courses-card">
-      <div className="m09-panel__head">
+    <Wrap className="m09-panel m09-courses-card" aria-label={plain ? 'Registered courses' : undefined}>
+      <div className={`m09-panel__head${plain ? ' m09-panel__head--stack' : ''}`}>
         <h2 className="m09-panel__title">Registered courses</h2>
         <span className="m09-total">
           Total <strong className="m09-total__value">{total}</strong> credit hours
@@ -115,7 +71,7 @@ export function RegisteredCoursesCard({ courses, selectedId, onSelect, note }) {
           })}
         </ul>
       )}
-    </Card>
+    </Wrap>
   );
 }
 

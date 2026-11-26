@@ -1,42 +1,71 @@
 /* Module 9: the student's "My week" page (reqs 31-33, 49, 116). Tokens only. */
 
+/* the page fills the content area down to the bottom (it is a direct child of the shell's flex column) */
 .m09-myweek {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-/* ---------- One full-width card: top row, the week (the advisor's grid: Module 8's WeekGrid, shared .ot-sched
-   styles), then the registered courses under a hairline ---------- */
-.m09-weekcard {
+/* ---------- ONE card, down to the bottom of the page (no grey gap underneath): the week | a faint vertical
+   hairline (as on Academic history / Preferences) | the side column (registered courses, the advising note) ---------- */
+.m09-weekcard.ot-card {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 0;
+  padding: var(--space-5);
+}
+.m09-weekcard__main {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
+  padding-right: var(--space-5);
 }
-/* the top row, on the right: "Winter 2026/2027 · processed 25 Nov 2026"  ·  "🔒 Changes are closed" (advising) */
+.m09-weekcard__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-left: var(--space-5);
+  border-left: 1px solid var(--border);
+}
+@media (max-width: 1100px) {
+  .m09-weekcard.ot-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m09-weekcard__main {
+    padding-right: 0;
+  }
+  .m09-weekcard__side {
+    margin-top: var(--space-5);
+    padding: var(--space-5) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+/* the term / group / review status, on the right */
 .m09-weekcard__head {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
-  align-items: center;
-  gap: 4px var(--space-4);
-  min-height: 20px;
 }
 .m09-weekcard__meta {
   font-size: 13px;
   color: var(--muted);
 }
-/* reqs 40, 81: one short muted line, the lock (closed) or the swap icon (open, in the brand colour) */
-.m09-reqline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--muted);
-  cursor: help;
+/* This page only (the shared .ot-sched and WeekGrid are unchanged): a narrower day column, a little less padding
+   in the blocks, and no course name on the blocks (code, LEC/TUT/LAB and room stay; the full name is still in each
+   block's tooltip and aria-label, and print shows it again). !important beats the name's inline display. */
+.m09-weekcard .ot-sched {
+  grid-template-columns: 64px repeat(5, minmax(0, 1fr));
 }
-.m09-reqline.is-open svg {
-  color: var(--primary);
+.m09-weekcard .ot-sched__block {
+  padding: 5px 7px;
+}
+.m09-weekcard .ot-sched__name {
+  display: none !important;
 }
 /* like the advisor's .m05-sd-grid: the grid scrolls inside the card on narrow screens, never the page */
 .m09-weekcard__grid {
@@ -48,83 +77,36 @@
   }
 }
 
-/* req 32: the registered courses under the week: one compact row of items that wraps only when it must */
-.m09-regrow {
+/* ---------- The side column: registered courses, then the advising Request-a-change / "Changes are closed" note ---------- */
+.m09-reqnote {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
-}
-.m09-regrow__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-3);
-}
-.m09-regrow__title {
-  margin: 0;
-  font: 700 15px var(--font-sans);
-  color: var(--text);
-}
-.m09-regrow .m09-total__value {
-  font-size: 15px;
-}
-.m09-regrow__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.m09-regrow__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 340px;
-  padding: 7px 12px 7px 8px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  font: 400 13px var(--font-sans);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-.m09-regrow__item:hover {
+  border-radius: var(--radius-list);
   background: var(--surface-alt);
-}
-.m09-regrow__item.is-selected {
-  border-color: var(--m09-fg);
-  background: var(--m09-bg);
-}
-.m09-regrow__item:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-.m09-regrow__bar {
-  flex: none;
-  width: 4px;
-  height: 18px;
-  border-radius: 2px;
-  background: var(--m09-fg, var(--border-strong));
-}
-.m09-regrow__code {
-  flex: none;
-  font-weight: 700;
-}
-.m09-regrow__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 13px;
   color: var(--muted);
 }
-.m09-regrow__hours {
+.m09-reqnote__icon {
+  display: inline-grid;
+  place-items: center;
   flex: none;
-  font-weight: 600;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--primary);
+}
+.m09-reqnote__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m09-reqnote__text b {
+  font-size: 13.5px;
+  color: var(--text);
 }
 
 /* ---------- Panels ---------- */
@@ -137,6 +119,15 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+}
+/* in the narrow side column: "Registered courses" on one line, "Total N credit hours" under it */
+.m09-panel__head--stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.m09-panel__head--stack .m09-panel__title {
+  white-space: nowrap;
 }
 .m09-panel__title {
   margin: 0;
@@ -319,70 +310,77 @@ button.m09-courses__row:hover {
   color: var(--muted);
 }
 
-/* ---------- Advising: Change requests under the week (pending, then past collapsed) ---------- */
-.m09-creq {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  scroll-margin-top: var(--space-4);
-}
+/* ---------- Advising: the "Pending requests" / "Past requests" pop-ups (shared Modal + .m09-creqpop, 640px): one
+   two-line row per request between hairlines, 4 to a page, so they never need a scroll bar at 1440 x 900 ---------- */
 .m09-creq__list {
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  border-top: 1px solid var(--border);
 }
 .m09-creq__row {
-  display: grid;
-  grid-template-columns: minmax(200px, 1.2fr) minmax(0, 1.5fr) auto auto auto;
+  display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 12px 16px;
-  border-top: 1px solid var(--border);
-  font-size: 13.5px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--border);
 }
-.m09-creq__row:first-child {
-  border-top: none;
+.m09-creq__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
 }
-.m09-creq__row.is-past {
-  grid-template-columns: minmax(200px, 1.2fr) minmax(0, 1.5fr) auto auto;
+/* line 1: "CSEN 701 Tutorial T01 · Mon 11:45" on the left, the status on the right */
+.m09-creq__line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: 14px;
 }
 .m09-creq__slot {
+  min-width: 0;
   color: var(--text);
 }
-.m09-creq__note {
+/* line 2: the note / the response and who · "Sent 26 Nov 2026" */
+.m09-creq__meta {
+  margin: 0;
+  font-size: 13px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.m09-creq__past {
+/* status as coloured text (statusTones: Pending amber, Approved green, Rejected red, Withdrawn grey) */
+.m09-creq__status {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.m09-creq__status.is-warning { color: var(--warning); }
+.m09-creq__status.is-success { color: var(--success); }
+.m09-creq__status.is-danger { color: var(--danger); }
+.m09-creq__status.is-info { color: var(--info); }
+.m09-creq__status.is-neutral { color: var(--neutral); }
+/* Withdraw, or "Confirm withdraw" + "Cancel" in the same row (no second pop-up) */
+.m09-creq__actions {
   display: flex;
-  flex-direction: column;
+  flex: none;
   gap: var(--space-2);
 }
-.m09-creq__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  padding: 4px 0;
-  border: none;
-  background: none;
-  font: 600 13.5px var(--font-sans);
-  color: var(--text);
-  cursor: pointer;
+.m09-creq__empty {
+  margin: 0;
+  padding: var(--space-4) 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  text-align: center;
 }
-.m09-creq__toggle:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+.m09-creqpop .ot-pager {
+  margin-top: var(--space-2);
 }
-@media (max-width: 800px) {
-  .m09-creq__row,
-  .m09-creq__row.is-past {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .m09-creq__note {
-    grid-column: 1 / -1;
+@media (max-width: 600px) {
+  .m09-creq__row {
+    flex-wrap: wrap;
   }
 }

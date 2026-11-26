@@ -505,27 +505,6 @@ export default function SwapGroupsPage() {
                           columns={[
                             ...requestColumns,
                             { key: 'date', header: 'Date', width: 170, render: (r) => statusDate(r) },
-                            {
-                              key: 'view',
-                              width: 110,
-                              header: <span className="ot-sr-only">Schedule</span>,
-                              align: 'right',
-                              render: (r) => (
-                                <button
-                                  type="button"
-                                  className="m08-link"
-                                  onClick={() =>
-                                    setFullWeek({
-                                      title: `Your ${r.currentGroup.studyGroup} schedule when you sent the request`,
-                                      description: `Sent ${formatDate(r.submittedAt)} · groups you accepted: ${groupsText(r.desiredGroups)}`,
-                                      sessions: sessionsOf(r.currentSchedule),
-                                    })
-                                  }
-                                >
-                                  View
-                                </button>
-                              ),
-                            },
                           ]}
                         />
                       </div>
