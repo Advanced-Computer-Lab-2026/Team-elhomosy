@@ -1,20 +1,21 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, EmptyState, Icon, PageHeader, StatusBadge } from '../../components/ui';
+import { Badge, Card, EmptyState } from '../../components/ui';
 import api from '../../api/client';
 import { DAYS } from '../../constants/enums';
-import { TYPE_LABELS, buildWeek, daysOff } from '../../modules/m09-schedules/myWeek';
+import { TYPE_LABELS, buildWeek, daysOff, groupCode } from '../../modules/m09-schedules/myWeek';
 import useLoad from './useLoad';
-import { CardState, daysLeft } from './widgets';
+import { CardState } from './widgets';
+import { HomeCard, HomeSkeleton, dayMonth, plural } from './HomeParts';
+import { Age, Attention, Bar, Chip, DayTile, Due, HomeGroup, HomeRow, Legend, Stand, StandLine, StudentBand } from './StudentHomeParts';
 import './normal-dashboard.css';
 
 /**
- * Normal student Home (journeys 01-02). Two columns:
- *  - left:  the term band (semester timeline, this week's classes, credit hours, days off) and the agenda
- *           (the next 3 days that have classes)
- *  - right: one side panel with Coming up (swap deadline, end of teaching, end of term), Latest updates
- *           (the 2 newest notifications) and Quick actions (download / print, calendar sync)
- * Both columns stretch to the same height. Every section loads on its own (useLoad), so one failing API only
- * affects its section.
+ * Normal student Home, in the Coordinator Home's style (StudentHomeParts):
+ *  1. the teal band: welcome, the term and study group, the bell, the dates (swap deadline, teaching ends, term ends)
+ *  2. where things stand: days on campus this week (a day strip) and the term's credit hours per course
+ *  3. Needs your attention: Swap groups (requests for my group, my open request) and unread notifications on the
+ *     left; the next 3 classes on the right
+ * TermBand, Agenda, DateTile, TermEndEvents and LatestUpdates below are kept for the other pages that import them.
  */
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -80,49 +81,149 @@ export default function NormalStudentDashboard({ user }) {
   const schedule = useLoad(() => api.get('/schedules/me').then((r) => r.data.data), []);
   const termInfo = useLoad(() => api.get('/catalogue/terms/current').then((r) => r.data), []);
   const swaps = useLoad(() => api.get('/templates/swap-requests/me').then((r) => r.data), []);
-  const offers = useLoad(() => api.get('/templates/swap-requests/available').then((r) => r.data.items?.length ?? 0), []);
+  const offers = useLoad(() => api.get('/templates/swap-requests/available').then((r) => r.data.items ?? []), []);
   const notes = useLoad(() => api.get('/notifications', { params: { limit: 2 } }).then((r) => r.data), []);
 
+  if (termInfo.loading || schedule.loading) {
+    return (
+      <HomeCard busy>
+        <HomeSkeleton />
+      </HomeCard>
+    );
+  }
+
   const s = user?.student ?? {};
-  const firstName = (user?.fullName ?? '').split(/\s+/)[0];
-  const facts = [s.studentId, s.major && s.currentSemester ? `${s.major}, semester ${s.currentSemester}` : s.major, s.studyGroup && `Group ${s.studyGroup}`]
-    .filter(Boolean)
-    .join(' · ');
+  const term = termInfo.data?.term ?? null;
+  const swapOpen = Boolean(termInfo.data?.swapOpen);
+  const swapDeadline = termInfo.data?.swapDeadline ?? term?.swapDeadline ?? null;
+  const unread = notes.data?.unreadCount ?? 0;
+
+  // ---- where things stand: this week's days and the term's credit hours (from the processed schedule)
+  const week = buildWeek(schedule.data);
+  const off = daysOff(week.sessions);
+  const hours = week.courses.reduce((sum, c) => sum + (c.credits || 0), 0);
+
+  // ---- needs your attention
+  const myOpen = swaps.data?.items?.find((r) => r.status === 'Open');
+  const wanting = offers.data ?? [];
+  const groupsText = (list) => list.map((g) => g.studyGroup).join(' or ');
+  const offerTimes = wanting.map((a) => Date.parse(a.submittedAt)).filter((t) => !Number.isNaN(t));
+  const oldestOffer = offerTimes.length ? Math.min(...offerTimes) : null;
+  const swapRows = [
+    swapOpen && wanting.length > 0 && (
+      <HomeRow
+        key="offers"
+        to="/swap-groups?tab=requests"
+        n={wanting.length}
+        title={wanting.length === 1 ? 'Request for your group' : 'Requests for your group'}
+        sub={`Students in ${[...new Set(wanting.map((a) => a.fromGroup?.studyGroup).filter(Boolean))].join(' and ')} want to swap into ${s.studyGroup ?? 'your group'}`}
+        right={oldestOffer ? <Age since={oldestOffer} /> : null}
+      />
+    ),
+    myOpen && (
+      <HomeRow
+        key="mine"
+        to="/swap-groups?tab=mine"
+        n={1}
+        title="Your open swap request"
+        sub={`${myOpen.currentGroup?.studyGroup ?? s.studyGroup ?? ''} → ${groupsText(myOpen.desiredGroups ?? [])} · waiting for a match`}
+        right={swapDeadline ? <Due>Closes {dayMonth(swapDeadline)}</Due> : null}
+      />
+    ),
+  ].filter(Boolean);
+  const updateRows = unread > 0 ? [<HomeRow key="unread" to="/notifications" n={unread} title={unread === 1 ? 'Unread notification' : 'Unread notifications'} sub={(notes.data?.items ?? []).map((n) => n.title).join(' · ')} />] : [];
+
+  // the next classes: the next 3 still to come, from the next days with classes
+  const upcoming = schedule.data
+    ? agendaDays(week.sessions, now, 4)
+        .flatMap((d) => d.rows.map((x) => ({ ...x, date: d.date, offset: d.offset })))
+        .filter((x) => x.state !== 'done')
+        .slice(0, 3)
+    : [];
+  const whenText = (o) => (o === 0 ? 'Today' : o === 1 ? 'Tomorrow' : `In ${o} days`);
+
+  const left =
+    swapRows.length || updateRows.length ? (
+      <>
+        <HomeGroup title="Swap groups" aside={swapRows.length ? <Chip>{swapRows.length} open</Chip> : null}>
+          {swapRows}
+        </HomeGroup>
+        <HomeGroup title="Updates">{updateRows}</HomeGroup>
+      </>
+    ) : null;
+  const right = (
+    <HomeGroup
+      title="Next classes"
+      aside={
+        <Link to="/my-schedule" className="sh-link">
+          Weekly schedule
+        </Link>
+      }
+      empty={schedule.data ? 'No classes in the coming week.' : 'Your classes appear here once you are in a study group.'}
+    >
+      {upcoming.map((x) => (
+        <HomeRow
+          key={x.rowKey}
+          to="/my-schedule"
+          tile={<DayTile date={x.date} />}
+          title={`${x.code} ${TYPE_LABELS[x.type] ?? ''} ${x.groupNumber != null ? groupCode(x.type, x.groupNumber) : ''}`.trim()}
+          sub={[`${x.startTime}–${x.endTime}`, x.room].filter(Boolean).join(' · ')}
+          right={<Due>{x.state === 'now' ? 'Now' : whenText(x.offset)}</Due>}
+        />
+      ))}
+    </HomeGroup>
+  );
 
   return (
-    <div className="nsd">
-      <div className="nsd-head">
-        <span className="nsd-head__avatar" aria-hidden="true">
-          {initials(user?.fullName)}
-        </span>
-        <PageHeader
-          title={`${greeting(now)}, ${firstName}`}
-          subtitle={facts}
-          unread={notes.data?.unreadCount ?? 0}
-          actions={s.workflow?.status ? <StatusBadge status={s.workflow.status} /> : null}
-        />
-      </div>
+    <div className="cd sh">
+      <StudentBand
+        name={user?.fullName}
+        unread={unread}
+        line={
+          <span>
+            <b>{term ? `${term.season} ${term.academicYear}` : 'No current term'}</b>
+            {s.studyGroup ? ` · Group ${s.studyGroup}` : ''}
+          </span>
+        }
+        points={[
+          { key: 'swap', label: swapOpen ? 'Swap deadline' : 'Swaps closed', date: swapDeadline, tone: swapOpen ? 'deadline' : 'plain' },
+          { key: 'teaching', label: 'Teaching ends', date: term?.teachingEnd, tone: 'plain' },
+          { key: 'end', label: 'Term ends', date: term?.termEnd, tone: 'plain' },
+        ]}
+      />
 
-      <div className="nsd-layout">
-        <div className="nsd-main">
-          <TermBand
-            termInfo={termInfo}
-            now={now}
-            marker={termInfo.data?.swapOpen && termInfo.data?.swapDeadline ? { date: termInfo.data.swapDeadline, label: 'Swap closes' } : null}
-          >
-            <CardState loading={schedule.loading} error={schedule.error}>
-              {schedule.data && <WeekStats schedule={schedule.data} user={user} now={now} />}
-            </CardState>
-          </TermBand>
-          <Agenda schedule={schedule} now={now} />
-        </div>
+      <Stand
+        left={{
+          label: 'This week',
+          node: schedule.data ? (
+            <>
+              <StandLine big={plural(DAYS.length - off.length, 'day')} rest={`on campus this week${off.length ? ` · ${off.map((d) => d.slice(0, 3)).join(', ')} off` : ''}`} />
+              <span className="sh-days" role="img" aria-label={off.length ? `Days off: ${off.join(', ')}` : 'No day off'}>
+                {DAYS.map((d) => (
+                  <span key={d} className={off.includes(d) ? 'is-off' : undefined}>
+                    {d.slice(0, 3)}
+                    {off.includes(d) ? ' off' : ''}
+                  </span>
+                ))}
+              </span>
+            </>
+          ) : (
+            <StandLine big="No schedule" rest="yet · it appears once you are in a study group" />
+          ),
+        }}
+        right={{
+          label: 'Credit hours',
+          node: (
+            <>
+              <StandLine big={`${hours} h`} rest={`${plural(week.courses.length, 'course')} this term`} />
+              <Bar label={week.courses.map((c) => `${c.code} ${c.credits} h`).join(', ')} parts={week.courses.map((c) => ({ key: c.id, n: c.credits || 1, tone: 'teal' }))} />
+              <Legend items={week.courses.map((c) => ({ key: c.id, label: `${c.code} · ${c.credits} h`, tone: 'teal' }))} />
+            </>
+          ),
+        }}
+      />
 
-        <Card as="aside" className="nsd-panel nsd-side" aria-label="Coming up, updates and quick actions">
-          <ComingUp termInfo={termInfo} swaps={swaps} offers={offers.data ?? 0} />
-          <LatestUpdates notes={notes} now={now} />
-          <QuickActions processed={schedule.data?.status === 'processed'} />
-        </Card>
-      </div>
+      <Attention count={swapRows.length + updateRows.length} left={left} right={right} />
     </div>
   );
 }
@@ -197,85 +298,20 @@ export function TermBand({ termInfo, now, marker, children }) {
   );
 }
 
-function WeekStats({ schedule, user, now }) {
-  const week = buildWeek(schedule);
-  const todayIdx = DAYS.indexOf(WEEKDAYS[now.getDay()]); // -1 on Friday: the whole week is behind us
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const states = week.sessions.map((x) => {
-    if (todayIdx === -1 || x.dayIndex < todayIdx) return 'done';
-    if (x.dayIndex > todayIdx) return 'later';
-    if (toMinutes(x.endTime) <= minutes) return 'done';
-    return toMinutes(x.startTime) <= minutes ? 'now' : 'later';
-  });
-  const nextIdx = states.includes('now') ? -1 : states.indexOf('later');
-  const done = states.filter((x) => x === 'done').length;
-
-  const hours = week.courses.reduce((sum, c) => sum + (c.credits || 0), 0);
-  const off = daysOff(week.sessions);
-
-  return (
-    <div className="nsd-stats">
-      <div className="nsd-stat">
-        <span className="nsd-stat__label">This week&apos;s classes</span>
-        <div className="nsd-dots">
-          {week.sessions.map((x, i) => (
-            <span key={x.key} className={`nsd-dot is-${i === nextIdx ? 'next' : states[i]}`} title={`${x.code} · ${x.day} ${x.startTime}`}>
-              {states[i] === 'done' && <Icon name="check" size={10} />}
-            </span>
-          ))}
-        </div>
-        <span className="nsd-stat__line">
-          <strong>
-            {done} of {states.length}
-          </strong>{' '}
-          done
-        </span>
-      </div>
-
-      <div className="nsd-stat">
-        <span className="nsd-stat__label">Credit hours</span>
-        <div className="nsd-hours">
-          {week.courses.map((c) => (
-            <span key={c.id} className={`nsd-hours__part tone-${c.tone}`} style={{ flexGrow: c.credits || 1 }} title={`${c.code} · ${c.name}`}>
-              {c.code.split(' ').at(-1)} · {c.credits}h
-            </span>
-          ))}
-        </div>
-        <span className="nsd-stat__line">
-          <strong>{hours} h</strong>
-          {user?.student?.completedHours != null && ` · ${user.student.completedHours} h overall`}
-        </span>
-      </div>
-
-      <div className="nsd-stat">
-        <span className="nsd-stat__label">{off.length === 1 ? 'Day off' : 'Days off'}</span>
-        <div className="nsd-days">
-          {[...DAYS, 'Friday'].map((d) => (
-            <span key={d} className={`nsd-days__day${d === 'Friday' ? ' is-weekend' : off.includes(d) ? ' is-off' : ''}`} title={d}>
-              {d.slice(0, 2)}
-            </span>
-          ))}
-        </div>
-        <span className="nsd-stat__line">
-          <strong>{off.length ? off.join(', ') : 'None'}</strong> + Friday
-        </span>
-      </div>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ Agenda: the next 3 days with classes */
 
-function agendaDays(sessions, now) {
+function agendaDays(sessions, now, count = AGENDA_DAYS) {
   const minutes = now.getHours() * 60 + now.getMinutes();
   const days = [];
-  for (let offset = 0; offset < 7 && days.length < AGENDA_DAYS; offset++) {
+  for (let offset = 0; offset < 7 && days.length < count; offset++) {
     const date = new Date(now.getTime() + offset * DAY);
     const todays = sessions.filter((x) => x.day === WEEKDAYS[date.getDay()]);
     if (!todays.length) continue; // days off and Fridays are skipped, so the agenda never shows an empty day
     const label = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }).replace(',', '');
     days.push({
       key: date.toDateString(),
+      date,
+      offset,
       title: offset === 0 ? `Today · ${label}` : offset === 1 ? `Tomorrow · ${label}` : label,
       rows: todays.map((x) => {
         let state = 'later';
@@ -365,49 +401,6 @@ export function DateTile({ date }) {
 }
 
 /** Swap deadline (reqs 34-39), end of teaching and end of term, all from the current term. */
-function ComingUp({ termInfo, swaps, offers }) {
-  const term = termInfo.data?.term;
-  const deadline = termInfo.data?.swapDeadline;
-  const open = termInfo.data?.swapOpen;
-  const left = daysLeft(deadline);
-  const myOpen = swaps.data?.items?.find((r) => r.status === 'Open');
-  const groups = (list) => list.map((g) => g.studyGroup).join(' or ');
-
-  let swapText = 'Move your whole schedule to another group with the same courses.';
-  if (myOpen) swapText = `Your request to move to ${groups(myOpen.desiredGroups)} is open.`;
-  else if (offers > 0) swapText = `${offers} ${offers === 1 ? 'student wants' : 'students want'} your group.`;
-  if (open && left != null) swapText += left <= 1 ? ' Closes today.' : ` ${left} days left.`;
-
-  return (
-    <section className="nsd-side__section">
-      <h2 className="nsd-panel__title">Coming up</h2>
-      <CardState loading={termInfo.loading} error={termInfo.error}>
-        {!term ? (
-          <p className="nsd-muted">No current term yet.</p>
-        ) : (
-          <ul className="nsd-events">
-            {deadline && (
-              <li className="nsd-event">
-                <DateTile date={deadline} />
-                <span className="nsd-event__body">
-                  <span className="nsd-event__title">{open ? 'Swap window closes' : 'Swap window closed'}</span>
-                  <span className="nsd-event__meta">{open ? swapText : 'Your group stays as it is this term.'}</span>
-                  {open && (
-                    <Link to={myOpen || offers > 0 ? '/swap-groups?tab=open' : '/swap-groups'} className="nsd-link nsd-event__link">
-                      {myOpen ? 'View my request →' : offers > 0 ? `See ${offers} open ${offers === 1 ? 'request' : 'requests'} →` : 'Ask to swap →'}
-                    </Link>
-                  )}
-                </span>
-              </li>
-            )}
-            <TermEndEvents term={term} />
-          </ul>
-        )}
-      </CardState>
-    </section>
-  );
-}
-
 /** "Last day of classes" and "End of term" rows for a Coming up list. Shared with the advising Home. */
 export function TermEndEvents({ term }) {
   return (
@@ -466,32 +459,6 @@ export function LatestUpdates({ notes, now }) {
           </ul>
         )}
       </CardState>
-    </section>
-  );
-}
-
-function QuickActions({ processed }) {
-  const items = [
-    { to: '/my-schedule', icon: 'download', label: 'Download or print my schedule' },
-    { to: '/my-schedule?calendar=open', icon: 'calendar', label: 'Sync to Google Calendar' }, // opens the sync pop-up
-  ];
-  return (
-    <section className="nsd-side__section">
-      <h2 className="nsd-panel__title">Quick actions</h2>
-      {processed ? (
-        <ul className="nsd-actions">
-          {items.map((a) => (
-            <li key={a.label}>
-              <Link to={a.to} className="nsd-action">
-                <Icon name={a.icon} size={16} />
-                <span>{a.label}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="nsd-muted">Download and calendar sync open once your schedule is assigned.</p>
-      )}
     </section>
   );
 }
