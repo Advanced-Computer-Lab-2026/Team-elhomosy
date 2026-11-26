@@ -634,13 +634,20 @@ export default function MyExtraHoursPage() {
         </div>
       )}
 
-      {/* One pop-up at a time: a document link hides the request pop-up and opens the document (req 94); closing the
-          document (Close, ×, Escape, backdrop) clears documentFor, so the request pop-up comes back. ?request= stays
-          in the URL throughout, so a reload opens the request pop-up. */}
+      {/* One pop-up at a time: a document link hides the request pop-up and opens the document (req 94). Closing the
+          document (Close, Escape, backdrop) closes both and leaves the student on Past requests, where the request
+          is; it does not step back to the request pop-up. ?request= stays in the URL while the document is open. */}
       {openRequest && !documentFor && (
         <RequestModal request={openRequest} payments={paymentsOf(openRequest)} onClose={() => setParam('request', null)} onOpenDocument={setDocumentFor} />
       )}
-      <PaymentDocumentModal recordId={documentFor} open={Boolean(documentFor)} onClose={() => setDocumentFor(null)} />
+      <PaymentDocumentModal
+        recordId={documentFor}
+        open={Boolean(documentFor)}
+        onClose={() => {
+          setDocumentFor(null);
+          setParam('request', null);
+        }}
+      />
     </>
   );
 }

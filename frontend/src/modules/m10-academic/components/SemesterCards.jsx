@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, EmptyState, Icon, useToast } from '../../../components/ui';
+import { Badge, Button, DataTable, EmptyState, Icon, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import TermPicker from './TermPicker';
 import { gradeTone, formatGpa, PROBATION_GPA } from '../recordLabels';
@@ -11,6 +11,8 @@ import { gradeTone, formatGpa, PROBATION_GPA } from '../recordLabels';
  *    per PDF). The in-progress term has no results yet, so it says "Transcript available once results are out".
  *  - body: the selected term's courses as rows (code, name, credit hours, grade). A failed / unattended course has a
  *    red edge and its note: "Must retake", "Retaken in <term> → <grade>" or "Retaking now in <term>".
+ *    The staff variant (the Transcript tab) shows them in the same DataTable as the Current tab instead, so the two
+ *    tabs look alike and a whole term fits on screen; the grade is coloured text (red when failed).
  *   sections, current, mustRetake: from useStudentRecord · transcripts: { [academicYear]: transcript response }
  *   value / onChange: the selected term id ('current' or a section id), kept in the URL by the page
  */
@@ -142,7 +144,20 @@ export default function SemesterCards({ sections, current, mustRetake, transcrip
         )}
       </div>
 
-      {term.rows.length ? (
+      {term.rows.length && staff ? (
+        // the Transcript tab: the same table as the Current tab (Code · Course · Credit hours), plus the grade
+        <DataTable
+          caption={`${term.label} transcript`}
+          rows={term.rows}
+          rowKey="id"
+          columns={[
+            { key: 'courseCode', header: 'Code', width: 120, render: (r) => <span className="ot-mono">{r.courseCode}</span> },
+            { key: 'courseName', header: 'Course', render: (r) => r.displayName ?? r.courseName },
+            { key: 'creditHours', header: 'Credit hours', align: 'right', width: 120 },
+            { key: 'grade', header: 'Grade', align: 'right', width: 110, render: (r) => <GradeText row={r} /> },
+          ]}
+        />
+      ) : term.rows.length ? (
         <ul className="m10-x-rows">
           {term.rows.map((r) => (
             <CourseRow key={r.id} row={r} note={staff ? null : noteOf(r, mustRetake)} flat={staff} />
