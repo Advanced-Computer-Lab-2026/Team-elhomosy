@@ -33,7 +33,7 @@ const staff = [
   requireActiveAdvisor,
 ];
 const router = Router();
-router.put("/:studentId/bachelor-project", ...staff, setBachelorProject);
+router.put("/:studentId/bachelor-project", protect, ...staff, setBachelorProject);
 router.get("/_ping", (_req, res) => res.json({ module: 10, ok: true }));
 
 router.use(protect); // every other Module 10 route needs a login

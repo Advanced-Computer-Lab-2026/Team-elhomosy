@@ -11,7 +11,7 @@ import '../new-offering.css';
 
 /**
  * MODULE 7, req 22: "New offering" as ONE guided pop-up, from nothing to a live offering.
- *   1 Course   the course (only courses with no offering in this term), instructors, who can take it
+ *   1 Course   the course (only courses offered in this term's season with no offering in it yet), instructors, who can take it
  *   2 Groups   one card per group type the course needs is ready to fill in; add more; problems show on their card
  *   3 Review   a "Ready to publish?" checklist and the groups in plain words, then Save as draft or Publish now
  * Moving from 2 to 3 asks the server to check everything (clashes, sessions, numbers) WITHOUT saving.
@@ -158,6 +158,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
   const toast = useToast();
   const [step, setStep] = useState(1);
   const [courses, setCourses] = useState([]);
+  const [termSeason, setTermSeason] = useState('');
   const [termName, setTermName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -188,8 +189,11 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
     fetchAvailableCourses(termId)
       .then((res) => {
         if (cancelled) return;
-        setCourses(res.items);
+        // only the courses offered in this term's season (a course with no season recorded stays listed)
+        const season = res.term?.season;
+        setCourses(season ? res.items.filter((c) => !(c.offeringSeasons ?? []).length || c.offeringSeasons.includes(season)) : res.items);
         setTermName(res.term?.name ?? '');
+        setTermSeason(season ?? '');
       })
       .catch((err) => {
         if (!cancelled) setError(errorMessage(err));
@@ -350,6 +354,9 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
               </>
             ) : (
               <>
+                {!loading && courses.length === 0 && termSeason ? (
+                  <p className="ot-muted">{`No courses are offered in ${termSeason} terms yet.`}</p>
+                ) : (
                 <CourseCombo
                   courses={courses}
                   value={courseSearch}
@@ -357,6 +364,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
                   onPick={pickCourse}
                   hint={typed ? `${matches.length} of ${courses.length} courses match` : `${courses.length} courses have no offering in ${termName || 'this term'} yet`}
                 />
+                )}
               </>
             )}
           </div>

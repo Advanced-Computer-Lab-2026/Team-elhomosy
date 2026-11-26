@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Alert, Button, ConfirmDialog, EmptyState, Icon, Tooltip, useToast } from '../../../components/ui';
+import { Link, useNavigate } from 'react-router-dom';
+import { Alert, Button, ConfirmDialog, EmptyState, Icon, Modal, Tooltip, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { addDraftCourse, createDraftSchedule, removeDraftCourse, saveDraftSchedule, saveMandatoryCourses } from '../draftScheduleApi.js';
 import { Chip, JourneyFooter, LockedNotice, MiniBar, SavedStatus, useEditGuard } from '../../m05-advisors/journey/JourneyParts';
@@ -10,7 +10,7 @@ import { fetchMandatoryCandidates } from '../../m10-academic/api';
 import { fetchExtraHoursOptions, fetchExtraHoursRequests, withdrawExtraHoursRequest } from '../../m08-templates/api';
 import { fetchRemovalRequests, reasonTypeLabel } from '../../m09-schedules/removalRequests';
 import RemovalRequestModal from './RemovalRequestModal';
-import ExtraHoursDrawer from './ExtraHoursDrawer';
+import ExtraHoursModal from './ExtraHoursModal';
 import '../choose-courses.css';
 
 // Database value -> label used by StatusBadge (its colours live in config/statusTones.js)
@@ -80,6 +80,19 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   useEffect(() => {
     loadRequests();
   }, [loadRequests]);
+  // The extra-hours numbers (draft hours, hours covered, the limit) come from the options API. They were fetched when the page loaded,
+  // so they could be older than the live draft the "doesn't fit" test reads: fetch them again whenever either dialog opens.
+  const askingEh = chipModal === 'eh' || ehOpen !== null;
+  useEffect(() => {
+    if (!askingEh || !isAdvisor) return undefined;
+    let alive = true;
+    fetchExtraHoursOptions(studentId)
+      .then((d) => alive && setEhOptions(d))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [askingEh, isAdvisor, studentId]);
   const [saveError, setSaveError] = useState('');
 
   const student = data.student;
@@ -126,6 +139,10 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
     r.courses.filter((c) => c.course && !inDraftIds.has(String(c.course._id))).map((c) => ({ req: r, id: `${r._id}-${c.course._id}`, code: c.course.code, name: c.course.name, hours: c.creditHours }))
   );
   const waitingCodes = new Set(waitingRows.map((w) => w.code));
+  // "Not published" (the course has no published offering this term): for a course in the draft, the draft's own check (the issues);
+  // for a course only waiting on extra hours, the advisor's extra-hours options list only the PUBLISHED offerings
+  const unpublishedInDraft = new Set((data.issues ?? []).filter((i) => i.type === 'unpublished' && i.courseCode).map((i) => i.courseCode));
+  const publishedOptionCodes = ehOptions?.courses ? new Set(ehOptions.courses.map((c) => c.code)) : null;
   const blockedCodes = addRows.filter((r) => !waitingCodes.has(r.code) && addReason(r.hours)).map((r) => r.code);
   // extra hours: probation / at the maximum / a request waiting / can ask (the hours block's chip, "You can add")
   const firstName = data.student?.fullName?.split(' ')[0] ?? 'The student';
@@ -313,8 +330,8 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   // The Mandatory box: every row has two actions in FIXED slots (the row never jumps).
   //  right  a solid button: "Add" (not in the draft) / "Remove" (in the draft: only takes it out, it stays mandatory)
   //  left   a quiet orange text button with a flag: "Request removal" (req 64) / "Removal requested" (pending) /
-  //         "Removal rejected" (the coordinator's note is its tooltip); the Coordinator sees it blocked (only the advisor asks)
-  // A blocked one stays focusable (aria-disabled) so its tooltip shows on hover and on focus.
+  //         "Removal rejected" (the coordinator's note is the line under it); the Coordinator sees it blocked (only the advisor asks)
+  // "Request removal" and the coordinator's blocked button keep their tooltip (hover and focus); pending / rejected show their text under the label.
   const mandatoryActions = (r) => {
     const m = r.course ?? mandatoryById.get(r.id); // the mandatory-course record (setMandatory needs it)
     const rm = removals.get(r.code);
@@ -326,37 +343,50 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         </Button>
       </Tooltip>
     );
-    if (rm?.status === 'Pending') left = quiet('Removal requested', 'Waiting for the coordinator', null);
-    else if (rm?.status === 'Rejected') left = quiet('Removal rejected', rm.coordinatorNotes || 'The coordinator rejected the removal. The course stays mandatory.', null);
+    // pending / rejected: no tooltip. The explanation is a small muted line right under the label (always visible, no hover)
+    // one compact block (no button box): the flag and the label in orange on one line, the explanation under it on one line
+    const stated = (label, sub, oneLine) => (
+      <span className="m06-cc-state">
+        <span className="m06-cc-state__label">
+          <Icon name="flag" size={14} />
+          {label}
+        </span>
+        <span className={`m06-cc-state__sub${oneLine ? ' is-oneline' : ''}`} title={oneLine ? sub : undefined}>
+          {sub}
+        </span>
+      </span>
+    );
+    if (rm?.status === 'Pending') left = stated('Removal requested', 'Waiting for the coordinator', false);
+    else if (rm?.status === 'Rejected') left = stated('Removal rejected', rm.coordinatorNotes?.trim() || 'The coordinator kept it mandatory.', true);
     else if (!isAdvisor) left = quiet('Request removal', "Only the student's advisor can request a removal", null);
     else left = quiet('Request removal', 'Ask the coordinator to excuse this course this term.', busy ? null : () => setRemoving({ code: r.code, name: r.name }));
     const right = r.inDraft ? (
-      <Tooltip text="Takes it out of the draft. It stays mandatory." align="end">
-        {action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => setMandatory(m, false) })}
-      </Tooltip>
+      action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => setMandatory(m, false) }) // no tooltip: its aria-label is enough
     ) : (
       action('add', { id: r.id, label: `Add ${r.code}`, reason: addReason(r.hours), onClick: () => setMandatory(r.course, true) })
     );
-    return { left, right };
+    return { left, right, stated: Boolean(rm && (rm.status === 'Pending' || rm.status === 'Rejected')) };
   };
   /** One course row: code · name (+ one muted line, + an optional warning line) · hours · the action. */
-  const row = (r, { node = null, left = null, reason = null, muted = false, noRemovalTag = false } = {}) => {
+  const row = (r, { node = null, left = null, wide = false, reason = null, muted = false, noRemovalTag = false, unpublished = false, hint = null } = {}) => {
     const rm = r.mandatory && !noRemovalTag ? removals.get(r.code) : null; // noRemovalTag: the "Not offered" list shows no removal status
     return (
-      <li key={r.id} className={`m06-cc-r${muted ? ' is-muted' : ''}`}>
+      <li key={r.id} className={`m06-cc-r${muted ? ' is-muted' : ''}${wide ? ' is-state' : ''}`}>
         <span className="ot-mono m06-cc-r__code">{r.code}</span>
         <span className="m06-cc-r__name">
           <strong title={r.name}>{r.name}</strong>
           <span className="m06-cc-r__sub">
             {r.mandatory ? <b>{r.tag.split(' · ')[0]}</b> : null}
-            {r.mandatory ? ` · ${r.tag.split(' · ').slice(1).join(' · ')}` : r.tag}
+            {r.mandatory ? ` · ${r.tag.split(' · ').slice(1).join(' · ')}` : r.tagNode ?? r.tag}
             {rm?.status === 'Rejected' && (
               <span className="m06-cc-rtag" title={rm.coordinatorNotes || 'The coordinator rejected the removal.'}>
                 Removal rejected
               </span>
             )}
           </span>
+          {unpublished && <span className="m06-cc-r__warn">Not published</span>}
           {reason && <span className="m06-cc-r__warn">{reason}</span>}
+          {hint && <span className="m06-cc-r__hint">{hint}</span>}
         </span>
         <span className="m06-cc-r__act2">{left}</span>
         <span className="m06-cc-r__hrs">{`${r.hours} h`}</span>
@@ -373,9 +403,9 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const otherRows = draftRows.filter((r) => !r.mandatory);
   const optionalAdd = addable.filter((r) => !r.mandatory);
   // offered mandatory courses still not in the draft (a pending removal request counts as handled)
-  // offered mandatory courses still not in the draft (a Pending removal request counts as handled): the "You can add" header says how many.
+  // offered mandatory courses still not in the draft (only an Approved removal takes it off the list; a Pending one is not decided yet): the "You can add" header says how many.
   // Display only: nothing here blocks Remove, Save draft or navigation; Mark ready's own rules are unchanged.
-  const missingRows = isDraft ? mandatoryRows.filter((r) => !r.inDraft && removals.get(r.code)?.status !== 'Pending') : [];
+  const missingRows = isDraft ? mandatoryRows.filter((r) => !r.inDraft && removals.get(r.code)?.status !== 'Approved') : []; // a Pending removal is not decided yet: it still counts
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const shownEh = ehRequests.filter((r) => r.status !== 'withdrawn');
   const ehHours = (r) => r.totalHours ?? r.courses.reduce((n, c) => n + (c.creditHours ?? 0), 0);
@@ -442,39 +472,44 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
 
   const REMOVAL_STATUS = { Pending: ['warning', 'Waiting for coordinator'], Approved: ['success', 'Approved'], Rejected: ['danger', 'Rejected'] };
   const firstNameOf = data.student?.fullName?.split(' ')[0] ?? 'this student';
-  // the hours block's two chips open the journey's ONE pop-up design (journey/Popup)
+  // the hours block's two chips open pop-ups in the journey's pop-up design (journey/Popup). The Extra-hours list is a Modal of
+  // its own so its footer can hold the link (left) and Close + "Request extra hours" (right).
+  // why the request button is off, as ONE reason: the header button's (probation / at the maximum) or the pop-up's own
+  const ehReason = isAdvisor ? ehBlocked ?? (askBlocked === 'Loading…' ? null : askBlocked) : null;
+  const ehListFooter = (
+    <>
+      <Link className="m05-pop__link m06-cc-nowrap" to={`/extra-hours-requests?search=${encodeURIComponent(sid ?? '')}`}>
+        Open in Requests ›
+      </Link>
+      <span className="m06-cc-popfoot">
+        <Button variant="secondary" onClick={() => setChipModal(null)}>
+          Close
+        </Button>
+        {isAdvisor && !ehBlocked && (
+          <Button
+            variant="primary"
+            icon="plus"
+            disabled={Boolean(askBlocked)}
+            title={askBlocked ?? undefined}
+            onClick={() => {
+              setChipModal(null); // one dialog at a time: the request form replaces this list
+              setEhOpen(blockedCodes[0]);
+            }}
+          >
+            Request extra hours
+          </Button>
+        )}
+      </span>
+    </>
+  );
   const requestsModal = (
-    <Popup
-      open={chipModal !== null}
-      onClose={() => setChipModal(null)}
-      title={chipModal === 'eh' ? 'Extra-hours requests' : 'Removal requests'}
-      subtitle={student.fullName}
-      link={{ to: `${chipModal === 'eh' ? '/extra-hours-requests' : '/removal-requests'}?search=${encodeURIComponent(sid ?? '')}`, label: 'Open in Requests ›' }}
-    >
-      {chipModal === 'eh' && isAdvisor && !ehBlocked && (
-        <div className="m06-cc-popask">
-          <span title={askBlocked ?? undefined}>
-            <Button
-              variant="primary"
-              size="sm"
-              icon="plus"
-              disabled={Boolean(askBlocked)}
-              onClick={() => {
-                setChipModal(null); // one dialog at a time: the drawer replaces this list
-                setEhOpen(blockedCodes[0]);
-              }}
-            >
-              Request extra hours
-            </Button>
-          </span>
-          {askBlocked && <span className="m06-cc-muted">{askBlocked}</span>}
-        </div>
-      )}
-      {chipModal === 'eh' &&
-        (shownEh.length === 0 ? (
-          <PopupEmpty icon="clock" title={`No extra-hours requests for ${firstNameOf}.`} text="Requests you send from this page appear here." />
-        ) : (
-          <PopupList label="Extra-hours requests">
+    <>
+      <Modal open={chipModal === 'eh'} onClose={() => setChipModal(null)} title="Extra-hours requests" description={student.fullName} width={520} className="m05-pop" footer={ehListFooter}>
+        <div className="m05-pop__body">
+          {shownEh.length === 0 ? (
+            <PopupEmpty icon="clock" title={`No extra-hours requests for ${firstNameOf}.`} text="Requests you send from this page appear here." />
+          ) : (
+            <PopupList label="Extra-hours requests">
             {shownEh.map((r) => {
               const [tone, label] = ehStatus(r);
               return (
@@ -502,8 +537,18 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
                 />
               );
             })}
-          </PopupList>
-        ))}
+            </PopupList>
+          )}
+          {ehReason && <p className="m06-cc-muted m06-cc-popreason">{`No extra hours can be requested: ${ehReason.charAt(0).toLowerCase()}${ehReason.slice(1)}`}</p>}
+        </div>
+      </Modal>
+      <Popup
+        open={chipModal === 'removal'}
+        onClose={() => setChipModal(null)}
+        title="Removal requests"
+        subtitle={student.fullName}
+        link={{ to: `/removal-requests?search=${encodeURIComponent(sid ?? '')}`, label: 'Open in Requests ›' }}
+      >
       {chipModal === 'removal' &&
         (removalList.length === 0 ? (
           <PopupEmpty icon="flag" title={`No removal requests for ${firstNameOf}.`} text="Requests you send from this page appear here." />
@@ -526,7 +571,8 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
             })}
           </PopupList>
         ))}
-    </Popup>
+      </Popup>
+    </>
   );
 
   return (
@@ -537,6 +583,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
             text={`Courses are locked because this schedule is ${STATUS_LABELS[schedule.status] ?? schedule.status}.`}
             reviewTo={links[2]}
             canReopen={schedule.status === 'processed'}
+            backToDraft={schedule.status === 'ready_for_review' ? { scheduleId: schedule._id, studentName: student?.fullName, onDone: load } : null}
           />
         )}
 
@@ -584,7 +631,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
                 {mandatoryRows.map((r) => {
                   if (!isDraft) return row(r, {});
                   const a = mandatoryActions(r);
-                  return row(r, { reason: r.inDraft ? null : addReason(r.hours), left: a.left, node: a.right, noRemovalTag: true });
+                  return row(r, { reason: r.inDraft ? null : addReason(r.hours), left: a.left, wide: a.stated, node: a.right, noRemovalTag: true });
                 })}
               </ul>
             </section>
@@ -600,19 +647,33 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
               <p className="m06-cc-box__empty">None yet. Add them from the list below.</p>
             ) : (
               <ul className="m06-cc-list">
-                {otherRows.map((r) => row(r, { node: action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => removeEntry(r.entry) }) }))}
-                {waitingRows.map((w) =>
-                  row(
-                    { id: w.id, code: w.code, name: w.name, hours: w.hours, mandatory: false, tag: `Extra hours ${w.req.reference ?? ''}`.trim() },
+                {otherRows.map((r) => row(r, { unpublished: unpublishedInDraft.has(r.code), node: action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => removeEntry(r.entry) }) }))}
+                {waitingRows.map((w) => {
+                  // by the request's status: pending = waiting for the Coordinator (can be withdrawn); approved = waiting for the student to
+                  // pay or defer it (the request can no longer be withdrawn); once settled the course is a normal row of the draft
+                  const pending = w.req.status === 'pending';
+                  const ref = (
+                    <Link className="m06-cc-r__link" to={`/extra-hours-requests?search=${encodeURIComponent(sid ?? '')}&open=${w.req._id}`}>
+                      {`Extra hours ${w.req.reference ?? ''}`.trim()}
+                    </Link>
+                  );
+                  return row(
+                    { id: w.id, code: w.code, name: w.name, hours: w.hours, mandatory: false, tag: '' },
                     {
-                      node: (
-                        <span className="m06-cc-btntag" title={w.req.status === 'pending' ? 'Waiting for the coordinator' : 'Waiting for the student to pay'}>
-                          Waiting for extra hours
-                        </span>
+                      unpublished: publishedOptionCodes ? !publishedOptionCodes.has(w.code) : false,
+                      hint: pending ? (
+                        <>
+                          {ref} · waiting for the Coordinator. Withdraw the request to remove this course.
+                        </>
+                      ) : (
+                        <>
+                          {ref} approved · waiting for {firstNameOf} to pay or defer it. The course is added once settled.
+                        </>
                       ),
+                      node: <span className="m06-cc-btntag m06-cc-wait">{pending ? 'Awaiting approval' : 'Awaiting payment'}</span>,
                     }
-                  )
-                )}
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -724,7 +785,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
           loadRequests();
         }}
       />
-      <ExtraHoursDrawer
+      <ExtraHoursModal
         open={ehOpen !== null}
         studentId={studentId}
         studentName={data.student?.fullName ?? 'the student'}

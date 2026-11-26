@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
-import { User, Term, StudentSchedule } from '../models/index.js';
+import { User, Term, StudentSchedule, SlotChangeRequest, SLOT_CHANGE_STATUSES } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { paging, studentSearch, toArray } from '../utils/query.js';
 import { MAJORS, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js';
-import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, WORKFLOW, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
+import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, WORKFLOW, draftBlockingStep, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
 import { SCHEDULE_ACTIONS } from '../models/ScheduleActivity.js';
 import { logActivity } from '../utils/activity.js';
 import { notifyScheduleReady, notifyScheduleProcessed, notifyScheduleReopened } from '../services/notificationEvents.js'; // Module 2, req 117
@@ -317,4 +317,35 @@ export const reopenSchedule = asyncHandler(async (req, res) => {
     await setWorkflow(schedule.student._id, WORKFLOW.REOPENED, session);
     await logActivity({ student: schedule.student, action: SCHEDULE_ACTIONS.REOPENED, scheduleVersion: version, performedBy: req.user, reason, session });
   }, (fresh) => notifyScheduleReopened(fresh.student._id, reason, req.user)); // Module 2, reqs 117, 120
+});
+
+// ---------------------------------------------------------------- POST /api/schedules/advising-schedules/:id/back-to-draft
+
+/**
+ * Takes a READY schedule back to a draft so the advisor / coordinator can change it (req 80 makes a Ready schedule read-only,
+ * and a pending slot-change request even blocks processing it).
+ *   ready_for_review -> draft, version + 1;
+ *   the student no longer sees it until it is marked ready again (req 80);
+ *   workflow "Draft" with the blocking step worked out from the draft (draftBlockingStep);
+ *   one "back_to_draft" entry in the activity history at the NEW version, with the reason, by the logged-in staff member.
+ *   Seats stay as they are: the groups already chosen keep their seats.
+ * Body { reason } (required, 10 to 500 characters). 400 no / short reason; 409 not ready_for_review, or a slot-change request is pending.
+ * 200 { schedule }
+ */
+export const backToDraft = asyncHandler(async (req, res) => {
+  const reason = String(req.body?.reason ?? '').trim();
+  if (reason.length < 10) throw new ApiError(400, 'Explain why this schedule goes back to a draft (at least 10 characters)');
+  if (reason.length > REASON_MAX) throw new ApiError(400, `Keep the reason under ${REASON_MAX} characters`);
+
+  await runAction(req, res, async (schedule, session) => {
+    if (schedule.status !== SCHEDULE_STATUS.READY) throw new ApiError(409, 'Only a schedule that is ready for student review can go back to a draft');
+    const pending = await SlotChangeRequest.countDocuments({ schedule: schedule._id, status: SLOT_CHANGE_STATUSES.PENDING }).session(session);
+    if (pending > 0) throw new ApiError(409, 'Decide the pending slot-change request first.');
+    const version = schedule.version + 1;
+    await moveStatus(schedule, SCHEDULE_STATUS.READY, { $set: { status: SCHEDULE_STATUS.DRAFT, version } }, session);
+    const { issues } = await validateSchedule(schedule, schedule.student, { session });
+    await setWorkflow(schedule.student._id, { status: 'Draft', blockingStep: draftBlockingStep(schedule, issues) }, session);
+    await logActivity({ student: schedule.student, action: SCHEDULE_ACTIONS.BACK_TO_DRAFT, scheduleVersion: version, performedBy: req.user, reason, session });
+  });
+  // no notification is sent: notifyScheduleReopened is worded for a PROCESSED schedule (and starts a refund check), so it does not fit
 });

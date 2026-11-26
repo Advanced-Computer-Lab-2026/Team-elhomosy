@@ -227,13 +227,21 @@ export default function PreferencesPage() {
     <>
       <PageHeader
         title="Scheduling preferences"
-        subtitle={data && !open ? `The advising deadline (${deadline}) has passed, so your preferences can no longer be changed.` : undefined}
+        subtitle={
+          data && !open ? (
+            <span className="pf-closedline">
+              <Icon name="lock" size={14} aria-hidden="true" />
+              {`Preferences closed on ${deadline}, the advising deadline.`}
+            </span>
+          ) : undefined
+        }
         actions={
-          data && (
+          data &&
+          open && (
             <div className="pf-deadline">
-              <span>{open ? 'Open until' : 'Closed on'}</span>
+              <span>Open until</span>
               <strong>{deadline}</strong>
-              {open && <em>{left === 1 ? '1 day left' : `${left} days left`}</em>}
+              <em>{left === 1 ? '1 day left' : `${left} days left`}</em>
             </div>
           )
         }
@@ -243,7 +251,7 @@ export default function PreferencesPage() {
       {!data && !loadError && <Spinner />}
 
       {data && (
-        <div className={`pf-sheet${open ? '' : ' pf-sheet--closed'}`}>
+        <div className={`pf-sheet${open ? '' : ' pf-sheet--closed'}${!open && ranked.length === 0 ? ' pf-sheet--solo' : ''}`}>
           {open && (
             <div className="pf-left">
               <section className="pf-compose" aria-labelledby="pf-compose-title">
@@ -364,7 +372,7 @@ export default function PreferencesPage() {
               <EmptyState
                 icon="sliders"
                 title={open ? 'No preferences yet' : 'No preferences submitted'}
-                description={open ? 'Add what matters most first. You can reorder anything later.' : undefined}
+                description={open ? 'Add what matters most first. You can reorder anything later.' : 'You did not submit preferences before the deadline. Your advisor can still build your schedule without them.'}
               />
             ) : (
               <ol className="pf-rail" aria-label="Preferences, most important first">
@@ -450,7 +458,7 @@ export default function PreferencesPage() {
             )}
           </section>
 
-          {!open && <WeekSketch draft={draft} />}
+          {!open && ranked.length > 0 && <WeekSketch draft={draft} />}
         </div>
       )}
     </>

@@ -26,6 +26,8 @@ const TAB_LABEL = { lecture: 'Lectures', tutorial: 'Tutorials', lab: 'Labs' };
 const groupName = (g) => `${TYPE_LABEL[g.type]} ${g.groupNumber}`;
 const students = (n) => `${n} student${n === 1 ? ' is' : 's are'}`;
 const seatsLeft = (g) => g.remainingCapacity ?? g.maxCapacity - (g.assignedCount ?? 0);
+/** Students assigned = max capacity minus the seats left (the same value the seats number comes from, so they never disagree). */
+const assignedOf = (g) => g.maxCapacity - seatsLeft(g);
 
 /** [{CS,3},{DMET,3}] becomes "CS · DMET · semester 3" (one part per semester) */
 function eligibleText(eligibleGroups = []) {
@@ -125,12 +127,12 @@ function GroupRow({ group: g, onEdit }) {
         {full ? (
           <>
             <strong className="m07-group__big m07-group__big--full">Full</strong>
-            <span className="m07-group__cap">{`${g.assignedCount} of ${g.maxCapacity} seats`}</span>
+            <span className="m07-group__cap">{`${assignedOf(g)} assigned · 0 seats left of ${g.maxCapacity}`}</span>
           </>
         ) : (
           <>
             <strong className="m07-group__big">{left}</strong>
-            <span className="m07-group__cap">{`seats left of ${g.maxCapacity}`}</span>
+            <span className="m07-group__cap">{`${assignedOf(g)} assigned · seats left of ${g.maxCapacity}`}</span>
           </>
         )}
       </span>
@@ -248,6 +250,7 @@ export default function OfferingDetail({ offeringId, onChanged, onDeleted, openA
   const { course, term, seats } = offering;
   const offeringStudents = seats?.assigned ?? 0;
   const totalLeft = offering.groups.reduce((n, g) => n + Math.max(0, seatsLeft(g)), 0);
+  const totalAssigned = offering.groups.reduce((n, g) => n + assignedOf(g), 0); // the sum of the groups' own assigned numbers
   const groupsOf = (type) => offering.groups.filter((g) => g.type === type);
   const rows = groupsOf(tab);
   const tabs = TYPES.map((t) => {
@@ -326,7 +329,7 @@ export default function OfferingDetail({ offeringId, onChanged, onDeleted, openA
           <li className="m07-fact">
             <Icon name="grid" size={15} />
             <span>
-              <strong className="m07-fact__strong">{totalLeft}</strong> of {seats.total} seats left
+              <strong className="m07-fact__strong">{totalLeft}</strong> of {seats.total} seats left · {totalAssigned} assigned
             </span>
           </li>
         </ul>

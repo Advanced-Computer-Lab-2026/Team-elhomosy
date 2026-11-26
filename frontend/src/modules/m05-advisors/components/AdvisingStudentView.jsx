@@ -39,7 +39,7 @@ import '../advising-student.css';
 const firstName = (s) => s.fullName?.split(' ')[0] ?? 'The student';
 
 /** The schedule box's text: label, the line in bold, one sentence. */
-function scheduleTextOf(student, { hasSchedule, mine }) {
+function scheduleTextOf(student, { hasSchedule, mine, canEdit = false }) {
   const step = student.workflow?.blockingStep;
   const name = firstName(student);
   // who has to act, from the VIEWER's point of view: "you" only for the student's own advisor
@@ -65,6 +65,15 @@ function scheduleTextOf(student, { hasSchedule, mine }) {
   else if (/^student /i.test(step)) explain = `${name} is checking the schedule and may ask for slot changes.`;
   else if (/^coordinator must assign an advisor/i.test(step)) explain = `No one can build ${name}'s schedule until the coordinator assigns an advisor.`;
   else if (/^coordinator /i.test(step)) explain = 'The coordinator has to do this before anyone else can continue.';
+  // The stored step "Student is reviewing the schedule" is a wait, not a blocker: say who it waits on (the saved text comes from the
+  // workflow, written by the backend; only this banner's wording is mapped here)
+  if (/^student is reviewing/i.test(step)) {
+    return {
+      label: 'Waiting on the student',
+      line: 'Waiting for the student to review the schedule',
+      explain: canEdit ? 'You can process this schedule once the student has reviewed it, or ask for changes if they request a slot change.' : explain,
+    };
+  }
   // "Advisor must choose the courses" is this viewer's next thing to do: "Next: choose the courses" (the other steps stay as they are)
   const own = /^advisor must (.+)/i.exec(step);
   if (own) return { label: 'Next step', line: `Next: ${own[1].charAt(0).toLowerCase()}${own[1].slice(1)}`, explain };
@@ -261,7 +270,7 @@ export default function AdvisingStudentView({ id }) {
     userId: user?._id,
     role: user?.role,
   });
-  const box = scheduleTextOf(student, { hasSchedule: Boolean(ds) || (wf.status && wf.status !== 'Not Started'), mine });
+  const box = scheduleTextOf(student, { hasSchedule: Boolean(ds) || (wf.status && wf.status !== 'Not Started'), mine, canEdit });
   const advisorsTurn = canEdit && (!ds || /^(advisor|coordinator) must/i.test(wf.blockingStep ?? '')) && ds?.status !== 'processed';
   let boxButton = null;
   if (!student.advisor && isCoordinator) {

@@ -3,8 +3,8 @@ import { ROLE_VALUES } from '../constants/enums.js';
 
 const { Schema } = mongoose;
 
-/** The two actions the history records (req 123). Use these, never raw strings. */
-export const SCHEDULE_ACTIONS = Object.freeze({ PROCESSED: 'processed', REOPENED: 'reopened' });
+/** The actions the history records (req 123; back_to_draft: a Ready schedule taken back to a draft). Use these, never raw strings. */
+export const SCHEDULE_ACTIONS = Object.freeze({ PROCESSED: 'processed', REOPENED: 'reopened', BACK_TO_DRAFT: 'back_to_draft' });
 export const SCHEDULE_ACTION_VALUES = Object.values(SCHEDULE_ACTIONS);
 
 /**
@@ -25,7 +25,7 @@ const scheduleActivitySchema = new Schema(
       email: { type: String, required: true },
       role: { type: String, enum: ROLE_VALUES, required: true },
     },
-    reason: { type: String, trim: true }, // required when action === 'reopened' (enforced below)
+    reason: { type: String, trim: true }, // required when action is 'reopened' or 'back_to_draft' (enforced below)
   },
   { timestamps: true }
 );
@@ -33,8 +33,8 @@ const scheduleActivitySchema = new Schema(
 scheduleActivitySchema.index({ createdAt: -1 });
 
 scheduleActivitySchema.pre('validate', function requireReopenReason(next) {
-  if (this.action === SCHEDULE_ACTIONS.REOPENED && !this.reason?.trim()) {
-    this.invalidate('reason', 'A reopening reason is required');
+  if ((this.action === SCHEDULE_ACTIONS.REOPENED || this.action === SCHEDULE_ACTIONS.BACK_TO_DRAFT) && !this.reason?.trim()) {
+    this.invalidate('reason', 'A reason is required');
   }
   next();
 });

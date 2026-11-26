@@ -1,6 +1,8 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Icon, Tooltip } from '../../../components/ui';
+import { Alert, Button, Icon, Modal, TextField, Tooltip, useToast } from '../../../components/ui';
+import { errorMessage } from '../../../api/client';
+import { REOPEN_REASON_MAX, backToDraftAdvisingSchedule } from '../../m09-schedules/advisingSchedules';
 import './journey.css';
 
 /** Pieces of the advising schedule journey (ScheduleJourney) that the step components use. */
@@ -91,10 +93,82 @@ export function StepLocked({ title, text, to, label }) {
 
 /**
  * "Courses are locked because this schedule is Ready for Student Review." in ONE row: icon + text on the left, the
- * buttons on the right ("Go to Review" + "Reopen draft" when a processed schedule may be reopened, req 82).
+ * buttons on the right ("Go to Review" + "Reopen draft" when a processed schedule may be reopened, req 82, or "Back to draft"
+ * when it is Ready: backToDraft = { scheduleId, studentName, onDone }).
  * It wraps under 600px.
  */
-export function LockedNotice({ text, reviewTo, canReopen }) {
+const BACK_TO_DRAFT_MIN = 10;
+
+/**
+ * "Back to draft" for a READY schedule (the advisor / coordinator): a small dialog asking for the reason (required, 10+
+ * characters, saved in the activity history), then the schedule is a draft again and editable. Same look as the Reopen dialog.
+ */
+export function BackToDraftDialog({ open, onClose, scheduleId, studentName, onDone }) {
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setReason('');
+      setError('');
+    }
+  }, [open]);
+  const submit = async () => {
+    if (reason.trim().length < BACK_TO_DRAFT_MIN) {
+      setError(`Write at least ${BACK_TO_DRAFT_MIN} characters.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      await backToDraftAdvisingSchedule(scheduleId, reason.trim());
+      toast('The schedule is a draft again');
+      onClose();
+      onDone?.();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      onClose={() => !busy && onClose()}
+      title="Take this schedule back to a draft?"
+      description={`It becomes a draft again and is hidden from ${studentName ?? 'the student'} until it is marked ready for student review again.`}
+      icon="pencil"
+      width={480}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="primary" icon="pencil" loading={busy} onClick={submit}>
+            Back to draft
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        label="Reason for taking it back"
+        placeholder="e.g. The student asked for a different tutorial"
+        value={reason}
+        maxLength={REOPEN_REASON_MAX}
+        onChange={(e) => {
+          setReason(e.target.value);
+          if (error) setError('');
+        }}
+        error={error}
+        hint="Required. It is saved in the activity history."
+        autoFocus
+      />
+    </Modal>
+  );
+}
+
+export function LockedNotice({ text, reviewTo, canReopen, backToDraft }) {
+  const [asking, setAsking] = useState(false);
   return (
     <div className="m05-jr-locked" role="status">
       <span className="m05-jr-locked__text">
@@ -110,7 +184,13 @@ export function LockedNotice({ text, reviewTo, canReopen }) {
             Reopen draft
           </Button>
         )}
+        {backToDraft && (
+          <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>
+            Back to draft
+          </Button>
+        )}
       </span>
+      {backToDraft && <BackToDraftDialog open={asking} onClose={() => setAsking(false)} scheduleId={backToDraft.scheduleId} studentName={backToDraft.studentName} onDone={backToDraft.onDone} />}
     </div>
   );
 }

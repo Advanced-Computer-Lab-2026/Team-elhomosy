@@ -38,6 +38,7 @@ const REMOVAL_REASONS = [
     value: "deferral_restricted_pair",
     label: "Deferral: restricted CS, Math or Physics courses in the same term",
   },
+  { value: "other", label: "Other reason" },
 ];
 
 const textareaStyle = {
@@ -95,7 +96,13 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
     setErrors([]);
   };
 
+  const otherShort = reasonType === "other" && text.trim().length < 10; // "Other reason" must be explained (at least 10 characters)
+
   const send = async () => {
+    if (otherShort) {
+      setErrors(["Explain why this course should be removed (at least 10 characters)."]);
+      return;
+    }
     setSaving(true);
     setErrors([]);
     try {
@@ -218,6 +225,7 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
               variant="primary"
               icon="check"
               loading={saving}
+              disabled={otherShort}
               onClick={send}
             >
               Send request
@@ -243,7 +251,7 @@ export default function MandatoryCandidates({ studentId, onLoaded }) {
           />
           <textarea
             style={textareaStyle}
-            aria-label="Explanation"
+            aria-label={reasonType === "other" ? "Explain the reason" : "Explanation"}
             placeholder="Explain why this course should not be mandatory…"
             value={text}
             onChange={(e) => setText(e.target.value)}
