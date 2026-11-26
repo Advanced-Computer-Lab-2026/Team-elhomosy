@@ -1,29 +1,35 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Alert, Button } from '../../components/ui';
 import api, { errorMessage } from '../../api/client';
-import {
-  AllClear, AttentionList, HomeCard, HomeColumns, HomeSkeleton, KeyDates, Pill, StatusRow, SummaryStrip, TermHeader,
-  dayMonth, daysUntil, plural, todayLong,
-} from './HomeParts';
-
-/* ------------------------------------------------------------------ data */
-
-const REQUEST_LABEL = {
-  slot_change: 'Slot-change request',
-  extra_hours: 'Extra-hours request',
-  mandatory_removal: 'Mandatory-course removal request',
-  exit_exam: 'Exit-exam request',
-  graduation_plan: 'Graduation-plan request',
-};
-const READY = ['ready_for_review', 'processed'];
+import { allPages, buildQueue, fetchAdvisingData } from '../../modules/m05-advisors/journey/queue';
+import { HomeCard, HomeSkeleton } from './HomeParts';
+import { AttentionColumns, HomeBand, SectionHead, SummaryStrip, countWords, fetchInbox, keyDatePoints, waitOf } from './AttentionHome';
 
 /**
- * Everything the Advisor Home needs, in one go (one skeleton, one retry):
- *   my advising students (with their workflow), the current term's advising schedules (an Advisor only gets their
- *   own students'), the current term's deadlines, and the next automatic deadline reminder.
- * The reminder and the schedules are optional: if one of them fails, the rest still shows.
+ * Advisor Home (AttentionHome.jsx). Only the advisor's OWN students count: buildQueue keeps them, the request lists
+ * are scoped to them by the API, and the probation list is narrowed to them here.
+ *   1. The teal band: welcome, the term, the bell, the key dates (Today -> advising deadline -> teaching ends).
+ *   2. Summary: advising progress (processed / in progress / not started) · waiting on you (need you / does not).
+ *   3. Needs your attention: one row per CATEGORY (count, what, longest wait), each a link to the page with the names.
+ *        Your turn   Choose courses, Assign groups, Review & process (the Advising scheduling queue's to-do groups)
+ *        Requests    slot changes, mandatory-course removals
+ *   4. Students at risk: on probation.
+ * A removed advisor keeps the account but loses advisor features (req 12): the API's message shows instead.
  */
+
+// The request lists an advisor sees (their own students only) and the pages that list them (as the old buttons)
+const INBOXES = [
+  { id: 'slot', title: 'Slot changes', sub: ['request to move to another group', 'requests to move to another group'], url: '/advisors/slot-change-requests', params: { status: 'pending' }, to: '/slot-change-requests?status=pending' },
+  { id: 'removals', title: 'Mandatory-course removals', sub: ['request waiting', 'requests waiting'], url: '/schedules/removal-requests', params: { status: 'Pending' }, to: '/removal-requests' },
+];
+
+// The Advising scheduling queue's to-do groups, as the rows of "Your turn"
+const TURN = [
+  { id: 'courses', title: 'Choose courses', sub: ['student waiting for their courses', 'students waiting for their courses'] },
+  { id: 'groups', title: 'Assign groups', sub: ['student waiting for their groups', 'students waiting for their groups'] },
+  { id: 'review', title: 'Review & process', sub: ['student ready to be processed', 'students ready to be processed'] },
+];
+
 async function loadHome() {
   let current = null;
   try {
@@ -31,57 +37,23 @@ async function loadHome() {
   } catch (err) {
     if (err?.response?.status !== 404) throw err;
   }
-  const [students, schedules, reminders] = await Promise.all([
-    api.get('/advisors/students', { params: { advisor: 'me', limit: 100 } }).then((r) => r.data),
+  const [advising, inbox, unread, probation] = await Promise.all([
+    fetchAdvisingData(), // the same loader as Advising scheduling: students, this term's schedules, the drafts
+    Promise.all(INBOXES.map(fetchInbox)),
     api
-      .get('/schedules/advising-schedules', { params: { limit: 100 } })
-      .then((r) => r.data)
-      .catch(() => ({ items: [] })),
-    api
-      .get('/notifications/deadline-reminders', { params: { limit: 1 } })
-      .then((r) => r.data)
-      .catch(() => null),
+      .get('/notifications/unread-count')
+      .then((r) => r.data.unreadCount ?? 0)
+      .catch(() => 0), // the bell still works without the dot
+    // every advising student on probation (the API lists all of them; narrowed to mine below). Optional.
+    allPages((page) => api.get('/notifications/probation-warnings', { params: { page, limit: 100 } }).then((r) => r.data)).catch(() => null),
   ]);
-  return {
-    current,
-    students: students.items,
-    total: students.total,
-    schedules: schedules.items,
-    nextReminder: reminders?.nextReminder ?? null,
-    openSchedules: reminders?.summary?.total ?? null, // my schedules still open before the advising deadline (req 121)
-  };
+  return { current, advising, inbox, unread, probation };
 }
 
-/** Where each student stands, and their ONE most urgent group: requests > not started > draft (ready ones need nothing). */
-function placeStudents(students, schedules) {
-  const byStudent = new Map(schedules.filter((s) => s.student).map((s) => [String(s.student._id), s]));
-  return students.map((st) => {
-    const schedule = byStudent.get(String(st._id)) ?? null;
-    const requests = st.workflow?.pendingRequestTypes ?? [];
-    let group = null;
-    if (requests.length) group = 'requests';
-    else if (!schedule || st.workflow?.status === 'Not Started') group = 'notStarted';
-    else if (schedule.status === 'draft') group = 'drafts';
-    return { st, schedule, requests, group };
-  });
-}
+const pick = (n, [one, many]) => (n === 1 ? one : many);
+const oldestFirst = (a, b) => new Date(a.student.workflow?.updatedAt ?? 8.64e15) - new Date(b.student.workflow?.updatedAt ?? 8.64e15);
 
-function requestLink(type, st) {
-  if (type === 'slot_change') return `/slot-change-requests?${new URLSearchParams({ status: 'pending', search: st.studentId })}`;
-  if (type === 'extra_hours') return '/extra-hours-requests';
-  return `/advising-students/${st._id}`;
-}
-
-/* ------------------------------------------------------------------ page */
-
-/**
- * Advisor Home, on the shared Home layout (HomeParts.jsx). One card:
- *   term header ("Advising open" until the deadline) -> summary strip (my students · schedules ready · next deadline)
- *   -> how many students still need a schedule -> "Needs attention" (one row per student, in their most urgent group)
- *   beside "Key dates" (next reminder to you, advising deadline, swap deadline).
- * A removed advisor keeps the account but loses advisor features (req 12): the API's message shows instead.
- */
-export default function AdvisorDashboard() {
+export default function AdvisorDashboard({ user }) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
 
   const load = useCallback(() => {
@@ -98,155 +70,149 @@ export default function AdvisorDashboard() {
 
   const { loading, error, data } = state;
 
-  let body;
+  if (error) {
+    return (
+      <HomeCard>
+        <Alert tone="danger" title="Could not load your Home">
+          {error}{' '}
+          <Button size="sm" variant="secondary" onClick={load}>
+            Try again
+          </Button>
+        </Alert>
+      </HomeCard>
+    );
+  }
   if (loading && !data) {
-    body = <HomeSkeleton />;
-  } else if (error) {
-    body = (
-      <Alert tone="danger" title="The Home page couldn't load">
-        {error}{' '}
-        <Button size="sm" variant="secondary" onClick={load}>
-          Try again
-        </Button>
-      </Alert>
-    );
-  } else {
-    const { current, students, schedules, nextReminder, openSchedules } = data;
-    const term = current?.term ?? null;
-    const termName = term ? term.name ?? `${term.season} ${term.academicYear}` : 'No current term';
-    const advisingDate = current?.advisingDeadline;
-    const advisingOpen = Boolean(current?.advisingOpen);
-    const advisingDays = daysUntil(advisingDate);
-
-    const placed = placeStudents(students, schedules);
-    const n = students.length;
-    const ready = placed.filter((p) => p.schedule && READY.includes(p.schedule.status)).length;
-    const drafts = placed.filter((p) => p.schedule?.status === 'draft').length;
-    const notStarted = n - ready - drafts;
-    const needSchedule = n - ready;
-
-    const rowsOf = (group) => placed.filter((p) => p.group === group);
-    const requestRows = rowsOf('requests').map(({ st, requests }) => ({
-      key: st._id,
-      lead: { avatar: st.fullName },
-      title: st.fullName,
-      sub: `${st.studentId} · ${requests.map((t) => REQUEST_LABEL[t] ?? t).join(', ')}`,
-      action: { label: 'Review', to: requestLink(requests[0], st), aria: `Review ${st.fullName}'s request` },
-    }));
-    const notStartedRows = rowsOf('notStarted').map(({ st }) => ({
-      key: st._id,
-      lead: { avatar: st.fullName },
-      title: st.fullName,
-      sub: `${st.studentId} · No draft schedule yet`,
-      action: { label: 'Start', to: `/advising-scheduling/${st._id}/courses`, aria: `Start ${st.fullName}'s draft schedule` },
-    }));
-    const draftRows = rowsOf('drafts').map(({ st, schedule }) => ({
-      key: st._id,
-      lead: { avatar: st.fullName },
-      title: st.fullName,
-      sub: `${st.studentId} · ${plural(schedule.courseCount ?? 0, 'course')} · ${schedule.creditHours ?? 0} credit hours`,
-      action: { label: 'Open', to: `/advising-scheduling/${st._id}/courses`, aria: `Open ${st.fullName}'s draft schedule` },
-    }));
-
-    const myStudentsLink = (
-      <Button variant="secondary" as={Link} to="/advising-students?advisor=me">
-        My students
-      </Button>
-    );
-
-    body = (
-      <>
-        <TermHeader
-          title={termName}
-          pill={term ? advisingOpen ? <Pill tone="accent">Advising open</Pill> : <Pill tone="neutral">Advising closed</Pill> : null}
-          line={`${todayLong()}${advisingDate ? ` · ${advisingOpen ? 'Advising until' : 'Advising closed on'} ${dayMonth(advisingDate)}` : ''}`}
-        />
-
-        <SummaryStrip
-          items={[
-            { label: 'My students', value: n, unit: n === 1 ? 'student' : 'students' },
-            {
-              label: 'Schedules ready',
-              value: ready,
-              unit: `of ${n}`,
-              bar: [
-                { value: ready, tone: 'primary' },
-                { value: drafts, tone: 'warning' },
-                { value: notStarted, tone: 'neutral' },
-              ],
-              max: n,
-              barLabel: `${ready} ready, ${drafts} drafts, ${notStarted} not started`,
-            },
-            advisingDays !== null
-              ? { label: 'Next deadline', value: advisingDays === 0 ? 'Today' : advisingDays, unit: advisingDays === 0 ? '' : advisingDays === 1 ? 'day' : 'days', note: `Advising · ${dayMonth(advisingDate)}` }
-              : { label: 'Next deadline', value: '—', note: advisingDate ? `Advising closed on ${dayMonth(advisingDate)}` : 'No advising deadline set' },
-          ]}
-        />
-
-        {n === 0 ? (
-          <StatusRow title="No students assigned to you yet" text="The coordinator assigns advising students to advisors." />
-        ) : needSchedule > 0 ? (
-          <StatusRow
-            title={needSchedule === 1 ? '1 student still needs a schedule' : `${needSchedule} students still need a schedule`}
-            pill={<Pill tone="warning">{`${ready} of ${n} ready`}</Pill>}
-            text={advisingDate ? `Finish drafts before ${dayMonth(advisingDate)} so students can review them.` : 'Finish drafts so students can review them.'}
-            action={myStudentsLink}
-          />
-        ) : (
-          <StatusRow
-            title="All your schedules are ready"
-            pill={<Pill tone="success">{`${ready} of ${n} ready`}</Pill>}
-            text="Every student has a schedule to review or already processed."
-            action={myStudentsLink}
-          />
-        )}
-
-        <HomeColumns
-          left={
-            <AttentionList
-              groups={[
-                { id: 'requests', title: 'Requests to review', hint: 'Students waiting on you', tone: 'danger', rows: requestRows },
-                { id: 'notStarted', title: 'Schedule not started', hint: 'No draft yet', tone: 'warning', rows: notStartedRows },
-                { id: 'drafts', title: 'Drafts in progress', hint: 'Not ready for review yet', tone: 'neutral', rows: draftRows },
-              ]}
-              empty={
-                n === 0 ? (
-                  <span className="home-muted">The coordinator assigns advising students to advisors.</span>
-                ) : (
-                  <AllClear text="You're all caught up" link={{ label: 'My students ›', to: '/advising-students?advisor=me' }} />
-                )
-              }
-            />
-          }
-          right={
-            <KeyDates
-              edit={null}
-              sortByDate
-              items={[
-                {
-                  label: 'Reminder from the system',
-                  date: nextReminder?.on,
-                  neutral: true, // not a deadline
-                  muted: openSchedules === 0,
-                  note:
-                    openSchedules === 0
-                      ? 'Your schedules are all ready, so no reminder will be sent.'
-                      : `If any of your schedules are still open, you'll get a reminder ${plural(nextReminder?.daysBefore ?? 0, 'day')} before the deadline.`,
-                },
-                { label: 'Advising deadline', date: advisingDate },
-                { label: 'Swap deadline', date: current?.swapDeadline },
-                { label: 'Teaching ends', date: term?.teachingEnd },
-              ]}
-            />
-          }
-        />
-      </>
+    return (
+      <HomeCard busy>
+        <HomeSkeleton />
+      </HomeCard>
     );
   }
 
+  const { current, advising, inbox, unread, probation } = data;
+  const term = current?.term ?? null;
+  const advisingDate = current?.advisingDeadline ?? term?.advisingDeadline ?? null;
+  const swapDate = current?.swapDeadline ?? term?.swapDeadline ?? null;
+
+  // ---- my students only (the queue drops everyone else's)
+  const queue = buildQueue({ ...advising, user });
+  const mine = queue.groups.flatMap((g) => g.rows).map((r) => r.student);
+  const mineIds = new Set(mine.map((s) => String(s._id)));
+  const n = mine.length;
+  const statusOf = (s) => s.workflow?.status ?? 'Not Started';
+  const processed = mine.filter((s) => statusOf(s) === 'Processed').length;
+  const notStarted = mine.filter((s) => statusOf(s) === 'Not Started').length;
+  const inProgress = Math.max(0, n - processed - notStarted);
+
+  // ---- Your turn: one row per step. The wait is the date the student's advising workflow last changed (the closest
+  // date we have for "since this step"). A pending slot change is counted under Requests, not here again.
+  const turn = TURN.map((t) => ({
+    ...t,
+    list: (queue.groups.find((g) => g.id === t.id)?.rows ?? []).filter((r) => r.meta !== 'slot-change request').sort(oldestFirst),
+  })).filter((t) => t.list.length);
+  const turnRows = turn.map((t) => ({
+    key: t.id,
+    n: t.list.length,
+    title: t.title,
+    sub: pick(t.list.length, t.sub),
+    right: waitOf(t.list.map((r) => r.student.workflow?.updatedAt)),
+    // Advising students has no "step" filter: the longest-waiting student's workspace at this step, where the
+    // queue on the left lists every student of the step
+    to: t.list[0].to,
+  }));
+
+  // ---- Requests: one row per kind, the wait from the requests' own dates
+  const requestRows = inbox
+    .filter((q) => q.n > 0)
+    .map((q) => ({
+      key: q.id,
+      n: q.n,
+      title: q.title,
+      sub: pick(q.n, q.sub),
+      right: waitOf(q.items.map((it) => it.createdAt)),
+      to: q.to,
+    }));
+
+  // ---- "need you now": the students behind either column (my students only), so the strip and the rows agree
+  const needMe = new Set(
+    [...turn.flatMap((t) => t.list.map((r) => String(r.student._id))), ...inbox.flatMap((q) => q.items.map((it) => String(it.student?._id)))].filter((id) =>
+      mineIds.has(id)
+    )
+  ).size;
+
+  // ---- Students at risk: my students on probation (the list has no advisor filter, so it is narrowed here)
+  const onProbation = probation ? probation.filter((s) => mineIds.has(String(s._id))).length : 0;
+  const riskRows = onProbation
+    ? [{ key: 'probation', n: onProbation, title: 'On probation', sub: pick(onProbation, ['student on academic probation', 'students on academic probation']), to: '/probation-warnings' }]
+    : [];
+
   return (
-    <HomeCard busy={loading} fill>
-      {body}
-    </HomeCard>
+    <div className="ah">
+      <HomeBand
+        user={user}
+        term={term ? term.name ?? `${term.season} ${term.academicYear}` : null}
+        unread={unread}
+        points={term ? keyDatePoints({ advisingDate, swapDate, teachingEnd: term.teachingEnd }) : null}
+      />
+
+      <SummaryStrip
+        stats={[
+          {
+            label: 'Advising progress',
+            value: processed,
+            words: `of ${countWords(n, 'student')} processed`,
+            bar: [
+              { key: 'done', n: processed, label: 'processed' },
+              { key: 'mid', n: inProgress, label: 'in progress' },
+              { key: 'none', n: notStarted, label: 'not started' },
+            ],
+          },
+          {
+            label: 'Waiting on you',
+            value: needMe,
+            words: `of ${countWords(n, 'student')} ${needMe === 1 ? 'needs' : 'need'} you now`,
+            bar: [
+              { key: 'done', n: needMe, label: 'need you' },
+              { key: 'none', n: Math.max(0, n - needMe), label: 'does not' },
+            ],
+          },
+        ]}
+      />
+
+      <section className="ah-attn" aria-labelledby="ah-attn-title">
+        <SectionHead id="ah-attn-title" title="Needs your attention" link={{ label: 'My students ›', to: '/advising-students?advisor=me' }} />
+        <AttentionColumns
+          columns={[
+            {
+              id: 'turn',
+              title: 'Your turn',
+              desc: 'Advising steps only you can do',
+              rows: turnRows,
+              empty: { title: 'No students waiting for you', text: 'Every student is either processed or waiting on someone else.' },
+            },
+            {
+              id: 'requests',
+              title: 'Requests',
+              desc: 'Sent by students, waiting for your answer',
+              rows: requestRows,
+              empty: { title: 'No open requests', text: 'New slot changes and removals will show up here.' },
+            },
+          ]}
+        />
+      </section>
+
+      {riskRows.length > 0 && (
+        <section className="ah-attn" aria-labelledby="ah-risk-title">
+          <SectionHead id="ah-risk-title" title="Students at risk" note="Students who may need your help early" />
+          <AttentionColumns
+            columns={[
+              { id: 'probation', rows: riskRows },
+              { id: 'risk-2', rows: [] },
+            ]}
+          />
+        </section>
+      )}
+    </div>
   );
 }
