@@ -34,6 +34,7 @@ const TYPE_ICONS = {
   [T.SCHEDULE_PROCESSED]: 'calendar',
   [T.SCHEDULE_REOPENED]: 'calendar',
   [T.EXTRA_HOURS_DECIDED]: 'clock',
+  [T.EXTRA_HOURS_COURSE_REMOVED]: 'clock',
   [T.EXTRA_HOURS_REQUESTED]: 'clock',
   [T.PAYMENT_COMPLETED]: 'wallet',
   [T.DEFERRED_CHARGE_ADDED]: 'wallet',

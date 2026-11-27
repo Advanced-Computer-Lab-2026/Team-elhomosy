@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Button, EmptyState, SearchBar, TriageLayout, timeAgo, useToast, useTriageSelection, fitPageSize, primeFirstDetail, resetTriageDetails } from '../../../components/ui';
+import { Button, EmptyState, SearchBar, TriageLayout, timeAgo, useTriageSelection, fitPageSize, primeFirstDetail, resetTriageDetails } from '../../../components/ui';
 import { useApi, useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
 import { fetchExtraHoursRequests } from '../api';
 import { DECISIONS, settlementOptionLabel } from '../extraHours';
 import ExtraHoursTriage, { loadExtraHoursDetail } from '../components/ExtraHoursTriage';
-import NewExtraHoursModal from '../components/NewExtraHoursModal';
 
 const FILTER_KEYS = ['decision', 'advisor', 'settlementOption', 'settlementStatus'];
 const isPending = (r) => r.status === 'pending';
 
 /**
  * Extra hours requests (Module 8) as a split triage view.
- * Advisor: the requests I sent, "New request" (req 83) and Withdraw on pending ones (req 96).
+ * Advisor: the requests I sent and Withdraw on pending ones (req 96). A request is CREATED only from the advising
+ * schedule builder (Choose courses), where its course is added to the draft with it (req 83); this page has no "New".
  * Coordinator: every request (req 84), search by student ID (req 85), filters by decision, Advisor, settlement option
  * and settlement status (req 86); the open request on the right has Approve / Reject with a reply (req 87).
  * Search, filters, page and the open request (?open=) live in the URL.
@@ -21,11 +21,9 @@ const isPending = (r) => r.status === 'pending';
 export default function ExtraHoursRequestsPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
-  const toast = useToast();
   // null until the list area has been measured (after the web font): the first list request then carries the final page size
   const [fitSize, setFitSize] = useState(null);
   const { search, setSearch, filters, setFilters, clearAll, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize ?? fitPageSize() });
-  const [creating, setCreating] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [params] = useSearchParams();
   const openRef = useRef(null);
@@ -71,13 +69,6 @@ export default function ExtraHoursRequestsPage() {
     <>
       <TriageLayout
         title="Extra Hours"
-        actions={
-          !isCoordinator && (
-            <Button size="sm" variant="primary" icon="plus" onClick={() => setCreating(true)}>
-              New
-            </Button>
-          )
-        }
         search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search extra hours requests by student name or ID" />}
         filters={{ defs: filterDefs, values: filters, onChange: setFilters }}
         activeFilters={Object.keys(filters).length}
@@ -99,7 +90,7 @@ export default function ExtraHoursRequestsPage() {
           <EmptyState
             icon="file"
             title={hasFilters ? 'No requests match' : 'No extra hours requests yet'}
-            description={hasFilters ? 'Try a different student name or ID, or clear a filter.' : isCoordinator ? 'Requests from advisors appear here.' : 'Use "New" to ask for extra hours.'}
+            description={hasFilters ? 'Try a different student name or ID, or clear a filter.' : isCoordinator ? 'Requests from advisors appear here.' : 'Ask for extra hours from a student\'s schedule (Advising scheduling › Choose courses): add a course beyond the allowance.'}
             action={
               hasFilters ? (
                 <Button size="sm" onClick={clearAll}>
@@ -115,16 +106,6 @@ export default function ExtraHoursRequestsPage() {
         )}
       </TriageLayout>
 
-      <NewExtraHoursModal
-        open={creating}
-        onClose={() => setCreating(false)}
-        onCreated={(r) => {
-          setCreating(false);
-          toast(`Request ${r.reference} sent to the coordinator`);
-          setReloadKey((k) => k + 1);
-          if (r?._id) triage.select(r._id);
-        }}
-      />
     </>
   );
 }

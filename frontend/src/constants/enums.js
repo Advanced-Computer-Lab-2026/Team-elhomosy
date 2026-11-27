@@ -51,6 +51,7 @@ export const NOTIFICATION_TYPES = Object.freeze({
   SCHEDULE_PROCESSED: 'schedule_processed',
   SCHEDULE_REOPENED: 'schedule_reopened',
   EXTRA_HOURS_DECIDED: 'extra_hours_decided',
+  EXTRA_HOURS_COURSE_REMOVED: 'extra_hours_course_removed', // reqs 87, 96, 102
   PAYMENT_COMPLETED: 'payment_completed',
   DEFERRED_CHARGE_ADDED: 'deferred_charge_added',
   REFUND_ISSUED: 'refund_issued',

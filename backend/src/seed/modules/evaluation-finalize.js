@@ -3,12 +3,14 @@ import { env } from '../../config/env.js';
 import { SLOT_TYPES, STUDENT_TYPES } from '../../constants/enums.js';
 import { WORKFLOW } from '../../services/m09-schedule-rules.js';
 import { sessionsOverlap } from '../../services/offeringRules.js';
-import { makeAllocator, sessionsPerWeek, CAPACITY } from './m07-offerings.js';
+import { makeAllocator, sessionsPerWeek, CAPACITY, ROOMS } from './m07-offerings.js';
 import { SWAP_STATUSES } from '../../models/SwapRequest.js';
 import { logActivity } from '../../utils/activity.js';
 import { syncAdvisingWorkflow, REVIEW_PHASE } from '../../services/advisingWorkflow.js';
 import { ExtraHoursRequest, FinancialRecord, EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES, SETTLEMENT_OPTIONS, PAYMENT_METHODS, FINANCIAL_STATUSES } from '../../models/index.js';
 import { extraHoursChecks } from '../extraHoursChecks.js';
+import { getCreditAllowance } from '../../utils/advising.js';
+import { ENTRY_STATE, requestState } from '../../services/extraHoursEntries.js';
 
 /**
  * The LAST seed step (evaluation data). It only makes the data of the other seeds consistent and complete; it never
@@ -398,13 +400,21 @@ async function reviewPhaseDemos() {
   const term = await Term.findOne({ isCurrent: true }).lean();
   const course = await Course.findOne({ code: 'DMET 706' }).lean();
   if (!term || !course) return 'no term or course';
-  const drafts = await StudentSchedule.find({ term: term._id, kind: 'advising', status: 'draft' }).lean();
+  const offering = await CourseOffering.findOne({ term: term._id, course: course._id, isPublished: true }).lean();
+  const drafts = await StudentSchedule.find({ term: term._id, kind: 'advising', status: 'draft' }).populate('entries.course', 'creditHours').lean();
   const picked = [];
+  const neededOf = new Map(); // student id -> the extra hours DMET 706 needs beyond the allowance (req 63: exactly those)
   for (const sc of drafts) {
     const u = await User.findById(sc.student).lean();
     if (!u || KEEP_AS_DRAFT.has(u.fullName) || u.student.academicStanding === 'probation') continue;
     if (!sc.entries?.length || !/mark the schedule ready/i.test(u.student.workflow?.blockingStep ?? '')) continue;
     if (await ExtraHoursRequest.exists({ student: u._id })) continue;
+    // the request follows req 83: DMET 706 goes 1 to 3 hours beyond the allowance, and its groups fit the week clash-free
+    const hours = sc.entries.reduce((n, e) => n + (e.course?.creditHours ?? 0), 0);
+    const needed = hours + (course.creditHours ?? 0) - getCreditAllowance(u.student.currentSemester, u.student.academicStanding);
+    const plan = ['review', 'pending', 'deferred', 'paid'][picked.length];
+    if (plan !== 'review' && (needed < 1 || needed > 3 || !offering || !(await pickGroups(sc, offering)))) continue;
+    neededOf.set(String(u._id), needed);
     picked.push(u);
     if (picked.length === 4) break;
   }
@@ -416,12 +426,12 @@ async function reviewPhaseDemos() {
     const plan = plans[i];
     if (plan !== 'review') {
       const price = EXTRA_HOUR_PRICES.new;
-      const hours = 1;
+      const hours = neededOf.get(String(u._id)); // exactly the hours beyond the allowance (the course joins the schedule in linkExtraHoursCourses)
       const number = String(53 + i - 1).padStart(4, '0');
       const when = daysAgo(3);
       const request = await ExtraHoursRequest.create({
         student: u._id, advisor: u.student.assignedAdvisor, term: term._id, reference: `EH-${number}`,
-        requestDetails: `${hours} extra hour for DMET 706`,
+        requestDetails: `${hours} extra ${hours === 1 ? 'hour' : 'hours'} for DMET 706`,
         courses: [{ course: course._id, creditHours: hours, kind: 'new', pricePerHour: price, subtotal: hours * price }],
         amount: hours * price,
         checks: extraHoursChecks(u, hours, { graduatingWithinYear: false }),
@@ -446,8 +456,6 @@ async function reviewPhaseDemos() {
 }
 
 async function derivedWorkflow() {
-  const demos = await reviewPhaseDemos();
-  console.log(`      review-phase demos: ${demos}`);
   const counts = {};
   for (const u of await User.find({ role: 'student', 'student.studentType': STUDENT_TYPES.ADVISING }).select('_id').lean()) {
     const status = await syncAdvisingWorkflow(u._id);
@@ -456,9 +464,208 @@ async function derivedWorkflow() {
   return Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ');
 }
 
+// ---------------------------------------------------------------- offerings repeat in the same season of the next year (req 103)
+
+const SEASON_ORDER = { Winter: 0, Spring: 1, Summer: 2 };
+const TERM_DATES = ['termStart', 'termEnd', 'teachingStart', 'teachingEnd', 'advisingDeadline', 'swapDeadline'];
+const nextAcademicYear = (y) => String(y).split('/').map((n) => Number(n) + 1).join('/'); // "2026/2027" -> "2027/2028"
+
+/**
+ * Whatever is offered in a term is offered again in the SAME season of the next academic year (Spring 2026/2027 ->
+ * Spring 2027/2028, Winter -> Winter, Summer -> Summer), when that term doesn't offer the course yet. A season missing
+ * from the coming academic year (Summer 2027/2028) is created first, dates one year after the same season now. Terms are
+ * walked oldest first from the CURRENT academic year (past terms stay history), so it carries forward year after year. Every
+ * course is copied; a session whose room is already taken at that time moves to a free room of the same kind. The copy has the same instructors, eligible groups and
+ * groups (days, times, rooms, maximum capacity), the same published status, and no students (seat counts 0), so a
+ * graduation plan (req 103) can place a course in any coming Winter, Spring or Summer it is offered in.
+ */
+async function mirrorOfferingsToNextYear() {
+  let terms = await Term.find().lean();
+  const current = terms.find((t) => t.isCurrent);
+  // the coming academic year has all three seasons: a missing one (Summer 2027/2028) is made from the same season one
+  // year earlier, every date moved one year on, so its offerings have somewhere to go
+  const made = [];
+  if (current) {
+    const comingYear = nextAcademicYear(current.academicYear);
+    for (const source of terms.filter((t) => t.academicYear === current.academicYear)) {
+      if (terms.some((t) => t.academicYear === comingYear && t.season === source.season)) continue;
+      const plusYear = (d) => {
+        const x = new Date(d);
+        x.setUTCFullYear(x.getUTCFullYear() + 1);
+        return x;
+      };
+      await Term.create({
+        academicYear: comingYear,
+        season: source.season,
+        ...Object.fromEntries(TERM_DATES.map((f) => [f, plusYear(source[f])])),
+        isCurrent: false,
+      });
+      made.push(`${source.season} ${comingYear}`);
+    }
+    if (made.length) terms = await Term.find().lean();
+  }
+  const byKey = new Map(terms.map((t) => [`${t.season}|${t.academicYear}`, t]));
+  // from the current academic year on (a past term's offerings are history, not carried forward)
+  const ordered = [...terms]
+    .filter((t) => !current || String(t.academicYear) >= String(current.academicYear))
+    .sort((a, b) => String(a.academicYear).localeCompare(String(b.academicYear)) || (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9));
+  let copied = 0;
+  let moved = 0;
+  const pairs = [];
+  for (const term of ordered) {
+    const target = byKey.get(`${term.season}|${nextAcademicYear(term.academicYear)}`);
+    if (!target) continue;
+    const [sources, existing] = await Promise.all([
+      CourseOffering.find({ term: term._id }).lean(),
+      CourseOffering.find({ term: target._id }).select('course groups').lean(),
+    ]);
+    const have = new Set(existing.map((o) => id(o.course)));
+    // the rooms already in use in the target term: every course is copied, but a session whose room is taken at that
+    // time moves to another free room of the same kind at the SAME time (no room clash, nothing skipped)
+    const busy = existing.flatMap((o) => (o.groups ?? []).flatMap((g) => g.sessions ?? []));
+    const taken = (s) => busy.some((b) => b.room === s.room && sessionsOverlap(s, b));
+    const docs = sources
+      .filter((o) => !have.has(id(o.course)))
+      .map((o) => ({
+        ...o,
+        groups: (o.groups ?? []).map((g) => ({
+          ...g,
+          sessions: (g.sessions ?? []).map(({ day, startTime, endTime, room }) => {
+            let s = { day, startTime, endTime, room };
+            if (taken(s)) {
+              const free = (ROOMS[g.type] ?? []).find((r) => !taken({ ...s, room: r }));
+              if (free) {
+                s = { ...s, room: free };
+                moved += 1;
+              }
+            }
+            busy.push(s);
+            return s;
+          }),
+        })),
+      }))
+      .map((o) => ({
+        term: target._id,
+        course: o.course,
+        instructors: [...(o.instructors ?? [])],
+        eligibleGroups: (o.eligibleGroups ?? []).map(({ major, semester }) => ({ major, semester })),
+        isPublished: Boolean(o.isPublished),
+        groups: (o.groups ?? []).map((g) => ({
+          type: g.type,
+          groupNumber: g.groupNumber,
+          maxCapacity: g.maxCapacity,
+          assignedCount: 0,
+          sessions: (g.sessions ?? []).map(({ day, startTime, endTime, room }) => ({ day, startTime, endTime, room })),
+        })),
+      }));
+    if (docs.length) {
+      await CourseOffering.insertMany(docs);
+      copied += docs.length;
+      pairs.push(`${term.season} ${term.academicYear} -> ${target.academicYear}: ${docs.length}`);
+    }
+  }
+  const termText = made.length ? `${made.join(', ')} created; ` : '';
+  return `${termText}${copied ? `${copied} copied (${pairs.join(', ')})${moved ? `, ${moved} session(s) moved to a free room` : ''}` : 'nothing to copy'}`;
+}
+
+// ---------------------------------------------------------------- extra-hours courses in the schedules (reqs 83, 87, 91, 92, 102)
+
+/**
+ * Lecture / tutorial / lab groups for `offering` that clash with nothing already chosen in `schedule` and still have a
+ * seat, as { lectureGroup, tutorialGroup, labGroup } (null when a needed type has no such group). Seats are recounted
+ * from the schedules afterwards (recountSeats), so nothing is taken here.
+ */
+async function pickGroups(schedule, offering) {
+  const FIELD = { lecture: 'lectureGroup', tutorial: 'tutorialGroup', lab: 'labGroup' };
+  const others = schedule.entries.filter((e) => id(e.offering) !== id(offering._id));
+  const offerings = await CourseOffering.find({ _id: { $in: others.map((e) => e.offering) } }).lean();
+  const byId = new Map(offerings.map((o) => [id(o._id), o]));
+  const taken = [];
+  for (const e of others) {
+    const o = byId.get(id(e.offering));
+    for (const f of Object.values(FIELD)) {
+      const g = e[f] && o?.groups.find((x) => id(x._id) === id(e[f]));
+      if (g) taken.push(...(g.sessions ?? []));
+    }
+  }
+  const chosen = {};
+  for (const type of SLOT_TYPES) {
+    const groups = offering.groups.filter((g) => g.type === type);
+    if (!groups.length) continue;
+    const g = groups.find((x) => x.assignedCount < x.maxCapacity && !(x.sessions ?? []).some((s) => taken.some((t) => sessionsOverlap(s, t))));
+    if (!g) return null;
+    chosen[FIELD[type]] = g._id;
+    taken.push(...(g.sessions ?? []));
+  }
+  return chosen;
+}
+
+/**
+ * Every extra-hours request of the current term, linked to its course in the student's advising schedule by the rules of
+ * services/extraHoursEntries.js (an entry's state is read from its request):
+ *   pending / approved awaiting the payment choice / failed  -> the course with its groups, linked (the student doesn't see it)
+ *   paid / deferred (activated)                               -> the course with its groups, linked (the student sees it)
+ *   rejected / withdrawn / refunded / cancelled               -> no LINKED course (a course in the draft for its own reasons stays)
+ * Runs before recountSeats, so the seat counts follow. Prints a warning for a schedule that ends up over its limit.
+ */
+async function linkExtraHoursCourses() {
+  const term = await Term.findOne({ isCurrent: true }).lean();
+  if (!term) return 'no current term';
+  const requests = await ExtraHoursRequest.find({ $or: [{ term: term._id }, { term: null }] }).populate('student', 'fullName').lean();
+  const counts = { linked: 0, added: 0, removed: 0, skipped: 0 };
+  const warnings = [];
+  for (const r of requests) {
+    const schedule = await StudentSchedule.findOne({ student: r.student?._id, term: term._id, kind: 'advising' });
+    if (!schedule) {
+      if (requestState(r) !== ENTRY_STATE.GONE) counts.skipped += 1;
+      continue;
+    }
+    let changed = false;
+    if (requestState(r) === ENTRY_STATE.GONE) {
+      const before = schedule.entries.length;
+      schedule.entries = schedule.entries.filter((e) => id(e.extraHoursRequest) !== id(r._id));
+      if (schedule.entries.length !== before) {
+        counts.removed += before - schedule.entries.length;
+        changed = true;
+      }
+    } else {
+      for (const c of r.courses) {
+        let entry = schedule.entries.find((e) => id(e.course) === id(c.course));
+        if (!entry) {
+          const offering = await CourseOffering.findOne({ term: term._id, course: c.course, isPublished: true }).lean();
+          if (!offering) {
+            counts.skipped += 1;
+            warnings.push(`${r.reference}: no published offering for its course`);
+            continue;
+          }
+          const groups = await pickGroups(schedule, offering);
+          if (!groups) warnings.push(`${r.reference} (${r.student?.fullName}): no clash-free group with a seat, groups left to assign`);
+          schedule.entries.push({ offering: offering._id, course: c.course, isMandatory: false, extraHoursRequest: r._id, ...(groups ?? {}) });
+          counts.added += 1;
+        } else {
+          entry.extraHoursRequest = r._id;
+          counts.linked += 1;
+        }
+        changed = true;
+      }
+    }
+    if (changed) {
+      schedule.version += 1;
+      await schedule.save();
+    }
+  }
+  if (warnings.length) console.log(`      extra hours: ${warnings.join(' · ')}`);
+  return `${counts.added} added, ${counts.linked} linked, ${counts.removed} removed, ${counts.skipped} skipped`;
+}
+
 export default async function seed(ctx) {
   const steps = [
     ['previous term', () => previousTerm(ctx)], ['expired swap', () => expiredSwap(ctx)], ['swap', completedSwap], ['withdrawn', withdrawnStatus],
+    // extra hours: the review-phase demos (EH-0053...), then every request linked to its course in the schedule (new
+    // rules), BEFORE the seats are recounted from the schedules
+    ['review-phase demos', reviewPhaseDemos], ['extra hours', linkExtraHoursCourses],
+    // every offering again in the same season of the next academic year (Spring 2026/2027 -> Spring 2027/2028, ...)
+    ['next-year offerings', mirrorOfferingsToNextYear],
     ['seats', recountSeats], ['history', activityHistory], ['reopened', reopenedStudent], ['probation', probationWarnings], ['notifications', notifications], ['workflow', derivedWorkflow],
   ];
   const out = [];

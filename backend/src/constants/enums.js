@@ -129,6 +129,7 @@ export const NOTIFICATION_TYPES = Object.freeze({
   SCHEDULE_PROCESSED: 'schedule_processed', // req 81 (M9)
   SCHEDULE_REOPENED: 'schedule_reopened', // req 82 (M9)
   EXTRA_HOURS_DECIDED: 'extra_hours_decided', // req 87 (M8)  approved or rejected
+  EXTRA_HOURS_COURSE_REMOVED: 'extra_hours_course_removed', // reqs 87, 96, 102: a course of a rejected / withdrawn / refunded / cancelled extra-hours request left the schedule (advisor; student if they could see it)
   PAYMENT_COMPLETED: 'payment_completed', // req 91 (M3)
   DEFERRED_CHARGE_ADDED: 'deferred_charge_added', // req 92 (M3)
   REFUND_ISSUED: 'refund_issued', // req 102 (M4)  refund or cancelled deferred charge

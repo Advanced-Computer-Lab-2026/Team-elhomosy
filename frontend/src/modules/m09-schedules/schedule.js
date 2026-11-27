@@ -17,5 +17,9 @@ export const toWeekSessions = (schedule) =>
         name: course.courseName,
         type: s.type,
         color: courseIdx % 5,
+        // staff responses only: a course added with extra hours and not settled yet (or revoked) says so under its name
+        ...(course.extraHours && course.extraHours.state !== 'active' && {
+          note: course.extraHours.state === 'gone' ? `Extra hours revoked · ${course.extraHours.reference ?? ''}`.trim() : `Pending extra hours · ${course.extraHours.reference ?? ''}`.trim(),
+        }),
       }))
   );

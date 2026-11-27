@@ -2,6 +2,7 @@ import { AcademicRecord, CourseOffering, MandatoryRemovalRequest, SlotChangeRequ
 import { RESULT_SEASONS, SLOT_TYPES } from '../constants/enums.js';
 import { sessionsOverlap } from './offeringRules.js';
 import { getCreditAllowance } from '../utils/advising.js';
+import { ENTRY_STATE, entryState, linkedRequests, pendingLinkedHours } from './extraHoursEntries.js';
 import { checkBachelorCourseLimits, isHumanities } from '../utils/bachelorProject.js'; // Module 10's req 60 rule
 import { BACHELOR_PROJECT } from '../controllers/m10-academic.controller.js'; // the ONE bachelor-project credit-hours value (graduation plan too)
 
@@ -55,6 +56,7 @@ export const ISSUE_TYPES = Object.freeze({
   CREDIT_HOURS: 'credit_hours',
   MISSING_MANDATORY: 'missing_mandatory',
   NO_COURSES: 'no_courses', // an empty draft: nothing to mark ready
+  EXTRA_HOURS_REVOKED: 'extra_hours_revoked', // a course whose extra hours were refunded / cancelled is still in a processed schedule (req 102)
   BACHELOR_LIMITS: 'bachelor_limits', // req 60: too many core / humanities / courses with the bachelor project
   BACHELOR_EXTRA_HOURS: 'bachelor_extra_hours', // req 60: a humanities course without an approved extra-hours request
 });
@@ -278,14 +280,28 @@ export async function validateSchedule(schedule, student, { session = null } = {
     0
   );
   creditHours += bachelor.projectHours; // req 60: the project counts with its credit hours (Module 10's constant)
-  const limit = allowance + extra;
+  // A course added with its extra-hours request (services/extraHoursEntries.js) is covered by that request while it is
+  // pending (waiting for the Coordinator, awaiting the payment choice, or its payment failed): the draft can be marked
+  // Ready with it (req 80, its groups are assigned), and processBlockers stops processing until it is settled (req 81).
+  // (bachelor humanities hours are left out here too: they don't count in creditHours)
+  const linked = await linkedRequests(schedule.entries, { session });
+  const pendingExtra = pendingLinkedHours(schedule.entries, linked, bachelor.humanitiesIds);
+  const limit = allowance + extra + pendingExtra;
   if (creditHours > limit) {
     add(
       ISSUE_TYPES.CREDIT_HOURS,
-      extra > 0
-        ? `${creditHours} credit hours; the limit is ${limit} (${allowance} allowance + ${extra} extra)`
+      extra + pendingExtra > 0
+        ? `${creditHours} credit hours; the limit is ${limit} (${allowance} allowance + ${extra + pendingExtra} extra)`
         : `${creditHours} credit hours, over the allowance of ${allowance} for this student`,
     );
+  }
+  // A processed schedule keeps the course of a refunded / cancelled request until it is reopened with a reason (req 82)
+  for (const entry of schedule.entries) {
+    if (entryState(entry, linked) !== ENTRY_STATE.GONE) continue;
+    const offering = offerings.get(String(entry.offering?._id ?? entry.offering));
+    const code = offering?.course?.code ?? 'A course';
+    const r = linked.get(String(entry.extraHoursRequest?._id ?? entry.extraHoursRequest));
+    add(ISSUE_TYPES.EXTRA_HOURS_REVOKED, `${code}: its extra hours (${r?.reference ?? 'the request'}) were revoked. Reopen the schedule and remove it`, code);
   }
 
   // Req 60: with the bachelor project, at most 2 core + 2 humanities (4 courses), and every humanities course is extra hours:
@@ -331,8 +347,8 @@ export async function validateSchedule(schedule, student, { session = null } = {
 
   return {
     issues,
-    notes: ['Only paid or deferred (activated) extra hours count toward the limit; extra hours still awaiting payment do not.'],
-    totals: { creditHours, allowance, extra, limit, ...(bachelor.active && { bachelor: { season: schedule.bachelorProject.season, projectHours: bachelor.projectHours, humanitiesHours: bachelor.humanitiesHours } }) },
+    notes: ['Paid or deferred extra hours count toward the limit; a course added with a pending extra-hours request is covered by it until it is settled (processing waits for that).'],
+    totals: { creditHours, allowance, extra, pendingExtra, limit, ...(bachelor.active && { bachelor: { season: schedule.bachelorProject.season, projectHours: bachelor.projectHours, humanitiesHours: bachelor.humanitiesHours } }) },
     offerings,
   };
 }
@@ -343,8 +359,9 @@ export async function validateSchedule(schedule, student, { session = null } = {
  * [{ type: 'slot_change' | 'extra_hours', message }]: reasons the schedule can't be processed yet, besides
  * validation issues.
  *  - any slot-change request of this schedule is still pending
- *  - the student has an extra-hours request for this term that is pending, or approved but not settled yet (still
- *    awaiting the payment choice). A deferred, refunded or cancelled one no longer blocks, nor one from another term.
+ *  - the student has an extra-hours request for this term that is pending, or approved but not settled yet (awaiting
+ *    the payment choice, or its payment FAILED). A paid, deferred, refunded or cancelled one no longer blocks, nor one
+ *    from another term. Message: "Waiting for the student to settle extra hours (EH-0053)".
  */
 export async function processBlockers(schedule, { session = null } = {}) {
   const studentId = schedule.student?._id ?? schedule.student;
@@ -356,7 +373,8 @@ export async function processBlockers(schedule, { session = null } = {}) {
         ...(schedule.term && { $and: [{ $or: [{ term: schedule.term._id ?? schedule.term }, { term: null }] }] }),
         $or: [
           { status: 'pending' },
-          { status: 'approved', settlementStatus: { $in: [SETTLEMENT_STATUSES.AWAITING_CHOICE, null] } },
+          // approved but not settled: awaiting the payment choice, or the payment failed (req 81)
+          { status: 'approved', settlementStatus: { $in: [SETTLEMENT_STATUSES.AWAITING_CHOICE, SETTLEMENT_STATUSES.FAILED, null] } },
         ],
       },
       'reference status'
@@ -372,10 +390,11 @@ export async function processBlockers(schedule, { session = null } = {}) {
     });
   }
   for (const r of extraHours) {
-    const what = r.reference ? `Extra-hours request ${r.reference}` : 'An extra-hours request';
+    const ref = r.reference ? ` (${r.reference})` : '';
     blockers.push({
       type: 'extra_hours',
-      message: r.status === 'pending' ? `${what} is waiting for approval` : `${what} is approved but not paid yet`,
+      reference: r.reference ?? null,
+      message: r.status === 'pending' ? `Waiting for the Coordinator to approve extra hours${ref}` : `Waiting for the student to settle extra hours${ref}`,
     });
   }
   return blockers;

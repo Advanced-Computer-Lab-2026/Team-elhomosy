@@ -375,14 +375,13 @@ export default function AdvisingStudentView({ id }) {
         className="m05-sd-head"
         title={student.fullName}
         subtitle={
+          <div className="m05-sd-subrow">
           <span className="m05-sd-status">
             {wf.status && <StatusBadge status={wf.status} />}
             {onProbation && <span className="m05-sd-pill">On probation</span>}
             {wf.updatedAt && <span className="m05-sd-muted">{`Updated ${formatDate(wf.updatedAt)}`}</span>}
           </span>
-        }
-        actions={
-          <>
+            <span className="m05-sd-btns">
             {isCoordinator && student.advisor && (
               <Button icon="swap" onClick={() => setAssigning(true)}>
                 Reassign advisor
@@ -405,7 +404,8 @@ export default function AdvisingStudentView({ id }) {
             )}
               </>
             )}
-          </>
+            </span>
+          </div>
         }
       />
 

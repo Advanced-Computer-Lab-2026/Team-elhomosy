@@ -36,6 +36,10 @@ export function weekSessions(entries = []) {
           type: slot.type,
           color: courseIdx % 5,
           tag: `${TYPE_SHORT[slot.type]} ${slot.group.groupNumber}`,
+          // staff: a course added with extra hours says so under its name (the student doesn't see it until it is settled)
+          ...(e.extraHours && e.extraHours.state !== 'active' && {
+            note: e.extraHours.state === 'gone' ? `Extra hours revoked · ${e.extraHours.reference ?? ''}`.trim() : `Pending extra hours · ${e.extraHours.reference ?? ''}`.trim(),
+          }),
         }))
       )
   );

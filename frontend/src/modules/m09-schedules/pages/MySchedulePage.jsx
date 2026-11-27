@@ -399,6 +399,14 @@ export default function MySchedulePage() {
                 : null
             }
           />
+          {/* reqs 87, 91, 92: an approved extra-hours course stays hidden until the student pays or defers it (the server
+              leaves it out of the grid, the courses, the total, Print / PDF); one muted line says where to settle it */}
+          {schedule.unsettledExtraHours > 0 && (
+            <p className="m09-ehnote">
+              {schedule.unsettledExtraHours === 1 ? '1 extra-hours course' : `${schedule.unsettledExtraHours} extra-hours courses`} will appear here after you
+              settle {schedule.unsettledExtraHours === 1 ? 'it' : 'them'} in <Link to="/my-extra-hours">Extra hours</Link>
+            </p>
+          )}
           {isAdvising && <RequestChangeNote slotData={slotData} />}
         </div>
       </Card>

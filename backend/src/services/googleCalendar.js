@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { CalendarConnection, StudentSchedule, Term } from '../models/index.js';
+import { studentEntries } from './extraHoursEntries.js';
 import { ApiError } from '../utils/ApiError.js';
 import { STUDENT_TYPES } from '../constants/enums.js';
 import { buildCalendarEvents } from './scheduleEvents.js';
@@ -221,9 +222,17 @@ export async function findProcessedSchedule(student) {
   const term = await Term.findOne({ isCurrent: true });
   if (!term) return null;
   const kind = student.student?.studentType === STUDENT_TYPES.ADVISING ? 'advising' : 'standard';
-  return StudentSchedule.findOne({ student: student._id, term: term._id, kind, status: 'processed' })
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id, kind, status: 'processed' })
     .populate('term')
     .populate({ path: 'entries.offering', populate: { path: 'course' } });
+  if (!schedule) return null;
+  // Only the courses the student may see (services/extraHoursEntries.js): an extra-hours course whose hours were refunded
+  // or cancelled after processing is not synced. A plain copy; it is never saved.
+  const { entries } = await studentEntries(schedule);
+  const keep = new Set(entries.map((e) => String(e.course?._id ?? e.course)));
+  const copy = schedule.toObject();
+  copy.entries = copy.entries.filter((e) => keep.has(String(e.course?._id ?? e.course)));
+  return copy;
 }
 
 /**

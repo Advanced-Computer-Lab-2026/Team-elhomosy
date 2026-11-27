@@ -4,6 +4,7 @@ import { errorMessage } from '../../../api/client';
 import { fetchCourseGroups, setCourseGroups } from '../api';
 import { TYPE_LABEL, shortDay } from '../groupText';
 import { overlaps } from '../../m08-templates/schedule'; // the same overlap rule as the server: same day, times intersect
+import ExtraHoursTag from '../../m09-schedules/components/ExtraHoursTag';
 
 const TYPES = ['lecture', 'tutorial', 'lab'];
 const FIELD = { lecture: 'lectureGroup', tutorial: 'tutorialGroup', lab: 'labGroup' };
@@ -337,6 +338,8 @@ export default function CourseGroupsRow({ scheduleId, entry, entries = [], open,
               {st.ok && <Icon name="check" size={12} />}
               {`${st.text} · ${course.creditHours ?? 0} credit hours`}
             </span>
+            {/* a course added with its extra-hours request: assign its groups like any other (they hold seats) */}
+            <ExtraHoursTag extraHours={entry.extraHours} />
           </span>
         </button>
       </div>

@@ -20,6 +20,7 @@ import { DRAFT_STEPS, draftBlockingStep, mandatoryCandidates, validateSchedule, 
 import mongoose from 'mongoose';
 import { releaseSlot } from '../services/seats.js'; // Module 7's shared seat helper
 import { checkBachelorCourseLimits } from '../utils/bachelorProject.js'; // Module 10's req 60 rule
+import { ENTRY_STATE, linkedRequests, pendingLinkedHours, requestState, staffEntryInfo } from '../services/extraHoursEntries.js'; // courses added with extra hours
 import { bachelorEligibilityOf } from './m10-academic.controller.js'; // req 60: is the student eligible for the project
 
 const TERM_FIELDS = [
@@ -397,9 +398,11 @@ async function creditSummary(student, term, entries, schedule = null) {
   const counting = bachelorCounting(schedule, entries.map((e) => e.course));
   const { extra, awaitingExtra } = await loadExtraHours(student._id, term, counting.humanitiesIds);
   const usedHours = sumHours(entries.filter((e) => !counting.humanitiesIds.includes(String(e.course?._id ?? e.course)))) + counting.projectHours;
-  const limit = allowance + extra;
+  // a course added with its extra-hours request is covered by that request while it is pending (same rule as Module 9)
+  const pendingExtra = pendingLinkedHours(entries, await linkedRequests(entries), counting.humanitiesIds);
+  const limit = allowance + extra + pendingExtra;
   return {
-    allowance, extra, awaitingExtra, limit, usedHours, remaining: limit - usedHours,
+    allowance, extra, awaitingExtra, pendingExtra, limit, usedHours, remaining: limit - usedHours,
     bachelor: counting.active ? { season: schedule.bachelorProject.season, projectHours: counting.projectHours, humanitiesHours: counting.humanitiesHours } : null,
   };
 }
@@ -412,48 +415,6 @@ async function assertBachelorLimits(schedule, courseIds) {
   const courses = await Course.find({ _id: { $in: courseIds } }, 'code courseType').lean();
   const problems = checkBachelorCourseLimits(courses);
   if (problems.length) throw new ApiError(422, problems.join(' '));
-}
-
-/**
- * Reqs 91-92: settling an extra-hours request (paying or deferring it) activates the approved hours AND its courses. So when a DRAFT is
- * loaded or saved, the courses of this student's ACTIVATED requests of this term (status approved / paid, not cancelled or refunded)
- * that are not in the draft yet are added to it: same shape as a course added by hand, one per course (never twice: the update is
- * conditional on the course not being in the entries). Requests still awaiting payment are not touched, nor is a Ready / Processed
- * schedule, nor how the hours are counted. Returns { changed, refs } where refs maps a course code to its request reference.
- */
-async function addSettledExtraHoursCourses(student, term, schedule) {
-  const refs = {};
-  if (!schedule) return { changed: false, refs };
-  const requests = await ExtraHoursRequest.find({
-    student: student._id,
-    term: term._id,
-    status: { $in: ['approved', 'paid'] },
-    activatedAt: { $ne: null },
-    settlementStatus: { $nin: [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED] },
-  })
-    .populate('courses.course', 'code')
-    .select('reference courses')
-    .lean();
-  const wanted = requests.flatMap((r) => (r.courses ?? []).filter((c) => c.course).map((c) => ({ course: c.course, reference: r.reference })));
-  wanted.forEach((w) => {
-    refs[w.course.code] = w.reference;
-  });
-  if (schedule.status !== 'draft' || wanted.length === 0) return { changed: false, refs };
-
-  const have = new Set(schedule.entries.map((e) => String(e.course?._id ?? e.course)));
-  let changed = false;
-  for (const w of wanted) {
-    if (have.has(String(w.course._id))) continue;
-    have.add(String(w.course._id));
-    const offering = await CourseOffering.findOne({ term: term._id, course: w.course._id, isPublished: true }).select('_id').lean();
-    if (!offering) continue; // nothing to put in the draft until the course has a published offering
-    const updated = await StudentSchedule.updateOne(
-      { _id: schedule._id, status: 'draft', 'entries.course': { $ne: w.course._id } }, // conditional: a second load can't add it again
-      { $push: { entries: { offering: offering._id, course: w.course._id, isMandatory: false } }, $inc: { version: 1 } }
-    );
-    if (updated.modifiedCount === 1) changed = true;
-  }
-  return { changed, refs };
 }
 
 // The student's workflow while the draft is being built (derived from actions, never picked in a form)
@@ -476,11 +437,19 @@ async function bachelorOf(student, schedule) {
 export const getDraftSchedule = asyncHandler(async (req, res) => {
   const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.query.termId, req.user);
 
-  let schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
     .populate('entries.course', 'code name creditHours courseType');
-  // settled extra-hours courses join a draft by themselves (reqs 91-92); the schedule is read again when something was added
-  const { changed, refs: extraHoursRefs } = await addSettledExtraHoursCourses(student, term, schedule);
-  if (changed) schedule = await StudentSchedule.findOne({ student: student._id, term: term._id }).populate('entries.course', 'code name creditHours courseType');
+  // Courses added with an extra-hours request: course code -> { reference, status, settlementStatus, state } (staff see
+  // "Pending extra hours · EH-0056 · <status>"); extraHoursRefs keeps the old code -> reference map the page already reads
+  const linked = await linkedRequests(schedule?.entries ?? []);
+  const extraHoursStatus = {};
+  const extraHoursRefs = {};
+  for (const e of schedule?.entries ?? []) {
+    const info = staffEntryInfo(e, linked);
+    if (!info || !e.course?.code) continue;
+    extraHoursStatus[e.course.code] = info;
+    if (info.reference) extraHoursRefs[e.course.code] = info.reference;
+  }
 
   const mandatoryCourses = await loadMandatoryCourses(student._id, term._id);
   const selected = new Set(
@@ -500,6 +469,7 @@ export const getDraftSchedule = asyncHandler(async (req, res) => {
     eligibleCourses, // req 70
     issues, // req 74: what is still missing (Module 9's req 79 checks)
     extraHoursCourses: extraHoursRefs, // course code -> the extra-hours request that covers it (e.g. "CSEN 703": "EH-0031")
+    extraHoursStatus, // course code -> { reference, status, settlementStatus, state: active | pending | gone }
     bachelor: await bachelorOf(student, schedule), // req 60: { eligible, reasons, season }: the Choose courses step needs no other call
     credit: await creditSummary(student, term, schedule?.entries ?? [], schedule), // req 73
   });
@@ -532,10 +502,9 @@ export const createDraftSchedule = asyncHandler(async (req, res) => {
 // it lists what is still missing (Module 9's req 79 checks) and records it on the student's workflow.
 export const saveDraft = asyncHandler(async (req, res) => {
   const { student, term } = await loadDraftContext(req.params.studentId, req.body?.termId, req.user);
-  let schedule = await StudentSchedule.findOne({ student: student._id, term: term._id });
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id });
   if (!schedule) throw new ApiError(404, 'Create the draft schedule first');
   if (schedule.status !== 'draft') throw new ApiError(400, 'Only a draft schedule can be saved as a draft');
-  if ((await addSettledExtraHoursCourses(student, term, schedule)).changed) schedule = await StudentSchedule.findOne({ student: student._id, term: term._id });
 
   const { issues } = await validateSchedule(schedule, student);
 
@@ -601,6 +570,7 @@ export const setMandatoryCourses = asyncHandler(async (req, res) => {
     tutorialGroup: e.tutorialGroup,
     labGroup: e.labGroup,
     isMandatory,
+    extraHoursRequest: e.extraHoursRequest ?? null, // a course added with an extra-hours request keeps its link
   });
   const entries = [
     ...chosen.map((c) => {
@@ -692,6 +662,15 @@ export const removeDraftCourse = asyncHandler(async (req, res) => {
       if (!entry) throw new ApiError(404, 'This course is not in the draft');
       if (entry.isMandatory) {
         throw new ApiError(400, `${entry.course.code} is mandatory: untick it under Mandatory courses`);
+      }
+      if (entry.extraHoursRequest) {
+        const linkedReq = (await linkedRequests([entry], { session })).get(String(entry.extraHoursRequest));
+        if (requestState(linkedReq) !== ENTRY_STATE.GONE) {
+          throw new ApiError(
+            409,
+            `${entry.course.code} was added with extra-hours request ${linkedReq?.reference ?? ''}. ${linkedReq?.status === 'pending' ? 'Withdraw the request in Extra hours to remove it' : 'It can only leave the schedule through a cancellation or refund (Financial records)'}`
+          );
+        }
       }
 
       // Give back every seat the course holds (Module 7's atomic helper)

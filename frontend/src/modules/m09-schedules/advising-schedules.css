@@ -268,3 +268,7 @@
   background: var(--primary);
   border-color: var(--primary);
 }
+
+/* Review: the courses added with extra hours, one per line ("CSEN 704  Pending extra hours · EH-0056 · Awaiting payment") */
+.m09-sd-ehlist { display: flex; flex-direction: column; gap: 2px; margin: 0 0 var(--space-2); }
+.m09-sd-ehlist strong { font-weight: 600; color: var(--text); margin-right: 4px; }
