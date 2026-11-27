@@ -1,0 +1,400 @@
+{
+  "info": {
+    "_postman_id": "f5a94323-9fd1-4504-9f14-c4be85e6299d",
+    "name": "Team el-Homosy: University Schedule Management API",
+    "description": "API tests for the GUC University Schedule Management System. Start the API on a seeded database (npm run seed, npm run dev), then run this collection IN ORDER with the Collection Runner: request 4 logs in and Postman keeps the session cookie for requests 5-8; request 9 logs out.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"API reports ok\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.ok).to.eql(true);",
+              "  pm.expect(body.time).to.be.a(\"string\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Login with a wrong password is refused",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Message says the password is incorrect\", () => {",
+              "  pm.expect(pm.response.json().message).to.eql(\"Incorrect password\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"not-the-password\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "3. Login with a deactivated account is refused",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"Message says the account is deactivated\", () => {",
+              "  pm.expect(pm.response.json().message).to.eql(\"This account is deactivated\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{deactivatedEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "4. Login as the Coordinator",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Returns the coordinator\", () => {",
+              "  pm.expect(body.user.role).to.eql(\"coordinator\");",
+              "  pm.expect(body.user.email).to.eql(pm.collectionVariables.get(\"coordinatorEmail\"));",
+              "});",
+              "pm.test(\"Never returns the password\", () => pm.expect(body.user).to.not.have.property(\"password\"));",
+              "pm.test(\"Sets the session cookie\", () => pm.expect(pm.cookies.has(\"token\")).to.be.true);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "5. Current user",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Signed in as the coordinator\", () => {",
+              "  pm.expect(pm.response.json().user.role).to.eql(\"coordinator\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "me"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Student directory is paged",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"List shape { items, total, page, limit }\", () => {",
+              "  pm.expect(body.items).to.be.an(\"array\");",
+              "  pm.expect(body.total).to.be.a(\"number\");",
+              "  pm.expect(Number(body.page)).to.eql(1);",
+              "  pm.expect(Number(body.limit)).to.eql(5);",
+              "});",
+              "pm.test(\"At most 5 students on the page\", () => pm.expect(body.items.length).to.be.at.most(5));",
+              "pm.test(\"Every item is a student (GUC student email and ID)\", () => body.items.forEach((s) => { pm.expect(s.email).to.match(/@student\\.guc\\.edu\\.eg$/); pm.expect(s.studentId).to.be.a(\"string\"); }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?page=1&limit=5",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "limit",
+              "value": "5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. Offerings are administrator-only",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Coordinator gets 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"Clear error message\", () => {",
+              "  pm.expect(pm.response.json().message).to.eql(\"You are not allowed to do this\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/offerings",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "offerings"
+          ]
+        }
+      }
+    },
+    {
+      "name": "8. Current term",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Returns the term marked as current\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.term).to.be.an(\"object\");",
+              "  pm.expect(body.term.isCurrent).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/catalogue/terms/current",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "catalogue",
+            "terms",
+            "current"
+          ]
+        }
+      }
+    },
+    {
+      "name": "9. Logout",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Confirms the logout\", () => {",
+              "  pm.expect(pm.response.json().message).to.eql(\"Logged out successfully\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/logout",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "logout"
+          ]
+        }
+      }
+    },
+    {
+      "name": "10. Current user after logout is refused",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Asks to log in\", () => pm.expect(pm.response.json().message).to.eql(\"Please log in\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "me"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "coordinatorEmail",
+      "value": "coordinator@guc.edu.eg"
+    },
+    {
+      "key": "deactivatedEmail",
+      "value": "tarek.nabil@guc.edu.eg"
+    },
+    {
+      "key": "password",
+      "value": "Password123!"
+    }
+  ]
+}
