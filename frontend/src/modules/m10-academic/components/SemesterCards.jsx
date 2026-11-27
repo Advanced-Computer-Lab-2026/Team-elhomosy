@@ -145,18 +145,21 @@ export default function SemesterCards({ sections, current, mustRetake, transcrip
       </div>
 
       {term.rows.length && staff ? (
-        // the Transcript tab: the same table as the Current tab (Code · Course · Credit hours), plus the grade
-        <DataTable
-          caption={`${term.label} transcript`}
-          rows={term.rows}
-          rowKey="id"
-          columns={[
-            { key: 'courseCode', header: 'Code', width: 120, render: (r) => <span className="ot-mono">{r.courseCode}</span> },
-            { key: 'courseName', header: 'Course', render: (r) => r.displayName ?? r.courseName },
-            { key: 'creditHours', header: 'Credit hours', align: 'right', width: 120 },
-            { key: 'grade', header: 'Grade', align: 'right', width: 110, render: (r) => <GradeText row={r} /> },
-          ]}
-        />
+        // the Transcript tab: the same table as the Current tab (Code · Course · Credit hours), plus the grade; the whole
+        // term on one page, in compact rows (m10-s-trans) so it fits the screen
+        <div className="m10-s-trans">
+          <DataTable
+            caption={`${term.label} transcript`}
+            rows={term.rows}
+            rowKey="id"
+            columns={[
+              { key: 'courseCode', header: 'Code', width: 120, render: (r) => <span className="ot-mono">{r.courseCode}</span> },
+              { key: 'courseName', header: 'Course', render: (r) => r.displayName ?? r.courseName },
+              { key: 'creditHours', header: 'Credit hours', align: 'right', width: 120 },
+              { key: 'grade', header: 'Grade', align: 'right', width: 110, render: (r) => <GradeText row={r} /> },
+            ]}
+          />
+        </div>
       ) : term.rows.length ? (
         <ul className="m10-x-rows">
           {term.rows.map((r) => (
@@ -167,14 +170,17 @@ export default function SemesterCards({ sections, current, mustRetake, transcrip
         <EmptyState icon="book" title="No courses in this term" />
       )}
       {staff && !isCurrent && term.rows.length > 0 && (
+        // under the table: the term's totals, on the right
         <div className="m10-s-total">
-          <span>
-            <small>Total</small>
-            <b>{term.creditHours} h</b>
-          </span>
-          <span>
-            <small>GPA</small>
-            <b className={term.gpa >= PROBATION_GPA ? 'm10-x-warn' : ''}>{formatGpa(term.gpa)}</b>
+          <span className="m10-s-total__nums">
+            <span>
+              <small>Total</small>
+              <b>{term.creditHours} h</b>
+            </span>
+            <span>
+              <small>GPA</small>
+              <b className={term.gpa >= PROBATION_GPA ? 'is-probation' : ''}>{formatGpa(term.gpa)}</b>
+            </span>
           </span>
         </div>
       )}

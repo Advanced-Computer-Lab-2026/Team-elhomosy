@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Alert, Spinner, EmptyState, DataTable } from "../../../components/ui";
+import { Alert, Spinner, EmptyState, DataTable, Tabs } from "../../../components/ui";
 import useStudentRecord from "../useStudentRecord";
 import SemesterCards from "./SemesterCards";
 import RemainingCourses from "./RemainingCourses";
@@ -15,7 +15,7 @@ import MandatoryCandidates from "./MandatoryCandidates";
  * onLoaded (optional, should be stable, e.g. a useState setter) receives the loaded history, then the whole record
  * from useStudentRecord ({ history, transcripts, sections, current, … }) as a second argument.
  * Without `staff` (the student's own page, studentId="me") the tabs are Transcript, Current, Remaining.
- * remainingPageSize (optional): rows per page on the Remaining tab (RemainingCourses' default, 9, when left out).
+ * remainingPageSize (optional): a fixed page size for the Remaining tab; by default as many rows as fit the screen.
  * The open tab is kept in the URL (?tab=transcript|current|remaining|mandatory) and the selected term in ?selected=.
  */
 
@@ -79,24 +79,10 @@ export default function AcademicHistoryView({ studentId, staff = false, onLoaded
 
   return (
     <div className="m10-s-view">
-      <div className="m10-x-tabs m10-s-tabs" role="tablist" aria-label="Academic history sections">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`m10-s-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`m10-s-panel-${t.id}`}
-            className="m10-x-tabs__tab"
-            onClick={() => setParam("tab", t.id, "transcript")}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* the shared underlined tabs, exactly as on My wallet (components/ui Tabs) */}
+      <Tabs label="Academic history sections" tabs={tabs} value={tab} onChange={(id) => setParam("tab", id, "transcript")} />
 
-      <div className="m10-s-body" role="tabpanel" id={`m10-s-panel-${tab}`} aria-labelledby={`m10-s-tab-${tab}`}>
+      <div className="m10-s-body" role="tabpanel" aria-label={tabs.find((t) => t.id === tab)?.label}>
         {tab === "transcript" && (
           <SemesterCards
             variant="staff"

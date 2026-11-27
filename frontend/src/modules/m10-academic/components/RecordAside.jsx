@@ -76,15 +76,17 @@ export default function RecordStrip({ student, standing, sections, current }) {
   const terms = [...points.map((p) => ({ ...p, value: formatGpa(p.gpa) })), ...(cur ? [{ ...cur, value: 'in progress' }] : [])];
   const shown = visibleLabels(terms.map((t) => [...t.short.split(' '), t.value]));
   const latest = points.length - 1; // the latest graded term (points are oldest first)
-  const probation = standing === 'probation';
+  // probation: the standing says so, or the GPA is in the probation range (GUC: 3.70 or above). The GPA and the
+  // standing are then red.
+  const probation = standing === 'probation' || (student.gpa != null && student.gpa >= PROBATION_GPA);
   const facts = [
-    ['Cumulative GPA', formatGpa(student.gpa)],
+    ['Cumulative GPA', <span className={probation ? 'm10-x-strip__gpa-big is-probation' : 'm10-x-strip__gpa-big'}>{formatGpa(student.gpa)}</span>],
     ...(standing
       ? [
           [
             'Standing',
             <Tooltip placement="bottom" align="start" text={`GUC scale: 0.7 is best, probation from ${PROBATION_GPA.toFixed(2)}.`}>
-              <span className={`m10-x-strip__standing is-${probation ? 'warning' : 'success'}`} tabIndex={0}>
+              <span className={`m10-x-strip__standing is-${probation ? 'danger' : 'success'}`} tabIndex={0}>
                 {probation ? 'On probation' : STANDING_LABELS[standing] ?? standing}
               </span>
             </Tooltip>,

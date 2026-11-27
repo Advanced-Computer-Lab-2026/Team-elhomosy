@@ -32,7 +32,7 @@ export default function AcademicHistoryPage() {
           <p className="m10-x-muted m10-x-strip m10-x-strip--loading">Loading your record…</p>
         )}
         {/* 6 Remaining rows per page (staff: 9), so one page and the pagination fit a 1440 x 900 window */}
-        <AcademicHistoryView studentId="me" onLoaded={onLoaded} remainingPageSize={6} />
+        <AcademicHistoryView studentId="me" onLoaded={onLoaded} />
       </div>
     </>
   );

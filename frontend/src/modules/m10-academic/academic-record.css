@@ -128,12 +128,6 @@
 .m10-x-sheet { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
 
 /* tabs: words, the open one highlighted in mint */
-.m10-x-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -14px; }
-.m10-x-tabs__tab { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 8px 14px; border-radius: var(--radius-sm); font: 400 15px var(--font-sans); color: var(--text); cursor: pointer; transition: background-color .15s; }
-.m10-x-tabs__tab:hover { background: var(--surface-alt); }
-.m10-x-tabs__tab[aria-selected="true"] { background: var(--accent-soft); color: var(--nav-active-text); font-weight: 600; }
-.m10-x-tabs__tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.m10-x-tabs__count { font: 700 12px var(--font-sans); color: var(--danger); }
 
 /* a tab's content: teal bar on the left, 24px title, one grey line */
 .m10-x-sec { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -212,19 +206,24 @@
 .m10-s-stat + .m10-s-stat { padding-left: var(--space-5); border-left: 1px solid var(--border); }
 .m10-s-stat span { font: 700 10px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .m10-s-stat strong { font: 600 17px var(--font-sans); color: var(--text); }
-.m10-s-view { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
-.m10-s-tabs { margin-left: -6px; }
-.m10-s-body { min-width: 0; }
+.m10-s-view { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+/* the tab's body grows to the bottom of the card, so a table can take exactly the room that is left (useFitRows: the
+   rows that fit, then pages) and the page itself never scrolls */
+.m10-s-body { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
+.m10-s-body > .m10-x-sec, .m10-s-body > .m10-s-sec--fit { flex: 1 0 auto; }
 .m10-s-body > .ot-card { border: 0; box-shadow: none; padding: 0; background: none; }
 .m10-s-sec { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .m10-s-h2 { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
 .m10-x-sec--flat { padding-left: 0; border-left: 0; }
-.m10-s-total { display: flex; justify-content: flex-end; gap: var(--space-6); padding-top: var(--space-3); border-top: 1.5px solid var(--text); }
-.m10-s-total span { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.m10-s-total { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-6); padding-top: var(--space-3); border-top: 1.5px solid var(--text); }
+.m10-s-total__nums { display: flex; gap: var(--space-6); }
+.m10-s-total__nums > span { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .m10-s-total small { font: 700 10px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .m10-s-total b { font: 600 15px var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; }
-.m10-s-total b.m10-x-warn { color: #B7791F; }
-.m10-s-band th { text-align: left; padding: 8px 12px; background: var(--surface-alt); font: 700 12px var(--font-sans); color: var(--text); }
+.m10-s-total b.is-probation { color: var(--danger); } /* the term GPA in the probation range (3.70 or above) */
+/* compact rows: the Transcript (a whole term on one page) and Remaining, so they fit the screen without scrolling */
+.m10-s-trans .ot-table tbody td { padding-top: 7px; padding-bottom: 7px; }
+.m10-s-band td, .m10-s-band th { text-align: left; padding: 6px 12px; background: var(--surface-alt); font: 700 12px var(--font-sans); color: var(--text); }
 @media (max-width: 720px) {
   .m10-s-sheet { padding: var(--space-4); }
   .m10-s-stats { flex-wrap: wrap; gap: var(--space-3); }
@@ -298,6 +297,7 @@
 .m10-x-strip__standing { cursor: help; }
 .m10-x-strip__standing.is-success { color: var(--success); }
 .m10-x-strip__standing.is-warning { color: var(--warning); }
+.m10-x-strip__standing.is-danger, .m10-x-strip__gpa-big.is-probation { color: var(--danger); } /* on probation: GPA and standing in red */
 /* the chart, right of the facts: "GPA per term ↑ better · - - probation 3.70" on one line above it, the line
    (viewBox 300 x 32: about 42-49px tall at 400-460px wide), then under each point its term and GPA on three lines:
    about 100px in all, the same as before. It takes the room the facts leave (at least 340px, at most 460px). */
