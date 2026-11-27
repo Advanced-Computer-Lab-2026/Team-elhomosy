@@ -1,5 +1,4 @@
 import { AcademicRecord, AdvisorAssignment, Course, ExitExamRequest, GraduationPlan, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
-import { getCreditAllowance } from '../../utils/advising.js';
 import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
 import { extraHoursChecks, passesChecks } from '../extraHoursChecks.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
@@ -406,38 +405,21 @@ export default async function seed(ctx) {
     }))
   );
 
-  await seedExtraHoursDemoStudent(ctx, term, offerings);
+  await seedExtraHoursDemoStudent(ctx);
   await seedGraduationPlanDemoStudents(ctx);
 }
 
 /**
- * A student for Dr. Omar Sherif to ask EXTRA HOURS for (reqs 83-87): Nour Hassan, CS semester 8, good standing (GPA 2.4),
- * not graduating within a year. Her DRAFT schedule is 3 hours over the standard allowance (24), so the Advisor can pick
- * "New" -> Nour Hassan and ask for up to 3 extra hours for any non-mandatory course of her draft (EGP 800 / hour for a
- * new course). Omar's other students can't do that: Hamza is on probation, and Jana's 3 hours are already requested.
+ * Nour Hassan: CS semester 8, good standing (GPA 2.4), an advising student of Dr. Omar Sherif with no schedule yet
+ * ("Not Started": her advisor still has to create the draft). The curriculum has no semester-8 course and no published
+ * offering is open to her this term, so there is nothing valid to put in a draft: she has no schedule rather than an
+ * invalid one. Her extra-hours rule is the standard one (not graduating within a year: at most 3 h above the allowance).
  */
 const EXTRA_HOURS_DEMO = { fullName: 'Nour Hassan', studentId: '55-27614', major: 'CS', currentSemester: 8, studyGroup: '8CS1', gpa: 2.4 };
 
-async function seedExtraHoursDemoStudent(ctx, term, offerings) {
+async function seedExtraHoursDemoStudent(ctx) {
   const advisor = ctx.advisors.find((a) => a.fullName === 'Dr. Omar Sherif');
   if (!advisor || (await User.exists({ 'student.studentId': EXTRA_HOURS_DEMO.studentId }))) return;
-  const allowance = getCreditAllowance(EXTRA_HOURS_DEMO.currentSemester, 'good');
-
-  // pick published courses whose hours add up to the allowance + 3 (the most a student can add), else the closest above it
-  const pool = offerings
-    .map((o) => ({ offering: o, hours: ctx.courseByCode[o.course.code]?.creditHours ?? 0 }))
-    .filter((x) => x.hours > 0);
-  let best = null;
-  for (let mask = 1; mask < 1 << pool.length; mask += 1) {
-    const chosen = pool.filter((_, i) => mask & (1 << i));
-    const total = chosen.reduce((n, x) => n + x.hours, 0);
-    if (total <= allowance || total > allowance + 3) continue;
-    if (!best || total > best.total || (total === best.total && chosen.length < best.chosen.length)) best = { total, chosen };
-  }
-  if (!best) {
-    console.warn('  ! Module 8 seed: no set of published courses goes 1-3 hours over the allowance, so the extra-hours demo student was skipped');
-    return;
-  }
 
   const student = await User.create({
     fullName: EXTRA_HOURS_DEMO.fullName,
@@ -457,25 +439,10 @@ async function seedExtraHoursDemoStudent(ctx, term, offerings) {
       advisingReasons: ['unattended_courses'],
       assignedAdvisor: advisor._id,
       walletBalance: 5000,
-      workflow: { status: 'Draft', blockingStep: 'Advisor must choose the groups', pendingRequestTypes: [], updatedAt: new Date() },
+      workflow: { status: 'Not Started', blockingStep: 'Advisor must create the draft schedule', pendingRequestTypes: [], updatedAt: new Date() },
     },
   });
   await AdvisorAssignment.create({ student: student._id, advisor: advisor._id, action: 'assigned', performedBy: ctx.coordinator._id });
-  await StudentSchedule.create({
-    student: student._id,
-    term: term._id,
-    kind: 'advising',
-    status: 'draft',
-    version: 1,
-    entries: best.chosen.map((x) => ({
-      offering: x.offering._id,
-      course: x.offering.course._id,
-      lectureGroup: null,
-      tutorialGroup: null,
-      labGroup: null,
-      isMandatory: false,
-    })),
-  });
 }
 
 /**

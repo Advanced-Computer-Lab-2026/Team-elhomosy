@@ -10,7 +10,7 @@ import StudentScheduleSteps, { STEP_PATHS, scheduleStepLinks } from '../../m09-s
 import ChooseCoursesStep from '../../m06-catalogue/components/ChooseCoursesStep';
 import AssignGroupsStep from '../../m07-offerings/components/AssignGroupsStep';
 import ReviewStep from '../../m09-schedules/components/ReviewStep';
-import { invalidateAdvisingData } from './queue';
+import { deadlineLineText, invalidateAdvisingData, useAdvisingState } from './queue';
 import { fetchMandatoryCandidates } from '../../m10-academic/api';
 import { fetchExtraHoursOptions } from '../../m08-templates/api';
 import { CoordinatorEditContext, EditGuardContext, JourneyFooter, StepLocked, StudentNameLink } from './JourneyParts';
@@ -42,6 +42,7 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
   const isCoordinator = user?.role === 'coordinator';
   const here = STEP_PATHS.indexOf(step);
 
+  const advising = useAdvisingState(); // the advising deadline (a slim line for an unfinished schedule)
   const [data, setData] = useState(null); // the draft-schedule response (student, term, schedule, issues, credit ...)
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -204,6 +205,7 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
   const entries = schedule?.entries ?? [];
   const groupsComplete = Boolean(schedule) && entries.length > 0 && !(data.issues ?? []).some((i) => i.type === 'missing_slot');
   const links = scheduleStepLinks({ studentId: id });
+  const deadlineLine = deadlineLineText(advising);
   const profile = `/advising-students/${id}`;
   // embedded: Save draft stays here (the queue refreshes) instead of going to the student's page
   const onSaved = embedded ? () => reload() : undefined;
@@ -281,6 +283,11 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
         groupsComplete={groupsComplete}
         isCoordinator={isCoordinator}
       />
+      {deadlineLine && schedule?.status !== 'processed' && (
+        <p className="m05-jr-deadline" role="status">
+          {deadlineLine}
+        </p>
+      )}
       <CoordinatorEditContext.Provider value={Boolean(isCoordinator && advisorName)}>{content}</CoordinatorEditContext.Provider>
       </EditGuardContext.Provider>
 

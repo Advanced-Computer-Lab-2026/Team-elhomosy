@@ -24,9 +24,8 @@ import { extraHoursChecks, passesChecks } from '../extraHoursChecks.js';
  *  - Dr. Tarek Nabil (advisor NOT in the advising system: adding him fails with "account is deactivated", req 11)
  *
  * Reqs 88, 90, 92: extra-hours requests until Module 8's approval (req 87) creates real ones. Only non-probation
- * students, as req 83 requires. Malak Hany and Seif Abdelrahman are approved; Mostafa Gamal's EH-0023 is pending, so it
- * stays hidden from him. Every student's requests together stay within the 3 h above the standard allowance, and the
- * pending one is beyond Mostafa's allowance in his draft (33 of 30 h), so the Coordinator can really approve it (req 87).
+ * students, as req 83 requires. Malak Hany and Seif Abdelrahman are approved. Every student's requests together stay
+ * within the 3 h above the standard allowance, and every request has the term it is for (req 83).
  *
  * Req 97: two requests that are already settled, so the payment history has data:
  *  - EH-0024 Jana Tamer: deferred to the next installment (outstanding deferred charge)
@@ -69,14 +68,6 @@ const EXTRA_HOURS_REQUESTS = [
     approved: true,
     daysAgo: 2,
     courses: [{ code: 'CSEN 501', creditHours: 3, kind: 'repeated' }],
-  },
-  {
-    reference: 'EH-0023',
-    // Pending, and approvable: CSEN 701 is in Mostafa's draft (33 h, allowance 30 h), so 3 h go beyond the allowance
-    studentName: 'Mostafa Gamal',
-    approved: false,
-    daysAgo: 1,
-    courses: [{ code: 'CSEN 701', creditHours: 2, kind: 'new' }],
   },
   {
     reference: 'EH-0024',
@@ -183,6 +174,7 @@ const settledDate = (st) => (st.at ? new Date(st.at) : daysAgo(st.daysAgo));
  */
 export async function seedExtraHoursRequests({ advisingStudents, courseByCode, coordinator, terms = [], only }) {
   const previousTerm = terms.find((t) => !t.isCurrent) ?? null;
+  const currentTerm = terms.find((t) => t.isCurrent) ?? null;
   const studentByName = Object.fromEntries(advisingStudents.map((s) => [s.fullName, s]));
   const list = only ? EXTRA_HOURS_REQUESTS.filter((r) => only.includes(r.reference)) : EXTRA_HOURS_REQUESTS;
 
@@ -219,7 +211,7 @@ export async function seedExtraHoursRequests({ advisingStudents, courseByCode, c
         decision: { by: coordinator._id, at: decidedAt, note: r.approved ? 'Approved.' : r.rejectedNote },
       }),
       ...(settled && { ...settled, activatedAt: revoked ? null : settledAt }),
-      ...(r.past && previousTerm && { term: previousTerm._id }),
+      ...(r.past ? previousTerm && { term: previousTerm._id } : currentTerm && { term: currentTerm._id }),
       createdAt: r.past ? new Date(r.past.created) : daysAgo(r.daysAgo + 2),
     };
   });

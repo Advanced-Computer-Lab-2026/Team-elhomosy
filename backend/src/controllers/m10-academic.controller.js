@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { User, Course, AcademicRecord, Term, CourseOffering } from "../models/index.js";
+import { User, Course, AcademicRecord, Term, CourseOffering, ExtraHoursRequest, SETTLEMENT_STATUSES } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { paging } from "../utils/query.js";
@@ -248,6 +248,22 @@ async function publishedOfferingMap(items) {
     publishedBy.get(code).add(keyOf.get(String(o.term)));
   }
   return { knownTerms: [...keyOf.values()], publishedBy };
+}
+
+/** Req 103: the hours of a student's activated extra-hours requests of one term (season + academic year); 0 when no Term document exists. */
+async function activatedExtraHours(studentId, season, year) {
+  const term = await Term.findOne({ season, academicYear: year }).select("_id").lean();
+  if (!term) return 0;
+  const requests = await ExtraHoursRequest.find({
+    student: studentId,
+    term: term._id,
+    status: { $in: ["approved", "paid"] },
+    activatedAt: { $ne: null },
+    settlementStatus: { $nin: [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED] },
+  })
+    .select("courses")
+    .lean();
+  return requests.reduce((sum, r) => sum + (r.courses ?? []).reduce((h, c) => h + (c.creditHours ?? 0), 0), 0);
 }
 
 async function loadRemaining(student, attempts) {
@@ -858,11 +874,17 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
       projectedSemester(currentSemester, currentIdx ?? idx - 1, idx),
       academicStanding,
     );
-    const approvedLimit = null; // TODO: separately approved extra-hours limit once ExtraHoursRequest (Module 8) is merged
-    const limit = Math.max(standard, approvedLimit ?? 0);
+    // Req 103: standard allowance + the student's ACTIVATED extra hours of THIS term (approved / paid, activatedAt set, not
+    // cancelled or refunded). Matched through the Term document of that season and year: a forecast term has none, so no extra
+    // hours are assumed for it. Probation students get no extra hours.
+    const isProbation = String(academicStanding ?? "").toLowerCase() === "probation";
+    const extra = isProbation ? 0 : await activatedExtraHours(student._id, t.season, t.year);
+    const limit = standard + extra;
     if (hours > limit)
       problems.push(
-        `${label} has ${hours} credit hours; the limit is ${limit}.`,
+        extra > 0
+          ? `${label} has ${hours} credit hours; the limit is ${limit} (${standard} + ${extra} extra).`
+          : `${label} has ${hours} credit hours; the limit is ${limit}.`,
       );
 
     terms.push({

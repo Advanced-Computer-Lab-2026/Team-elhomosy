@@ -7,6 +7,7 @@ import { MAJORS, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js'
 import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, WORKFLOW, draftBlockingStep, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
 import { SCHEDULE_ACTIONS } from '../models/ScheduleActivity.js';
 import { logActivity } from '../utils/activity.js';
+import { isDeadlinePassed, advisingState } from '../services/termDeadlines.js';
 import { notifyScheduleReady, notifyScheduleProcessed, notifyScheduleReopened } from '../services/notificationEvents.js'; // Module 2, req 117
 
 /**
@@ -21,7 +22,9 @@ const FIELD = { lecture: 'lectureGroup', tutorial: 'tutorialGroup', lab: 'labGro
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 const isAdvisor = (user) => user.role === ROLES.ADVISOR;
 const termView = (t) => (t ? { _id: t._id, name: `${t.season} ${t.academicYear}` } : null);
-const currentTerm = () => Term.findOne({ isCurrent: true }, 'season academicYear').lean();
+const currentTerm = () => Term.findOne({ isCurrent: true }, 'season academicYear advisingDeadline').lean();
+const dayText = (d) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+const reopenClosedMessage = (term) => `The advising deadline passed on ${dayText(term.advisingDeadline)}, so a processed schedule can no longer be reopened.`;
 
 const STUDENT_FIELDS =
   'fullName email student.studentId student.major student.currentSemester student.academicStanding student.completedHours student.assignedAdvisor student.workflow';
@@ -29,7 +32,7 @@ const STUDENT_FIELDS =
 /** The advising schedule, if this user may work on it: 404 when missing, 403 for another advisor's student. */
 export async function loadSchedule(id, user, { session = null } = {}) {
   if (!mongoose.isValidObjectId(id)) throw new ApiError(404, 'Schedule not found');
-  const schedule = await StudentSchedule.findById(id).populate('student', STUDENT_FIELDS).populate('term', 'season academicYear').session(session);
+  const schedule = await StudentSchedule.findById(id).populate('student', STUDENT_FIELDS).populate('term', 'season academicYear advisingDeadline').session(session);
   if (!schedule || schedule.kind !== 'advising') throw new ApiError(404, 'Schedule not found');
   if (isAdvisor(user) && !sameId(schedule.student?.student?.assignedAdvisor, user._id)) {
     throw new ApiError(403, 'You can only work on the schedules of your own advising students');
@@ -46,7 +49,8 @@ export async function loadSchedule(id, user, { session = null } = {}) {
  *   - advisor  the student's CURRENT advisor ids, or "none" (Coordinator only; an Advisor only has their own students)
  *   - major    CS | DMET | UNDECLARED
  * The current term's advising schedules, most recently updated first.
- * 200 { items, total, page, limit, term: { _id, name } | null }
+ * 200 { items, total, page, limit, term: { _id, name } | null, advising: { deadline, level, daysLeft, daysOver },
+ *       summary: { unfinished, advisors? } }   (summary: the viewer's schedules not processed yet; advisors = Coordinator only)
  */
 export const listAdvisingSchedules = asyncHandler(async (req, res) => {
   const q = req.query;
@@ -60,7 +64,7 @@ export const listAdvisingSchedules = asyncHandler(async (req, res) => {
   if (advisorValues?.some((v) => v !== 'none' && !mongoose.isValidObjectId(v))) throw new ApiError(400, 'Invalid advisor filter');
 
   const term = await currentTerm();
-  if (!term) return res.json({ items: [], total: 0, page, limit, term: null });
+  if (!term) return res.json({ items: [], total: 0, page, limit, term: null, advising: null, summary: { unfinished: 0, advisors: 0 } });
 
   // The students in scope: advising students (an Advisor: only their own), matching the search / major / advisor.
   const studentFilter = { role: ROLES.STUDENT, 'student.studentType': STUDENT_TYPES.ADVISING, ...studentSearch(q.search) };
@@ -103,7 +107,19 @@ export const listAdvisingSchedules = asyncHandler(async (req, res) => {
       workflow: { status: s?.student?.workflow?.status ?? null, blockingStep: s?.student?.workflow?.blockingStep ?? null },
     };
   });
-  res.json({ items, total, page, limit, term: termView(term) });
+
+  // The viewer's open work, whatever the filters (an Advisor: their own students; the Coordinator: all advising students):
+  // schedules that are not processed yet. A student with no draft has no schedule row, so the list does not show them and they are not counted.
+  const scope = { role: ROLES.STUDENT, 'student.studentType': STUDENT_TYPES.ADVISING };
+  if (isAdvisor(req.user)) scope['student.assignedAdvisor'] = req.user._id;
+  const scopeIds = await User.distinct('_id', scope);
+  const openStudents = await StudentSchedule.distinct('student', { term: term._id, kind: 'advising', status: { $ne: SCHEDULE_STATUS.PROCESSED }, student: { $in: scopeIds } });
+  const summary = { unfinished: openStudents.length };
+  if (!isAdvisor(req.user)) {
+    const advisorIds = await User.distinct('student.assignedAdvisor', { _id: { $in: openStudents } });
+    summary.advisors = advisorIds.filter(Boolean).length;
+  }
+  res.json({ items, total, page, limit, term: termView(term), advising: advisingState(term), summary });
 });
 
 // ---------------------------------------------------------------- GET /api/schedules/advising-schedules/filter-options
@@ -162,10 +178,12 @@ export async function scheduleDetails(schedule, { session = null } = {}) {
   const canProcess = status === SCHEDULE_STATUS.READY && issues.length === 0 && blockers.length === 0;
   const plural = (n) => `${n} validation issue${n === 1 ? '' : 's'}`;
 
+  const reopenClosed = status === SCHEDULE_STATUS.PROCESSED && isDeadlinePassed(schedule.term, 'advising');
   return {
     _id: schedule._id,
     status,
     version: schedule.version,
+    advising: advisingState(schedule.term),
     processedAt: schedule.processedAt,
     updatedAt: schedule.updatedAt,
     term: termView(schedule.term),
@@ -191,7 +209,8 @@ export async function scheduleDetails(schedule, { session = null } = {}) {
       blockers,
       canMarkReady,
       canProcess,
-      canReopen: status === SCHEDULE_STATUS.PROCESSED,
+      canReopen: status === SCHEDULE_STATUS.PROCESSED && !reopenClosed, // a processed schedule cannot be reopened after the advising deadline
+      reopenReason: reopenClosed ? reopenClosedMessage(schedule.term) : null,
       readyReason: why(canMarkReady, status !== SCHEDULE_STATUS.DRAFT ? 'Only a draft can be marked ready' : `Fix the ${plural(issues.length)} first`),
       processReason: why(
         canProcess,
@@ -303,7 +322,7 @@ const REASON_MAX = 500;
  *   processed -> draft, version + 1, processedAt cleared;
  *   workflow "Reopened" / "Advisor must update the schedule and mark it ready";
  *   one "reopened" entry in the activity history at the NEW version, with the reason, by the logged-in staff member.
- * Body { reason } (required, up to 500 characters). 400 no reason; 409 not processed.   200 { schedule }
+ * Body { reason } (required, up to 500 characters). 400 no reason; 409 not processed, or the advising deadline has passed.   200 { schedule }
  */
 export const reopenSchedule = asyncHandler(async (req, res) => {
   const reason = String(req.body?.reason ?? '').trim();
@@ -312,6 +331,7 @@ export const reopenSchedule = asyncHandler(async (req, res) => {
 
   await runAction(req, res, async (schedule, session) => {
     if (schedule.status !== SCHEDULE_STATUS.PROCESSED) throw new ApiError(409, 'Only a processed schedule can be reopened');
+    if (isDeadlinePassed(schedule.term, 'advising')) throw new ApiError(409, reopenClosedMessage(schedule.term)); // every role
     const version = schedule.version + 1;
     await moveStatus(schedule, SCHEDULE_STATUS.PROCESSED, { $set: { status: SCHEDULE_STATUS.DRAFT, version, processedAt: null } }, session);
     await setWorkflow(schedule.student._id, WORKFLOW.REOPENED, session);

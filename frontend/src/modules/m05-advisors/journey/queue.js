@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import api from '../../../api/client';
+import { formatDate } from '../utils';
 import { fetchAdvisingStudents } from '../api';
 import { fetchAdvisingSchedules } from '../../m09-schedules/advisingSchedules';
 import { fetchDrafts } from '../../m07-offerings/api';
@@ -56,15 +58,23 @@ export function fetchAdvisingData() {
   return promise;
 }
 
+/** Like allPages, and keeps the first page's advising state (the deadline) that the schedules list sends along. */
+async function allSchedulePages() {
+  const first = await fetchAdvisingSchedules('page=1&limit=100');
+  const pages = Math.ceil((first.total ?? 0) / 100);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => fetchAdvisingSchedules(`page=${i + 2}&limit=100`)));
+  return { items: [first, ...rest].flatMap((p) => p.items), advising: first.advising ?? null };
+}
+
 async function loadAdvisingData() {
-  const [students, schedules, drafts] = await Promise.all([
+  const [students, scheduleData, drafts] = await Promise.all([
     allPages((page) => fetchAdvisingStudents(`page=${page}&limit=100`)),
-    allPages((page) => fetchAdvisingSchedules(`page=${page}&limit=100`)).catch(() => null),
+    allSchedulePages().catch(() => null),
     fetchDrafts()
       .then((d) => d.items)
       .catch(() => null),
   ]);
-  return { students, schedules, drafts };
+  return { students, schedules: scheduleData?.items ?? null, drafts, advising: scheduleData?.advising ?? null };
 }
 
 /* ------------------------------------------------------------------ the queue */
@@ -157,7 +167,7 @@ export function placeOf({ student, schedule, draft, role, userId }) {
  * row = { student, group, meta, to (the journey step to open), muted }
  * search: name / ID / email · advisor (Coordinator): an advisor id, "none" (unassigned) or "" (everyone)
  */
-export function buildQueue({ students = [], schedules, drafts, user, search = '', advisor = '' }) {
+export function buildQueue({ students = [], schedules, drafts, advising = null, user, search = '', advisor = '' }) {
   const role = user?.role;
   const defs = role === 'coordinator' ? COORDINATOR_GROUPS : ADVISOR_GROUPS;
   const scheduleOf = new Map((schedules ?? []).filter((x) => x.student).map((x) => [String(x.student._id), x]));
@@ -174,7 +184,10 @@ export function buildQueue({ students = [], schedules, drafts, user, search = ''
     if (!place) continue;
     const next = continueAction({ student: s, schedule: sch ? { status: sch.status, courseCount: sch.courseCount } : null, draft, userId: user?._id, role });
     const waits = place.group === 'waiting';
-    rows.push({ student: s, ...place, group: waits ? waitingGroupOf(place.meta) : place.group, to: next.to ?? `/advising-scheduling/${s._id}/courses`, muted: waits });
+    const group = waits ? waitingGroupOf(place.meta) : place.group;
+    const unfinished = group !== 'processed';
+    // after the advising deadline every unfinished student is overdue (they sort first anyway: Processed is the last group)
+    rows.push({ student: s, ...place, group, unfinished, overdue: unfinished && advising?.level === 'passed', to: next.to ?? `/advising-scheduling/${s._id}/courses`, muted: waits });
   }
   // inside a group: the longest waiting first (oldest update)
   rows.sort((a, b) => new Date(a.student.workflow?.updatedAt ?? 0) - new Date(b.student.workflow?.updatedAt ?? 0));
@@ -183,6 +196,32 @@ export function buildQueue({ students = [], schedules, drafts, user, search = ''
   const todo = groups.filter((g) => g.todo).reduce((n, g) => n + g.rows.length, 0);
   const waiting = groups.filter((g) => !g.todo).reduce((n, g) => n + g.rows.length, 0);
   return { groups, todo, waiting };
+}
+
+/* ------------------------------------------------------------------ the advising deadline (plain text, four places only) */
+
+const people = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The slim line in an unfinished student's journey, or null. */
+export function deadlineLineText(advising) {
+  if (advising?.level === 'closing') return `The advising deadline is in ${people(advising.daysLeft, 'day')}. Finish this schedule soon.`;
+  if (advising?.level === 'passed') return `The advising deadline passed ${people(advising.daysOver, 'day')} ago. Finish this schedule now.`;
+  return null;
+}
+
+/** The advising state ({ deadline, level, daysLeft, daysOver }) from the shared queue data, or null until it is known. */
+export function useAdvisingState() {
+  const [advising, setAdvising] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchAdvisingData()
+      .then((d) => alive && setAdvising(d.advising ?? null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return advising;
 }
 
 /** The sidebar bubble on "Advising scheduling": the students in the viewer's to-do groups. */

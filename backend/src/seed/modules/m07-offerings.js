@@ -5,7 +5,7 @@ import { DAYS, GUC_SLOTS } from '../../constants/enums.js';
  * Seed data for Course Offerings (Module 7). Only this module's owner edits this file.
  * ctx = { users, advisors, advisingStudents, normalStudents, admin, coordinator, courses, courseByCode, terms, currentTerm }
  *
- * Creates offerings for the CURRENT term (Winter): semesters 3, 5 and 7, so Module 8 can build templates from them.
+ * Creates offerings for the CURRENT term (Winter): semesters 3, 5 and 7 (Module 8 builds templates from them) plus a few of semester 9.
  * Most are published; two are drafts, so the "Drafts" tab and the publish button have something to work on.
  *
  * You only edit the table below. The helpers underneath turn each row into groups with times and rooms.
@@ -29,9 +29,16 @@ const OFFERINGS = [
   { code: 'CSEN 701', instructors: ['Dr. Mona Yehia', 'Dr. Ehab Ramzy'], published: true, L: 2, T: 7, LAB: 0 },
   { code: 'CSEN 703', instructors: ['Dr. Rania Salem'], published: true, L: 2, T: 5, LAB: 0 },
   { code: 'DMET 703', instructors: ['Dr. Yasser Sabry'], published: true, L: 2, T: 3, LAB: 0 },
+  // ---- Semester 9 (appended last, so the rows above keep the same days, times and rooms) ----
+  // The courses Hamza Wael (CS) and Rana Magdy (DMET) are taking this term, so each has a valid, complete draft schedule.
+  { code: 'CSEN 901', instructors: ['Dr. Karim Zaki'], published: true, L: 1, T: 2, LAB: 0 },
+  { code: 'CSEN 903', instructors: ['Dr. Nadia Fathy'], published: true, L: 0, T: 0, LAB: 2 },
+  { code: 'DMET 901', instructors: ['Dr. Sara Wahba'], published: true, L: 1, T: 2, LAB: 0 },
+  { code: 'DMET 902', instructors: ['Dr. Hany Rizk'], published: true, L: 1, T: 2, LAB: 0 },
+  { code: 'DMET 904', instructors: ['Dr. Dina Lotfy'], published: true, L: 0, T: 0, LAB: 2 },
 ];
 
-const CAPACITY = { lecture: 300, tutorial: 25, lab: 20 };
+export const CAPACITY = { lecture: 300, tutorial: 25, lab: 20 };
 
 // Demo numbers so the "Assigned / Left" columns show something (no real students are behind them).
 // Kept on high group numbers on purpose, so Module 8's templates are unlikely to use these groups.
@@ -42,8 +49,8 @@ const DEMO_ASSIGNED = {
 // ---------------------------------------------------------------- helpers (you don't need to edit these)
 
 // Every weekly time a session can start: 6 days x 5 GUC slots = 30 cells.
-const CELLS = DAYS.flatMap((day) => GUC_SLOTS.map((s) => ({ day, startTime: s.start, endTime: s.end })));
-const ROOMS = {
+export const CELLS = DAYS.flatMap((day) => GUC_SLOTS.map((s) => ({ day, startTime: s.start, endTime: s.end })));
+export const ROOMS = {
   lecture: ['H1', 'H2', 'H3', 'H4'],
   tutorial: ['C7.201', 'C7.202', 'C7.203', 'C7.204', 'C7.205', 'C7.206', 'C7.207', 'C7.208'],
   lab: ['C7.Lab1', 'C7.Lab2', 'C7.Lab3', 'C7.Lab4'],
@@ -53,8 +60,9 @@ const ROOMS = {
  * Picks the next free (day, time, room). It walks around the week, so sessions spread out instead of
  * all landing on Saturday morning, and it never uses the same room at the same time twice.
  */
-function makeAllocator() {
-  const used = new Set();
+/** preUsed = cells already taken ("room|day|start"), so a later seed can add offerings to a term without room clashes. */
+export function makeAllocator(preUsed = []) {
+  const used = new Set(preUsed);
   let cursor = 0;
   return {
     next(type) {
@@ -76,7 +84,7 @@ function makeAllocator() {
 }
 
 // "2 hours = 1 session": a 4-hour course meets twice a week, a 2-hour course once.
-const sessionsPerWeek = (hours) => Math.max(1, Math.ceil(hours / 2));
+export const sessionsPerWeek = (hours) => Math.max(1, Math.ceil(hours / 2));
 
 export default async function seed(ctx) {
   const alloc = makeAllocator();

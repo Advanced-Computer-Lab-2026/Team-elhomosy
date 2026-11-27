@@ -68,3 +68,17 @@ export async function assertBeforeDeadline(name, actionText = 'do this', now = n
   }
   return term;
 }
+
+/**
+ * Where the advising deadline stands: { deadline, level: 'open' | 'closing' | 'passed', daysLeft, daysOver }.
+ * Whole days in UTC, the deadline day itself counts: on the deadline day daysLeft is 1; 'closing' = 3 days or fewer left.
+ * After the deadline daysLeft is 0 and daysOver is 1 on the day after it. A missing term or date is 'open'.
+ */
+export function advisingState(term, now = new Date()) {
+  const deadline = term?.advisingDeadline ?? null;
+  if (!deadline) return { deadline: null, level: 'open', daysLeft: null, daysOver: 0 };
+  const day = (d) => Math.floor(new Date(d).getTime() / DAY_MS);
+  if (isDeadlinePassed(term, 'advising', now)) return { deadline, level: 'passed', daysLeft: 0, daysOver: Math.max(1, day(now) - day(deadline)) };
+  const daysLeft = day(deadline) - day(now) + 1;
+  return { deadline, level: daysLeft <= 3 ? 'closing' : 'open', daysLeft, daysOver: 0 };
+}

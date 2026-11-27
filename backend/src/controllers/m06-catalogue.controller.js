@@ -478,7 +478,7 @@ export const getDraftSchedule = asyncHandler(async (req, res) => {
     term,
     schedule, // null if no draft yet
     preferences, // null if none submitted
-    canCreate: !schedule && term.isBeforeDeadline('advisingDeadline'),
+    canCreate: !schedule, // advisors and the Coordinator can still create and finish drafts after the advising deadline
     mandatoryCourses, // req 63
     eligibleCourses, // req 70
     issues, // req 74: what is still missing (Module 9's req 79 checks)
@@ -491,10 +491,6 @@ export const getDraftSchedule = asyncHandler(async (req, res) => {
 // POST /api/catalogue/advising-students/:studentId/draft-schedule   body: { termId? }  (req 62)
 export const createDraftSchedule = asyncHandler(async (req, res) => {
   const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.body?.termId, req.user);
-
-  if (!term.isBeforeDeadline('advisingDeadline')) {
-    throw new ApiError(400, `The advising deadline for ${term.name} has passed`);
-  }
 
   const existing = await StudentSchedule.exists({ student: student._id, term: term._id });
   if (existing) {

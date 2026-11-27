@@ -14,8 +14,7 @@ import { env } from '../../config/env.js';
  *    `details` that the notifications page shows in a pop-up when the user opens it.
  * 3. PROBATION_HISTORY (req 118): two probation students reach 2+ consecutive probation semesters, so the
  *    server sends them the probation warning email when it starts.
- * 4. GRADUATION_DEMO (reqs 114, 115): an ACCEPTED graduation plan + an approved exit exam (Rana Magdy) and a plan
- *    still under review + a pending exit exam (Malak Hany), so the student's Graduation Plan page shows both cases.
+ * 4. GRADUATION_DEMO (reqs 114, 115): an ACCEPTED graduation plan (Rana Magdy) and an approved exit exam (Malak Hany).
  *    Skipped when another module's seed already created graduation plans / exit exams for those students.
  *
  * Runs LAST in seed/index.js so the notifications cover every account, including the real-email ones.
@@ -127,12 +126,12 @@ export default async function seed(ctx) {
 }
 
 // studentId of the demo students (seed/data/users.js)
-const GRADUATION_DEMO = { accepted: '55-31940', underReview: '58-11420' }; // Rana Magdy, Malak Hany
+const GRADUATION_DEMO = { accepted: '55-31940', underReview: '58-11420' }; // Rana Magdy (plan), Malak Hany (exit exam)
 
 /**
- * Reqs 103-115: Rana Magdy's ACCEPTED plan (visible to her, req 114) and Malak Hany's plans: a REJECTED first version
- * (kept as a record, req 113), an APPROVED exit exam for her only failed course (reqs 108, 109, 115) and her complete
- * SUBMITTED plan waiting for the Coordinator (req 110). Every plan follows the API's rules (req 103, 107).
+ * Reqs 103-115: Rana Magdy's ACCEPTED plan (visible to her, req 114: she was in semester 8 when it was made) and an APPROVED
+ * exit exam for Malak Hany's only failed course (reqs 108, 109, 115). The plan that waits for the Coordinator belongs to a
+ * semester-8 student (Jomana Reda, seed/testData.js): the API only lets a plan be started in semester 8.
  */
 async function seedGraduationDemo(ctx) {
   const accepted = await User.findOne({ 'student.studentId': GRADUATION_DEMO.accepted });
@@ -143,23 +142,23 @@ async function seedGraduationDemo(ctx) {
     return 'skipped (another seed already added plans / exit exams)';
   }
 
-  // Malak's terms: the Spring of the current academic year, then the next Winter, written as the API does ("2026/2027")
+  // Rana's terms: the Spring of the current academic year, then the next Winter, written as the API does ("2026/2027")
   const startYear = Number(String(ctx.currentTerm?.academicYear ?? '2026/2027').slice(0, 4)) || 2026;
-  const MALAK_SPRING = `${startYear}/${startYear + 1}`;
-  const MALAK_WINTER = `${startYear + 1}/${startYear + 2}`;
+  const RANA_SPRING = `${startYear}/${startYear + 1}`;
+  const RANA_WINTER = `${startYear + 1}/${startYear + 2}`;
   const coordinator = ctx.coordinator?._id ?? (await User.findOne({ role: 'coordinator' }))?._id ?? null;
   const anyAdvisor = (await User.findOne({ role: 'advisor' }))?._id;
   const advisorOf = (u) => u.student.assignedAdvisor ?? anyAdvisor;
 
   await ExitExamRequest.create([
     {
-      // req 108-109: PHYS 202 is Malak's only remaining failed course. Her 53 remaining hours don't fit in the two terms
+      // req 108-109: PHYS 202 is Malak's only remaining failed course. Her remaining hours don't fit in the terms
       // before graduation (24 h each), so it can't be placed: the Coordinator approved an exit exam.
       student: underReview._id,
       advisor: advisorOf(underReview),
       courseCode: 'PHYS 202',
       reasonType: 'no_valid_placement',
-      reason: 'Her 53 remaining hours do not fit in the two terms before graduation (24 h each), and PHYS 202 is offered only in Spring. It cannot be placed before she graduates.',
+      reason: 'Her remaining hours do not fit in the terms before graduation (24 h each), and PHYS 202 is offered only in Spring. It cannot be placed before she graduates.',
       status: 'Approved',
       coordinatorNotes: 'Approved: PHYS 202 is the only remaining failed course and cannot be placed in time. Book the exit exam with the examinations office.',
       decidedBy: coordinator,
@@ -181,50 +180,15 @@ async function seedGraduationDemo(ctx) {
       // every remaining course in a term that offers it, each term within its 24 h limit (semester 10)
       terms: [
         // 24 h: every Spring-only course and the first semester-10 elective
-        { season: 'Spring', year: MALAK_SPRING, plannedCourses: ['MNGT 601', 'DMET 1001', 'DMET 1002', 'DMET 1003', 'HUMA 1001', 'SEMR 1001', 'ELECTIVE-10-I'] },
+        { season: 'Spring', year: RANA_SPRING, plannedCourses: ['MNGT 601', 'DMET 1001', 'DMET 1002', 'DMET 1003', 'HUMA 1001', 'SEMR 1001', 'ELECTIVE-10-I'] },
         // 4 h: DE 404 is the one remaining course offered in Summer
-        { season: 'Summer', year: MALAK_SPRING, plannedCourses: ['DE 404'] },
+        { season: 'Summer', year: RANA_SPRING, plannedCourses: ['DE 404'] },
         // 6 h: the bachelor project and the last elective
-        { season: 'Winter', year: MALAK_WINTER, plannedCourses: ['BACHELOR-PROJECT', 'ELECTIVE-10-II'] },
+        { season: 'Winter', year: RANA_WINTER, plannedCourses: ['BACHELOR-PROJECT', 'ELECTIVE-10-II'] },
       ],
-    },
-    // Malak Hany (semester 7 DMET, 14 remaining courses, 53 h), checked against the API's plan rules (req 103):
-    // every remaining course placed in a term that offers it, prerequisites passed or earlier, each term within its
-    // 24 h limit (semester 8 and up), and PHYS 202 covered by the approved exit exam (req 107). No remaining course is
-    // offered in Summer, so the plan uses the next Spring and Winter.
-    {
-      // the first version, rejected (req 113): kept as a read-only record with the Coordinator's reply
-      student: underReview._id,
-      advisor: advisorOf(underReview),
-      status: 'Rejected',
-      submittedAt: new Date(Date.now() - 12 * DAY),
-      coordinatorNotes:
-        'Rejected: PHYS 202 is not in any term. Place it, or request an exit exam if it cannot be placed before graduation, then resubmit.',
-      decidedBy: coordinator,
-      decidedAt: new Date(Date.now() - 10 * DAY),
-      terms: [
-        { season: 'Spring', year: MALAK_SPRING, plannedCourses: ['DMET 1001', 'DMET 1002', 'DMET 1003', 'HUMA 1001', 'SEMR 1001', 'ELECTIVE-9-I', 'BACHELOR-PROJECT'] },
-        { season: 'Winter', year: MALAK_WINTER, plannedCourses: ['DMET 901', 'DMET 902', 'DMET 904', 'ELECTIVE-9-II', 'ELECTIVE-10-I', 'ELECTIVE-10-II'] },
-      ],
-      createdAt: new Date(Date.now() - 13 * DAY),
-    },
-    {
-      // the corrected plan, waiting for the Coordinator (reqs 107, 110): PHYS 202 is left to the approved exit exam
-      student: underReview._id,
-      advisor: advisorOf(underReview),
-      status: 'Submitted', // still waiting for the Coordinator: the student must NOT see it yet
-      submittedAt: new Date(Date.now() - DAY),
-      exitExamCourse: 'PHYS 202',
-      terms: [
-        // 24 h: the Spring-only courses, the first semester-9 elective and the bachelor project
-        { season: 'Spring', year: MALAK_SPRING, plannedCourses: ['DMET 1001', 'DMET 1002', 'DMET 1003', 'HUMA 1001', 'SEMR 1001', 'ELECTIVE-9-I', 'BACHELOR-PROJECT'] },
-        // 24 h: the Winter-only courses and the remaining electives
-        { season: 'Winter', year: MALAK_WINTER, plannedCourses: ['DMET 901', 'DMET 902', 'DMET 904', 'ELECTIVE-9-II', 'ELECTIVE-10-I', 'ELECTIVE-10-II'] },
-      ],
-      createdAt: new Date(Date.now() - 2 * DAY),
     },
   ]);
-  return `${accepted.fullName} has an accepted plan (Spring, Summer, Winter); ${underReview.fullName} has a rejected plan, an approved exit exam (PHYS 202) and a complete plan under review`;
+  return `${accepted.fullName} has an accepted plan (Spring, Summer, Winter); ${underReview.fullName} has an approved exit exam (PHYS 202)`;
 }
 
 /**

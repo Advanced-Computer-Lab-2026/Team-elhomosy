@@ -9,24 +9,41 @@ After logging in, every account lands on its own dashboard.
 |---|---|---|
 | Administrator | `admin@guc.edu.eg` | Terms, catalogue, CSV import, offerings, user accounts, student list (read-only) |
 | Coordinator | `coordinator@guc.edu.eg` | Students, advisors, templates, student groups |
-| Advisor (2 students) | `ahmed.mansour@guc.edu.eg` | Youssef Ibrahim and Malak Hany are his |
+| Advisor (the one used for testing) | `ahmed.mansour@guc.edu.eg` | Youssef Ibrahim, Malak Hany, Mostafa Gamal and the test students below are his |
 | Other advisors in the system | `mariam.khaled@`, `omar.sherif@`, `heba.youssef@`, `karim.adel@guc.edu.eg` | |
 | Advisor NOT in the system | `laila.samir@guc.edu.eg` | Use for "add advisor" (req 11) |
 | Advisor NOT in the system, **deactivated** | `tarek.nabil@guc.edu.eg` | Cannot log in; adding him fails (deactivated) |
 | Advising student (probation, has wallet, no preferences) | `youssef.ibrahim@student.guc.edu.eg` | Academic history, wallet, first preference submission |
 | Advising student (has preferences, wallet) | `malak.hany@student.guc.edu.eg` | |
 | Advising student (**processed schedule**, preferences) | `seif.abdelrahman@student.guc.edu.eg` | Advising student who already has a schedule |
-| Advising students **without an advisor** | `mostafa.gamal@`, `nada.essam@student.guc.edu.eg` (Nada is enrollment-inactive) | Assign advisor (req 14) |
+| Advising student **without an advisor** | `nada.essam@student.guc.edu.eg` (enrollment-inactive) | Assign advisor (req 14) |
+| Advising student (complete valid draft, ready to mark ready) | `mostafa.gamal@student.guc.edu.eg` | Draft with every group chosen, no issues |
 | Normal student (7CS1, has swap destinations) | `omar.khalil@student.guc.edu.eg` | Schedule, courses, swap groups |
 | Normal student (DMET) | `habiba.walid@student.guc.edu.eg` | |
 | Normal students in **no group** (13 of them) | e.g. `youssef.magdy@student.guc.edu.eg`, `laila.hassan@student.guc.edu.eg` | Assign to a group (req 30) |
 | Normal student, **deactivated** | `karim.fathy@student.guc.edu.eg` | Cannot log in; reactivate (req 10) |
 | Real GUC email (OTP demo) | `habiba.aligalal@student.guc.edu.eg` | Receives the reset code for real (if SMTP is set in `.env`) |
 
-What is seeded: 1 admin, 1 coordinator, 7 advisors (5 in the system), 10 advising students, 23 normal students, all 76 CS/DMET
-courses incl. 10 electives, 2 terms (current: Winter 2026/2027, advising and swap deadlines 15 Dec 2026), 9 offerings (2 drafts:
-MATH 301, CSEN 503), 12 templates, 11 schedules, 401 academic records, 3 preference sets, 5 wallet transactions, advisor
-history, 125 notifications.
+What is seeded: 1 admin, 1 coordinator, 7 advisors (5 in the system), advising and normal students, all 76 CS/DMET courses incl.
+10 electives, the current term (Winter 2026/2027, advising and swap deadlines 15 Dec 2026) plus three future terms (Spring and
+Summer 2026/2027, Winter 2027/2028) with published offerings and a few unpublished drafts (MATH 301, CSEN 503 this term), study-group
+templates, schedules, academic records, preference sets, wallet transactions, advisor history and notifications.
+Every seeded schedule passes the same validation the pages use, and every request follows the rules the app enforces.
+
+### Test students (all advising students, password above, email = `first.last@student.guc.edu.eg`)
+| Student (id) | Advisor | What to test |
+|---|---|---|
+| Laila Hosny (58-30101) | Dr. Ahmed Mansour | **No schedule at all**: create the draft (req 62); bachelor-project eligible, no mandatory courses |
+| Dina Wahdan (55-30102) | Dr. Ahmed Mansour | Semester 8, valid draft, **no graduation plan yet**: build one (reqs 103-107) |
+| Jomana Reda (55-30108) | Dr. Ahmed Mansour | Semester 8 with a **submitted, valid graduation plan**: the Coordinator accepts or rejects it (reqs 107, 110) |
+| Farah Nasser (55-30103) | Dr. Mariam Khaled | Valid draft (22 of 24 h): ask for 2 extra hours for DMET 501 (req 83) |
+| Zeina Ashour (55-30104) | Dr. Karim Adel | Valid draft (22 of 24 h): ask for 2 extra hours for CSEN 704 (req 83) |
+| Hagar Samy (55-30105) | Dr. Heba Youssef | Valid draft (22 of 24 h): ask for 2 extra hours for CSEN 703 (req 83) |
+| Malek Fawzy (55-30106) | Dr. Ahmed Mansour | Ready schedule + **approved, unpaid** extra hours EH-0030: Process is blocked (req 81) |
+| Rawan Lotfy (58-30107) | Dr. Ahmed Mansour | Ready schedule + **pending slot-change request**: Process is blocked (req 81) |
+| Yara Mohsen (58-16871) | Dr. Ahmed Mansour | Failed mandatory CSEN 301 is offered this term: the Review step reports it as missing (req 63) |
+
+CSEN 605 tutorial 1 is full (2 of 2 seats, held by Farah and Zeina); tutorials 2 and 3 have free seats.
 
 ## Requirements
 
@@ -51,7 +68,7 @@ history, 125 notifications.
   `ali.ashraf@...` shows the empty wallet.
 
 ### Module 4: Student directory (reqs 6, 7, 8, 9) — coordinator or admin → Students
-- **6** All 33 students with a **Normal / Advising** tag, email, ID, major·semester, advisor (advising only), workflow status, blocking step, last update.
+- **6** All students with a **Normal / Advising** tag, email, ID, major·semester, advisor (advising only), workflow status, blocking step, last update.
 - **7** Search `64-10045`, `ali`, `ali.ashraf@student.guc.edu.eg`.
 - **8** Filters: student type, advisor (incl. Unassigned), major, semester, academic standing (Probation), workflow status,
   blocking step, account status (Deactivated → Karim Fathy). Combine two, then "Clear filters".
@@ -61,7 +78,7 @@ history, 125 notifications.
 - **11** Coordinator → Advisors → Add advisor → `laila.samir@guc.edu.eg` → her name shows → confirm.
   Try `tarek.nabil@...` (deactivated), `x@gmail.com`, an existing advisor → clear errors.
 - **12** Remove advisor by email (e.g. `karim.adel@guc.edu.eg`) → warning about their students → they become unassigned.
-- **14** Coordinator → Students → filter Advisor: Unassigned → Assign (Mostafa Gamal); Reassign someone → the details page shows the advisor history.
+- **14** Coordinator → Students → filter Advisor: Unassigned → Assign (Nada Essam); Reassign someone → the details page shows the advisor history.
 - **50-53** `ahmed.mansour@...` → Advising Students: all 10 advising students; search; filters (Advisor → Me, major,
   advising reason, schedule status, pending request); open a student → advising details, schedule, advisor history.
 

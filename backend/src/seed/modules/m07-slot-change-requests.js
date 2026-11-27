@@ -1,17 +1,20 @@
-import { User, CourseOffering, StudentSchedule, SlotChangeRequest } from '../../models/index.js';
+import { User, CourseOffering, StudentSchedule, SlotChangeRequest, AcademicRecord } from '../../models/index.js';
+import { validateSchedule, draftBlockingStep } from '../../services/m09-schedule-rules.js';
+import { getCreditAllowance } from '../../utils/advising.js';
 import { assignSlot, moveSlot } from '../../services/seats.js';
 import { syncSlotChangeWorkflow } from '../../services/slotChangeWorkflow.js';
 
 /**
  * Module 7 seed, part 2 (runs AFTER Module 9, because both belong to schedules):
- *   A) DRAFT schedules with courses but groups still to choose (reqs 75-78), see DRAFTS below
+ *   A) complete, valid DRAFT schedules (reqs 75-78), see DRAFTS below
  *   B) slot-change requests (reqs 40-42), see PLAN below
  *
  * B) Slot-change requests
  * Gives Modules 5 (review), 9 (processing is blocked while pending) and 2 (notifications) real data to build on.
  *
- * Each student below gets a clash-free schedule that is "Ready for Student Review" for the current term (only if
- * they have no schedule for it yet), with real seats taken through the seat helper, and then these requests.
+ * Each student below gets a clash-free, valid schedule that is "Ready for Student Review" for the current term (only if
+ * they have no schedule for it yet), with real seats taken through the seat helper, and then these requests. Only
+ * courses the student can take are used: not passed, prerequisites passed, within the credit-hour allowance.
  * Together they cover: all 4 statuses, lecture / tutorial / lab, 3 different advisors, two pending requests for one
  * student, and a review by an Advisor and by the Coordinator.
  * Only the Module 7 owner edits this file.
@@ -36,7 +39,7 @@ const PLAN = [
   {
     student: 'Ali Ashraf', // CS, semester 3, a different advisor: TWO pending requests, one of them a LAB
     requests: [
-      { course: 'CSEN 301', type: 'lab', status: 'pending', daysAgo: 2, note: 'My lab is the last slot on Sunday. Could I move to an earlier lab?' },
+      { course: 'ELCT 301', type: 'lab', status: 'pending', daysAgo: 2, note: 'My lab is the last slot on Sunday. Could I move to an earlier lab?' },
       { course: 'ELCT 301', type: 'tutorial', status: 'pending', daysAgo: 0, note: '' },
     ],
   },
@@ -56,12 +59,13 @@ const PLAN = [
 const CONTEST = { course: 'CSEN 701', type: 'tutorial', students: ['Youssef Ibrahim', 'Malak Hany'] };
 
 /**
- * A) Drafts for reqs 75-78: an Advisor/Coordinator chooses each course's lecture, tutorial and lab group.
- *    `chosen` lists group types already picked (the first free, clash-free group); everything else is still open.
+ * A) Drafts for reqs 75-78: an Advisor/Coordinator can still change each course's lecture, tutorial and lab group.
+ *    Every course has all its groups chosen, clash-free, so each draft is valid and "Advisor must mark the schedule ready".
+ *    Hamza and Rana take the semester-9 courses of this term (none of them passed, prerequisites passed).
  */
 const DRAFTS = [
-  { student: 'Hamza Wael', courses: [{ code: 'CSEN 501' }, { code: 'CSEN 701' }, { code: 'CSEN 703' }] }, // nothing chosen yet; CSEN 501 has labs
-  { student: 'Rana Magdy', courses: [{ code: 'CSEN 701', chosen: ['lecture'] }, { code: 'DMET 703' }] }, // half done
+  { student: 'Hamza Wael', courses: [{ code: 'CSEN 901' }, { code: 'CSEN 903' }] }, // CS, semester 9, probation: 8 of 18 hours
+  { student: 'Rana Magdy', courses: [{ code: 'DMET 901' }, { code: 'DMET 902' }, { code: 'DMET 904' }] }, // DMET, semester 9: 12 of 24 hours
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -88,11 +92,18 @@ async function buildSchedule(student, term) {
     term: term._id,
     isPublished: true,
     eligibleGroups: { $elemMatch: { major, semester: currentSemester } },
-  }).populate('course', 'code');
+  }).populate('course', 'code prerequisites creditHours');
 
+  // only courses this student can take: not passed, prerequisites passed, within the credit-hour allowance
+  const passed = new Set(await AcademicRecord.distinct('courseCode', { student: student._id, status: 'passed' }));
+  const allowance = getCreditAllowance(currentSemester, student.student.academicStanding);
+  let hours = 0;
   const taken = []; // sessions already in the student's week
   const entries = [];
   for (const o of offerings) {
+    if (passed.has(o.course.code) || (o.course.prerequisites ?? []).some((p) => !passed.has(p))) continue;
+    if (hours + (o.course.creditHours ?? 0) > allowance) continue;
+    hours += o.course.creditHours ?? 0;
     const entry = { offering: o._id, course: o.course._id, lectureGroup: null, tutorialGroup: null, labGroup: null, isMandatory: false };
     for (const type of ['lecture', 'tutorial', 'lab']) {
       if (!o.groups.some((g) => g.type === type)) continue;
@@ -110,10 +121,12 @@ async function buildSchedule(student, term) {
     { _id: student._id },
     { $set: { 'student.workflow.status': 'Ready for Student Review', 'student.workflow.blockingStep': 'Student is reviewing the schedule', 'student.workflow.updatedAt': new Date() } }
   );
+  const { issues } = await validateSchedule(schedule, student);
+  if (issues.length) console.warn(`  ! Module 7 seed: ${student.fullName}'s ready schedule has issues: ${issues.map((i) => i.message).join('; ')}`);
   return { schedule, offerings, taken };
 }
 
-/** A) Draft schedules with groups still to choose. */
+/** A) Complete, valid draft schedules (every offered group chosen). */
 async function seedDrafts(term) {
   for (const { student: name, courses } of DRAFTS) {
     const student = await User.findOne({ fullName: name, role: 'student' });
@@ -121,11 +134,12 @@ async function seedDrafts(term) {
 
     const taken = [];
     const entries = [];
-    for (const { code, chosen = [] } of courses) {
+    for (const { code } of courses) {
       const offering = (await CourseOffering.find({ term: term._id, isPublished: true }).populate('course', 'code')).find((o) => o.course.code === code);
       if (!offering) continue;
       const entry = { offering: offering._id, course: offering.course._id, lectureGroup: null, tutorialGroup: null, labGroup: null, isMandatory: false };
-      for (const type of chosen) {
+      for (const type of ['lecture', 'tutorial', 'lab']) {
+        if (!offering.groups.some((g) => g.type === type)) continue;
         const group = pickGroup(offering, type, taken);
         if (!group) continue;
         await assignSlot({ offeringId: offering._id, groupId: group._id }); // the real seat helper
@@ -134,10 +148,12 @@ async function seedDrafts(term) {
       }
       entries.push(entry);
     }
-    await StudentSchedule.create({ student: student._id, term: term._id, kind: 'advising', status: 'draft', version: 1, entries });
+    const schedule = await StudentSchedule.create({ student: student._id, term: term._id, kind: 'advising', status: 'draft', version: 1, entries });
+    const { issues } = await validateSchedule(schedule, student);
+    if (issues.length) console.warn(`  ! Module 7 seed: ${name}'s draft has issues: ${issues.map((i) => i.message).join('; ')}`);
     await User.updateOne(
       { _id: student._id },
-      { $set: { 'student.workflow.status': 'Draft', 'student.workflow.blockingStep': 'Advisor must choose the groups', 'student.workflow.updatedAt': new Date() } }
+      { $set: { 'student.workflow.status': 'Draft', 'student.workflow.blockingStep': draftBlockingStep(schedule, issues), 'student.workflow.updatedAt': new Date() } }
     );
   }
 }
