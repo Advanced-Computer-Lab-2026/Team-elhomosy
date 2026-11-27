@@ -153,7 +153,7 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
         />
 
         {/* req 108: the course, and why it can't be placed in the next Winter, Spring or Summer term */}
-        <TriageSection title={<span className="m10-ee-title">Request</span>}>
+        <TriageSection>
           <dl className="m10-ee">
             <div className="m10-ee__row">
               <dt>Course</dt>

@@ -24,6 +24,8 @@ import seedM10 from "./modules/m10-academic.js";
 import seedM09 from "./modules/m09-schedules.js";
 import seedM07Requests from "./modules/m07-slot-change-requests.js";
 import seedM06 from "./modules/m06-draft-builder.js";
+import seedEvalRequests from "./modules/evaluation-requests.js";
+import seedEvalOfferings from "./modules/evaluation-offerings.js";
 import seedFinalize from "./modules/evaluation-finalize.js";
 import seedAcademicRecords from "./modules/m10-academic.js";
 import { seedModule10Requests } from "./modules/m10-requests.seed.js";
@@ -215,6 +217,8 @@ async function run() {
     ["Module 2", seedM02],
     ["Module 7 (slot-change requests)", seedM07Requests], // after Module 9: requests belong to schedules // last: notifications for every account, incl. real-email test accounts
     ["Module 6 (draft builder demo student)", seedM06], // last: a separate student nobody else touches
+    ["Evaluation data: requests of every type", seedEvalRequests], // before the offerings: an approved removal is known
+    ["Evaluation data: mandatory-course offerings and templates with 4+ subjects", seedEvalOfferings],
     ["Evaluation data: swaps, seat counts, history, notifications", seedFinalize], // after every module: makes the data consistent and complete
   ]) {
     await fn(ctx);
