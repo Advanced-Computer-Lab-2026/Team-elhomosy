@@ -21,7 +21,7 @@ const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ 
 // the students + schedules + drafts loader is shared with Advising scheduling (journey/queue.js)
 const fetchAll = fetchAdvisingData;
 
-// The view switch: an Advisor gets "Mine | All" (Mine = the students assigned to them); the Coordinator, who has no
+// The view switch: an Advisor gets "Mine | All" (Mine = the students assigned to them, what the page opens on); the Coordinator, who has no
 // students of their own, keeps "All | Needs action" (the students with an action for the viewer in "Your next step").
 
 /**
@@ -56,12 +56,12 @@ function AdvisingStudentsList() {
   const advisorOptions = useAdvisorFilterOptions({ includeMe: user?.role === 'advisor', selfId: user?._id });
   const toast = useToast();
   const isCoordinator = user?.role === 'coordinator';
-  // ?status= : none or "all" = everyone (default) · "mine" = Mine (advisors) · "needs-action" = Needs action (coordinator)
-  // · a list of statuses = those
+  // ?status= : none or "all" = everyone · "needs-action" = Needs action (coordinator) · a list of statuses = those
+  // ?view= (advisors): none = Mine, the default (their own students) · "all" = every advising student
   const statusParam = params.get('status');
   const needsAction = isCoordinator && statusParam === 'needs-action';
-  const mineOnly = !isCoordinator && statusParam === 'mine';
-  const preset = mineOnly ? 'mine' : needsAction ? 'needs-action' : '';
+  const mineOnly = !isCoordinator && params.get('view') !== 'all';
+  const preset = needsAction ? 'needs-action' : '';
 
   const [data, setData] = useState({ students: [], schedules: null, drafts: null });
   const [starting, setStarting] = useState(null); // the student whose draft is being started
@@ -260,7 +260,7 @@ function AdvisingStudentsList() {
         title="No students assigned to you"
         description="The coordinator assigns advising students to you."
         action={
-          <Button size="sm" onClick={() => update({ status: '' })}>
+          <Button size="sm" onClick={() => update({ view: 'all' })}>
             Show all students
           </Button>
         }
@@ -314,12 +314,12 @@ function AdvisingStudentsList() {
                   { value: 'needs-action', label: 'Needs action' },
                 ]
               : [
-                  { value: 'mine', label: 'Mine' },
+                  { value: 'mine', label: 'My students' },
                   { value: 'all', label: 'All' },
                 ]
           }
-          value={preset || 'all'}
-          onChange={(v) => update({ status: v === 'all' ? '' : v })}
+          value={isCoordinator ? preset || 'all' : mineOnly ? 'mine' : 'all'}
+          onChange={(v) => (isCoordinator ? update({ status: v === 'all' ? '' : v }) : update({ view: v === 'all' ? 'all' : '' }))}
         />
         <InlineChipFilter def={statusDef} selected={values.status} onChange={(v) => update({ status: v })} className="m05-as-tool" />
         <FilterButton defs={moreDefs} values={moreValues} onChange={(next) => update(Object.fromEntries(moreDefs.map((d) => [d.id, next[d.id] ?? []])))} />
