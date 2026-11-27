@@ -13,7 +13,38 @@
   right: 0;
 }
 .m05-sd-head {
-  padding-right: 52px; /* a long name never runs under the bell */
+  gap: 0;
+}
+/* the title column spans the whole width, so row 3's buttons end at the bell's right edge; a long name stops short of the bell */
+.m05-sd-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.m05-sd-head .ot-pagehead__title {
+  padding-right: 52px;
+}
+.m05-sd-head .ot-pagehead__actions {
+  width: 0; /* only the bell is left in it, and that one is positioned in the corner */
+  gap: 0;
+}
+/* row 3: the status tags on the left, the page buttons on the right, centred on the same line */
+.m05-sd-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: 4px;
+}
+.m05-sd-subrow .m05-sd-status {
+  margin-top: 0;
+}
+.m05-sd-btns {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 .m05-sd-muted {
   font: 400 14px var(--font-sans);
@@ -215,8 +246,13 @@
   .m05-sd-head {
     flex-wrap: wrap;
   }
-  .m05-sd-head .ot-pagehead__actions {
-    flex-wrap: wrap;
+  .m05-sd-btns {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .m05-sd-btns .ot-btn {
+    flex: 1 1 auto;
+    justify-content: center;
   }
   .m05-sd-lists {
     grid-template-columns: minmax(0, 1fr);
