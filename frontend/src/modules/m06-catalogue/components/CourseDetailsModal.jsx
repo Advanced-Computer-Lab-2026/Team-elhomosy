@@ -140,9 +140,6 @@ export default function CourseDetailsModal({ open, course, courseByCode, onOpenC
           Delete course
         </Button>
         <span className="m06-course__spacer" />
-        <Button variant="ghost" onClick={onClose}>
-          Close
-        </Button>
         <Button variant="primary" icon="pencil" onClick={() => onEdit(course)}>
           Edit course
         </Button>

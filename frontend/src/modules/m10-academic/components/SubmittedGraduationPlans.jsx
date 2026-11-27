@@ -69,7 +69,8 @@ export default function SubmittedGraduationPlans() {
   const [decisionFor, setDecisionFor] = useState(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-  const [decisionError, setDecisionError] = useState("");
+  const [decisionError, setDecisionError] = useState(""); // a refusal from the server: the red box
+  const [noteError, setNoteError] = useState(""); // the note is missing: under the note field
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -121,11 +122,12 @@ export default function SubmittedGraduationPlans() {
     setDecisionFor({ ...plan, decision });
     setNote("");
     setDecisionError("");
+    setNoteError("");
   };
 
   const submitDecision = async () => {
     if (!decisionFor || !note.trim()) {
-      setDecisionError("Enter a response note before submitting the decision.");
+      setNoteError("Enter a response note"); // shown under the note field, not in the red box
       return;
     }
     setSaving(true);
@@ -332,9 +334,13 @@ export default function SubmittedGraduationPlans() {
           <TextField
             label="Response note"
             value={note}
-            onChange={(event) => setNote(event.target.value)}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setNoteError("");
+            }}
             placeholder="Enter the Coordinator's response"
             required
+            error={noteError || undefined}
           />
         </div>
       </Modal>

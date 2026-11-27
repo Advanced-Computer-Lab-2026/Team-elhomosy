@@ -11,7 +11,7 @@ import '../my-extra-hours.css';
  *   <PaymentDocumentModal recordId={id} open={open} onClose={...} />
  * Same look as the request pop-up on My extra hours (.m03-ehm): a one-line header (reference + status as coloured
  * text, the amount on the right), one muted line saying what the document is, then hairline label | value rows and
- * the request's courses. The footer is the app's view-only pop-up footer (as Notifications): a ghost Close, then
+ * the request's courses. It closes with the x at the top right; the footer has only
  * Download PDF. A deferred confirmation is never called a receipt and never says paid.
  */
 
@@ -67,14 +67,9 @@ export default function PaymentDocumentModal({ recordId, open, onClose }) {
       width={640}
       className="m03-ehm m03-doc"
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-          <Button variant="primary" icon="download" disabled={!document} onClick={() => downloadPaymentDocumentPdf(document)}>
-            Download PDF
-          </Button>
-        </>
+        <Button variant="primary" icon="download" disabled={!document} onClick={() => downloadPaymentDocumentPdf(document)}>
+          Download PDF
+        </Button>
       }
     >
       {error && <Alert tone="danger">{error}</Alert>}

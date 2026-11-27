@@ -215,16 +215,7 @@ export default function FinancialRecordsPage() {
         description={selected ? `${selected.student?.fullName ?? 'Unknown student'} · ${selected.student?.student?.studentId ?? ''}` : undefined}
         icon="wallet"
         width={520}
-        footer={
-          selected && (
-            <>
-              <Button variant="ghost" onClick={() => setSelected(null)}>
-                Close
-              </Button>
-              <ReverseAction record={selected} onChanged={refresh} />
-            </>
-          )
-        }
+        footer={selected && <ReverseAction record={selected} onChanged={refresh} />}
       >
         {selected && <FinancialRecordDetails record={selected} />}
       </Modal>

@@ -188,7 +188,7 @@ export default function ScheduleChangesPage() {
         title="Withdraw this request?"
         confirmLabel="Withdraw request"
       >
-        {withdrawing && `Your request to change your ${withdrawing.course.code} ${withdrawing.slotType} will be cancelled. You can send a new one later if you change your mind.`}
+        {withdrawing && `Your ${withdrawing.course.code} ${withdrawing.slotType} stays as it is. You can send a new request later.`}
       </ConfirmDialog>
     </>
   );

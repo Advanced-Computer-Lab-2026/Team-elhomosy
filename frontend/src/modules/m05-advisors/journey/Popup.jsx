@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
-import { Button, Icon, Modal } from '../../../components/ui';
+import { Icon, Modal } from '../../../components/ui';
 import './popup.css';
 
 /**
  * ONE pop-up design for the schedule journey's small lists (Extra-hours requests, Removal requests, Preferences):
  * 520px, title + muted subtitle, × (the shared Modal), dividers under the header and above the footer;
- * the body is a list box that scrolls inside (60vh), never the page; footer: an optional link left, "Close" right.
+ * the body is a list box that scrolls inside (60vh), never the page; footer: the optional link only (it closes with the ×).
  *   <Popup open title subtitle link={{ to, label }} onClose>{<PopupList>…</PopupList> | <PopupEmpty …/>}</Popup>
  */
 export function Popup({ open, onClose, title, subtitle, link, children }) {
@@ -18,18 +18,11 @@ export function Popup({ open, onClose, title, subtitle, link, children }) {
       width={520}
       className="m05-pop"
       footer={
-        <>
-          {link ? (
-            <Link className="m05-pop__link" to={link.to}>
-              {link.label}
-            </Link>
-          ) : (
-            <span />
-          )}
-          <Button variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-        </>
+        link ? (
+          <Link className="m05-pop__link" to={link.to}>
+            {link.label}
+          </Link>
+        ) : null
       }
     >
       <div className="m05-pop__body">{children}</div>

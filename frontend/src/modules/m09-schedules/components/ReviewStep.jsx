@@ -248,8 +248,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
         tone="info"
         loading={busy}
       >
-        {st?.fullName ?? 'The student'} will be able to see this schedule (read-only) and ask for slot changes. After this, its groups
-        can only change through slot-change requests.
+        {st?.fullName ?? 'The student'} can see it (read-only) and ask for slot changes. Groups then change only through those requests.
       </ConfirmDialog>
 
       <ConfirmDialog
@@ -261,8 +260,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
         tone="info"
         loading={busy}
       >
-        {st?.fullName ?? "The student"}'s schedule (version {s.version}) becomes final for {s.term?.name ?? 'this term'} and can be
-        downloaded. It is recorded in the activity history under your name. To change it later, reopen it with a reason.
+        It becomes final and downloadable, logged under your name. To change it later, reopen it with a reason.
       </ConfirmDialog>
 
       <Modal

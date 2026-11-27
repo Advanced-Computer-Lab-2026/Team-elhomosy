@@ -43,7 +43,7 @@ function reversalOf(r) {
     return {
       url: 'cancel',
       label: 'Cancel charge',
-      warning: `${money(r.amount)} is removed from the next installment, the wallet is not credited, and the extra hours are revoked.`,
+      warning: `${money(r.amount)} comes off the next installment (no wallet credit). The extra hours are revoked.`,
       done: 'Deferred charge cancelled',
     };
   return null;

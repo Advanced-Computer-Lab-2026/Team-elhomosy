@@ -250,8 +250,8 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       const res = await validateNewOffering(body());
       if (res.alreadyExists) setError(`${course.code} already has an offering in ${termName}. Close this and open it from the list instead.`);
       else if (res.problems.length) {
-        setRowErrors(problemsToErrors(res.problems, rows));
-        setError('Some groups need a change. Each problem is shown on its card.');
+        setRowErrors(problemsToErrors(res.problems, rows)); // shown on each card, under the field it is about: no red box
+        setError(res.problems.filter((p) => !Number.isInteger(p.index)).map((p) => p.message).join(' ')); // the rest, if any
       } else setStep(3);
     } catch (err) {
       setError(errorMessage(err));
@@ -273,7 +273,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       if (Array.isArray(problems) && problems.some((p) => Number.isInteger(p.index))) {
         setRowErrors(problemsToErrors(problems, rows)); // something changed meanwhile: back to the cards
         setStep(2);
-        setError('Some groups need a change. Each problem is shown on its card.');
+        setError(problems.filter((p) => !Number.isInteger(p.index)).map((p) => p.message).join(' ')); // the rest, if any
       } else setError(errorMessage(err));
     } finally {
       setBusy(null);
