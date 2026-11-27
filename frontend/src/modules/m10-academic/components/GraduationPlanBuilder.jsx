@@ -53,7 +53,7 @@ function nextTerms(history, running) {
 
 const codeOf = (r) => (r.courseCode && r.courseCode !== "—" ? r.courseCode : r.courseName.split(" (")[0]);
 
-export default function GraduationPlanBuilder({ history, studentId, canStart = true }) {
+export default function GraduationPlanBuilder({ history, studentId, canStart = true, onDone }) {
   const toast = useToast();
   const { remaining } = history;
   const [existing, setExisting] = useState(null); // the newest plan this advisor may see, or null
@@ -78,6 +78,13 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
   const [deleting, setDeleting] = useState(false);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  // A plan that is no longer a Draft (just submitted here, or opened by URL) can't be built: back to the plan overview,
+  // which shows it. After a submit the toast says so.
+  const notDraft = !loadingPlan && Boolean(existing) && existing.status !== "Draft";
+  useEffect(() => {
+    if (notDraft) onDone?.();
+  }, [notDraft, onDone]);
 
   useEffect(() => {
     let cancelled = false;
@@ -215,23 +222,7 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
       </div>
     );
   }
-  if (existing && existing.status !== "Draft") {
-    return (
-      <div className="ot-col">
-        <Alert tone="info">This student's graduation plan is {existing.status.toLowerCase()}. A submitted plan is read-only: it cannot be updated or deleted.</Alert>
-        {existing.terms.map((t) => (
-          <div key={termValue(t)}>
-            <strong>{termLabel(t)}:</strong> {t.plannedCourses.join(", ")}
-          </div>
-        ))}
-        {existing.exitExamCourse && (
-          <div>
-            <strong>Exit exam:</strong> {existing.exitExamCourse}
-          </div>
-        )}
-      </div>
-    );
-  }
+  if (notDraft) return <Spinner />; // going back to the plan overview (the effect above)
   if (!existing && !canStart) {
     return <Alert tone="info">A graduation plan is made in semester 8, when three terms are left. This student has no plan to continue.</Alert>;
   }
@@ -358,7 +349,7 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
     setSavedNote("");
     try {
       const result = await submitGraduationPlan(studentId, payload);
-      setExisting(result.plan); // status is now Submitted, so the page switches to the read-only view
+      setExisting(result.plan); // status is now Submitted: the effect above goes back to the plan overview
       toast("Graduation plan submitted");
     } catch (err) {
       showError(err);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { Alert, BackLink, Button, PageHeader, Spinner } from "../../../components/ui";
 import { useAuth } from "../../../context/AuthContext";
@@ -54,6 +54,9 @@ export default function StudentGraduationPlanPage() {
       { replace: true },
     );
 
+  // the builder is done (the plan was submitted, or is no longer a draft): back to the plan overview
+  const closeBuilder = useCallback(() => setBuilder(false), [setSearchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const { history, current } = record;
   const student = history?.student;
   const semester = history?.student?.currentSemester ?? null;
@@ -102,7 +105,7 @@ export default function StudentGraduationPlanPage() {
         <div className="ot-col">
           {building ? (
             <>
-              <GraduationPlanBuilder history={history} studentId={id} canStart={canStart} />
+              <GraduationPlanBuilder history={history} studentId={id} canStart={canStart} onDone={closeBuilder} />
             </>
           ) : (
             <>
