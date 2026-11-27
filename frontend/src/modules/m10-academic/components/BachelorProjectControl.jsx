@@ -236,54 +236,6 @@ export default function BachelorProjectControl({
         )}
       </section>
 
-<<<<<<< Updated upstream
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Add the Bachelor Project"
-        description="Choose the term in which the student will take the bachelor project."
-        width={460}
-        className="m10-bpm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              icon="check"
-              loading={saving}
-              onClick={save}
-            >
-              Save
-            </Button>
-          </>
-        }
-      >
-        <div className="m10-bpm__body">
-          {errors.length > 0 && (
-            <Alert tone="danger">
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {errors.map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
-            </Alert>
-          )}
-          <Select
-            label="Season"
-            options={["Winter", "Spring"]}
-            value={season}
-            onChange={setSeason}
-          />
-          <p className="m10-bpm__fine">
-            With the project, a student may take up to four other courses: at
-            most two core and two humanities. Humanities courses count as extra
-            hours and go through the extra hours approval and payment flow.
-          </p>
-        </div>
-      </Modal>
-=======
       <ConfirmDialog
         open={confirmRemove}
         onClose={() => !removing && setConfirmRemove(false)}
@@ -306,7 +258,6 @@ export default function BachelorProjectControl({
           </ul>
         )}
       </ConfirmDialog>
->>>>>>> Stashed changes
     </>
   );
 }

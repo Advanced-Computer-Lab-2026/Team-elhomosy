@@ -1,10 +1,5 @@
-<<<<<<< Updated upstream
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, EmptyState, Icon, IconButton, Modal, Select, Spinner, TextField } from '../../../components/ui';
-=======
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Badge, Button, EmptyState, IconButton, Modal, Select, Spinner, TextField } from '../../../components/ui';
->>>>>>> Stashed changes
+import { Alert, Badge, Button, EmptyState, Icon, IconButton, Modal, Select, Spinner, TextField } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { createExtraHoursRequest, fetchExtraHoursOptions, fetchExtraHoursStudents } from '../api';
 import { KIND_LABEL, money } from '../extraHours';
@@ -140,7 +135,6 @@ function HoursSummary({ options }) {
  * ("To add"). Shows the hours asked for each course (1 up to its credit hours), how many are really needed and a live
  * itemized total. Every rule and price is checked again by the server.
  */
-<<<<<<< Updated upstream
 // Before a student is chosen: the pop-up's body is PICK_BODY px tall (the field + room under it), and the student list may
 // be STUDENT_LIST px tall (it scrolls inside), so it ends inside the pop-up: over the buttons at most, never below its edge.
 const PICK_BODY = 170;
@@ -165,13 +159,10 @@ function Stepper({ step }) {
   );
 }
 
-export default function NewExtraHoursModal({ open, onClose, onCreated }) {
-=======
 export default function NewExtraHoursModal({ open, onClose, onCreated, studentId: presetStudentId = '', preselectCourseIds = null }) {
   // optional (Choose courses, req 60): course ids ticked, with all their hours, as soon as the options load; ids not in the options are ignored
   const preselect = useRef(preselectCourseIds);
   preselect.current = preselectCourseIds;
->>>>>>> Stashed changes
   const [students, setStudents] = useState(null);
   const [studentId, setStudentId] = useState('');
   const [options, setOptions] = useState(null);
@@ -184,12 +175,8 @@ export default function NewExtraHoursModal({ open, onClose, onCreated, studentId
 
   useEffect(() => {
     if (!open) return;
-<<<<<<< Updated upstream
     setStep(1);
-    setStudentId('');
-=======
     setStudentId(presetStudentId); // Choose courses opens the pop-up for its own student
->>>>>>> Stashed changes
     setOptions(null);
     setChosen([]);
     setError('');
@@ -282,7 +269,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated, studentId
 
   const blocked = limits?.onProbation || options?.hasPending;
   // step 2 is only open when extra hours can be asked for (the same rule that used to show the course part)
-  const canCourses = Boolean(limits) && !blocked && draft?.editable && limits.available > 0 && needsExtra(options);
+  const canCourses = Boolean(limits) && !blocked && draft?.editable && (limits.available > 0 || hasBachelorHuma(options)) && needsExtra(options);
   return (
     <Modal
       open={open}
@@ -335,17 +322,9 @@ export default function NewExtraHoursModal({ open, onClose, onCreated, studentId
           />
         )}
 
-<<<<<<< Updated upstream
         {step === 1 && loading && <Spinner />}
         {step === 1 && limits && <HoursSummary options={options} />}
         {step === 2 && canCourses && (
-=======
-        {loading && <Spinner />}
-        {limits && (
-          <>
-            <HoursSummary options={options} />
-            {!blocked && draft?.editable && (limits.available > 0 || hasBachelorHuma(options)) && needsExtra(options) && (
->>>>>>> Stashed changes
               <>
                 <Select label="Add a course" placeholder="Choose a course…" value={pick} onChange={add} options={choices} />
                 {rows.length === 0 ? (
