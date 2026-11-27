@@ -329,8 +329,8 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       title={course && step > 1 ? `New offering · ${course.code}` : 'New offering'}
       description={termName ? `${termName} · It stays a draft until you publish it.` : undefined}
       footer={footer}
+      top={<Stepper step={step} />}
     >
-      <Stepper step={step} />
       {/* the same height on every step, so the pop-up doesn't jump while typing or moving between steps */}
       <div className="m07-nof-body">
       {error && <Alert tone="danger">{error}</Alert>}
@@ -341,7 +341,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
           <div className="ot-col" style={{ gap: 8 }}>
             {course ? (
               <>
-                <strong>Course</strong>
+                <span className="m07-label">Course</span>
                 <div className="ot-row" style={{ gap: 12, padding: '14px 16px', border: '2px solid var(--primary)', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)' }}>
                   <span className="ot-col" style={{ gap: 2, flex: 1 }}>
                     <strong className="ot-mono">{course.code}</strong>

@@ -1,3 +1,4 @@
+import '../new-offering.css';
 import { Button, Select, TextField, Icon } from '../../../components/ui';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
 import { expectedSessions } from '../sessionRules';
@@ -78,7 +79,7 @@ export default function GroupCardsEditor({ offering, rows, onChange, errors = {}
 
   return (
     <div className="ot-col" style={{ gap: 12 }}>
-      <div className="ot-row" style={{ gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)', color: 'var(--muted)' }}>
+      <div className="m07-info">
         <Icon name="info" size={16} />
         <span>Each group gets as many weekly sessions as the course needs (2 hours = 1 session), so every card already has the right number of rows.</span>
       </div>
