@@ -5,7 +5,8 @@ import { ROLE_LABELS } from '../labels';
 import '../house.css';
 import '../profile.css';
 
-const STUDENT_TYPE_LABELS = { normal: 'Normal student', advising: 'Advising student' };
+// a normal student is just "Student" on their profile; an advising student stays "Advising student"
+const STUDENT_TYPE_LABELS = { normal: 'Student', advising: 'Advising student' };
 const STANDING_LABELS = { good: 'Good standing', probation: 'Probation' };
 
 /**

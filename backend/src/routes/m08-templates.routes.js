@@ -46,7 +46,7 @@ router.get('/_ping', (_req, res) => res.json({ module: 8, ok: true }));
 // read as a template id.
 router.get('/preferences/me', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyPreferences);
 router.put('/preferences/me', protect, requireStudentType(STUDENT_TYPES.ADVISING), saveMyPreferences);
-router.get('/preferences/:studentId', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), requireActiveAdvisor, getStudentPreferences);
+router.get('/preferences/:studentId', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMIN), requireActiveAdvisor, getStudentPreferences); // admin: read-only, on the student's page
 const advisorOnly = [protect, authorize(ROLES.ADVISOR), requireActiveAdvisor];
 const reviewers = [protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), requireActiveAdvisor];
 router.get('/extra-hours/students', ...advisorOnly, listMyAdvisingStudents);

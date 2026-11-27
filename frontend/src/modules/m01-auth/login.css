@@ -111,8 +111,7 @@
   overflow: hidden;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  background-color: var(--surface);
-  background-image: repeating-linear-gradient(135deg, transparent 0 9px, var(--surface-alt) 9px 10px);
+  background-color: var(--surface); /* plain: no diagonal lines */
   color: var(--text);
   box-shadow: var(--shadow-popover);
 }
@@ -217,17 +216,11 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background-color: var(--accent-soft);
-  background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface) 6px 7px);
+  background-color: var(--accent-soft); /* plain: no diagonal lines */
 }
 .idcard__initials {
   font: 800 24px var(--font-sans);
   color: var(--primary);
-}
-.idcard__photo-label {
-  font: 600 11px var(--font-mono);
-  letter-spacing: 0.1em;
-  color: var(--muted);
 }
 
 .idcard__kind {

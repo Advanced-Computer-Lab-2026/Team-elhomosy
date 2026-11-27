@@ -229,7 +229,6 @@ export default function IdCard({ email = '' }) {
             <div className="idcard__side">
               <div className="idcard__photo">
                 <span className="idcard__initials">{initials}</span>
-                <span className="idcard__photo-label">PHOTO · SIS</span>
               </div>
               <div className="idcard__kind">{kind === 'staff' ? 'Staff Identity Card' : 'Student Identity Card'}</div>
               <div className="idcard__status">
