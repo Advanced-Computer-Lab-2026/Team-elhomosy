@@ -88,11 +88,6 @@ function InlineFilter({ row }) {
         <div className={cx("ot-fmenu ot-fpop", alignRight && "is-right")} role="dialog" aria-label={row.label}>
           <div className="ot-fmenu__top">
             <span className="ot-fmenu__title">{row.label}</span>
-            {row.summary && (
-              <button type="button" className="ot-fmenu__clear" onClick={row.clear}>
-                Clear
-              </button>
-            )}
           </div>
           <div className="ot-fpop__body">{row.render(close)}</div>
         </div>

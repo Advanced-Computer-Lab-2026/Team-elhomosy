@@ -1,3 +1,4 @@
+import { Tooltip } from '../../../components/ui';
 import GpaSparkline from './GpaSparkline';
 import { REGULAR_SECTION_KEYS } from '../useStudentRecord';
 import { PROBATION_GPA, STANDING_LABELS, formatGpa } from '../recordLabels';
@@ -82,12 +83,11 @@ export default function RecordStrip({ student, standing, sections, current }) {
       ? [
           [
             'Standing',
-            <span
-              className={`m10-x-strip__standing is-${probation ? 'warning' : 'success'}`}
-              title={`GUC scale: 0.7 is best, probation from ${PROBATION_GPA.toFixed(2)}.`}
-            >
-              {probation ? 'On probation' : STANDING_LABELS[standing] ?? standing}
-            </span>,
+            <Tooltip placement="bottom" align="start" text={`GUC scale: 0.7 is best, probation from ${PROBATION_GPA.toFixed(2)}.`}>
+              <span className={`m10-x-strip__standing is-${probation ? 'warning' : 'success'}`} tabIndex={0}>
+                {probation ? 'On probation' : STANDING_LABELS[standing] ?? standing}
+              </span>
+            </Tooltip>,
           ],
         ]
       : []),
@@ -113,15 +113,33 @@ export default function RecordStrip({ student, standing, sections, current }) {
       <div className="m10-x-strip__chart">
         <div className="m10-x-strip__charthead">
           <span>GPA per term</span>
-          <span className="m10-x-strip__better" title="On the GUC scale 0.7 is the best GPA, so higher on the line is better.">
-            ↑ better
-          </span>
+          <Tooltip placement="bottom" align="start" text="On the GUC scale 0.7 is the best GPA, so higher on the line is better.">
+            <span className="m10-x-strip__better" tabIndex={0}>
+              ↑ better
+            </span>
+          </Tooltip>
           <span className="m10-x-strip__prob">
             <span className="m10-x-strip__swatch m10-x-warn" aria-hidden="true" />
             probation {PROBATION_GPA.toFixed(2)}
           </span>
         </div>
-        <GpaSparkline points={points} current={cur} height={32} />
+        <div className="m10-x-strip__plot">
+          <GpaSparkline points={points} current={cur} height={32} />
+          {/* hover or focus a point (or the space around it) to read its term and GPA */}
+          <ol className="m10-x-strip__hits">
+            {terms.map((t, i) => (
+              <li key={t.label} style={{ left: `${pointLeft(i, terms.length)}%` }}>
+                <Tooltip
+                  placement="bottom"
+                  align={i === 0 ? 'start' : i === terms.length - 1 ? 'end' : 'center'}
+                  text={i >= points.length ? `${t.label} · in progress` : `${t.label} · GPA ${t.value}${t.gpa >= PROBATION_GPA ? ' · probation range' : ''}`}
+                >
+                  <button type="button" className="m10-x-strip__hit" aria-label={`${t.label}: ${i >= points.length ? 'in progress' : `GPA ${t.value}`}`} />
+                </Tooltip>
+              </li>
+            ))}
+          </ol>
+        </div>
         {terms.length > 0 && points.length > 0 && (
           <ol className="m10-x-strip__terms" aria-hidden="true">
             {terms.map((t, i) => {

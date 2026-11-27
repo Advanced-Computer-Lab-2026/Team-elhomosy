@@ -1,3 +1,4 @@
+import { useAuth } from '../../../context/AuthContext';
 import '../assign-advisor.css';
 
 /**
@@ -9,6 +10,7 @@ const ACTION_WORD = { assigned: 'Assigned to', reassigned: 'Reassigned to', unas
 const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 export default function AdvisorHistoryTimeline({ history = [], label = 'Advisor history', empty = null }) {
+  const { user } = useAuth();
   if (!history.length) return empty;
   return (
     <div className="m05-ahist">
@@ -23,7 +25,7 @@ export default function AdvisorHistoryTimeline({ history = [], label = 'Advisor 
               </b>
               <span>
                 {shortDate(h.createdAt)}
-                {h.performedBy?.fullName ? ` · by ${h.performedBy.fullName}` : ''}
+                {h.performedBy?.fullName ? ` · by ${String(h.performedBy._id) === String(user?._id) ? 'you' : h.performedBy.fullName}` : ''}
                 {h.action === 'reassigned' && h.previousAdvisor?.fullName ? ` · was ${h.previousAdvisor.fullName}` : ''}
               </span>
               {h.reason && <span className="m05-ahist__reason">"{h.reason}"</span>}

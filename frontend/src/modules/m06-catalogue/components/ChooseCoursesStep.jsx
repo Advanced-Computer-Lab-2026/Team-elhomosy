@@ -121,7 +121,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   /** Why a course can't be added (shown in the row AND as the button's title), or null. */
   const addReason = (hours) => (used + hours > limit ? `Needs ${hours} h · ${Math.max(0, left)} h left` : null);
   // extra-hours requests still in progress: waiting for the coordinator, or approved and waiting for the student to pay
-  const activeEh = ehRequests.filter((r) => r.status === 'pending' || (r.status === 'approved' && !['Paid', 'Deferred to Next Installment'].includes(r.settlementStatus)));
+  const activeEh = ehRequests.filter((r) => r.status === 'pending' || (r.status === 'approved' && !['Paid', 'Deferred to Next Installment', 'Refunded', 'Cancelled'].includes(r.settlementStatus)));
   const waitingRows = activeEh.flatMap((r) =>
     r.courses.filter((c) => c.course && !inDraftIds.has(String(c.course._id))).map((c) => ({ req: r, id: `${r._id}-${c.course._id}`, code: c.course.code, name: c.course.name, hours: c.creditHours }))
   );
@@ -382,9 +382,10 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const ehStatus = (r) => {
     if (r.status === 'pending') return ['warning', 'Waiting for coordinator'];
     if (r.status === 'rejected') return ['danger', 'Rejected'];
+    // a refund / cancellation keeps the request's own status (paid / approved): the settlement says what happened
+    if (r.settlementStatus === 'Refunded' || r.settlementStatus === 'Cancelled') return ['neutral', r.settlementStatus];
     if (r.status === 'paid' || r.settlementStatus === 'Paid') return ['success', 'Paid'];
     if (r.settlementStatus === 'Deferred to Next Installment') return ['success', 'Deferred'];
-    if (r.settlementStatus === 'Refunded' || r.settlementStatus === 'Cancelled') return ['neutral', r.settlementStatus];
     return ['info', 'Awaiting payment'];
   };
   const ehPending = shownEh.filter((r) => r.status === 'pending').length;

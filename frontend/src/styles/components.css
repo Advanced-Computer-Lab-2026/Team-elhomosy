@@ -182,9 +182,9 @@
 .ot-fit-foot { flex: none; min-height: 36px; }
 @media (min-width: 601px) {
   .ot-fit { flex: 1 1 0; min-height: var(--fit-min, 0); display: flex; flex-direction: column; }
-  .ot-fit > .ot-tablewrap { flex: 1; min-height: 0; overflow: hidden; }
-  .ot-fit .ot-table tbody tr[data-clickable] { height: var(--fit-row, auto); }
-  .ot-fit .ot-tablewrap .ot-table tbody tr[data-clickable] td { padding-top: 0; padding-bottom: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ot-fit > .ot-tablewrap { flex: 0 1 auto; min-height: 0; overflow: hidden; } /* a short list ends at its last row: no empty white card below it */
+  .ot-fit .ot-table tbody tr:not(:has(> td[colspan])) { height: var(--fit-row, auto); }
+  .ot-fit .ot-tablewrap .ot-table tbody tr:not(:has(> td[colspan])) td { padding-top: 0; padding-bottom: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* Page header */

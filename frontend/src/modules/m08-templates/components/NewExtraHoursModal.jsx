@@ -224,7 +224,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
       icon="plus"
       title="Request extra hours"
       description="For one of your advising students, this term."
-      width={820}
+      width={studentId ? 820 : 520}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -236,11 +236,8 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
         </>
       }
     >
-      {/* Before a student is chosen the card is only the one field; leave room under it so the open list stays inside the card */}
-      <div
-        className="ot-col"
-        style={{ gap: 'var(--space-4)', minHeight: students?.length > 0 && !studentId ? 76 + Math.min(students.length, 6) * 42 : undefined }}
-      >
+      {/* Before a student is chosen the pop-up is small: just the one field. Its list opens over the page (Select draws it in a portal). */}
+      <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
         {!students && !error && <Spinner />}
         {students && students.length === 0 && <EmptyState icon="users" title="No advising students" description="You have no advising students assigned to you." />}
         {students?.length > 0 && (

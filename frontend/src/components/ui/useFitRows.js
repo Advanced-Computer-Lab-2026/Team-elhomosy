@@ -84,5 +84,20 @@ export default function useFitRows({ rowHeight, reserve = 0, min = 5, fallback =
     again.current?.();
   }, [watch]);
 
+  // A short list: its footer ("Showing 1-3 of 3" + the page buttons, the next sibling .ot-fit-foot) sits right under the
+  // last row instead of at the bottom of the screen. A full page has no slack, so its footer stays at the bottom.
+  // transform (not a margin), so moving the footer never changes the space the list is measured in.
+  useLayoutEffect(() => {
+    const foot = el?.nextElementSibling;
+    if (!foot?.classList.contains("ot-fit-foot")) return;
+    if (window.matchMedia(PHONE).matches) {
+      foot.style.transform = "";
+      return;
+    }
+    const used = Array.from(el.children).reduce((n, c) => n + c.offsetHeight, 0);
+    const slack = Math.floor(el.clientHeight - used);
+    foot.style.transform = slack > 4 ? `translateY(-${slack}px)` : "";
+  });
+
   return { ref, size: size ?? fallback, ready: size != null };
 }

@@ -62,8 +62,8 @@ export default function StudentGraduationPlanPage() {
   const unavailable = canStart
     ? undefined
     : semester > GRADUATION_PLAN_SEMESTER
-      ? `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, when three terms are left (semesters 9 and 10 and an extra summer). ${first} is in semester ${semester} and has no plan: it is too late to make one.`
-      : `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, when three terms are left (semesters 9 and 10 and an extra summer). ${first} is in semester ${semester}: more than three terms remain.`;
+      ? { title: "Too late to make a plan", text: `${first} is in semester ${semester} and has no plan. Plans are made in semester ${GRADUATION_PLAN_SEMESTER}.` }
+      : { title: "Too early to make a plan", text: `${first} is in semester ${semester}. A plan can be made in semester ${GRADUATION_PLAN_SEMESTER}, when three terms are left.` };
   const building = isAdvisor && searchParams.get("planView") === "builder";
 
   return (

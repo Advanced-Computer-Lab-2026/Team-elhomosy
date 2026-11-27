@@ -12,7 +12,7 @@ import "./calendar.css";
  *   <Calendar mode="range" value={{ from, to }} onChange={setRange} />      a range (filters: "Submitted between")
  *   <DateField label="Term start" value={v} onChange={setV} error={e} />    a form field that opens the calendar
  *
- * Gets you there fast: quick picks for a single day (Today, Yesterday; a range has none), a click on the month name jumps to any month or year,
+ * Gets you there fast: a click on the month name jumps to any month or year,
  * and the keyboard works (arrows move a day / week, PageUp / PageDown a month, Enter picks).
  */
 
@@ -76,7 +76,7 @@ function monthGrid(year, month) {
   });
 }
 
-export default function Calendar({ mode = "single", value, onChange, min, max, presets = true, className }) {
+export default function Calendar({ mode = "single", value, onChange, min, max, presets = false, className }) {
   const range = mode === "range";
   const from = range ? value?.from || "" : "";
   const to = range ? value?.to || "" : "";

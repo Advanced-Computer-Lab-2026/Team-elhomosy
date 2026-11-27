@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { PageHeader, Button, ConfirmDialog, EmptyState, Spinner, Alert, Icon, Modal, useToast } from '../../../components/ui';
+import { PageHeader, Button, ConfirmDialog, DataTable, EmptyState, Pagination, Spinner, StatusBadge, Tabs, Alert, Icon, Modal, useFitRows, useToast } from '../../../components/ui';
 import { toneForStatus } from '../../../config/statusTones';
 import ExtraHoursStatusPath from '../components/ExtraHoursStatusPath';
 import PaymentDocumentModal from '../components/PaymentDocumentModal';
@@ -36,17 +36,6 @@ const hoursOf = (r) => (r.courses ?? []).reduce((sum, c) => sum + c.creditHours,
 const statusOf = (r) => r.settlementStatus ?? DECISION_LABELS[r.status] ?? r.status;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const isAwaiting = (r) => r.settlementStatus === AWAITING_CHOICE;
-// Short labels for the request rows (same colours as the full ones, which stay in the opened details)
-const SHORT_STATUS = {
-  [AWAITING_CHOICE]: 'Awaiting choice',
-  'Deferred to Next Installment': 'Deferred',
-  Paid: 'Paid',
-  Failed: 'Failed',
-  Cancelled: 'Cancelled',
-  Refunded: 'Refunded',
-  Rejected: 'Rejected',
-  Approved: 'Approved',
-};
 const TABS = [
   { value: 'topay', label: 'To pay' },
   { value: 'past', label: 'Past requests' },
@@ -384,24 +373,6 @@ function ToPayBlock({ request, walletBalance, startOn = null, onSettled }) {
 
 /* ------------------------------------------------------------------ Past requests */
 
-/** One past request: a hairline row on a fixed grid; the whole row opens the request's pop-up. */
-function PastRow({ request, onOpen }) {
-  const status = statusOf(request);
-  return (
-    <li className="m03-x-past">
-      <button type="button" className="m03-x-past__row" aria-haspopup="dialog" onClick={onOpen}>
-        <span className="m03-x-past__ref">{request.reference ?? 'Request'}</span>
-        <span className="m03-x-past__hours">{plural(hoursOf(request), 'hour')}</span>
-        <span className="m03-x-past__amount">{money(request.amount)}</span>
-        <span className={`m03-x-past__status m03-x-status is-${toneForStatus(status)}`} title={status}>
-          {SHORT_STATUS[status] ?? status}
-        </span>
-        <Icon name="chevRight" size={16} className="m03-x-past__chev" />
-      </button>
-    </li>
-  );
-}
-
 /**
  * Reqs 88, 94, 95, 97: one past request in a pop-up that never scrolls. Header (one line): number + full status, and
  * "EGP x · n credit hours" on the right; then two columns: Courses (if approved) and Payment on the left, the status
@@ -413,6 +384,8 @@ function RequestModal({ request, payments, onClose, onOpenDocument }) {
   const approved = request.status !== 'rejected';
   const reasons = useRecordReasons(request._id);
   const newestFirst = [...payments].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  // a rejected request has no courses and no payments: its pop-up is just the facts and the history, one column
+  const single = !approved && payments.length === 0;
 
   return (
     <Modal
@@ -421,56 +394,74 @@ function RequestModal({ request, payments, onClose, onOpenDocument }) {
       title={
         <span className="m03-ehm__title">
           <span className="m03-ehm__ref">{request.reference ?? 'Extra-hours request'}</span>
-          <span className={`m03-ehm__status m03-x-status is-${toneForStatus(status)}`}>{status}</span>
-          <span className="m03-ehm__total">
-            <strong>{money(request.amount)}</strong> · {plural(hoursOf(request), 'credit hour')}
-          </span>
+          <StatusBadge status={status} />
         </span>
       }
-      width={1000}
+      width={single ? 560 : 940}
       className="m03-ehm"
     >
-      <div className="m03-ehm__cols">
-        <div className="m03-ehm__col">
-          {approved && (
-            <section className="m03-ehm__sec" aria-label="Courses">
-              <h3 className="m03-ehm__label">Courses</h3>
-              <CourseLines request={request} showTotal={false} />
-            </section>
-          )}
-
-          <section className="m03-ehm__sec" aria-label="Payment">
-            <h3 className="m03-ehm__label">Payment</h3>
-            {payments.length > 0 ? (
-              <ul className="m03-x-records" aria-label="Payments and deferred charges">
-                {newestFirst.map((p) => {
-                  const doc = documentLabel(p);
-                  const label = FINANCIAL_STATUS_LABELS[p.status] ?? p.status;
-                  return (
-                    <li key={p._id} className="m03-x-record">
-                      <div className="m03-x-record__main">
-                        <p className="m03-x-record__top">
-                          <span className="m03-x-record__ref ot-mono">{p.reference}</span>
-                          <span className={`m03-x-status is-${toneForStatus(label)}`}>{label}</span>
-                        </p>
-                        <p className="m03-x-record__meta">{recordLine(p, reasons[p.reference])}</p>
-                      </div>
-                      {doc && (
-                        <Button variant="secondary" size="sm" icon="file" onClick={() => onOpenDocument(p._id)}>
-                          {doc}
-                        </Button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="m03-x-muted">No payment or deferred-charge records.</p>
-            )}
-          </section>
+      <dl className="m03-ehm__facts">
+        <div>
+          <dt>Total</dt>
+          <dd>{money(request.amount)}</dd>
         </div>
+        <div>
+          <dt>Credit hours</dt>
+          <dd>{hoursOf(request)}</dd>
+        </div>
+        <div>
+          <dt>Requested</dt>
+          <dd>{longDate(request.createdAt) ?? '—'}</dd>
+        </div>
+        {request.settlementOption && (
+          <div>
+            <dt>Settlement</dt>
+            <dd>{SETTLEMENT_OPTION_LABELS[request.settlementOption] ?? request.settlementOption}</dd>
+          </div>
+        )}
+      </dl>
 
-        <section className="m03-ehm__col m03-ehm__col--side m03-ehm__sec" aria-label="History">
+      <div className={`m03-ehm__cols${single ? ' is-single' : ''}`}>
+        {!single && (
+          <div className="m03-ehm__col">
+            {approved && (
+              <section className="m03-ehm__sec" aria-label="Courses">
+                <h3 className="m03-ehm__label">Courses</h3>
+                <CourseLines request={request} showTotal={false} />
+              </section>
+            )}
+
+            {payments.length > 0 && (
+              <section className="m03-ehm__sec" aria-label="Payment">
+                <h3 className="m03-ehm__label">Payment</h3>
+                <ul className="m03-x-records" aria-label="Payments and deferred charges">
+                  {newestFirst.map((p) => {
+                    const doc = documentLabel(p);
+                    const label = FINANCIAL_STATUS_LABELS[p.status] ?? p.status;
+                    return (
+                      <li key={p._id} className="m03-x-record">
+                        <div className="m03-x-record__main">
+                          <p className="m03-x-record__top">
+                            <span className="m03-x-record__ref ot-mono">{p.reference}</span>
+                            <span className={`m03-x-status is-${toneForStatus(label)}`}>{label}</span>
+                          </p>
+                          <p className="m03-x-record__meta">{recordLine(p, reasons[p.reference])}</p>
+                        </div>
+                        {doc && (
+                          <Button variant="secondary" size="sm" icon="file" onClick={() => onOpenDocument(p._id)}>
+                            {doc}
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+
+        <section className={`m03-ehm__col m03-ehm__sec${single ? '' : ' m03-ehm__col--side'}`} aria-label="History">
           <h3 className="m03-ehm__label">History</h3>
           <ExtraHoursStatusPath requestId={request._id} />
         </section>
@@ -494,6 +485,9 @@ export default function MyExtraHoursPage() {
   const [paypalResult, setPaypalResult] = useState(null); // { tone, title, text } after coming back from PayPal
   const paypalHandled = useRef(false);
   const [retryRecordId, setRetryRecordId] = useState(null); // the PayPal attempt that just failed / was cancelled
+  const [pastPage, setPastPage] = useState(1);
+  // rows per page = the whole rows that fit in the space left on the screen (like every other table)
+  const fit = useFitRows({ rowHeight: 56, watch: loading, page: pastPage, onPage: setPastPage });
 
   // Reqs 91, 93: back from PayPal (?record=…&paypal=return|cancel): finish the attempt once, then show the result.
   useEffect(() => {
@@ -582,56 +576,70 @@ export default function MyExtraHoursPage() {
       )}
 
       {ready && requests.length > 0 && (
-        <div className="m03-x m03-eh">
-          <div className="m03-x-tabs" role="tablist" aria-label="My extra hours">
-            {TABS.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                role="tab"
-                id={`m03-tab-${t.value}`}
-                aria-selected={tab === t.value}
-                aria-controls={`m03-panel-${t.value}`}
-                className="m03-x-tabs__tab"
-                onClick={() => setParam('tab', t.value)}
-              >
-                {t.label} <span className="m03-x-tabs__count">({counts[t.value]})</span>
-              </button>
-            ))}
-          </div>
+        <>
+          <Tabs
+            label="My extra hours"
+            tabs={TABS.map((x) => ({ id: x.value, label: x.label, count: counts[x.value] }))}
+            value={tab}
+            onChange={(v) => setParam('tab', v)}
+          />
 
           {tab === 'topay' && (
-            <section id="m03-panel-topay" role="tabpanel" aria-labelledby="m03-tab-topay" className={awaiting.length ? 'm03-x-sec' : undefined}>
+            <section id="m03-panel-topay" role="tabpanel" aria-label="To pay" className="m03-x m03-eh">
               {awaiting.length ? (
-                awaiting.map((r) => (
-                  <ToPayBlock
-                    key={`${r._id}-${reloadKey}`}
-                    request={r}
-                    walletBalance={walletBalance}
-                    startOn={retryRecordId && String(r.lastFailedAttempt?._id) === retryRecordId ? 'pay_now' : null}
-                    onSettled={() => setReloadKey((k) => k + 1)}
-                  />
-                ))
+                <div className="m03-x-sec">
+                  {awaiting.map((r) => (
+                    <ToPayBlock
+                      key={`${r._id}-${reloadKey}`}
+                      request={r}
+                      walletBalance={walletBalance}
+                      startOn={retryRecordId && String(r.lastFailedAttempt?._id) === retryRecordId ? 'pay_now' : null}
+                      onSettled={() => setReloadKey((k) => k + 1)}
+                    />
+                  ))}
+                </div>
               ) : (
-                <p className="m03-x-muted">Nothing to pay right now.</p>
+                <EmptyState icon="checkCircle" title="Nothing to pay right now" description="A request waits here for your payment choice once the Coordinator approves it." />
               )}
             </section>
           )}
 
           {tab === 'past' && (
-            <section id="m03-panel-past" role="tabpanel" aria-labelledby="m03-tab-past">
-              {past.length ? (
-                <ul className="m03-x-pastlist">
-                  {past.map((r) => (
-                    <PastRow key={r._id} request={r} onOpen={() => setParam('request', r._id)} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="m03-x-muted">No past requests yet.</p>
-              )}
-            </section>
+            <>
+              <div className="ot-fit" ref={fit.ref} id="m03-panel-past" role="tabpanel" aria-label="Past requests">
+                <DataTable
+                  caption="Past extra-hours requests"
+                  rows={past.slice((Math.min(pastPage, Math.max(1, Math.ceil(past.length / fit.size))) - 1) * fit.size, Math.min(pastPage, Math.max(1, Math.ceil(past.length / fit.size))) * fit.size)}
+                  rowKey="_id"
+                  onRowClick={(r) => setParam('request', r._id)}
+                  columns={[
+                    { key: 'reference', header: 'Request', width: 130, render: (r) => <span className="ot-mono">{r.reference ?? 'Request'}</span> },
+                    {
+                      key: 'courses',
+                      header: 'Courses',
+                      render: (r) => (r.courses ?? []).map((c) => c.course?.code).filter(Boolean).join(', ') || '—',
+                    },
+                    { key: 'hours', header: 'Hours', align: 'right', width: 90, render: (r) => hoursOf(r) },
+                    { key: 'amount', header: 'Amount', align: 'right', width: 130, render: (r) => <b>{money(r.amount)}</b> },
+                    { key: 'status', header: 'Status', width: 210, render: (r) => <StatusBadge status={statusOf(r)} /> },
+                    { key: 'date', header: 'Requested', width: 140, render: (r) => longDate(r.createdAt) ?? '—' },
+                  ]}
+                  empty={<EmptyState icon="file" title="No past requests yet" />}
+                />
+              </div>
+              <div className="ot-fit-foot">
+                <Pagination
+                  inline
+                  page={Math.min(pastPage, Math.max(1, Math.ceil(past.length / fit.size)))}
+                  total={past.length}
+                  pageSize={fit.size}
+                  onChange={setPastPage}
+                  label="Past requests pages"
+                />
+              </div>
+            </>
           )}
-        </div>
+        </>
       )}
 
       {/* One pop-up at a time: a document link hides the request pop-up and opens the document (req 94). Closing the

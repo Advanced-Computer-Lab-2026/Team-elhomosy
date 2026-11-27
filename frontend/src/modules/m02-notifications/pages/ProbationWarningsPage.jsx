@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -10,6 +10,7 @@ import {
   NameCell,
   PageHeader,
   Pagination,
+  useFitRows,
   SearchBar,
   useToast,
 } from '../../../components/ui';
@@ -51,7 +52,7 @@ export default function ProbationWarningsPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
   const toast = useToast();
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(['warning']);
+  const { search, setSearch, filters, setFilters, page, setPage, queryString: urlQuery } = useUrlFilters(['warning']);
 
   const [data, setData] = useState({ items: [], total: 0, summary: null, term: null });
   const [loading, setLoading] = useState(true);
@@ -59,6 +60,14 @@ export default function ProbationWarningsPage() {
   const [running, setRunning] = useState(false);
   const [resend, setResend] = useState(null); // row waiting for confirmation
   const [sending, setSending] = useState(false);
+
+  // rows per page = the whole rows that fit in the space left on the screen (the server is asked for that many)
+  const fit = useFitRows({ rowHeight: 64, watch: loading, page, onPage: setPage });
+  const queryString = useMemo(() => {
+    const q = new URLSearchParams(urlQuery);
+    q.set('limit', String(fit.size));
+    return q.toString();
+  }, [urlQuery, fit.size]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,8 +82,8 @@ export default function ProbationWarningsPage() {
   }, [queryString]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (fit.ready) load(); // the page size is not known before the first measure
+  }, [load, fit.ready]);
 
   const runNow = async () => {
     setRunning(true);
@@ -132,7 +141,6 @@ export default function ProbationWarningsPage() {
           filters={FILTERS}
           values={filters}
           onChange={setFilters}
-          resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
         />
       </div>
 
@@ -142,6 +150,7 @@ export default function ProbationWarningsPage() {
         </Alert>
       )}
 
+      <div className="ot-fit" ref={fit.ref}>
       <DataTable
         caption="Advising students on probation"
         loading={loading}
@@ -207,7 +216,10 @@ export default function ProbationWarningsPage() {
           />
         }
       />
-      <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
+      </div>
+      <div className="ot-fit-foot">
+        <Pagination inline page={page} total={data.total} pageSize={fit.size} onChange={setPage} label="Probation warnings pages" />
+      </div>
 
       <ConfirmDialog
         open={Boolean(resend)}

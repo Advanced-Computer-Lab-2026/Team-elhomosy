@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../../../api/client';
-import { Alert, Button, Calendar, DataTable, EmptyState, FilterBar, Modal, NameCell, PageHeader, Pagination, SearchBar, SegmentedControl, StatusBadge } from '../../../components/ui';
+import { Alert, Button, Calendar, DataTable, EmptyState, FilterBar, Modal, NameCell, PageHeader, Pagination, SearchBar, SegmentedControl, StatusBadge, useFitRows } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { FINANCIAL_STATUS_LABELS } from '../../m03-profile/labels';
 import { downloadFinancialRecords } from '../../m01-auth/api';
@@ -43,7 +43,6 @@ const COLUMNS = [
     render: (r) => (
       <div className="m04-fin-ref">
         <span className="ot-mono">{[r.request?.reference, r.reference].filter(Boolean).join(' · ')}</span>
-        {r.request?.requestDetails && <span className="m04-fin-ref__what">{r.request.requestDetails}</span>}
       </div>
     ),
   },
@@ -65,11 +64,19 @@ const COLUMNS = [
  */
 export default function FinancialRecordsPage() {
   const [params, setParams] = useSearchParams();
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
+  const { search, setSearch, filters, setFilters, page, setPage, queryString: urlQuery } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+
+  // rows per page = the whole rows that fit in the space left on the screen (the server is asked for that many)
+  const fit = useFitRows({ rowHeight: 60, watch: loading, page, onPage: setPage });
+  const queryString = useMemo(() => {
+    const q = new URLSearchParams(urlQuery);
+    q.set('limit', String(fit.size));
+    return q.toString();
+  }, [urlQuery, fit.size]);
   const showAttempts = params.get('attempts') === 'all';
   // What the table and the export ask for: the chosen statuses, or only the live records by default
   const listQuery = useMemo(() => {
@@ -90,6 +97,7 @@ export default function FinancialRecordsPage() {
     );
 
   useEffect(() => {
+    if (!fit.ready) return undefined; // the page size is not known before the first measure
     let alive = true;
     setLoading(true);
     api
@@ -104,7 +112,7 @@ export default function FinancialRecordsPage() {
     return () => {
       alive = false;
     };
-  }, [listQuery, reloadKey]);
+  }, [listQuery, reloadKey, fit.ready]);
 
   // the pop-up of the clicked record
   const [selected, setSelected] = useState(null);
@@ -173,7 +181,7 @@ export default function FinancialRecordsPage() {
 
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="m04-fin">
+      <div className="m04-fin ot-fit" ref={fit.ref}>
         <DataTable
           caption="Financial records"
           columns={COLUMNS}
@@ -195,7 +203,9 @@ export default function FinancialRecordsPage() {
             />
           }
         />
-        <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
+      </div>
+      <div className="ot-fit-foot">
+        <Pagination inline page={page} total={data.total} pageSize={fit.size} onChange={setPage} label="Financial records pages" />
       </div>
 
       <Modal

@@ -291,8 +291,8 @@
    (max-width 900px, below) stack the chart under the facts. */
 .m10-x-strip { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px 28px; margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .m10-x-strip--loading { display: block; }
-.m10-x-strip__facts { display: flex; flex-wrap: wrap; align-content: center; gap: 8px 20px; flex: 0 1 auto; min-width: 0; margin: 0; }
-.m10-x-strip__fact { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.m10-x-strip__facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; align-content: center; gap: 18px 44px; flex: 0 1 auto; min-width: 0; margin: 0; } /* two tidy rows of three: GPA · Standing · Hours / Semester · Major · Advisor */
+.m10-x-strip__fact { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .m10-x-strip__fact dt { font: 400 12.5px var(--font-sans); color: var(--muted); white-space: nowrap; }
 .m10-x-strip__fact dd { margin: 0; font: 600 16px var(--font-sans); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .m10-x-strip__standing { cursor: help; }
@@ -304,11 +304,11 @@
 /* flex-shrink 100: when the row is tight the chart gives up its room first (down to 320px), and only then do the
    facts wrap onto a second line */
 .m10-x-strip__chart { display: flex; flex-direction: column; gap: 4px; flex: 1 100 380px; min-width: 320px; max-width: 460px; }
-.m10-x-strip__charthead { display: flex; align-items: baseline; gap: 12px; font: 400 12.5px var(--font-sans); color: var(--muted); white-space: nowrap; }
-.m10-x-strip__better { font-size: 11px; cursor: help; }
+.m10-x-strip__charthead { display: flex; align-items: center; gap: 14px; font: 400 12.5px/16px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.m10-x-strip__better { font-size: 12.5px; line-height: 16px; cursor: help; }
 /* the probation note, with a dashed swatch in the probation line's own colour (.m10-x-warn) */
-.m10-x-strip__prob { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; }
-.m10-x-strip__swatch { width: 14px; border-top: 1.5px dashed currentColor; }
+.m10-x-strip__prob { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 16px; }
+.m10-x-strip__swatch { width: 14px; height: 0; flex: none; border-top: 1.5px dashed currentColor; }
 .m10-x-page .m10-x-spark__probtext { display: none; } /* the sparkline's own label would sit on the line */
 .m10-x-strip__terms { position: relative; height: 39px; margin: 0; padding: 0; list-style: none; }
 .m10-x-strip__term { position: absolute; top: 0; transform: translateX(-50%); font: 400 10.5px/13px var(--font-sans); color: var(--muted); text-align: center; white-space: nowrap; }
@@ -341,7 +341,7 @@
 }
 @media (max-width: 640px) {
   .m10-x-page { padding: 20px var(--space-4) 28px; }
-  .m10-x-strip__facts { gap: 12px 24px; }
+  .m10-x-strip__facts { grid-template-columns: repeat(2, minmax(0, auto)); gap: 14px 28px; }
 }
 
 /* Exit-exam requests as rows: the course and its status, then the Coordinator's answer after a hairline */
@@ -480,3 +480,16 @@
 .m10-pb__termbtns.is-inline { margin-top: 4px; gap: 6px; }
 .m10-pb__termbtns.is-inline .m10-pb__termbtn { padding: 2px 10px; font-size: 12px; }
 .m10-pb__termbtn.is-active { background: var(--primary); border-style: solid; border-color: var(--primary); color: var(--on-primary); cursor: default; opacity: 1; }
+
+/* the plan is read-only: the button looks disabled, does nothing on click, its tooltip says why */
+.m10-gp__blocked[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.m10-gp__blocked[aria-disabled="true"]:hover { background: var(--surface); }
+
+/* hover / focus targets over the chart's points: one column each, so every term (also those whose label is left out) can be read */
+.m10-x-strip__plot { position: relative; }
+.m10-x-strip__hits { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.m10-x-strip__hits > li { position: absolute; top: 0; bottom: 0; width: 24px; transform: translateX(-50%); }
+.m10-x-strip__hits .ot-tip { display: block; height: 100%; }
+.m10-x-strip__hit { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: default; border-radius: var(--radius-sm); }
+.m10-x-strip__hit:hover { background: var(--surface-alt); opacity: .6; }
+.m10-x-strip__hit:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }

@@ -37,14 +37,10 @@ export default function GpaSparkline({ points, current = null, height = DEFAULT_
       {points.length > 1 && <path d={d} className="m10-x-spark__line" />}
       {current && <line x1={x(last)} y1={y(gpas[last])} x2={x(points.length)} y2={y(gpas[last])} className="m10-x-spark__pending" />}
       {points.map((p, i) => (
-        <circle key={p.label} cx={x(i)} cy={y(p.gpa)} r={i === 0 || i === last ? 3.5 : 2.2} className={i === last ? 'm10-x-spark__dot is-last' : 'm10-x-spark__dot'}>
-          <title>{`${p.label}: GPA ${formatGpa(p.gpa)}`}</title>
-        </circle>
+        <circle key={p.label} cx={x(i)} cy={y(p.gpa)} r={i === 0 || i === last ? 3.5 : 2.2} className={i === last ? 'm10-x-spark__dot is-last' : 'm10-x-spark__dot'} />
       ))}
       {current && (
-        <circle cx={x(points.length)} cy={y(gpas[last])} r={3.5} className="m10-x-spark__now">
-          <title>{`${current.label}: in progress`}</title>
-        </circle>
+        <circle cx={x(points.length)} cy={y(gpas[last])} r={3.5} className="m10-x-spark__now" />
       )}
     </svg>
   );

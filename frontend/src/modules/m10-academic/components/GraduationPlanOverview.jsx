@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, EmptyState, Icon, Spinner, StatusBadge } from "../../../components/ui";
+import { Alert, Button, EmptyState, Icon, Spinner, StatusBadge, Tooltip } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import { fetchExitExam, fetchGraduationPlan } from "../api";
 
@@ -55,19 +55,34 @@ export default function GraduationPlanOverview({ studentId, history, nowLabel, o
         <span className="m10-gp__label">Graduation plan</span>
         <span className="m10-gp__top-right">
           {plan && <StatusBadge status={plan.status} />}
-          {onEdit && (plan || !unavailable) && (
-            <Button size="sm" icon={plan?.status === "Draft" || !plan ? "pencil" : "eye"} onClick={onEdit}>
-              {!plan ? "Build plan" : plan.status === "Draft" ? "Edit plan" : "Open plan builder"}
+          {onEdit && (plan || !unavailable) && (plan && plan.status !== "Draft" ? (
+            // a submitted or accepted plan is read-only: the button stays focusable and says why on hover / focus
+            <Tooltip
+              placement="bottom"
+              align="end"
+              text={
+                plan.status === "Submitted"
+                  ? "Can't edit: the plan is submitted and waiting for the Coordinator's decision. A submitted plan is read-only."
+                  : `Can't edit: the plan is ${plan.status.toLowerCase()}. Only a draft can be edited.`
+              }
+            >
+              <Button size="sm" icon="pencil" className="m10-gp__blocked" aria-disabled="true">
+                Open plan builder
+              </Button>
+            </Tooltip>
+          ) : (
+            <Button size="sm" icon="pencil" onClick={onEdit}>
+              {!plan ? "Build plan" : "Edit plan"}
             </Button>
-          )}
+          ))}
         </span>
       </div>
 
       {!plan ? (
         <EmptyState
           icon="grad"
-          title={unavailable ? "No graduation plan for this student" : "No graduation plan yet"}
-          description={unavailable ?? (onEdit ? "Build one to place every remaining course in a future term." : "The student's advisor has not built a plan yet.")}
+          title={unavailable?.title ?? "No graduation plan yet"}
+          description={unavailable?.text ?? (onEdit ? "Build one to place every remaining course in a future term." : "The student's advisor has not built a plan yet.")}
         />
       ) : (
         <>

@@ -166,8 +166,8 @@ export default function ExitExamCard({ studentId, onChanged, openRequest = 0, mo
                     <>
                       <p className="m10-xl__text">{r.coordinatorNotes || "No note."}</p>
                       <span className="m10-xl__by">
-                        {r.decidedBy?.fullName ?? "The Coordinator"}
-                        {r.decidedBy?.role === "coordinator" ? ", Coordinator" : ""}
+                        {String(r.decidedBy?._id) === String(user?._id) ? "You" : r.decidedBy?.fullName ?? "The Coordinator"}
+                        {r.decidedBy?.role === "coordinator" && String(r.decidedBy._id) !== String(user?._id) ? ", Coordinator" : ""}
                         {r.decidedAt ? ` · ${when(r.decidedAt)}` : ""}
                       </span>
                     </>

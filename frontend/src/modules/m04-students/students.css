@@ -480,12 +480,10 @@
 .m04-sched__meta { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font: 400 13px var(--font-sans); color: var(--muted); }
 .m04-sched__meta b { color: var(--text); font-weight: 600; }
 
-/* one line: the bachelor reason shrinks (… with the full text on hover) so the buttons stay on the same line */
+/* the bachelor reason is written in full: it wraps on its own lines, the buttons stay together */
 @media (min-width: 900px) {
-  .m04-profile__more { flex-wrap: nowrap; }
-  .m04-more { flex: none; flex-wrap: nowrap; white-space: nowrap; }
-  .m04-more--fill { flex: 1 1 auto; min-width: 0; }
-  .m04-more__note { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .m04-more--fill { flex: 1 1 320px; min-width: 0; }
+  .m04-more__note { min-width: 0; overflow-wrap: anywhere; }
   .m04-profile__actions { flex: none; flex-wrap: nowrap; }
 }
 

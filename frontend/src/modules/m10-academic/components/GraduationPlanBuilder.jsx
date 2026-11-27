@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Button, ConfirmDialog, EmptyState, Icon, Spinner, useToast } from "../../../components/ui";
-import { errorMessage } from "../../../api/client";
+import api, { errorMessage } from "../../../api/client";
 import {
   createGraduationPlan,
   deleteGraduationPlan,
@@ -33,15 +33,22 @@ const termFromIndex = (i) => {
 };
 const termValue = (t) => `${t.season}|${t.year}`;
 const termLabel = (t) => `${t.season} ${t.year}`;
-const NEXT_TERMS = 3; // the next Winter, Spring and Summer: one year (reqs 103, 113)
 const SHORT = { Winter: "W", Spring: "Sp", Summer: "Su" };
 
-/** The next terms after the latest one on record (in-progress courses first, else the latest completed). */
-function nextTerms(history) {
+/**
+ * The next terms after the latest one on record (in-progress courses first, else the latest completed).
+ * A student with no record yet counts from the running term (`running`, from the catalogue).
+ */
+function nextTerms(history, running) {
   const rows = [...history.current, ...history.completed].filter((r) => SEASON_SEQ.includes(r.season));
-  if (rows.length === 0) return [];
-  const latest = Math.max(...rows.map((r) => termIndex(r.academicYear, r.season)));
-  return Array.from({ length: NEXT_TERMS }, (_, k) => termFromIndex(latest + 1 + k));
+  const seen = rows.map((r) => termIndex(r.academicYear, r.season));
+  if (running) seen.push(termIndex(running.year, running.season)); // the running term has no results yet but is not plannable
+  if (seen.length === 0) return [];
+  const latest = Math.max(...seen);
+  // The plan is ONE academic year: the next Winter, Spring and Summer, all with the same year (Winter 2027/2028,
+  // Spring 2027/2028, Summer 2027/2028). The next Winter always opens the next academic year, whatever term is running.
+  const year = Math.floor(latest / 3) + 1;
+  return SEASON_SEQ.map((_, k) => termFromIndex(year * 3 + k));
 }
 
 const codeOf = (r) => (r.courseCode && r.courseCode !== "—" ? r.courseCode : r.courseName.split(" (")[0]);
@@ -103,14 +110,27 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
     };
   }, [studentId, exitKey]);
 
+  // The running term: where the count starts for a student with no academic record yet
+  const [running, setRunning] = useState(undefined); // undefined = loading, null = none
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/catalogue/terms/current")
+      .then(({ data }) => !cancelled && setRunning(data?.term ? { season: data.term.season, year: data.term.academicYear } : null))
+      .catch(() => !cancelled && setRunning(null));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // The next terms, plus any term already used by the saved draft.
   const terms = useMemo(() => {
     const extra = existing?.status === "Draft" ? existing.terms.map(({ season, year }) => ({ season, year })) : [];
     const seen = new Set();
-    return [...nextTerms(history), ...extra]
+    return [...nextTerms(history, running), ...extra]
       .filter((t) => !seen.has(termValue(t)) && seen.add(termValue(t)))
       .sort((a, b) => SEASON_SEQ.indexOf(a.season) - SEASON_SEQ.indexOf(b.season) || String(a.year).localeCompare(String(b.year))); // the columns always read Winter, Spring, Summer
-  }, [history, existing]);
+  }, [history, existing, running]);
   // the date of column i: rules about "earlier" use the date, not the column's place
   const when = (i) => termIndex(terms[i].year, terms[i].season);
   const lastIdx = terms.reduce((m, _, i) => (m < 0 || when(i) > when(m) ? i : m), -1);
@@ -189,8 +209,9 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
   if (!existing && !canStart) {
     return <Alert tone="info">A graduation plan is made in semester 8, when three terms are left. This student has no plan to continue.</Alert>;
   }
+  if (terms.length === 0 && running === undefined) return <Spinner />;
   if (terms.length === 0) {
-    return <Alert tone="info">No term on record for this student yet, so there is no "next term" to plan.</Alert>;
+    return <Alert tone="info">There is no running term yet, so the next terms to plan are not known. Ask the Coordinator to set the current term.</Alert>;
   }
 
   const hasDraft = existing?.status === "Draft";

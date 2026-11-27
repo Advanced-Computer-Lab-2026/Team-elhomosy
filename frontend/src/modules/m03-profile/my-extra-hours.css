@@ -174,3 +174,19 @@
   .m03-ehm__col { padding: 16px 0 0; }
   .m03-ehm__col--side { margin-top: 16px; border-left: 0; border-top: 1px solid var(--border); }
   .m03-ehm .m03-x-line { grid-template-columns: minmax(0, 1fr) 36px auto; gap: 2px var(--space-3); }}
+
+/* ---------- the request pop-up, second pass: the facts in one strip, no empty column ---------- */
+.m03-ehm__title { align-items: center; }
+.m03-ehm__facts { display: flex; flex-wrap: wrap; gap: 6px 36px; margin: 0 0 var(--space-4); padding: 0 0 var(--space-4); border-bottom: 1px solid var(--border); }
+.m03-ehm__facts div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.m03-ehm__facts dt { font: 500 12px var(--font-sans); color: var(--muted); }
+.m03-ehm__facts dd { margin: 0; font: 600 16px var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; }
+.m03-ehm__cols { border-top: 0; }
+.m03-ehm__col { padding-top: 0; }
+.m03-ehm__col--side { padding-top: 0; }
+.m03-ehm__cols.is-single { grid-template-columns: minmax(0, 1fr); }
+.m03-ehm__cols.is-single .m03-ehm__col { padding: 0; }
+
+/* the pop-up's section headings (Courses, Payment, History) stand out: bold, dark, larger */
+.m03-ehm__label { font: 700 16px var(--font-sans); color: var(--text); letter-spacing: -.005em; }
+.m03-ehm__facts dt { font-weight: 600; }

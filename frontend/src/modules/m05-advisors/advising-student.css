@@ -120,9 +120,7 @@
 .m05-sd-row__value {
   font: 600 14px var(--font-sans);
   color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere; /* long values (the Bachelor reason) wrap, never "…" */
 }
 .m05-sd-row__value.is-danger {
   color: var(--danger);

@@ -473,7 +473,6 @@ export function DecisionConfirm({ open, onClose, onConfirm, title, confirmLabel,
       open={open}
       onClose={() => !loading && onClose()}
       title={title}
-      icon={tone === "danger" ? "alert" : "check"}
       width={460}
       footer={
         <>

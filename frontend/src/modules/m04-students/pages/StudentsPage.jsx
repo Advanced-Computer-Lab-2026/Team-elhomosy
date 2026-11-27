@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { PageHeader, SearchBar, FilterBar, DataTable, Pagination, EmptyState, Button, Alert, Tabs, StatusBadge, Badge } from '../../../components/ui';
+import { PageHeader, SearchBar, FilterBar, DataTable, Pagination, EmptyState, Button, Alert, Tabs, StatusBadge, Badge, useFitRows } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -45,7 +45,7 @@ export default function StudentsPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
   const [params] = useSearchParams();
-  const { search, setSearch, filters, setFilters, clearAll, setParam, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
+  const { search, setSearch, filters, setFilters, clearAll, setParam, page, setPage, queryString: urlQuery } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0 });
   const [counts, setCounts] = useState({});
   const [options, setOptions] = useState({ advisors: [], blockingSteps: [], semesters: [] });
@@ -54,6 +54,14 @@ export default function StudentsPage() {
   const [error, setError] = useState('');
   const [assigning, setAssigning] = useState(null);
   const [refresh, setRefresh] = useState(0);
+
+  // rows per page = the whole rows that fit in the space left on the screen (the server is asked for that many)
+  const fit = useFitRows({ rowHeight: 64, watch: loading, page, onPage: setPage });
+  const queryString = useMemo(() => {
+    const q = new URLSearchParams(urlQuery);
+    q.set('limit', String(fit.size));
+    return q.toString();
+  }, [urlQuery, fit.size]);
 
   const tab = TAB_IDS.includes(params.get('tab')) ? params.get('tab') : 'all';
   const setTab = (id) => setParam({ tab: id === 'all' ? '' : id });
@@ -87,6 +95,7 @@ export default function StudentsPage() {
   // The list (server-side paging, so totals stay right)
   useEffect(() => {
     if (tab !== 'all' && !optionsReady) return undefined; // the tab needs the list of blocking steps first
+    if (!fit.ready) return undefined; // the page size is not known before the first measure
     let cancelled = false;
     setLoading(true);
     setError('');
@@ -97,7 +106,7 @@ export default function StudentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [queryString, tab, withTab, optionsReady, refresh]);
+  }, [queryString, tab, withTab, optionsReady, refresh, fit.ready]);
 
   // The tab counts: one limit=1 request per tab with the same search and filters, reading only `total`
   const baseQuery = useMemo(() => {
@@ -184,14 +193,11 @@ export default function StudentsPage() {
 
       <div className="m04-tabsrow">
         <Tabs label="Show students" tabs={tabs} value={tab} onChange={setTab} />
-        <span className="m04-showing" aria-live="polite">
-          {loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-        </span>
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="m04-students-table">
+      <div className="m04-students-table ot-fit" ref={fit.ref}>
         <DataTable
           caption="Students"
           loading={loading}
@@ -249,7 +255,9 @@ export default function StudentsPage() {
         />
       </div>
 
-      <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
+      <div className="ot-fit-foot">
+        <Pagination inline page={page} total={data.total} pageSize={fit.size} onChange={setPage} label="Students pages" />
+      </div>
 
       {isCoordinator && (
         <AssignAdvisorModal student={assigning} open={Boolean(assigning)} onClose={() => setAssigning(null)} onDone={() => setRefresh((n) => n + 1)} />

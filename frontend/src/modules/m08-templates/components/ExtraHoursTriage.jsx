@@ -230,9 +230,16 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
         : [
             asked,
             { state: 'done', title: 'Approved', ...decidedAs },
-            r.settlementStatus === 'Paid' || r.status === 'paid'
-              ? { state: 'done', title: 'Settlement', note: 'Paid' }
-              : { state: 'now', title: 'Settlement', note: r.settlementStatus ?? 'Awaiting payment choice', warn: true },
+            // a refund / cancellation by the Coordinator keeps the request's own status (paid / approved): say it first
+            r.settlementStatus === 'Refunded'
+              ? { state: 'done', title: 'Settlement', note: 'Refunded · hours revoked' }
+              : r.settlementStatus === 'Cancelled'
+                ? { state: 'done', title: 'Settlement', note: 'Charge cancelled · hours revoked' }
+                : r.settlementStatus === 'Paid' || r.status === 'paid'
+                  ? { state: 'done', title: 'Settlement', note: 'Paid' }
+                  : r.settlementStatus === 'Deferred to Next Installment'
+                    ? { state: 'done', title: 'Settlement', note: 'Added to the next installment' }
+                    : { state: 'now', title: 'Settlement', note: r.settlementStatus ?? 'Awaiting payment choice', warn: true },
           ];
 
   let decision = null;
@@ -300,7 +307,13 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
           {s && (
             <RequestHeader
               name={s.fullName}
-              status={<Badge tone={DECISION_TONE[r.decision] ?? 'neutral'}>{r.decision}</Badge>}
+              status={
+                ['Refunded', 'Cancelled'].includes(r.settlementStatus) ? (
+                  <Badge tone="neutral">{r.settlementStatus}</Badge>
+                ) : (
+                  <Badge tone={DECISION_TONE[r.decision] ?? 'neutral'}>{r.decision}</Badge>
+                )
+              }
               profile={{ to: isCoordinator ? `/students/${s._id}` : `/advising-students/${s._id}`, state: backLink }}
               meta={[s.studentId && <span className="ot-mono">{s.studentId}</span>, s.major && majorLabel(s.major), s.currentSemester && `Semester ${s.currentSemester}`]}
             />

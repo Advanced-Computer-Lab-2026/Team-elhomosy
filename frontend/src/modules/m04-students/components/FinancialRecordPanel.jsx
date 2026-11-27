@@ -36,14 +36,14 @@ function reversalOf(r) {
     return {
       url: 'refund',
       label: 'Refund',
-      warning: `${money(r.amount)} goes back to the student's wallet and the extra hours are revoked. A payment can be refunded only once, so this cannot be undone.`,
+      warning: `${money(r.amount)} goes back to the student's wallet and the extra hours are revoked.`,
       done: 'Refunded to the student wallet',
     };
   if (r.settlementOption === 'next_installment' && r.status === 'outstanding')
     return {
       url: 'cancel',
       label: 'Cancel charge',
-      warning: `${money(r.amount)} is removed from the next installment, the wallet is not credited, and the extra hours are revoked. This cannot be undone.`,
+      warning: `${money(r.amount)} is removed from the next installment, the wallet is not credited, and the extra hours are revoked.`,
       done: 'Deferred charge cancelled',
     };
   return null;
@@ -135,7 +135,7 @@ export function ReverseAction({ record: r, onChanged }) {
         onConfirm={reverse}
         loading={busy}
         tone="danger"
-        title={action.url === 'refund' ? `Refund ${money(r.amount)} to ${r.student?.fullName ?? 'the student'}?` : `Cancel deferred charge ${r.reference}?`}
+        title={action.url === 'refund' ? `Refund ${r.student?.fullName ?? 'the student'}?` : `Cancel deferred charge ${r.reference}?`}
         confirmLabel={action.url === 'refund' ? `Refund ${money(r.amount)}` : 'Cancel charge'}
       >
         <Alert tone="danger" title="This cannot be undone">

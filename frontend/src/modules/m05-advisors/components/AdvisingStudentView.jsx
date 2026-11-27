@@ -91,6 +91,7 @@ function Row({ label, value, rest, tone, title, children }) {
 }
 
 function AdvisorHistoryModal({ open, onClose, history }) {
+  const { user } = useAuth();
   return (
     <Modal open={open} onClose={onClose} icon="clock" title="Advisor history" width={720}>
       <DataTable
@@ -101,7 +102,7 @@ function AdvisorHistoryModal({ open, onClose, history }) {
           { key: 'action', header: 'Action', render: (h) => ASSIGNMENT_ACTION_LABELS[h.action] ?? h.action },
           { key: 'advisor', header: 'Advisor', render: (h) => h.advisor?.fullName ?? '—' },
           { key: 'reason', header: 'Reason', render: (h) => h.reason ?? '—' },
-          { key: 'performedBy', header: 'By', render: (h) => h.performedBy?.fullName ?? '—' },
+          { key: 'performedBy', header: 'By', render: (h) => (String(h.performedBy?._id) === String(user?._id) ? 'You' : h.performedBy?.fullName ?? '—') },
         ]}
       />
     </Modal>
@@ -439,7 +440,7 @@ export default function AdvisingStudentView({ id }) {
               <Row label="Advisor" value={student.advisor ? `${student.advisor.fullName}${mine ? ' (you)' : ''}` : 'Unassigned'} tone={student.advisor ? null : 'warning'}>
                 {(current || history.length > 1) && (
                   <span className="m05-sd-row__sub">
-                    {current && `Since ${formatDate(current.createdAt)}${current.performedBy?.fullName ? ` · assigned by ${current.performedBy.fullName}` : ''}`}
+                    {current && `Since ${formatDate(current.createdAt)}${current.performedBy?.fullName ? ` · assigned by ${String(current.performedBy._id) === String(user?._id) ? 'you' : current.performedBy.fullName}` : ''}`}
                     {history.length > 1 && (
                       <button type="button" className="m05-sd-link" onClick={() => setHistoryOpen(true)}>
                         {`History (${history.length})`}

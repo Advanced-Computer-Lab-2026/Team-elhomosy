@@ -313,7 +313,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
               { key: 'advisor', header: 'Advisor', render: (h) => h.advisor?.fullName ?? '—' },
               { key: 'previousAdvisor', header: 'Previous advisor', render: (h) => h.previousAdvisor?.fullName ?? '—' },
               { key: 'reason', header: 'Reason', render: (h) => h.reason ?? '—' },
-              { key: 'performedBy', header: 'By', render: (h) => h.performedBy?.fullName ?? '—' },
+              { key: 'performedBy', header: 'By', render: (h) => (String(h.performedBy?._id) === String(user?._id) ? 'You' : h.performedBy?.fullName ?? '—') },
             ]}
             empty={<EmptyState icon="clock" title="No advisor yet" description="Assignments and reassignments will appear here." />}
           />

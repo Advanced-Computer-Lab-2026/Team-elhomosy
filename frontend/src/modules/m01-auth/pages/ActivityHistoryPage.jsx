@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Calendar, EmptyState, FilterBar, PageHeader, Pagination, SearchBar } from '../../../components/ui';
+import { Alert, Button, Calendar, EmptyState, FilterBar, PageHeader, Pagination, SearchBar, useFitRows } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import '../../m05-advisors/slot-changes.css';
@@ -25,12 +25,21 @@ const ACTION_FILTER = { id: 'action', label: 'Action', options: Object.entries(A
 const dayLabel = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 export default function ActivityHistoryPage() {
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
+  const { search, setSearch, filters, setFilters, page, setPage, queryString: urlQuery } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // rows per page = the whole rows that fit in the space left on the screen (the server is asked for that many)
+  const fit = useFitRows({ rowHeight: 56, watch: loading, page, onPage: setPage });
+  const queryString = useMemo(() => {
+    const q = new URLSearchParams(urlQuery);
+    q.set('limit', String(fit.size));
+    return q.toString();
+  }, [urlQuery, fit.size]);
+
   useEffect(() => {
+    if (!fit.ready) return undefined; // the page size is not known before the first measure
     let cancelled = false;
     setLoading(true);
     setError('');
@@ -41,7 +50,7 @@ export default function ActivityHistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [queryString]);
+  }, [queryString, fit.ready]);
 
   const filterDefs = useMemo(() => [ACTION_FILTER], []);
   const from = filters.from?.[0] ?? '';
@@ -85,6 +94,7 @@ export default function ActivityHistoryPage() {
 
       {error && <Alert tone="danger">{error}</Alert>}
 
+      <div className="ot-fit" ref={fit.ref}>
       <ActivityHistoryTable
         rows={data.items}
         loading={loading}
@@ -104,7 +114,10 @@ export default function ActivityHistoryPage() {
         }
       />
 
-      <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
+      </div>
+      <div className="ot-fit-foot">
+        <Pagination inline page={page} total={data.total} pageSize={fit.size} onChange={setPage} label="Activity history pages" />
+      </div>
     </>
   );
 }

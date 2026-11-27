@@ -1,4 +1,4 @@
-import { AdvisorAssignment, Course, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
+import { AcademicRecord, AdvisorAssignment, Course, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
 import { getCreditAllowance } from '../../utils/advising.js';
 import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
 import { extraHoursChecks, passesChecks } from '../extraHoursChecks.js';
@@ -407,6 +407,7 @@ export default async function seed(ctx) {
   );
 
   await seedExtraHoursDemoStudent(ctx, term, offerings);
+  await seedGraduationPlanDemoStudents(ctx);
 }
 
 /**
@@ -475,4 +476,89 @@ async function seedExtraHoursDemoStudent(ctx, term, offerings) {
       isMandatory: false,
     })),
   });
+}
+
+/**
+ * Semester-8 students to test the GRADUATION PLAN builder and EXIT EXAM requests (reqs 103-109, 113).
+ * All are advising students with courses 1-7 on record, so the remaining courses are the bachelor project, the
+ * semester 9 and 10 courses and the four electives. Nobody has a plan yet. Password = SEED_PASSWORD.
+ *   Nour Hassan   (Omar)  CS    clean record: build a plan from scratch, submit it, the Coordinator accepts it
+ *   Tarek Nabil   (Omar)  CS    exactly ONE failed course left (PHYS 202): request an exit exam, plan around it
+ *   Youmna Adel   (Omar)  CS    TWO failed courses (PHYS 202, ELCT 201): an exit exam must be refused
+ *   Salma Fouad   (Karim) DMET  clean record: a second major and advisor for the Coordinator to review
+ *   Adam Samir    (Karim) DMET  exactly ONE failed course left (DMET 704): exit exam from another advisor
+ */
+const PLAN_DEMO_STUDENTS = [
+  { fullName: 'Tarek Nabil', studentId: '55-27701', major: 'CS', advisor: 'Dr. Omar Sherif', failed: ['PHYS 202'] },
+  { fullName: 'Youmna Adel', studentId: '55-27703', major: 'CS', advisor: 'Dr. Omar Sherif', failed: ['PHYS 202', 'ELCT 201'] },
+  { fullName: 'Salma Fouad', studentId: '55-27702', major: 'DMET', advisor: 'Dr. Karim Adel', failed: [] },
+  { fullName: 'Adam Samir', studentId: '55-27704', major: 'DMET', advisor: 'Dr. Karim Adel', failed: ['DMET 704'] },
+];
+const PLAN_DEMO_GRADE = 'C+';
+const PLAN_DEMO_POINTS = 2.7;
+
+/** Courses 1-7 of the major, each passed with C+ (a failed one: F in its term and F again in the first makeup). */
+function planDemoRecords(ctx, student, major, failed = []) {
+  const rows = [];
+  let points = 0;
+  let gpaHours = 0;
+  let passedHours = 0;
+  const curriculum = Object.values(ctx.courseByCode).filter(
+    (c) => c.courseType !== 'elective' && c.recommendedFor.some((r) => r.major === major && r.semester <= 7)
+  );
+  for (const c of curriculum) {
+    const sem = c.recommendedFor.find((r) => r.major === major).semester;
+    const academicYear = `${2022 + Math.floor((sem - 1) / 2)}/${2023 + Math.floor((sem - 1) / 2)}`;
+    const season = sem % 2 === 1 ? 'Winter' : 'Spring';
+    const base = { student, course: c._id, courseCode: c.code, creditHours: c.creditHours, academicYear };
+    gpaHours += c.creditHours;
+    if (failed.includes(c.code)) {
+      rows.push({ ...base, season, grade: 'F', status: 'failed' }, { ...base, season: 'First Makeup', grade: 'F', status: 'failed' });
+      points += 5 * c.creditHours;
+    } else {
+      rows.push({ ...base, season, grade: PLAN_DEMO_GRADE, status: 'passed' });
+      points += PLAN_DEMO_POINTS * c.creditHours;
+      passedHours += c.creditHours;
+    }
+  }
+  return { rows, gpa: Math.round((points / gpaHours) * 100) / 100, passedHours };
+}
+
+async function seedGraduationPlanDemoStudents(ctx) {
+  // Nour Hassan (extra-hours demo): the same clean record, so her builder has terms and courses to work with
+  const nour = await User.findOne({ 'student.studentId': EXTRA_HOURS_DEMO.studentId });
+  if (nour && !(await AcademicRecord.exists({ student: nour._id }))) {
+    await AcademicRecord.insertMany(planDemoRecords(ctx, nour._id, EXTRA_HOURS_DEMO.major).rows);
+  }
+
+  for (const d of PLAN_DEMO_STUDENTS) {
+    const advisor = ctx.advisors.find((a) => a.fullName === d.advisor);
+    if (!advisor || (await User.exists({ 'student.studentId': d.studentId }))) continue;
+    // the user needs an id before its records, so create it first and fix GPA / hours after
+    const user = await User.create({
+      fullName: d.fullName,
+      email: studentEmail(d.fullName),
+      role: 'student',
+      password: env.SEED_PASSWORD,
+      student: {
+        studentId: d.studentId,
+        studentType: STUDENT_TYPES.ADVISING,
+        major: d.major,
+        currentSemester: 8,
+        studyGroup: `8${d.major === 'CS' ? 'CS' : 'DMET'}1`,
+        gpa: 3,
+        academicStanding: 'good',
+        completedHours: 0,
+        enrollmentStatus: 'active',
+        advisingReasons: ['unattended_courses'],
+        assignedAdvisor: advisor._id,
+        walletBalance: 0,
+        workflow: { status: 'Draft', blockingStep: 'Advisor must choose the groups', pendingRequestTypes: [], updatedAt: new Date() },
+      },
+    });
+    const { rows, gpa, passedHours } = planDemoRecords(ctx, user._id, d.major, d.failed);
+    await AcademicRecord.insertMany(rows);
+    await User.updateOne({ _id: user._id }, { $set: { 'student.gpa': gpa, 'student.completedHours': passedHours } });
+    await AdvisorAssignment.create({ student: user._id, advisor: advisor._id, action: 'assigned', performedBy: ctx.coordinator._id });
+  }
 }

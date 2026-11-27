@@ -41,7 +41,7 @@ export function compactPageList(page, pages) {
  * list shows its record count. Nothing is shown when there are no records (the table shows its empty state).
  * Page size 20 by default.
  * inline (optional): one footer row under a table, the text far left (muted, 14px) and the page buttons far right
- * (36px buttons, compact numbers: compactPageList). The buttons are hidden when everything fits on one page, and the text then reads "Showing 11 of 11".
+ * (36px buttons, compact numbers: compactPageList). The buttons are always shown, also when everything fits on one page (then just "1").
  */
 export default function Pagination({ page = 1, total = 0, pageSize = 20, onChange, inline = false, label = "Pagination" }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -49,11 +49,11 @@ export default function Pagination({ page = 1, total = 0, pageSize = 20, onChang
   const to = Math.min(page * pageSize, total);
 
   if (!total) return null;
-  const text = inline && pages === 1 ? `Showing ${total} of ${total}` : `Showing ${from}–${to} of ${total}`;
+  const text = `Showing ${from}–${to} of ${total}`;
   return (
     <nav className={cx("ot-pager", inline && "ot-pager--inline")} aria-label={label}>
       <span aria-live="polite">{text}</span>
-      {(!inline || pages > 1) && (
+      {(
       <div className="ot-pager__pages">
         <Button size="sm" icon="chevLeft" aria-label="Previous page" disabled={page <= 1} onClick={() => onChange?.(page - 1)} />
         {(inline ? compactPageList(page, pages) : pageList(page, pages)).map((n, i) =>

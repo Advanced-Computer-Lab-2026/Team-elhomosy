@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { useUrlFilters } from '../../../hooks';
-import { PageHeader, SearchBar, Spinner, Pagination, EmptyState, Button, Alert } from '../../../components/ui';
+import { PageHeader, SearchBar, Spinner, Pagination, EmptyState, Button, Alert, useFitRows } from '../../../components/ui';
 import AccountStatusSwitch from '../components/AccountStatusSwitch';
 import { ROLE_LABELS } from '../labels';
 import '../house.css';
@@ -14,7 +14,7 @@ import '../user-accounts.css';
  *  Tabs     All · Students · Advisors · Coordinators · Administrators, with counts that follow the current search and
  *           account status. A tab sets the same ?role= filter the API always took (one role at a time).
  *  Toolbar  the search (name, GUC email or student ID; it fills the free space), then "Status · Any · Active ·
- *           Deactivated" (?status=) on the right, then "Showing x of y".
+ *           Deactivated" (?status=) on the right.
  *  Rows     name + email · role · the account switch with "Active" / "Deactivated". Deactivated rows are muted
  *           (grey text); your own row says "Active · you" (no switch: the API refuses to change your own account).
  * Search, filters and page live in the URL (useUrlFilters). The counts come from limit=1 requests (the API has no
@@ -44,17 +44,26 @@ const countOf = (params) =>
 
 export default function UserAccountsPage() {
   const { user: me } = useAuth();
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
+  const { search, setSearch, filters, setFilters, page, setPage, queryString: urlQuery } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState({ items: [], total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tabCounts, setTabCounts] = useState({});
   const [countsKey, setCountsKey] = useState(0); // bumped after a switch, to refresh the tab counts
 
+  // rows per page = the whole rows that fit in the space left on the screen (the server is asked for that many)
+  const fit = useFitRows({ rowHeight: 64, reserve: 28, table: false, watch: loading, page, onPage: setPage });
+  const queryString = useMemo(() => {
+    const q = new URLSearchParams(urlQuery);
+    q.set('limit', String(fit.size));
+    return q.toString();
+  }, [urlQuery, fit.size]);
+
   const role = filters.role?.length === 1 ? filters.role[0] : filters.role?.length ? 'many' : null; // old links may name several
   const status = filters.status?.length === 1 ? filters.status[0] : null;
 
   useEffect(() => {
+    if (!fit.ready) return undefined; // the page size is not known before the first measure
     let cancelled = false;
     setLoading(true);
     api
@@ -70,7 +79,7 @@ export default function UserAccountsPage() {
     return () => {
       cancelled = true;
     };
-  }, [queryString]);
+  }, [queryString, fit.ready]);
 
   // Tab counts: the current search and status, one request per role (and one for All)
   useEffect(() => {
@@ -144,12 +153,9 @@ export default function UserAccountsPage() {
               </span>
             ))}
           </div>
-          <span className="m03-ua-count" aria-live="polite">
-            {loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-          </span>
         </div>
 
-        <div className="m03-ua-table" role="table" aria-label="User accounts">
+        <div className="m03-ua-table ot-fit" ref={fit.ref} role="table" aria-label="User accounts">
           <div className="m03-x-row m03-x-row--head m03-ua-row" role="row">
             <span role="columnheader">User</span>
             <span role="columnheader">Role</span>
@@ -204,7 +210,9 @@ export default function UserAccountsPage() {
           )}
         </div>
 
-        <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
+        <div className="ot-fit-foot">
+          <Pagination inline page={page} total={data.total} pageSize={fit.size} onChange={setPage} label="User accounts pages" />
+        </div>
       </div>
     </>
   );
