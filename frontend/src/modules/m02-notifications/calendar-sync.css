@@ -1,0 +1,19 @@
+/* Module 2: the Calendar Sync pop-up (req 116), in the receipt / notification pop-up style: a one-line header
+   ("Calendar Sync  Connected" as coloured text, no icon), the muted line under it, a hairline, then hairline
+   label | value rows and plain muted text instead of boxes. Errors and warnings keep their Alert. Tokens only. */
+.m02-cs.ot-modal { gap: 12px; padding-top: 18px; padding-bottom: 18px; }
+.m02-cs__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.m02-cs__name { font: 600 20px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m02-cs__status { font: 600 15px var(--font-sans); white-space: nowrap; }
+.m02-cs__status.is-success { color: var(--success); }
+.m02-cs__status.is-neutral { color: var(--muted); }
+
+.m02-cs__body { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.m02-cs__sec { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.m02-cs__label { margin: 0; font: 600 12px var(--font-sans); color: var(--muted); }
+.m02-cs__rows { margin: 0; border-top: 1px solid var(--border); }
+.m02-cs__row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); padding: 5px 2px; border-bottom: 1px solid var(--border); font: 400 14px/1.65 var(--font-sans); }
+.m02-cs__row dt { flex: none; color: var(--muted); }
+.m02-cs__row dd { margin: 0; color: var(--text); text-align: right; overflow-wrap: anywhere; }
+.m02-cs__text { margin: 0; font: 400 14px/1.65 var(--font-sans); color: var(--text); }
+.m02-cs__fine { margin: 0; font: 400 13px/1.55 var(--font-sans); color: var(--muted); }

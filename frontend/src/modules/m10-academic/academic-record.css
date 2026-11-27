@@ -502,3 +502,9 @@
 .m10-bp__toggle { padding: 0; border: 0; background: none; font: 600 13px var(--font-sans); color: var(--primary); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .m10-bp__toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
 .m10-bp__codes { display: flex; flex-wrap: wrap; gap: var(--space-1); max-height: 160px; overflow-y: auto; width: 100%; }
+
+/* req 60: the "Add the Bachelor Project" pop-up, in the receipt / notification pop-up style: a hairline under the
+   header and the rule as plain muted text instead of a grey box. Layout and fonts only. */
+.m10-bpm.ot-modal { gap: 12px; padding-top: 18px; padding-bottom: 18px; }
+.m10-bpm__body { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.m10-bpm__fine { margin: 0; font: 400 13px/1.55 var(--font-sans); color: var(--muted); }

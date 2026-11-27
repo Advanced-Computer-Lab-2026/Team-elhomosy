@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Button, TextField, Alert, Note, Spinner, useToast } from '../../../components/ui';
+import { Modal, Button, TextField, Alert, Spinner, useToast } from '../../../components/ui';
+import '../assign-advisor.css';
 import { useDebounce } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { addAdvisor, fetchAdvisors, lookupAdvisor, removeAdvisor } from '../api';
@@ -76,8 +77,8 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
     <Modal
       open={open}
       onClose={onClose}
-      icon={isAdd ? 'userPlus' : 'trash'}
       title={isAdd ? 'Add an Advisor' : 'Remove an Advisor'}
+      className="m05-pop"
       description={
         isAdd
           ? "Type the advisor's GUC email. Their name appears once the email is found."
@@ -105,7 +106,7 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
           e.preventDefault();
           submit();
         }}
-        className="ot-col"
+        className="m05-pop__body"
       >
         <TextField
           label="Advisor's GUC email"
@@ -129,8 +130,8 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
                 : ' · No assigned students.')}
           </Alert>
         )}
-        {!isAdd && <Note>Removing does not delete the advisor's account or their previous actions in the schedule activity history.</Note>}
-        {isAdd && <Note>The advisor receives an email when they are added or removed.</Note>}
+        {!isAdd && <p className="m05-pop__fine">Removing does not delete the advisor's account or their previous actions in the schedule activity history.</p>}
+        {isAdd && <p className="m05-pop__fine">The advisor receives an email when they are added or removed.</p>}
       </form>
     </Modal>
   );
