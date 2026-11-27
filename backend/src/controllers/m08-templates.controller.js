@@ -1246,6 +1246,29 @@ const preferencesOpen = (term) => {
 
 const preferenceTerm = (term) => ({ ...termSummary(term), advisingDeadline: term.advisingDeadline });
 
+/**
+ * Req 57, "Preferred groups": the study groups the student can name, as [{ groupNumber, label }] with the same labels
+ * as everywhere else ("7DMET1", studyGroupLabel). A preference still stores the group NUMBER (unchanged schema).
+ * The published templates of the term for the student's semester and major; with no declared major, every major of
+ * that semester, one option per number ("3CS1 / 3DMET1").
+ */
+async function preferenceGroups(user, term) {
+  const semester = user.student?.currentSemester;
+  if (!semester) return [];
+  const major = user.student?.major;
+  const declared = major && major !== 'UNDECLARED';
+  const templates = await ScheduleTemplate.find({ term: term._id, isPublished: true, semester, ...(declared && { major }) })
+    .select('semester major groupNumber studyGroup')
+    .sort({ groupNumber: 1, major: 1 })
+    .lean();
+  const byNumber = new Map();
+  for (const t of templates) {
+    const label = t.studyGroup || studyGroupLabel(t);
+    byNumber.set(t.groupNumber, [...(byNumber.get(t.groupNumber) ?? []), label]);
+  }
+  return [...byNumber].map(([groupNumber, labels]) => ({ groupNumber, label: labels.join(' / ') }));
+}
+
 const rangesOf = (list) => list.map(({ day, start, end }) => ({ day, start, end }));
 
 /** What the student (and later their advisor, req 58) sees; null when nothing was submitted. */
@@ -1339,8 +1362,11 @@ function cleanPreferences(body) {
  */
 export const getMyPreferences = asyncHandler(async (req, res) => {
   const term = await resolveTerm();
-  const prefs = await SchedulingPreference.findOne({ student: req.user._id, term: term._id }).lean();
-  res.json({ term: preferenceTerm(term), open: preferencesOpen(term), preferences: presentPreferences(prefs) });
+  const [prefs, groups] = await Promise.all([
+    SchedulingPreference.findOne({ student: req.user._id, term: term._id }).lean(),
+    preferenceGroups(req.user, term),
+  ]);
+  res.json({ term: preferenceTerm(term), open: preferencesOpen(term), preferences: presentPreferences(prefs), groups });
 });
 
 /**
@@ -1356,7 +1382,7 @@ export const saveMyPreferences = asyncHandler(async (req, res) => {
     { $set: clean },
     { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
   ).lean();
-  res.json({ term: preferenceTerm(term), open: true, preferences: presentPreferences(prefs) });
+  res.json({ term: preferenceTerm(term), open: true, preferences: presentPreferences(prefs), groups: await preferenceGroups(req.user, term) });
 });
 
 // ---------------------------------------------------------------- GET /api/templates/preferences/:studentId   (req 58)

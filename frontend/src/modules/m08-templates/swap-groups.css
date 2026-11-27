@@ -6,11 +6,13 @@
 .m08-swap { display: flex; flex-direction: column; gap: var(--space-4); }
 /* All three tabs: the page and its white card fill the content area down to the bottom (no grey gap underneath).
    On Find a group the panel grows with the card, so the send bar sits at the card's bottom edge (still sticky). */
+/* Descendant selectors on purpose: the card sits inside the shared PageState wrapper (.ot-pstate > .ot-pstate__body,
+   both flex columns that grow), so a direct-child rule (.m08-swap > .m08-x) no longer matched and the card shrank. */
 .m08-swap { flex: 1 0 auto; }
-.m08-swap > .m08-x { flex: 1 0 auto; }
+.m08-swap .m08-x { flex: 1 0 auto; }
 .m08-find { flex: 1 0 auto; }
 /* loading / "You're not in a study group yet": the full-height card with its content centred vertically */
-.m08-swap > .m08-x--center { justify-content: center; }
+.m08-swap .m08-x--center { justify-content: center; }
 .m08-find > .m08-sendbar { margin-top: auto; }
 
 /* ---------- house style ---------- */

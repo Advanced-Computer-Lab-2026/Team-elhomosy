@@ -1,13 +1,16 @@
 /* Scheduling preferences page (Module 8, req 57). Every class starts with pf- so nothing else in the app is affected. */
 
 /* ---- deadline (in the page header) */
-.pf-deadline { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: var(--space-2); }
-.pf-deadline span { font-size: 12px; color: var(--muted); }
-.pf-deadline strong { font-size: 18px; font-weight: 600; color: var(--text); }
-.pf-deadline em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--primary); }
+/* ---- the advising deadline, on the card next to "My ranked list" (as Swap groups' "Swaps close 7 Dec 2026 · 10 days left") */
+.pf-deadline { display: inline-flex; align-items: center; gap: 5px; margin: 0; font: 400 14px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.pf-deadline b { font-weight: 600; color: var(--text); }
+.pf-deadline.is-closed b { color: var(--muted); }
 
 /* ---- the sheet: one white surface, split by a single line */
 .pf-sheet {
+  flex: 1 0 auto; /* always down to the bottom of the page (a direct child of the shell's column); the split line follows */
+  box-sizing: border-box;
+  width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   background: var(--surface);
@@ -15,13 +18,13 @@
   border-radius: var(--radius-modal);
   padding: 0 var(--space-8);
 }
-.pf-left { display: flex; flex-direction: column; gap: 36px; padding: 36px 40px 40px 0; border-right: 1px solid var(--border); min-width: 0; }
+.pf-sheet--wait { display: flex; flex-direction: column; justify-content: center; padding: var(--space-8); }
+.pf-left { display: flex; flex-direction: column; gap: 24px; padding: 36px 40px 40px 0; border-right: 1px solid var(--border); min-width: 0; }
 .pf-right { display: flex; flex-direction: column; gap: var(--space-5); padding: 36px 0 40px 40px; min-width: 0; }
 .pf-sheet--closed { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
 .pf-sheet--closed .pf-right { padding-left: 0; }
 .pf-sheet--solo { grid-template-columns: minmax(0, 1fr); } /* closed and nothing submitted: no week sketch, one column */
 /* the calm closed notice under the title: a lock and one line, no box */
-.pf-closedline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .pf-sheet--closed .pf-week { padding: 36px 0 40px; border-top: 0; }
 
 /* ---- "Add a preference": one row of the six req 57 types (named as in the advisor's view), the picker, the preview */
@@ -48,8 +51,8 @@
 /* the picker under the types. Its layers (none chosen / days / time range / group) share one grid cell, so the area
    keeps the height of the tallest and nothing jumps when a type is picked; only the active layer is visible. */
 .pf-picker { display: grid; }
-.pf-picker__layer { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); min-width: 0; }
-.pf-picker__layer.is-hidden { visibility: hidden; }
+.pf-picker__layer { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: var(--space-2) var(--space-3); min-width: 0; }
+.pf-picker__layer.is-hidden { display: none; } /* the cell is as tall as the visible picker only (no empty space under a dropdown) */
 .pf-picker__hint { align-self: center; margin: 0; font-size: 14px; color: var(--muted); }
 /* a small label over a field: "Day", "From", "To", "Group number" */
 .pf-field { display: flex; flex-direction: column; gap: 4px; }
@@ -57,15 +60,17 @@
 .pf-field .pf-inline { font-size: 17px; }
 
 .pf-days { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* the day buttons: thin 40px pills, the same height and shape as the Day / From / To / Group dropdowns, so switching
+   between preference types barely moves anything; "taken" / "in list" sits on the same line */
 .pf-day {
-  width: 60px; height: 60px; border-radius: var(--radius-list);
+  height: 40px; padding: 0 16px; border-radius: var(--radius-pill);
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  font-size: 15px; font-weight: 600; cursor: pointer;
+  display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px;
+  font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
   transition: border-color .15s, background-color .15s, box-shadow .15s;
 }
 .pf-day:hover:not(:disabled) { border-color: var(--primary); }
-.pf-day[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 4px var(--accent-soft); }
+.pf-day[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 3px var(--accent-soft); }
 .pf-day:disabled { border-color: transparent; background: var(--surface-alt); color: var(--muted); cursor: not-allowed; }
 .pf-day:disabled .pf-day__name { color: var(--border-strong); text-decoration: line-through; }
 .pf-day small { font-size: 10px; font-weight: 500; line-height: 1; }
@@ -86,15 +91,15 @@
 .pf-preview strong { font-weight: 600; color: var(--text); }
 
 /* ---- week sketch */
-.pf-week { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-8); border-top: 1px solid var(--border); }
+.pf-week { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-6); border-top: 1px solid var(--border); }
 .pf-week__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
 .pf-week__head h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .pf-week__head span { font-size: 12px; color: var(--muted); }
-.pf-week__grid { display: grid; grid-template-columns: 48px repeat(6, minmax(0, 1fr)); gap: 4px; }
+.pf-week__grid { display: grid; grid-template-columns: 40px repeat(5, minmax(0, 1fr)); gap: 4px; } /* days down, slots across */
 .pf-week__row { display: contents; }
-.pf-week__day { font-size: 12px; font-weight: 600; text-align: center; color: var(--muted); }
+.pf-week__day { font-size: 12px; font-weight: 600; color: var(--muted); align-self: center; }
 .pf-week__day--strong { color: var(--text); }
-.pf-week__time { font-size: 11px; color: var(--muted); align-self: center; }
+.pf-week__time { font-size: 11px; color: var(--muted); text-align: center; }
 .pf-week__cell { height: 26px; border-radius: 5px; background: var(--surface-alt); }
 .pf-week__cell--off { background: repeating-linear-gradient(135deg, #BFE0D9 0 2px, var(--surface) 2px 7px); }
 .pf-week__cell--free { background: repeating-linear-gradient(135deg, #E2E5E8 0 4px, var(--surface) 4px 8px); }
@@ -109,7 +114,7 @@
 .pf-list__head { display: flex; flex-direction: column; gap: 4px; }
 .pf-list__titles { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
 .pf-list__titles h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.pf-list__titles span, .pf-list__head p { margin: 0; font-size: 12px; color: var(--muted); }
+.pf-list__updated, .pf-list__head > p { margin: 0; font-size: 12px; color: var(--muted); }
 
 .pf-rail { list-style: none; margin: 0; padding: 0; }
 .pf-rail__item {
@@ -176,9 +181,8 @@
   .pf-types__row { grid-template-columns: 1fr; gap: 2px; }
   .pf-types__list { margin-left: -14px; }
   .pf-days { gap: 6px; }
-  .pf-day { width: 44px; height: 50px; font-size: 14px; }
+  .pf-day { height: 36px; padding: 0 12px; font-size: 13px; }
   .pf-inline { font-size: 17px; }
-  .pf-week__grid { grid-template-columns: 40px repeat(6, minmax(0, 1fr)); }
+  .pf-week__grid { grid-template-columns: 34px repeat(5, minmax(0, 1fr)); }
   .pf-week__cell { height: 22px; }
-  .pf-deadline { align-items: flex-start; }
 }

@@ -11,7 +11,6 @@ import '../preferences.css';
 const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const formatDateTime = (d) =>
   new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const daysLeft = (d) => Math.max(0, Math.ceil((new Date(d) - new Date()) / 86400000));
 
 // Time ranges are picked as GUC slots (GUC_SLOTS): From slot -> To slot, saved as the From slot's start time and the
 // To slot's end time (the same data as before). The menus show each slot's time as a muted hint.
@@ -63,17 +62,20 @@ function WeekSketch({ draft }) {
         <h3 id="pf-week-title">How your list shapes the week</h3>
         <span>A sketch, not your timetable</span>
       </div>
+      {/* like every other week on the site (WeekGrid): days down the side, the five GUC slots across */}
       <div className="pf-week__grid" aria-hidden>
         <span />
-        {DAYS.map((d) => (
-          <span key={d} className={`pf-week__day${draft.desiredDaysOff.includes(d) ? ' pf-week__day--strong' : ''}`}>{shortDay(d)}</span>
-        ))}
         {GUC_SLOTS.map((slot) => (
-          <div key={slot.slot} className="pf-week__row">
-            <span className="pf-week__time">{slot.start}</span>
-            {DAYS.map((d) => {
+          <span key={slot.slot} className="pf-week__time">
+            {slot.start}
+          </span>
+        ))}
+        {DAYS.map((d) => (
+          <div key={d} className="pf-week__row">
+            <span className={`pf-week__day${draft.desiredDaysOff.includes(d) ? ' pf-week__day--strong' : ''}`}>{shortDay(d)}</span>
+            {GUC_SLOTS.map((slot) => {
               const kind = cell(d, slot);
-              return <span key={d} className={`pf-week__cell${kind ? ` pf-week__cell--${kind}` : ''}`} />;
+              return <span key={slot.slot} className={`pf-week__cell${kind ? ` pf-week__cell--${kind}` : ''}`} />;
             })}
           </div>
         ))}
@@ -142,14 +144,20 @@ export default function PreferencesPage() {
   };
   const toggleDay = (day) => setDays((cur) => (cur.includes(day) ? cur.filter((d) => d !== day) : [...cur, day]));
 
-  const groupNumber = Number(group);
+  // Preferred groups: a dropdown of the student's study groups this term, labelled as everywhere else ("7DMET1");
+  // the preference still stores the group number
+  const groupLabels = useMemo(() => Object.fromEntries((data?.groups ?? []).map((g) => [g.groupNumber, g.label])), [data]);
+  const groupOptions = (data?.groups ?? [])
+    .filter((g) => !draft.preferredGroups.includes(g.groupNumber))
+    .map((g) => ({ value: g.groupNumber, label: g.label }));
+  const groupNumber = Number(group || groupOptions[0]?.value || 0);
   const addProblem = (() => {
     if (!input) return 'Choose a preference type';
     if (input === 'days') return days.length ? '' : 'Pick at least one day';
     if (input === 'range') return draft[kind].some((r) => sameRange(r, range)) ? 'This time range is already in your list' : '';
-    if (group === '') return 'Type a group number';
-    if (!Number.isInteger(groupNumber) || groupNumber < 1) return 'A group number is a whole number from 1';
-    return draft.preferredGroups.includes(groupNumber) ? `Group ${groupNumber} is already in your list` : '';
+    if (!data?.groups?.length) return 'Your semester has no study groups this term';
+    if (!groupOptions.length) return 'Every group of your semester is already in your list';
+    return draft.preferredGroups.includes(groupNumber) ? `${groupLabels[groupNumber] ?? `Group ${groupNumber}`} is already in your list` : '';
   })();
 
   // What the student is about to add, in the list's (and the advisor's) words: "Days off — Sunday, Monday"
@@ -160,7 +168,7 @@ export default function PreferencesPage() {
           ? DAYS.filter((d) => days.includes(d)).map((d) => itemText(kind, d)).join(', ')
           : input === 'range'
             ? itemText(kind, range)
-            : itemText(kind, groupNumber)
+            : itemText(kind, groupNumber, groupLabels)
       }`;
   // one picker layer: visible when it is the active one, otherwise hidden (keeps its space) and inert
   const shownLayer = input ?? 'none';
@@ -221,34 +229,18 @@ export default function PreferencesPage() {
   };
 
   const deadline = data && formatDate(data.term.advisingDeadline);
-  const left = data && daysLeft(data.term.advisingDeadline);
 
   return (
     <>
-      <PageHeader
-        title="Scheduling preferences"
-        subtitle={
-          data && !open ? (
-            <span className="pf-closedline">
-              <Icon name="lock" size={14} aria-hidden="true" />
-              {`Preferences closed on ${deadline}, the advising deadline.`}
-            </span>
-          ) : undefined
-        }
-        actions={
-          data &&
-          open && (
-            <div className="pf-deadline">
-              <span>Open until</span>
-              <strong>{deadline}</strong>
-              <em>{left === 1 ? '1 day left' : `${left} days left`}</em>
-            </div>
-          )
-        }
-      />
+      {/* just the title: the deadline is on the card (next to "My ranked list"), like Swap groups' tabs row */}
+      <PageHeader title="Scheduling preferences" />
 
-      {loadError && <Alert tone="danger" title="Could not load your preferences">{loadError}</Alert>}
-      {!data && !loadError && <Spinner />}
+      {/* loading / could not load: the same full-height sheet, its content centred (never a shorter page) */}
+      {!data && (
+        <div className="pf-sheet pf-sheet--wait">
+          {loadError ? <Alert tone="danger" title="Could not load your preferences">{loadError}</Alert> : <Spinner />}
+        </div>
+      )}
 
       {data && (
         <div className={`pf-sheet${open ? '' : ' pf-sheet--closed'}${!open && ranked.length === 0 ? ' pf-sheet--solo' : ''}`}>
@@ -274,7 +266,7 @@ export default function PreferencesPage() {
                   ))}
                 </div>
 
-                {/* the picker for the chosen type; all layers share one cell, so the height never changes */}
+                {/* the picker for the chosen type: only the visible one takes space, so a dropdown leaves no gap under it */}
                 <div className="pf-picker">
                   <div {...layer('none')}>
                     <p className="pf-picker__hint">Choose a preference type</p>
@@ -324,20 +316,11 @@ export default function PreferencesPage() {
                     />
                   </div>
 
+                  {/* the same dropdown as Day / From / To, with the study-group labels ("7DMET1") */}
                   <div {...layer('group')}>
-                    <label className="pf-field">
-                      <span className="pf-field__label">Group number</span>
-                      <input
-                        className="pf-inline pf-inline--number"
-                        type="number"
-                        min={1}
-                        step={1}
-                        placeholder="3"
-                        value={group}
-                        onChange={(e) => setGroup(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && add()}
-                      />
-                    </label>
+                    {groupOptions.length > 0 && (
+                      <InlinePicker label="Group" value={groupNumber} options={groupOptions} onChange={(n) => setGroup(String(n))} />
+                    )}
                   </div>
                 </div>
 
@@ -363,8 +346,20 @@ export default function PreferencesPage() {
             <div className="pf-list__head">
               <div className="pf-list__titles">
                 <h2 id="pf-list-title">My ranked list</h2>
-                {data.preferences?.updatedAt && <span>Updated {formatDateTime(data.preferences.updatedAt)}</span>}
+                {/* the advising deadline, on the card: "Open until 11 Dec 2026" / "Closed on 11 Dec 2026" */}
+                <p className={`pf-deadline${open ? '' : ' is-closed'}`}>
+                  {open ? (
+                    <>
+                      Open until <b>{deadline}</b>
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="lock" size={13} aria-hidden="true" /> Closed on <b>{deadline}</b>
+                    </>
+                  )}
+                </p>
               </div>
+              {data.preferences?.updatedAt && <span className="pf-list__updated">Updated {formatDateTime(data.preferences.updatedAt)}</span>}
               {open && ranked.length > 0 && <p>Most important first. Drag a row or use the arrows.</p>}
             </div>
 
@@ -398,10 +393,10 @@ export default function PreferencesPage() {
                       <span className="pf-rail__title">{KIND_TITLE[key]}</span>
                       <span className="pf-rail__items">
                         {draft[key].map((item, idx) => (
-                          <span key={itemText(key, item)} className="pf-rail__value">
-                            {itemText(key, item)}
+                          <span key={itemText(key, item, groupLabels)} className="pf-rail__value">
+                            {itemText(key, item, groupLabels)}
                             {open && (
-                              <button type="button" aria-label={`Remove ${itemText(key, item)}`} onClick={() => removeItem(key, idx)}>
+                              <button type="button" aria-label={`Remove ${itemText(key, item, groupLabels)}`} onClick={() => removeItem(key, idx)}>
                                 <Icon name="x" size={12} />
                               </button>
                             )}

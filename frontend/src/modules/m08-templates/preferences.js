@@ -10,7 +10,7 @@ export const PREFERENCE_KINDS = [
   { key: 'preferredDays', label: 'Preferred day', hint: 'Classes that day', input: 'days', icon: 'calendar' },
   { key: 'avoidedTimeRanges', label: 'Avoid time', hint: 'Hours to keep free', input: 'range', icon: 'clock' },
   { key: 'preferredTimeRanges', label: 'Preferred time', hint: 'Hours you would like classes', input: 'range', icon: 'clock' },
-  { key: 'preferredGroups', label: 'Group', hint: 'A specific group number', input: 'group', icon: 'users' },
+  { key: 'preferredGroups', label: 'Group', hint: 'A study group of your semester, e.g. 7DMET1', input: 'group', icon: 'users' },
 ];
 export const KIND = Object.fromEntries(PREFERENCE_KINDS.map((k) => [k.key, k]));
 
@@ -48,11 +48,14 @@ export const rangeText = (r) => {
   return `${day} · ${when}`;
 };
 
-/** How one item of a kind reads on a tag. */
-export function itemText(kind, item) {
+/**
+ * How one item of a kind reads on a tag. groupLabels (optional): { [groupNumber]: "7DMET1" }, the study-group labels
+ * used everywhere else; a number with no label (no such group this term) reads "Group 3".
+ */
+export function itemText(kind, item, groupLabels) {
   if (KIND[kind].input === 'days') return item;
   if (KIND[kind].input === 'range') return rangeText(item);
-  return `Group ${item}`;
+  return groupLabels?.[item] ?? `Group ${item}`;
 }
 
 /** The kinds that have items, most important first (the saved order, then any filled kind it misses). */
