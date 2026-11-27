@@ -22,6 +22,7 @@
 .ot-triage__tools .ot-fbtn { border-radius: var(--radius-pill); } /* same pill shape as the search bar and filters on the other pages */
 .ot-triage__searchrow { display: flex; align-items: center; gap: var(--space-2); }
 .ot-triage__searchrow .ot-search { flex: 1 1 auto; }
+.ot-triage__searchrow > .ot-skel:first-child { flex: 1 1 0; min-width: 0; } /* the loading search bar shares the row with the filter circle (.ot-skel is flex: none, which pushed the circle out of the list) */
 .ot-triage__tools .ot-filterbar { gap: 6px; }
 .ot-triage__tools .ot-filterbar__label { display: none; } /* the chips speak for themselves in the narrow list */
 .ot-triage__filters > .ot-filterbar, .ot-triage__tools .ot-row > .ot-filterbar { display: contents; } /* chips and the Date chip wrap as one row */
@@ -205,3 +206,6 @@ button.ot-tri-option:focus-visible { outline: 2px solid var(--primary); outline-
 .ot-triage__rows.is-refreshing { opacity: .6; transition: opacity .15s ease .2s; }
 .ot-tri-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ot-tri-wrap.is-refreshing > .ot-tri-detail { opacity: .6; pointer-events: none; transition: opacity .15s ease .2s; }
+/* loading: the search placeholder takes the room the filter circle leaves, so the row stays inside the list panel */
+.ot-triage__searchrow > .ot-skel { flex: 1 1 0; min-width: 0; }
+.ot-triage__searchrow > .ot-skel:last-child:not(:first-child) { flex: none; width: 40px; }
