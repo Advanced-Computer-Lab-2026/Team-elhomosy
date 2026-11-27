@@ -225,21 +225,8 @@ const EXTRA_HOURS_REQUESTS = [
     settlement: { kind: 'deferred', at: '2026-03-21T09:45', installment: 'Summer 2026 installment' },
   },
 
-  // ---- this term: requests still waiting for the Coordinator (approve, reject or withdraw them live, reqs 87, 96).
-  // Rana is graduating within the year (her plan is Accepted), so she may go up to 34 h.
-  {
-    reference: 'EH-0048',
-    studentName: 'Mostafa Gamal',
-    daysAgo: 1,
-    courses: [{ code: 'CSEN 605', creditHours: 2, kind: 'new' }],
-  },
-  {
-    reference: 'EH-0049',
-    studentName: 'Rana Magdy',
-    daysAgo: 1,
-    courses: [{ code: 'DMET 706', creditHours: 2, kind: 'new' }],
-    graduatingWithinYear: true,
-  },
+  // ---- this term: EH-0048 (Zeina Ashour) and EH-0049 (Hagar Samy) wait for the Coordinator (approve, reject or withdraw them live,
+  // reqs 87, 96). Those two students are created by seed/testData.js (after this module), so their requests are made there.
 ];
 
 // The references above, for scripts/resetExtraHours.js (it only resets requests this file can re-create).

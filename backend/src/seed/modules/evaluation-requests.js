@@ -139,7 +139,7 @@ export default async function seed() {
   const course = async (code) => Course.findOne({ code }).lean();
   const EXTRA = [
     { ref: 'EH-0050', who: 'Jomana Reda', status: 'pending', ago: 1, lines: [['MATH 401', 3, 'repeated']] },
-    { ref: 'EH-0051', who: 'Laila Hosny', status: 'pending', ago: 2, lines: [['CSEN 703', 2, 'repeated'], ['CSEN 704', 1, 'new']] },
+    { ref: 'EH-0051', who: 'Laila Hosny', status: 'withdrawn', ago: 2, lines: [['CSEN 703', 2, 'repeated'], ['CSEN 704', 1, 'new']] },
     { ref: 'EH-0052', who: 'Nour Hassan', status: 'withdrawn', ago: 5, lines: [['CSEN 901', 2, 'new']] },
   ];
   let extra = 0;
