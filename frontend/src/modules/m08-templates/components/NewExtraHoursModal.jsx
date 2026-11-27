@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, EmptyState, IconButton, Modal, Select, Spinner, TextField } from '../../../components/ui';
+import { Alert, Badge, Button, EmptyState, Icon, IconButton, Modal, Select, Spinner, TextField } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { createExtraHoursRequest, fetchExtraHoursOptions, fetchExtraHoursStudents } from '../api';
 import { KIND_LABEL, money } from '../extraHours';
@@ -129,6 +129,30 @@ function HoursSummary({ options }) {
  * ("To add"). Shows the hours asked for each course (1 up to its credit hours), how many are really needed and a live
  * itemized total. Every rule and price is checked again by the server.
  */
+// Before a student is chosen: the pop-up's body is PICK_BODY px tall (the field + room under it), and the student list may
+// be STUDENT_LIST px tall (it scrolls inside), so it ends inside the pop-up: over the buttons at most, never below its edge.
+const PICK_BODY = 170;
+const STUDENT_LIST = 160; // = PICK_BODY - the field (about 66) + the footer (about 56)
+
+// The pop-up's two steps (like New Course): 1 the student and their hours, 2 the courses and the total
+const STEPS = ['Student', 'Courses'];
+function Stepper({ step }) {
+  return (
+    <ol aria-label="Steps" className="m08-ehm__steps">
+      {STEPS.map((label, i) => {
+        const n = i + 1;
+        const state = n < step ? 'done' : n === step ? 'current' : 'todo';
+        return (
+          <li key={label} className={`m08-ehm__step is-${state}`} aria-current={state === 'current' ? 'step' : undefined}>
+            <span className="m08-ehm__dot">{state === 'done' ? <Icon name="check" size={12} /> : n}</span>
+            {label}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export default function NewExtraHoursModal({ open, onClose, onCreated }) {
   const [students, setStudents] = useState(null);
   const [studentId, setStudentId] = useState('');
@@ -138,9 +162,11 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [step, setStep] = useState(1);
 
   useEffect(() => {
     if (!open) return;
+    setStep(1);
     setStudentId('');
     setOptions(null);
     setChosen([]);
@@ -152,6 +178,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
 
   useEffect(() => {
     if (!studentId) return;
+    setStep(1);
     setLoading(true);
     setOptions(null);
     setChosen([]);
@@ -217,6 +244,8 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
   };
 
   const blocked = limits?.onProbation || options?.hasPending;
+  // step 2 is only open when extra hours can be asked for (the same rule that used to show the course part)
+  const canCourses = Boolean(limits) && !blocked && draft?.editable && limits.available > 0 && needsExtra(options);
   return (
     <Modal
       open={open}
@@ -224,37 +253,54 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
       icon="plus"
       title="Request Extra Hours"
       description="For one of your advising students, this term."
-      width={studentId ? 820 : 520}
+      width={580} // the same width on both steps
+      className="m08-ehm"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" icon="send" loading={busy} disabled={!rows.length || over || blocked || badHours || Boolean(problem)} onClick={send}>
-            Send request
-          </Button>
+          <span className="m08-ehm__count">{`Step ${step} of ${STEPS.length}`}</span>
+          {step === 1 ? (
+            <>
+              <Button variant="ghost" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button variant="primary" disabled={!canCourses} onClick={() => setStep(2)}>
+                Next: courses
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={() => setStep(1)}>
+                Back
+              </Button>
+              <Button variant="primary" icon="send" loading={busy} disabled={!rows.length || over || blocked || badHours || Boolean(problem)} onClick={send}>
+                Send request
+              </Button>
+            </>
+          )}
         </>
       }
     >
-      {/* Before a student is chosen the pop-up is small: just the one field. Its list opens over the page (Select draws it in a portal). */}
-      <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
-        {!students && !error && <Spinner />}
-        {students && students.length === 0 && <EmptyState icon="users" title="No advising students" description="You have no advising students assigned to you." />}
-        {students?.length > 0 && (
+      <Stepper step={step} />
+      {/* Step 1: the student and their hours. Before a student is chosen the pop-up holds just the one field, with room
+          under it (PICK_BODY) so the student list (STUDENT_LIST tall, it scrolls) opens INSIDE the pop-up; it may cover
+          the buttons while open. Step 2: the courses and the total. */}
+      <div className="ot-col" style={{ gap: 'var(--space-4)', minHeight: step === 1 && !studentId && students?.length > 0 ? PICK_BODY : undefined }}>
+        {step === 1 && !students && !error && <Spinner />}
+        {step === 1 && students && students.length === 0 && <EmptyState icon="users" title="No advising students" description="You have no advising students assigned to you." />}
+        {step === 1 && students?.length > 0 && (
           <Select
             label="Student"
             placeholder="Choose a student…"
             value={studentId}
             onChange={setStudentId}
             options={students.map((s) => ({ value: s._id, label: `${s.fullName} (${s.studentId}) · semester ${s.semester}` }))}
+            menuHeight={STUDENT_LIST}
           />
         )}
 
-        {loading && <Spinner />}
-        {limits && (
-          <>
-            <HoursSummary options={options} />
-            {!blocked && draft?.editable && limits.available > 0 && needsExtra(options) && (
+        {step === 1 && loading && <Spinner />}
+        {step === 1 && limits && <HoursSummary options={options} />}
+        {step === 2 && canCourses && (
               <>
                 <Select label="Add a course" placeholder="Choose a course…" value={pick} onChange={add} options={choices} />
                 {rows.length === 0 ? (
@@ -285,7 +331,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
                             min={1}
                             max={c.creditHours}
                             step={1}
-                            width={76}
+                            width={60}
                             aria-label={`Hours of ${c.code}`}
                             value={c.hours}
                             error={c.hours !== '' && (c.hours < 1 || c.hours > c.creditHours) ? `1–${c.creditHours}` : undefined}
@@ -311,8 +357,6 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
                   </span>
                 </div>
               </>
-            )}
-          </>
         )}
         {error && <Alert tone="danger">{error}</Alert>}
       </div>

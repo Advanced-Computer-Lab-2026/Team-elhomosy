@@ -15,8 +15,9 @@ const normalize = (o) => (typeof o === "string" ? { value: o, label: o } : o);
  * The list is drawn in a portal over the page (position: fixed, flips above when there is no room below), so a Select
  * inside a pop-up or a scrolling panel is never clipped by it.
  * error: red border + the message under the field (same as TextField).
+ * menuHeight (optional, default 260): the list's tallest height in px before it scrolls (still never taller than the screen).
  */
-export default function Select({ label, options = [], value, defaultValue, onChange, placeholder = "Select…", icon, width, disabled, name, id, error }) {
+export default function Select({ label, options = [], value, defaultValue, onChange, placeholder = "Select…", icon, width, disabled, name, id, error, menuHeight = 260 }) {
   const opts = options.map(normalize);
   const [current, setCurrent] = useControllable(value, defaultValue, onChange);
   const [open, setOpen] = useState(false);
@@ -54,7 +55,7 @@ export default function Select({ label, options = [], value, defaultValue, onCha
       if (!r) return;
       const below = window.innerHeight - r.bottom;
       const flip = below < 220 && r.top > below;
-      setPos(flip ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.min(260, r.top - 12) } : { left: r.left, width: r.width, top: r.bottom + 6, maxHeight: Math.min(260, below - 12) });
+      setPos(flip ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.min(menuHeight, r.top - 12) } : { left: r.left, width: r.width, top: r.bottom + 6, maxHeight: Math.min(menuHeight, below - 12) });
     };
     place();
     window.addEventListener("resize", place);
@@ -63,7 +64,7 @@ export default function Select({ label, options = [], value, defaultValue, onCha
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open]);
+  }, [open, menuHeight]);
 
   const selected = opts.find((o) => o.value === current);
 

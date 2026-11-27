@@ -127,3 +127,16 @@
   .m08-eh-line { grid-template-columns: minmax(0, 1fr) 84px 34px; }
   .m08-eh-line > :nth-child(2), .m08-eh-line > :nth-child(4) { display: none; }
 }
+
+/* ---------- The Request Extra Hours pop-up (NewExtraHoursModal, .m08-ehm): two steps like New Course, 580px wide ---------- */
+.m08-ehm__steps { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0 0 14px; list-style: none; border-bottom: 1px solid var(--border); }
+.m08-ehm__step { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font: 400 14px var(--font-sans); color: var(--primary); }
+.m08-ehm__step.is-current { background: var(--accent-soft); font-weight: 600; }
+.m08-ehm__step.is-todo { color: var(--muted); }
+.m08-ehm__dot { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; font-size: 12px; background: var(--primary); color: var(--on-primary); }
+.m08-ehm__step.is-todo .m08-ehm__dot { background: transparent; color: var(--muted); border: 1px solid var(--border-strong); }
+.m08-ehm__count { margin-right: auto; font: 400 13px var(--font-sans); color: var(--muted); }
+/* the courses table fits the narrower pop-up: the course gets the room, the tags stack, the numbers are tighter */
+.m08-ehm .m08-eh-line { grid-template-columns: minmax(0, 1fr) auto 60px 72px 80px 30px; gap: 10px; }
+.m08-ehm .m08-eh-tags { flex-direction: column; align-items: flex-start; gap: 4px; }
+.m08-ehm .m08-eh-total__sum b { white-space: nowrap; }
