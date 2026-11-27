@@ -403,6 +403,48 @@ async function assertBachelorLimits(schedule, courseIds) {
   if (problems.length) throw new ApiError(422, problems.join(' '));
 }
 
+/**
+ * Reqs 91-92: settling an extra-hours request (paying or deferring it) activates the approved hours AND its courses. So when a DRAFT is
+ * loaded or saved, the courses of this student's ACTIVATED requests of this term (status approved / paid, not cancelled or refunded)
+ * that are not in the draft yet are added to it: same shape as a course added by hand, one per course (never twice: the update is
+ * conditional on the course not being in the entries). Requests still awaiting payment are not touched, nor is a Ready / Processed
+ * schedule, nor how the hours are counted. Returns { changed, refs } where refs maps a course code to its request reference.
+ */
+async function addSettledExtraHoursCourses(student, term, schedule) {
+  const refs = {};
+  if (!schedule) return { changed: false, refs };
+  const requests = await ExtraHoursRequest.find({
+    student: student._id,
+    term: term._id,
+    status: { $in: ['approved', 'paid'] },
+    activatedAt: { $ne: null },
+    settlementStatus: { $nin: [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED] },
+  })
+    .populate('courses.course', 'code')
+    .select('reference courses')
+    .lean();
+  const wanted = requests.flatMap((r) => (r.courses ?? []).filter((c) => c.course).map((c) => ({ course: c.course, reference: r.reference })));
+  wanted.forEach((w) => {
+    refs[w.course.code] = w.reference;
+  });
+  if (schedule.status !== 'draft' || wanted.length === 0) return { changed: false, refs };
+
+  const have = new Set(schedule.entries.map((e) => String(e.course?._id ?? e.course)));
+  let changed = false;
+  for (const w of wanted) {
+    if (have.has(String(w.course._id))) continue;
+    have.add(String(w.course._id));
+    const offering = await CourseOffering.findOne({ term: term._id, course: w.course._id, isPublished: true }).select('_id').lean();
+    if (!offering) continue; // nothing to put in the draft until the course has a published offering
+    const updated = await StudentSchedule.updateOne(
+      { _id: schedule._id, status: 'draft', 'entries.course': { $ne: w.course._id } }, // conditional: a second load can't add it again
+      { $push: { entries: { offering: offering._id, course: w.course._id, isMandatory: false } }, $inc: { version: 1 } }
+    );
+    if (updated.modifiedCount === 1) changed = true;
+  }
+  return { changed, refs };
+}
+
 // The student's workflow while the draft is being built (derived from actions, never picked in a form)
 async function setDraftWorkflow(studentId, blockingStep) {
   await User.updateOne(
@@ -417,8 +459,11 @@ async function setDraftWorkflow(studentId, blockingStep) {
 export const getDraftSchedule = asyncHandler(async (req, res) => {
   const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.query.termId, req.user);
 
-  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
+  let schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
     .populate('entries.course', 'code name creditHours');
+  // settled extra-hours courses join a draft by themselves (reqs 91-92); the schedule is read again when something was added
+  const { changed, refs: extraHoursRefs } = await addSettledExtraHoursCourses(student, term, schedule);
+  if (changed) schedule = await StudentSchedule.findOne({ student: student._id, term: term._id }).populate('entries.course', 'code name creditHours');
 
   const mandatoryCourses = await loadMandatoryCourses(student._id, term._id);
   const selected = new Set(
@@ -437,6 +482,7 @@ export const getDraftSchedule = asyncHandler(async (req, res) => {
     mandatoryCourses, // req 63
     eligibleCourses, // req 70
     issues, // req 74: what is still missing (Module 9's req 79 checks)
+    extraHoursCourses: extraHoursRefs, // course code -> the extra-hours request that covers it (e.g. "CSEN 703": "EH-0031")
     credit: await creditSummary(student, term, schedule?.entries ?? []), // req 73
   });
 });
@@ -472,9 +518,10 @@ export const createDraftSchedule = asyncHandler(async (req, res) => {
 // it lists what is still missing (Module 9's req 79 checks) and records it on the student's workflow.
 export const saveDraft = asyncHandler(async (req, res) => {
   const { student, term } = await loadDraftContext(req.params.studentId, req.body?.termId, req.user);
-  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id });
+  let schedule = await StudentSchedule.findOne({ student: student._id, term: term._id });
   if (!schedule) throw new ApiError(404, 'Create the draft schedule first');
   if (schedule.status !== 'draft') throw new ApiError(400, 'Only a draft schedule can be saved as a draft');
+  if ((await addSettledExtraHoursCourses(student, term, schedule)).changed) schedule = await StudentSchedule.findOne({ student: student._id, term: term._id });
 
   const { issues } = await validateSchedule(schedule, student);
 

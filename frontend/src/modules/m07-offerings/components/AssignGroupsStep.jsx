@@ -143,6 +143,7 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
             text={`Groups are locked because this schedule is ${STATUS[schedule.status] ?? schedule.status}.`}
             reviewTo={links[2]}
             canReopen={schedule.status === 'processed'}
+            backToDraft={schedule.status === 'ready_for_review' ? { scheduleId: schedule._id, studentName: schedule.student?.fullName, onDone: reload } : null}
           />
         )}
 

@@ -48,14 +48,24 @@ export const importCourses = asyncHandler(async (req, res) => {
     toCreate = rowCodes.length - toUpdate;
   }
 
-  const summary = { rows: analysis.rowCount, toCreate, toUpdate, ...summariseErrors(errors) };
+  // a problem with the file itself (wrong columns, no rows) is reported once, not as row errors
+  const fileProblem = analysis.fatal
+    ? { ...(analysis.missingColumns && { missingColumns: analysis.missingColumns }), ...(analysis.fileError && { fileError: analysis.fileError }) }
+    : {};
+  const summary = { rows: analysis.rowCount, toCreate, toUpdate, ...summariseErrors(errors), ...fileProblem };
 
   // 3a. Preview: report only
   if (dryRun === true) {
-    return res.json({ valid: errors.length === 0, ...summary });
+    return res.json({ valid: !analysis.fatal && errors.length === 0, ...summary });
   }
 
   // 3b. Real import: all or nothing
+  if (analysis.fatal) {
+    throw new ApiError(
+      400,
+      analysis.missingColumns ? `This doesn't look like a course file. Missing columns: ${analysis.missingColumns.join(', ')}.` : analysis.fileError
+    );
+  }
   if (errors.length > 0) {
     const n = summary.rowsWithErrors;
     return res.status(400).json({

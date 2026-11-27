@@ -102,7 +102,7 @@ function listItem(r, courses) {
  *   - search      student ID, name or GUC email, course code ("csen202" finds "CSEN 202"), Advisor name or GUC email   (req 66)
  *   - advisor     ids of the Advisors who submitted the requests                                      (req 67)
  *   - status      Pending | Approved | Rejected                                                       (req 67)
- *   - reasonType  wrong_designation_makeup | deferral_over_157_hours | deferral_restricted_pair
+ *   - reasonType  wrong_designation_makeup | deferral_over_157_hours | deferral_restricted_pair | other
  *   - from/to     submission date range (ISO timestamps, inclusive)                                   (req 67)
  * Values inside one filter are OR, different filters and the search are AND.
  * Every request of the current term (Term.isCurrent), newest first.

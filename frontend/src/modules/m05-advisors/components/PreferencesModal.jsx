@@ -1,14 +1,13 @@
 import { Tag } from '../../../components/ui';
 import { KIND_TITLE, itemText, rankedKinds } from '../../m08-templates/preferences';
 import { Popup, PopupEmpty, PopupList } from '../journey/Popup';
+import { formatDateTime } from '../utils';
 import './preferences-modal.css';
-
-const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * MODULE 5 (req 58): an advising student's scheduling preferences, read-only, in the journey's ONE pop-up design
  * (journey/Popup), used from the student's page ("View") and the journey header ("Preferences"):
- *   "<Name>'s preferences" · "Submitted 9 Nov 2026 · most important first", then a list box of the ranked rows
+ *   "<Name>'s preferences" · "Last updated 9 Nov 2026, 17:10 · most important first", then a list box of the ranked rows
  *   (rank · type · chips) and "Note from the student". Empty: "No preferences submitted."
  * name: the student's full name · preferences: as the API returns them (null / undefined when none)
  */
@@ -21,7 +20,8 @@ export default function PreferencesModal({ open, onClose, name, preferences }) {
       open={open}
       onClose={onClose}
       title={`${name ?? 'The student'}'s preferences`}
-      subtitle={has && preferences.updatedAt ? `Submitted ${day(preferences.updatedAt)} · most important first` : name}
+      // the latest version's last update (date and time, the viewer's time zone); submittedAt if there is no updatedAt
+      subtitle={has && (preferences.updatedAt || preferences.submittedAt) ? `Last updated ${formatDateTime(preferences.updatedAt || preferences.submittedAt)} · most important first` : name}
     >
       {has ? (
         <PopupList label="Preferences, most important first">

@@ -56,6 +56,18 @@ async function findTerm(termId) {
   return term;
 }
 
+/**
+ * "CHEMp 102 is not offered in Spring terms (Winter only)." when the course's offeringSeasons do not include the term's season,
+ * else null. A course with no seasons recorded is not refused (nothing says where it is offered). Used when PUBLISHING only:
+ * drafts can be made anywhere (Copy creates drafts from other terms), they just can't go live in the wrong season.
+ */
+function seasonProblem(course, term) {
+  const seasons = course?.offeringSeasons ?? [];
+  if (!course || !term || seasons.length === 0 || seasons.includes(term.season)) return null;
+  const list = seasons.length > 1 ? `${seasons.slice(0, -1).join(', ')} and ${seasons[seasons.length - 1]}` : seasons[0];
+  return `${course.code} is not offered in ${term.season} terms (${list} only).`;
+}
+
 const termSummary = (term) => ({ _id: term._id, name: term.name, season: term.season, academicYear: term.academicYear });
 
 /** Loads one offering with its course and term filled in (or throws 404). */
@@ -215,7 +227,7 @@ export const listAvailableCourses = asyncHandler(async (req, res) => {
     filter.$or = [{ code: rx }, { name: rx }];
   }
 
-  const courses = await Course.find(filter).select('code name creditHours courseType recommendedFor lectureHours tutorialHours labHours').lean();
+  const courses = await Course.find(filter).select('code name creditHours courseType recommendedFor lectureHours tutorialHours labHours offeringSeasons').lean();
   courses.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
 
   res.json({ items: courses, total: courses.length, term: termSummary(term) });
@@ -301,6 +313,11 @@ export const createOffering = asyncHandler(async (req, res) => {
   // one offering per course per term (the database enforces it too, but this message is friendlier)
   if (await CourseOffering.exists({ term: term._id, course: course._id })) {
     throw new ApiError(409, `${course.code} already has an offering in ${term.name}`);
+  }
+
+  if (body.publish === true) {
+    const wrongSeason = seasonProblem(course, term);
+    if (wrongSeason) throw new ApiError(400, wrongSeason);
   }
 
   const list = Array.isArray(body.groups) ? body.groups : [];
@@ -513,8 +530,17 @@ export const setPublished = asyncHandler(async (req, res) => {
   const ids = [...new Set((Array.isArray(body.offeringIds) ? body.offeringIds : []).map(String))];
   if (ids.length === 0) throw new ApiError(400, 'Select at least one offering');
 
-  const offerings = await CourseOffering.find({ _id: { $in: ids } }).populate('course', 'code name');
+  const offerings = await CourseOffering.find({ _id: { $in: ids } }).populate('course', 'code name offeringSeasons');
   if (offerings.length !== ids.length) throw new ApiError(404, 'Some of the selected offerings no longer exist');
+
+  // publishing: a course that is not offered in the term's season can't go live (nothing that already exists is unpublished)
+  if (body.isPublished) {
+    const terms = new Map((await Term.find({ _id: { $in: offerings.map((o) => o.term) } }).select('season')).map((t) => [String(t._id), t]));
+    for (const offering of offerings) {
+      const wrongSeason = seasonProblem(offering.course, terms.get(String(offering.term)));
+      if (wrongSeason) throw new ApiError(400, wrongSeason);
+    }
+  }
 
   const usages = body.isPublished ? new Map() : await templateUsages(ids);
   const problems = [];

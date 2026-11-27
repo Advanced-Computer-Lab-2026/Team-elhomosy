@@ -80,12 +80,17 @@ export function analyseCsv(text) {
   const records = parseCsv(String(text).replace(/^\uFEFF/, ''));
   const header = (records[0] || []).map(normalizeHeader);
 
+  // the real number of data rows (the header is not one, blank lines are not): also counted when the header is wrong
+  const dataRowCount = records.slice(1).filter((cells) => cells.some((c) => String(c).trim() !== '')).length;
+
+  // A wrong header is ONE problem with the file (missingColumns), not an error on a row.
   const missing = REQUIRED_COLUMNS.filter((c) => !header.includes(c));
   if (missing.length) {
     return {
-      rowCount: 0,
+      rowCount: dataRowCount,
       courses: [],
-      errors: missing.map((column) => ({ row: 1, column, message: 'Required column is missing' })),
+      errors: [],
+      missingColumns: missing,
       prereqChecks: [],
       fileCodes: new Set(),
       fatal: true,
@@ -106,7 +111,8 @@ export function analyseCsv(text) {
     return {
       rowCount: 0,
       courses: [],
-      errors: [{ row: 1, column: '', message: 'The file has no course rows' }],
+      errors: [],
+      fileError: 'The file has a header but no course rows.',
       prereqChecks: [],
       fileCodes: new Set(),
       fatal: true,

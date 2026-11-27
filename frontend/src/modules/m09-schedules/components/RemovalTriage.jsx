@@ -40,7 +40,7 @@ function attemptSummary(history = []) {
  * The check behind the Advisor's reason, as { ok, text } (null when the record can't show it):
  *  - makeup eligibility: makeups used out of 2 (Eligible while one is left)
  *  - over 157 hours: the completed hours against 157 (Eligible when over)
- *  - restricted course pair: nothing on the record shows it
+ *  - restricted course pair, other reason: nothing on the record shows it (the Coordinator judges the advisor's explanation)
  */
 function eligibilityOf(type, student, history) {
   if (type === 'wrong_designation_makeup' && history) {
@@ -145,7 +145,9 @@ export default function RemovalTriage({ id, onDecided }) {
   const askedStep =
     r.reasonType === 'wrong_designation_makeup'
       ? `${['First', 'Second', 'Third'][makeupsUsed] ?? 'Next'} makeup`
-      : 'Deferred';
+      : r.reasonType === 'other'
+        ? 'Removal'
+        : 'Deferred';
   const next = pending
     ? { key: 'next', name: askedStep, term: r.term?.name, tone: 'is-waiting', result: canDecide ? 'Awaiting your decision' : "Awaiting the Coordinator's decision", icon: 'clock' }
     : r.status === 'Approved'

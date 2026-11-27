@@ -19,6 +19,9 @@
 .pf-right { display: flex; flex-direction: column; gap: var(--space-5); padding: 36px 0 40px 40px; min-width: 0; }
 .pf-sheet--closed { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
 .pf-sheet--closed .pf-right { padding-left: 0; }
+.pf-sheet--solo { grid-template-columns: minmax(0, 1fr); } /* closed and nothing submitted: no week sketch, one column */
+/* the calm closed notice under the title: a lock and one line, no box */
+.pf-closedline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .pf-sheet--closed .pf-week { padding: 36px 0 40px; border-top: 0; }
 
 /* ---- "Add a preference": one row of the six req 57 types (named as in the advisor's view), the picker, the preview */

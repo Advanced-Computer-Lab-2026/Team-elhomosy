@@ -319,3 +319,8 @@ strong.m05-as-adv {
   width: auto;
 }
 /* the status column is left-aligned like the other text columns (its badge stack too: see .m05-as-status above) */
+
+/* a page with fewer rows than fit: the last row gets the same bottom line as the rows above it (same token, 1px) */
+.m05-as-table.is-short .ot-table tbody tr[data-clickable]:last-child td {
+  border-bottom: 1px solid var(--border);
+}

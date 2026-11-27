@@ -12,7 +12,9 @@ const REASONS = [
   { value: 'wrong_designation_makeup', label: 'Wrong makeup designation' },
   { value: 'deferral_over_157_hours', label: 'Deferral: student completed more than 157 hours' },
   { value: 'deferral_restricted_pair', label: 'Deferral: restricted CS/Math/Physics pair this term' },
+  { value: 'other', label: 'Other reason' },
 ];
+const OTHER_MIN = 10; // "Other reason" must be explained: the coordinator judges it
 
 export default function RemovalRequestModal({ open, onClose, course, studentId, onSent }) {
   const toast = useToast();
@@ -30,10 +32,12 @@ export default function RemovalRequestModal({ open, onClose, course, studentId, 
     setTried(false);
   }, [open]);
 
+  const isOther = reasonType === 'other';
+  const otherShort = isOther && note.trim().length < OTHER_MIN; // "Other reason": at least 10 characters (the placeholder says so; Send stays disabled until it holds)
   const missing = !reasonType ? 'Choose why the course should be removed.' : !note.trim() ? 'Write a short note for the coordinator.' : '';
   const send = async () => {
     setTried(true);
-    if (missing) return;
+    if (missing || otherShort) return;
     setBusy(true);
     setError('');
     try {
@@ -60,7 +64,7 @@ export default function RemovalRequestModal({ open, onClose, course, studentId, 
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" icon="send" loading={busy} onClick={send}>
+          <Button variant="primary" icon="send" loading={busy} disabled={otherShort} onClick={send}>
             Send request
           </Button>
         </>
@@ -82,8 +86,8 @@ export default function RemovalRequestModal({ open, onClose, course, studentId, 
           ))}
         </fieldset>
         <label className="m06-rr__note">
-          <span>Note for the coordinator</span>
-          <textarea rows={3} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. The makeup grade was recorded under the wrong term." />
+          <span>{isOther ? 'Explain the reason' : 'Note for the coordinator'}</span>
+          <textarea rows={3} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder={isOther ? 'Explain why this course should be removed (at least 10 characters).' : 'e.g. The makeup grade was recorded under the wrong term.'} aria-invalid={otherShort || undefined} />
         </label>
         {tried && missing && <span className="m06-rr__err" role="alert">{missing}</span>}
       </div>

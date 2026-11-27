@@ -11,7 +11,7 @@ import {
   REOPEN_REASON_MAX,
 } from '../advisingSchedules';
 import { ReviewList, reviewCounts, weekSessions } from './ScheduleReview';
-import { JourneyFooter, SavedStatus } from '../../m05-advisors/journey/JourneyParts';
+import { BackToDraftDialog, JourneyFooter, SavedStatus } from '../../m05-advisors/journey/JourneyParts';
 import '../advising-schedules.css';
 
 /**
@@ -199,12 +199,21 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
         Process schedule
       </Button>
     );
-    actions = blocked ? (
+    const process = blocked ? (
       <Tooltip text={slotChanges || extraHours ? processBlocked : `Fix ${items(counts.fix)} first`} align="end">
         {processButton}
       </Tooltip>
     ) : (
       processButton
+    );
+    // a Ready schedule is read-only: "Back to draft" is how the advisor / coordinator changes it (a reason is asked for)
+    actions = (
+      <>
+        <Button variant="secondary" icon="pencil" disabled={busy} onClick={() => setDialog('backToDraft')}>
+          Back to draft
+        </Button>
+        {process}
+      </>
     );
   } else if (s.status === 'processed') {
     const reopenButton = (
@@ -297,6 +306,8 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
           autoFocus
         />
       </Modal>
+
+      <BackToDraftDialog open={dialog === 'backToDraft'} onClose={() => setDialog(null)} scheduleId={s._id} studentName={st?.fullName} onDone={() => { load(); reload?.(); }} />
 
       <section className="m05-jr-card m09-sd">
         {/* "Before it can be marked ready / processed" first: what blocks the action, above the timetable */}

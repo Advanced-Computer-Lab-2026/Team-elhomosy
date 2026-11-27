@@ -323,7 +323,9 @@ function AdvisingStudentsList() {
         </Alert>
       )}
 
-      <div className="m05-as-table ot-fit" ref={fit.ref}>
+      {/* is-short: fewer rows than a full page, so there is empty card under the last row: it gets the same grey line as the others
+            (on a full page the last row meets the card's own border, so no second line is added) */}
+      <div className={`m05-as-table ot-fit${!loading && pageRows.length > 0 && pageRows.length < fit.size ? ' is-short' : ''}`} ref={fit.ref}>
         {loading ? (
           <div className="ot-tablewrap m05-as-skel" role="status" aria-label="Loading">
             {Array.from({ length: 6 }, (_, i) => (

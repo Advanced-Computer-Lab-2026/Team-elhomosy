@@ -49,6 +49,7 @@ export const REASON_TYPE_LABELS = {
   wrong_designation_makeup: 'Wrong designation (makeup eligibility)',
   deferral_over_157_hours: 'Deferral: over 157 hours',
   deferral_restricted_pair: 'Deferral: restricted course pair',
+  other: 'Other reason',
 };
 export const reasonTypeLabel = (t) => REASON_TYPE_LABELS[t] ?? t;
 

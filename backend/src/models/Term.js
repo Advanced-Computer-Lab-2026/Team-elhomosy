@@ -38,6 +38,11 @@ termSchema.pre('validate', function () {
   if (this.teachingEnd && this.termEnd && this.teachingEnd > this.termEnd) {
     this.invalidate('teachingEnd', 'Teaching must end inside the term');
   }
+  // The two deadlines must fall inside the term. Compared by calendar day (UTC), so a deadline on the term's last day is allowed.
+  const day = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const outside = (d) => d && this.termStart && this.termEnd && (day(d) < day(this.termStart) || day(d) > day(this.termEnd));
+  if (outside(this.advisingDeadline)) this.invalidate('advisingDeadline', 'The advising deadline must be inside the term');
+  if (outside(this.swapDeadline)) this.invalidate('swapDeadline', 'The swap deadline must be inside the term');
 });
 
 /** Helper for every module: is a deadline still open? */

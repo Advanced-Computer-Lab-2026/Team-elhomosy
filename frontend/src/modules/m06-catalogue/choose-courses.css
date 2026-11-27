@@ -1129,3 +1129,177 @@
 .m06-cc-missbadge svg {
   flex: none;
 }
+
+/* a course waiting on an extra-hours request: the status pill fits the last column (104 × 44, two short lines), no overlap */
+.m06-cc-box .m06-cc-r .m06-cc-btntag.m06-cc-wait {
+  box-sizing: border-box;
+  width: 104px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--space-2);
+  text-align: center;
+  white-space: normal;
+  line-height: 1.2;
+}
+.m06-cc-r__link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.m06-cc-r__link:hover {
+  text-decoration: underline;
+}
+.m06-cc-r__link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.m06-cc-r__hint {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+/* removal requested / rejected: ONE compact block (no button box), two tight lines; its column is a little wider for this row only */
+.m06-cc-box .m06-cc-r.is-state {
+  grid-template-columns: 86px minmax(0, 1fr) 190px 72px 104px;
+}
+.m06-cc-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+.m06-cc-state__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 13px/1.2 var(--font-sans);
+  color: var(--warning);
+  white-space: nowrap;
+}
+.m06-cc-state__sub {
+  font: 400 12px/1.2 var(--font-sans);
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.m06-cc-state__sub.is-oneline {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 600px) {
+  .m06-cc-state {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 600px) {
+  .m06-cc-box .m06-cc-r.is-state {
+    grid-template-columns: 76px minmax(0, 1fr) 48px;
+  }
+}
+
+/* ---------- the Extra-hours list pop-up: its footer (link left; Close + Request extra hours right) ---------- */
+.m06-cc-popfoot {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap; /* Close, then Request extra hours (the primary, last on the right), side by side */
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.m06-cc-nowrap {
+  white-space: nowrap;
+}
+.m06-cc-popreason {
+  margin: var(--space-3) 0 0;
+}
+/* phones: the footer may take two rows, the primary button on top and full width */
+@media (max-width: 600px) {
+  .m05-pop .ot-modal__foot:has(.m06-cc-popfoot) {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .m06-cc-popfoot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .m06-cc-popfoot .ot-btn {
+    width: 100%;
+  }
+}
+
+/* ---------- Request extra hours: a centered pop-up (Modal), 560px at most ---------- */
+.m06-eh--modal {
+  max-height: min(62vh, 560px); /* the body scrolls; the footer stays in view */
+  overflow-y: auto;
+  gap: var(--space-5);
+}
+.m06-eh__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.m06-eh__stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+.m06-eh__stats dt {
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+}
+.m06-eh__stats dd {
+  margin: 0;
+  font: 700 16px var(--font-sans);
+  color: var(--text);
+}
+.m06-eh--modal .m06-eh__opt {
+  min-height: 44px;
+  box-sizing: border-box;
+  width: 100%;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.m06-eh__what {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1;
+}
+.m06-eh__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m06-eh__meta {
+  flex: none;
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m06-eh--modal .m06-eh__total {
+  align-items: flex-end;
+  text-align: right;
+}
+.m06-eh--modal .m06-eh__err {
+  text-align: right;
+}
+@media (max-width: 600px) {
+  .m06-eh--modal .m06-eh__opt {
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-3);
+  }
+  .m06-eh__meta {
+    white-space: normal;
+  }
+}

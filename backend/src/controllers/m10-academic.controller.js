@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { User, Course, AcademicRecord, Term } from "../models/index.js";
+import { User, Course, AcademicRecord, Term, CourseOffering } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { paging } from "../utils/query.js";
@@ -221,6 +221,35 @@ async function loadAttempts(studentId) {
   );
 }
 /** Remaining courses, elective slots and the bachelor project (shared by req 54 and req 103). */
+/**
+ * Req 27: which terms have a PUBLISHED offering of each course (read only, one query for all the courses and terms).
+ * Returns { knownTerms: ["Winter|2026/2027", ...] (every Term document), publishedBy: Map(courseCode -> Set of those keys) }.
+ * A term that has no Term document is a forecast term: nothing is known about its offerings.
+ */
+async function publishedOfferingMap(items) {
+  const codes = items.filter((i) => i.kind === "course").map((i) => i.courseCode);
+  const [terms, courses] = await Promise.all([
+    Term.find().select("season academicYear").lean(),
+    Course.find({ code: { $in: codes } }).select("code").lean(),
+  ]);
+  const keyOf = new Map(terms.map((t) => [String(t._id), `${t.season}|${t.academicYear}`]));
+  const codeOf = new Map(courses.map((c) => [String(c._id), c.code]));
+  const offerings = await CourseOffering.find({
+    isPublished: true,
+    course: { $in: courses.map((c) => c._id) },
+    term: { $in: terms.map((t) => t._id) },
+  })
+    .select("course term")
+    .lean();
+  const publishedBy = new Map();
+  for (const o of offerings) {
+    const code = codeOf.get(String(o.course));
+    if (!publishedBy.has(code)) publishedBy.set(code, new Set());
+    publishedBy.get(code).add(keyOf.get(String(o.term)));
+  }
+  return { knownTerms: [...keyOf.values()], publishedBy };
+}
+
 async function loadRemaining(student, attempts) {
   const { major } = student.student;
   if (major === UNDECLARED_MAJOR) return { declared: false, items: [] };
@@ -274,6 +303,10 @@ async function loadRemaining(student, attempts) {
 
   items.push({ ...BACHELOR_PROJECT, planKey: "BACHELOR-PROJECT" });
 
+  // For every real course: the terms (that have a Term document) where it has a published offering
+  const { knownTerms, publishedBy } = await publishedOfferingMap(items);
+  for (const item of items) if (item.kind === "course") item.publishedIn = [...(publishedBy.get(item.courseCode) ?? [])];
+
   const kindRank = (i) => (i.kind === "elective" ? 1 : 0);
   items.sort(
     (a, b) =>
@@ -283,7 +316,7 @@ async function loadRemaining(student, attempts) {
         ? a.courseName.localeCompare(b.courseName)
         : a.courseCode.localeCompare(b.courseCode)),
   );
-  return { declared: true, items };
+  return { declared: true, items, knownTerms };
 }
 // ---------------------------------------------------------------- GET /api/academic/:studentId/history   (req 54)
 
@@ -739,7 +772,8 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
   }
 
   const attempts = await loadAttempts(student._id);
-  const { declared, items } = await loadRemaining(student, attempts);
+  const { declared, items, knownTerms: knownTermList } = await loadRemaining(student, attempts);
+  const knownTerms = new Set(knownTermList ?? []);
   if (!declared)
     throw new ApiError(
       409,
@@ -815,6 +849,9 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
       hours += item.creditHours;
       if (!item.offeringSeasons.includes(t.season))
         errors.push(`${item.planKey} is not offered in ${t.season}.`);
+      // Req 27: a term that has a Term document needs a PUBLISHED offering of the course (forecast terms are not checked)
+      else if (knownTerms.has(`${t.season}|${t.year}`) && item.kind === "course" && !item.publishedIn.includes(`${t.season}|${t.year}`))
+        problems.push(`${item.courseCode} has no published offering in ${label}.`);
     }
 
     const standard = getCreditAllowance(
@@ -1229,6 +1266,7 @@ const REMOVAL_REASONS = [
   "wrong_designation_makeup",
   "deferral_over_157_hours",
   "deferral_restricted_pair",
+  "other",
 ];
 
 /** The problem with a removal reason, or null when it holds. The restricted-pair case cannot be verified. */
@@ -1249,7 +1287,7 @@ function removalReasonProblem(student, reasonType, entry, candidateCount) {
       ? null
       : "The student is not eligible for a first or second makeup in this course.";
   }
-  return null; // deferral_restricted_pair: the Coordinator judges it
+  return null; // deferral_restricted_pair and other: nothing to verify, the Coordinator judges it
 }
 
 /**
@@ -1269,6 +1307,8 @@ export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
   const reason = String(req.body?.reason ?? "").trim();
   if (!REMOVAL_REASONS.includes(reasonType))
     throw new ApiError(400, "Choose a valid reason for the removal");
+  if (reasonType === "other" && reason.length < 10)
+    throw new ApiError(400, "Explain why this course should be removed");
   if (reason.length < 10)
     throw new ApiError(
       400,

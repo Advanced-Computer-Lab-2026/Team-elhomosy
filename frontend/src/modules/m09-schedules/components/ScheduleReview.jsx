@@ -106,7 +106,41 @@ function fixRows(issues) {
   missingByCourse.forEach((row, code) => {
     row.text = `${code} has no ${joinOr(row.types)} chosen`;
   });
-  return rows.map((r) => ({ ...r, kind: KIND[r.type]?.label ?? 'Problem', icon: KIND[r.type]?.icon ?? 'alert', fix: KIND[r.type]?.fix ?? 'draft' }));
+  return rows.map((r) => ({
+    ...r,
+    kind: [KIND[r.type]?.label ?? 'Problem', actionFor(r)].filter(Boolean).join(' · '), // the label, then what to do about it
+    icon: KIND[r.type]?.icon ?? 'alert',
+    fix: KIND[r.type]?.fix ?? 'draft',
+    cta: CTA[KIND[r.type]?.fix ?? 'draft'] ?? null,
+  }));
+}
+
+/** Where a row opens, for screen readers (nothing is written on the row itself: the arrow is enough). */
+const CTA = { draft: 'Open Choose courses', assign: 'Open Assign groups' };
+const DEST_LABEL = { ...CTA, slotChanges: 'Open the slot-change request', extraHours: 'Open the extra-hours request', profile: 'Open the student profile', removals: 'Open the removal request' };
+
+/** One short line saying what to do about a problem that is fixed in the draft. */
+function actionFor(r) {
+  switch (r.type) {
+    case 'prerequisite': {
+      const m = /^(.+?) needs (.+?), which the student has not passed/.exec(r.text ?? '');
+      return m ? `Remove ${m[1]} from the draft, or the student must pass ${m[2]} first.` : 'Remove the course from the draft, or the student must pass its prerequisite first.';
+    }
+    case 'clash':
+      return 'Choose a different group for one of the two courses.';
+    case 'missing_slot':
+      return 'Choose the missing group.';
+    case 'over_capacity':
+      return 'Choose a group that still has seats.';
+    case 'credit_hours':
+      return 'Remove a course from the draft.';
+    case 'missing_mandatory':
+      return 'Add it to the draft, or request its removal.';
+    case 'no_courses':
+      return 'Add at least one course.';
+    default:
+      return '';
+  }
 }
 
 /** Courses whose offering is not published: a wait for everyone (the administrator publishes it, or the advisor removes the course). */
@@ -125,7 +159,7 @@ function unpublishedRows(issues = []) {
 
 /**
  * The processing blockers (slot-change request, extra hours) as rows, each in the group of the VIEWER:
- *   pending slot-change request   the Advisor decides it -> "You can fix" for an advisor, "Waiting on others" for the coordinator
+ *   pending slot-change request   the Advisor AND the Coordinator can decide it (req 48) -> "You can fix" for both
  *   pending extra-hours request   the Coordinator approves it -> "You can fix" for the coordinator, "Waiting on others" for an advisor
  *   extra hours approved, unpaid  the student -> "Waiting on others" for everyone
  * They block PROCESS only, so a draft (the "marked ready" list) shows none. Removal requests are not blockers and are never listed.
@@ -138,7 +172,7 @@ function blockerRows(blockers = [], { isCoordinator, forProcess }) {
   blockers.forEach((b, i) => {
     const slot = b.type === 'slot_change';
     const pendingApproval = !slot && !/not paid/.test(b.message);
-    const mine = slot ? !isCoordinator : pendingApproval && isCoordinator; // the viewer decides it
+    const mine = slot || (pendingApproval && isCoordinator); // the viewer decides it (a slot change: either role)
     const row = {
       key: `blocker-${i}`,
       type: b.type,
@@ -202,7 +236,7 @@ function Group({ title, tone, rows, links, note, noteFor }) {
           return (
             <li key={r.key} data-type={r.type}>
               {to ? (
-                <Link to={to} className="m09-sd-row is-link">
+                <Link to={to} className="m09-sd-row is-link" aria-label={`${r.cta ?? DEST_LABEL[r.fix] ?? 'Open'}: ${r.text}`}>
                   {body}
                 </Link>
               ) : (

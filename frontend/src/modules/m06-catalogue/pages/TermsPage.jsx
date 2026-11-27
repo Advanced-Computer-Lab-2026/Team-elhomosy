@@ -186,6 +186,19 @@ export default function TermsPage() {
       return;
     }
 
+    // the two deadlines must fall inside the term (dates are "YYYY-MM-DD": compared as calendar days, the last day is allowed);
+    // the server checks the same, this just shows the message under the field without a round trip
+    const day = (v) => String(v).slice(0, 10);
+    const outside = (v) => day(v) < day(form.termStart) || day(v) > day(form.termEnd);
+    const bad = {};
+    if (outside(form.advisingDeadline)) bad.advisingDeadline = 'The advising deadline must be inside the term';
+    if (outside(form.swapDeadline)) bad.swapDeadline = 'The swap deadline must be inside the term';
+    if (Object.keys(bad).length) {
+      setFieldErrors(bad);
+      setFormError('Fix the highlighted dates.');
+      return;
+    }
+
     try {
       setSaving(true);
       const saved = selectedId === NEW ? await createTerm(form) : await updateTerm(selectedId, form);

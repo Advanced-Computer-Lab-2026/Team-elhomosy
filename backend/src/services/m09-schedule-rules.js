@@ -166,7 +166,7 @@ const sessionText = (s) => `${s.day} ${s.startTime}-${s.endTime}`;
  * Returns {
  *   issues: [{ type, courseCode?, message }]   (ISSUE_TYPES)
  *   notes:  [string]                           (information, never blocking)
- *   totals: { creditHours, allowance }
+ *   totals: { creditHours, allowance, extra, limit }
  *   offerings: Map offeringId -> offering (with course populated), so callers don't load them again
  * }
  */
@@ -238,10 +238,27 @@ export async function validateSchedule(schedule, student, { session = null } = {
     }
   }
 
-  // Credit hours: the standard allowance only (approved extra hours aren't recorded with hours yet).
+  // Credit hours (req 79: "allowed or approved credit hours"): the standard allowance + the ACTIVATED extra hours of this term
+  // (approved / paid, activatedAt set, not cancelled or refunded; same rule as m06 loadExtraHours). Awaiting payment does not count.
   const allowance = getCreditAllowance(student.student?.currentSemester, student.student?.academicStanding);
-  if (creditHours > allowance) {
-    add(ISSUE_TYPES.CREDIT_HOURS, `${creditHours} credit hours, over the allowance of ${allowance} for this student`);
+  const extraRequests = await ExtraHoursRequest.find({
+    student: student._id,
+    $or: [{ term: schedule.term?._id ?? schedule.term }, { term: null }],
+    status: { $in: ['approved', 'paid'] },
+    activatedAt: { $ne: null },
+    settlementStatus: { $nin: [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED] },
+  })
+    .session(session)
+    .lean();
+  const extra = extraRequests.reduce((sum, r) => sum + (r.courses ?? []).reduce((s, c) => s + (c.creditHours ?? 0), 0), 0);
+  const limit = allowance + extra;
+  if (creditHours > limit) {
+    add(
+      ISSUE_TYPES.CREDIT_HOURS,
+      extra > 0
+        ? `${creditHours} credit hours; the limit is ${limit} (${allowance} allowance + ${extra} extra)`
+        : `${creditHours} credit hours, over the allowance of ${allowance} for this student`,
+    );
   }
 
   // Missing mandatory: a candidate with a PUBLISHED offering this term, not in the schedule, no approved removal this term.
@@ -262,8 +279,8 @@ export async function validateSchedule(schedule, student, { session = null } = {
 
   return {
     issues,
-    notes: ['Approved extra hours are not counted yet: the allowance is the standard one for the semester and academic standing.'],
-    totals: { creditHours, allowance },
+    notes: ['Only paid or deferred (activated) extra hours count toward the limit; extra hours still awaiting payment do not.'],
+    totals: { creditHours, allowance, extra, limit },
     offerings,
   };
 }
