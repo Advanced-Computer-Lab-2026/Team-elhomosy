@@ -410,7 +410,6 @@ async function reviewPhaseDemos() {
     const u = await User.findById(sc.student).lean();
     if (!u || KEEP_AS_DRAFT.has(u.fullName) || u.student.academicStanding === 'probation') continue;
     if (!sc.entries?.length || !/mark the schedule ready/i.test(u.student.workflow?.blockingStep ?? '')) continue;
-<<<<<<< Updated upstream
     if (await ExtraHoursRequest.exists({ student: u._id })) continue;
     // the request follows req 83: DMET 706 goes 1 to 3 hours beyond the allowance, and its groups fit the week clash-free
     const hours = sc.entries.reduce((n, e) => n + (e.course?.creditHours ?? 0), 0);
@@ -418,32 +417,25 @@ async function reviewPhaseDemos() {
     const plan = ['review', 'pending', 'deferred', 'paid'][picked.length];
     if (plan !== 'review' && (needed < 1 || needed > 3 || !offering || !(await pickGroups(sc, offering)))) continue;
     neededOf.set(String(u._id), needed);
-=======
-    // a student whose only request is PENDING (EH-0048 / EH-0049) is fine: marked ready, the app derives "Pending Approval" by itself
-    if (await ExtraHoursRequest.exists({ student: u._id, status: { $ne: 'pending' } })) continue;
->>>>>>> Stashed changes
     picked.push(u);
-    if (picked.length === 5) break;
+    if (picked.length === 4) break;
   }
-  // review, then (a pending request of their own: nothing to add), deferred, paid: the first free plan goes to each student
-  const queue = ['review', 'deferred', 'paid'];
-  const plans = [];
-  for (const u of picked) plans.push((await ExtraHoursRequest.exists({ student: u._id, status: 'pending' })) ? 'natural' : queue.shift());
+  const plans = ['review', 'pending', 'deferred', 'paid'];
   const done = [];
   for (const [i, u] of picked.entries()) {
-    if (!plans[i]) continue; // more students than plans
+    const plan = plans[i];
+    const settled = plan === 'deferred' || plan === 'paid';
+    // a request that is NOT settled never puts its course into the schedule (it joins only when the request is paid or deferred, and into a
+    // draft: so the course is added here, with clash-free groups, BEFORE the schedule is marked ready)
+    const schedule = settled ? await StudentSchedule.findOne({ student: u._id, term: term._id, kind: 'advising' }) : null;
+    const groups = settled ? await pickGroups(schedule, offering) : null;
+    if (settled && !groups) throw new Error(`Evaluation seed: no clash-free groups with a seat for DMET 706 in ${u.fullName}'s schedule`);
     await StudentSchedule.updateOne({ student: u._id, term: term._id }, { $set: { status: 'ready_for_review' } });
     await User.updateOne({ _id: u._id }, { $set: { 'student.workflow.status': REVIEW_PHASE.REVIEW.status, 'student.workflow.blockingStep': REVIEW_PHASE.REVIEW.blockingStep } });
-    const plan = plans[i];
-    if (plan !== 'review' && plan !== 'natural') {
+    if (plan !== 'review') {
       const price = EXTRA_HOUR_PRICES.new;
-<<<<<<< Updated upstream
       const hours = neededOf.get(String(u._id)); // exactly the hours beyond the allowance (the course joins the schedule in linkExtraHoursCourses)
       const number = String(53 + i - 1).padStart(4, '0');
-=======
-      const hours = 1;
-      const number = plan === 'deferred' ? '0054' : '0055';
->>>>>>> Stashed changes
       const when = daysAgo(3);
       const request = await ExtraHoursRequest.create({
         student: u._id, advisor: u.student.assignedAdvisor, term: term._id, reference: `EH-${number}`,
@@ -451,12 +443,17 @@ async function reviewPhaseDemos() {
         courses: [{ course: course._id, creditHours: hours, kind: 'new', pricePerHour: price, subtotal: hours * price }],
         amount: hours * price,
         checks: extraHoursChecks(u, hours, { graduatingWithinYear: false }),
-        status: plan === 'paid' ? 'paid' : 'approved',
-        settlementStatus: plan === 'paid' ? SETTLEMENT_STATUSES.PAID : SETTLEMENT_STATUSES.DEFERRED,
-        ...({ decision: { by: (await User.findOne({ role: 'coordinator' }))._id, at: when, note: 'Approved.' }, activatedAt: when,
+        status: plan === 'pending' ? 'pending' : plan === 'paid' ? 'paid' : 'approved',
+        settlementStatus: plan === 'pending' ? null : plan === 'paid' ? SETTLEMENT_STATUSES.PAID : SETTLEMENT_STATUSES.DEFERRED,
+        ...(plan !== 'pending' && { decision: { by: (await User.findOne({ role: 'coordinator' }))._id, at: when, note: 'Approved.' }, activatedAt: when,
           settlementOption: plan === 'paid' ? SETTLEMENT_OPTIONS.PAY_NOW : SETTLEMENT_OPTIONS.NEXT_INSTALLMENT }),
         createdAt: daysAgo(5),
       });
+      if (settled) {
+        schedule.entries.push({ offering: offering._id, course: course._id, isMandatory: false, extraHoursRequest: request._id, ...groups });
+        schedule.version += 1;
+        await schedule.save();
+      }
       if (plan === 'deferred') {
         await FinancialRecord.create({ request: request._id, student: u._id, amount: request.amount, settlementOption: SETTLEMENT_OPTIONS.NEXT_INSTALLMENT, status: FINANCIAL_STATUSES.OUTSTANDING,
           reference: `DEF-${number}`, installment: { label: 'Spring 2026/2027 installment' }, confirmedAt: when, history: [{ status: FINANCIAL_STATUSES.OUTSTANDING, at: when, by: u._id }], createdAt: when });
@@ -617,12 +614,11 @@ async function pickGroups(schedule, offering) {
 }
 
 /**
- * Every extra-hours request of the current term, linked to its course in the student's advising schedule by the rules of
- * services/extraHoursEntries.js (an entry's state is read from its request):
- *   pending / approved awaiting the payment choice / failed  -> the course with its groups, linked (the student doesn't see it)
- *   paid / deferred (activated)                               -> the course with its groups, linked (the student sees it)
- *   rejected / withdrawn / refunded / cancelled               -> no LINKED course (a course in the draft for its own reasons stays)
- * Runs before recountSeats, so the seat counts follow. Prints a warning for a schedule that ends up over its limit.
+ * Keeps the schedules and the extra-hours requests of the current term consistent, by the app's rule: a request's course joins
+ * an advising schedule only when the request is SETTLED (paid or deferred: activatedAt set) and only into a DRAFT. A request that is
+ * still waiting (pending, approved and not paid) puts nothing into the schedule (so a READY or processed schedule stays complete and
+ * within its allowance); a rejected / withdrawn / refunded / cancelled one has no linked course. For a settled course that joins, clash-free
+ * groups with a seat are chosen, so the schedule stays valid. Runs before recountSeats, so the seat counts follow.
  */
 async function linkExtraHoursCourses() {
   const term = await Term.findOne({ isCurrent: true }).lean();
@@ -631,39 +627,42 @@ async function linkExtraHoursCourses() {
   const counts = { linked: 0, added: 0, removed: 0, skipped: 0 };
   const warnings = [];
   for (const r of requests) {
+    const state = requestState(r);
     const schedule = await StudentSchedule.findOne({ student: r.student?._id, term: term._id, kind: 'advising' });
-    if (!schedule) {
-      if (requestState(r) !== ENTRY_STATE.GONE) counts.skipped += 1;
-      continue;
-    }
+    if (!schedule) continue;
     let changed = false;
-    if (requestState(r) === ENTRY_STATE.GONE) {
+    if (state === ENTRY_STATE.GONE) {
       const before = schedule.entries.length;
       schedule.entries = schedule.entries.filter((e) => id(e.extraHoursRequest) !== id(r._id));
       if (schedule.entries.length !== before) {
         counts.removed += before - schedule.entries.length;
         changed = true;
       }
-    } else {
+    } else if (state === ENTRY_STATE.ACTIVE && schedule.status === 'draft') {
       for (const c of r.courses) {
-        let entry = schedule.entries.find((e) => id(e.course) === id(c.course));
-        if (!entry) {
-          const offering = await CourseOffering.findOne({ term: term._id, course: c.course, isPublished: true }).lean();
-          if (!offering) {
-            counts.skipped += 1;
-            warnings.push(`${r.reference}: no published offering for its course`);
-            continue;
+        const entry = schedule.entries.find((e) => id(e.course) === id(c.course));
+        if (entry) {
+          if (id(entry.extraHoursRequest) !== id(r._id)) {
+            entry.extraHoursRequest = r._id;
+            counts.linked += 1;
+            changed = true;
           }
-          const groups = await pickGroups(schedule, offering);
-          if (!groups) warnings.push(`${r.reference} (${r.student?.fullName}): no clash-free group with a seat, groups left to assign`);
-          schedule.entries.push({ offering: offering._id, course: c.course, isMandatory: false, extraHoursRequest: r._id, ...(groups ?? {}) });
-          counts.added += 1;
-        } else {
-          entry.extraHoursRequest = r._id;
-          counts.linked += 1;
+          continue;
         }
+        const offering = await CourseOffering.findOne({ term: term._id, course: c.course, isPublished: true }).lean();
+        if (!offering) {
+          counts.skipped += 1;
+          warnings.push(`${r.reference}: no published offering for its course`);
+          continue;
+        }
+        const groups = await pickGroups(schedule, offering);
+        if (!groups) warnings.push(`${r.reference} (${r.student?.fullName}): no clash-free group with a seat, groups left to assign`);
+        schedule.entries.push({ offering: offering._id, course: c.course, isMandatory: false, extraHoursRequest: r._id, ...(groups ?? {}) });
+        counts.added += 1;
         changed = true;
       }
+    } else {
+      counts.skipped += 1; // waiting for the Coordinator or for the payment: its course joins the schedule once it is settled
     }
     if (changed) {
       schedule.version += 1;
@@ -671,7 +670,7 @@ async function linkExtraHoursCourses() {
     }
   }
   if (warnings.length) console.log(`      extra hours: ${warnings.join(' · ')}`);
-  return `${counts.added} added, ${counts.linked} linked, ${counts.removed} removed, ${counts.skipped} skipped`;
+  return `${counts.added} added, ${counts.linked} linked, ${counts.removed} removed, ${counts.skipped} waiting`;
 }
 
 export default async function seed(ctx) {

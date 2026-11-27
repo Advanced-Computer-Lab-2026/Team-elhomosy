@@ -265,6 +265,7 @@ const STUDENTS = {
   malek: { fullName: 'Malek Fawzy', studentId: '55-30106', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Ahmed Mansour', skip: NOT_TAKEN_YET }, // ready + approved unpaid extra hours (req 81)
   jomana: { fullName: 'Jomana Reda', studentId: '55-30108', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Ahmed Mansour', inProgress: ['CSEN 1121'] }, // submitted graduation plan (reqs 107, 110)
   hana: { fullName: 'Hana Gaber', studentId: '55-30113', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Omar Sherif', skip: NOT_TAKEN_YET }, // a valid draft the evaluation seed marks ready (review-phase status demos)
+  tasneem: { fullName: 'Tasneem Ayman', studentId: '55-30115', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Karim Adel', skip: NOT_TAKEN_YET }, // the same, for the fourth status
   lujain: { fullName: 'Lujain Hamed', studentId: '55-30114', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Mariam Khaled', skip: NOT_TAKEN_YET }, // the same, for another status
   nadine: { fullName: 'Nadine Farouk', studentId: '58-30109', major: 'CS', currentSemester: 7, studyGroup: '7CS3', advisor: 'Dr. Ahmed Mansour' }, // bachelor project in a draft + approved unpaid extra hours for the humanities (req 60)
   rawan: { fullName: 'Rawan Lotfy', studentId: '58-30107', major: 'CS', currentSemester: 7, studyGroup: '7CS3', advisor: 'Dr. Ahmed Mansour' }, // ready + pending slot change (req 81)
@@ -396,11 +397,11 @@ export default async function seedTestData(ctx) {
     made.push(`${student.fullName} ${STUDENTS[key].studentId} (${STUDENTS[key].advisor}): extra hours`);
   }
 
-  // ---- 3a. two more clean, valid drafts: the evaluation seed marks them ready, one with a deferred and one with a paid extra-hours request
-  for (const key of ['hana', 'lujain']) {
+  // ---- 3a. three more clean, valid 22 h drafts: the evaluation seed marks them ready, with a pending, a deferred and a paid DMET 706 request
+  for (const key of ['hana', 'lujain', 'tasneem']) {
     const student = await createStudent(ctx, STUDENTS[key]);
     if (!student) continue;
-    await createSchedule(ctx, student, ['CSEN 605', 'CSEN 502', 'MATH 501', 'CSEN 703'], SCHEDULE_STATUS.DRAFT);
+    await createSchedule(ctx, student, ['CSEN 605', 'CSEN 502', 'MATH 501', 'CSEN 703', 'CSEN 704'], SCHEDULE_STATUS.DRAFT); // 22 of 24 h: DMET 706 (4 h) goes 2 h beyond
     made.push(`${student.fullName} ${STUDENTS[key].studentId} (${STUDENTS[key].advisor}): valid draft (review-phase status demo)`);
   }
 
