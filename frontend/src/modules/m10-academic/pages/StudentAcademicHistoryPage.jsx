@@ -53,6 +53,11 @@ export default function StudentAcademicHistoryPage() {
 
   const underStudents = pathname.startsWith("/students/");
 
+  // old links and notifications (…/academic-history?tab=plan | exit) go to the Graduation plan and exit exam page
+  if (["plan", "exit", "exit-exam"].includes(searchParams.get("tab"))) {
+    return <Navigate replace to={`${underStudents ? "/students" : "/advising-students"}/${id}/graduation-plan`} />;
+  }
+
   if (
     !underStudents &&
     searchParams.get("from") === "students" &&

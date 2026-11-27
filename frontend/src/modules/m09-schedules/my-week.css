@@ -487,3 +487,8 @@ button.m09-courses__row:hover {
     flex-wrap: wrap;
   }
 }
+
+/* the status tag is its own column, centred on the row and right-aligned, so it lines up in both pop-ups and beside Withdraw */
+.m09-creq__tag { display: flex; flex: none; justify-content: flex-end; min-width: 96px; }
+.m09-creq__row { align-items: center; gap: var(--space-4); padding: 14px 2px; }
+.m09-creq__line { justify-content: flex-start; }

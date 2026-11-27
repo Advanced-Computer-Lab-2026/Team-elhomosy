@@ -1,6 +1,7 @@
 /* Split triage (Triage.jsx): list on the left, the open request on the right, decision bar pinned at the bottom. */
 
 .ot-triage {
+  position: relative;
   flex: 1 1 0;
   min-height: 560px;
   display: grid;
@@ -190,3 +191,10 @@ button.ot-tri-option:focus-visible { outline: 2px solid var(--primary); outline-
 .ot-rh__course b { font-size: 13px; }
 .ot-rh__course-extra { font-weight: 400; font-size: 13px; color: var(--muted); }
 
+/* the notification bell, top right of every request page (these pages have no PageHeader); the request's head leaves room for it */
+.ot-triage .ot-triage__bell { position: absolute; top: var(--space-4); right: var(--space-5); z-index: 3; } /* beats .ot-bell's position: relative, so it is not a grid cell */
+.ot-triage .ot-tri-head, .ot-triage .ot-rh__top { padding-right: 52px; }
+@media (max-width: 760px) {
+  .ot-triage .ot-triage__bell { display: none; }
+  .ot-triage .ot-tri-head, .ot-triage .ot-rh__top { padding-right: 0; }
+}

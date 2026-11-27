@@ -23,7 +23,11 @@ const PAGE_NAMES = Object.fromEntries(
     .filter((item) => item.to)
     .map((item) => [item.to, item.label])
 );
-const pageName = (link) => PAGE_NAMES[String(link).split('?')[0]] ?? (link === '/profile' ? 'My profile' : null); // a link may carry ?open=…
+const pageName = (link) => {
+  const path = String(link).split('?')[0]; // a link may carry ?open=…
+  if (/^\/(advising-students|students)\/[^/]+\/(graduation-plan|exit-exam)$/.test(path)) return 'Graduation plan and exit exam';
+  return PAGE_NAMES[path] ?? (link === '/profile' ? 'My profile' : null);
+};
 
 // The small label above the title: what kind of notification this is
 const CATEGORY = {
@@ -118,10 +122,19 @@ function Body({ text }) {
   );
 }
 
+// Exit-exam and graduation-plan notifications about a student always open that student's Graduation plan and exit exam
+// page, whatever link they were saved with (older ones pointed at Academic history or the old exit-exam page).
+const PLAN_TYPES = [T.EXIT_EXAM_REQUESTED, T.EXIT_EXAM_DECIDED, T.GRADUATION_PLAN_SUBMITTED, T.GRADUATION_PLAN_DECIDED];
+function targetOf(n) {
+  const m = n.link && PLAN_TYPES.includes(n.type) ? /^\/(advising-students|students)\/([^/?]+)/.exec(n.link) : null;
+  return m ? `/${m[1]}/${m[2]}/graduation-plan` : n.link;
+}
+
 export default function NotificationModal({ notification: n, icon = 'bell', onClose }) {
   if (!n) return null;
   const sender = n.sender || 'GUC Scheduling';
-  const goTo = n.link ? pageName(n.link) : null;
+  const link = targetOf(n);
+  const goTo = link ? pageName(link) : null;
   const category = CATEGORY[n.type];
 
   return (
@@ -141,8 +154,8 @@ export default function NotificationModal({ notification: n, icon = 'bell', onCl
           <Button variant="ghost" onClick={onClose}>
             Close
           </Button>
-          {n.link && (
-            <Button as={Link} to={n.link} variant="primary" iconRight="arrowRight" onClick={onClose}>
+          {link && (
+            <Button as={Link} to={link} variant="primary" iconRight="arrowRight" onClick={onClose}>
               {goTo ? `Go to ${goTo}` : 'Open page'}
             </Button>
           )}

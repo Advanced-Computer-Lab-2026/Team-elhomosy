@@ -35,6 +35,7 @@ export { default as Pagination } from "./Pagination";
 export { default as useFitRows } from "./useFitRows";
 
 export { default as PageHeader } from "./PageHeader";
+export { default as NotificationBell } from "./NotificationBell";
 export { default as BackLink, useBackHref, useSavedParent } from "./BackLink";
 export { default as FlowSteps } from "./FlowSteps";
 export { default as Sidebar } from "./Sidebar";

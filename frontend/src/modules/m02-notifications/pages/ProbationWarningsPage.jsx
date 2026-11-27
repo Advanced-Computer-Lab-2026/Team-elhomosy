@@ -3,7 +3,7 @@ import {
   Alert,
   Badge,
   Button,
-  ConfirmDialog,
+  DecisionConfirm,
   DataTable,
   EmptyState,
   FilterBar,
@@ -170,7 +170,7 @@ export default function ProbationWarningsPage() {
             header: 'Warning email',
             render: (s) => {
               const w = WARNING[s.warning.status];
-              const sent = s.warning.sentAt && `${dateTime(s.warning.sentAt)}${s.warning.sendCount > 1 ? ` (${s.warning.sendCount}×)` : ''}`;
+              const sent = s.warning.sentAt && `${dateTime(s.warning.sentAt)}`;
               return (
                 <div className="ot-col" style={{ gap: 2, alignItems: 'flex-start' }} title={s.warning.error ?? undefined}>
                   <Badge tone={w.tone}>{w.label}</Badge>
@@ -221,18 +221,22 @@ export default function ProbationWarningsPage() {
         <Pagination inline page={page} total={data.total} pageSize={fit.size} onChange={setPage} label="Probation warnings pages" />
       </div>
 
-      <ConfirmDialog
+      <DecisionConfirm
         open={Boolean(resend)}
         onClose={() => setResend(null)}
         onConfirm={confirmSend}
         loading={sending}
-        tone="info"
-        title={resend?.warning.status === 'sent' ? 'Send the warning again?' : 'Send the warning now?'}
+        title={resend?.warning.status === 'sent' ? 'Send the warning again?' : 'Send the warning?'}
         confirmLabel="Send email"
       >
-        {resend &&
-          `${resend.fullName} will receive the probation warning at ${resend.email}: they have been on probation for ${resend.consecutiveProbationSemesters} consecutive semesters and may be exposed to termination if they do not leave probation next semester.`}
-      </ConfirmDialog>
+        {resend && (
+          <p style={{ margin: 0 }}>
+            To <b>{resend.fullName}</b>
+            <br />
+            <span style={{ color: 'var(--muted)' }}>{resend.email}</span>
+          </p>
+        )}
+      </DecisionConfirm>
     </>
   );
 }

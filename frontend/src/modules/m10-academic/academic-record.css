@@ -486,7 +486,7 @@
 .m10-gp__blocked[aria-disabled="true"]:hover { background: var(--surface); }
 
 /* hover / focus targets over the chart's points: one column each, so every term (also those whose label is left out) can be read */
-.m10-x-strip__plot { position: relative; }
+.m10-x-strip__plot { position: relative; z-index: 5; } /* above the term labels under the line, so the tooltip is not seen through */
 .m10-x-strip__hits { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
 .m10-x-strip__hits > li { position: absolute; top: 0; bottom: 0; width: 24px; transform: translateX(-50%); }
 .m10-x-strip__hits .ot-tip { display: block; height: 100%; }

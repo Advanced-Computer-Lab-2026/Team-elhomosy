@@ -1,4 +1,4 @@
-import { AcademicRecord, AdvisorAssignment, Course, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
+import { AcademicRecord, AdvisorAssignment, Course, ExitExamRequest, GraduationPlan, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
 import { getCreditAllowance } from '../../utils/advising.js';
 import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
 import { extraHoursChecks, passesChecks } from '../extraHoursChecks.js';
@@ -479,26 +479,61 @@ async function seedExtraHoursDemoStudent(ctx, term, offerings) {
 }
 
 /**
- * Semester-8 students to test the GRADUATION PLAN builder and EXIT EXAM requests (reqs 103-109, 113).
- * All are advising students with courses 1-7 on record, so the remaining courses are the bachelor project, the
- * semester 9 and 10 courses and the four electives. Nobody has a plan yet. Password = SEED_PASSWORD.
- *   Nour Hassan   (Omar)  CS    clean record: build a plan from scratch, submit it, the Coordinator accepts it
- *   Tarek Nabil   (Omar)  CS    exactly ONE failed course left (PHYS 202): request an exit exam, plan around it
- *   Youmna Adel   (Omar)  CS    TWO failed courses (PHYS 202, ELCT 201): an exit exam must be refused
- *   Salma Fouad   (Karim) DMET  clean record: a second major and advisor for the Coordinator to review
- *   Adam Samir    (Karim) DMET  exactly ONE failed course left (DMET 704): exit exam from another advisor
+ * Semester-8 students to test the GRADUATION PLAN builder and EXIT EXAM requests (reqs 103-113). All are advising
+ * students with courses 1-7 on record, so what is left is the bachelor project, the semester 9 and 10 courses and the
+ * electives. Password = SEED_PASSWORD. Remaining hours: 48 (no elective taken yet) or 44 (one elective in progress).
+ *
+ *   Dr. Omar Sherif's students
+ *   Nour Hassan    CS    clean, 48 h left: NO plan can fit 24 h a term (22 + 26): build one by hand and see the limit flag
+ *   Mariam Fathy   CS    a SUBMITTED plan (valid, 22 h + 22 h): the Coordinator rejects it (P1-44); Omar sees only his own
+ *   Dr. Karim Adel's students
+ *   Tarek Nabil    CS    exactly ONE failed course left (PHYS 202), no request yet: ask for the exit exam (P1-39), the
+ *                        second ask is refused, the Coordinator approves it (P1-40)
+ *   Youmna Adel    CS    TWO failed courses: the exit exam is refused (P1-39). A DRAFT plan over the hour limit in both
+ *                        terms (30 h + 27 h, limit 24): cannot be submitted
+ *   Adam Samir     DMET  one failed course (DMET 704) with a PENDING exit-exam request: the Coordinator rejects it
+ *                        (P1-40). An unfinished DRAFT plan (P1-36, P1-37)
+ *   Salma Fouad    DMET  a SUBMITTED plan (valid, 22 h + 22 h): the Coordinator accepts it (P1-43)
+ * Plans are terms of ONE academic year (Winter, Spring, Summer 2027/2028), like the builder makes them.
  */
+const PLAN_YEAR = '2027/2028';
 const PLAN_DEMO_STUDENTS = [
-  { fullName: 'Tarek Nabil', studentId: '55-27701', major: 'CS', advisor: 'Dr. Omar Sherif', failed: ['PHYS 202'] },
-  { fullName: 'Youmna Adel', studentId: '55-27703', major: 'CS', advisor: 'Dr. Omar Sherif', failed: ['PHYS 202', 'ELCT 201'] },
-  { fullName: 'Salma Fouad', studentId: '55-27702', major: 'DMET', advisor: 'Dr. Karim Adel', failed: [] },
-  { fullName: 'Adam Samir', studentId: '55-27704', major: 'DMET', advisor: 'Dr. Karim Adel', failed: ['DMET 704'] },
+  {
+    fullName: 'Mariam Fathy', studentId: '55-27705', major: 'CS', advisor: 'Dr. Omar Sherif', failed: [], inProgress: ['CSEN 1076'],
+    plan: {
+      status: 'Submitted',
+      winter: ['DMET 901', 'CSEN 901', 'CSEN 903', 'BACHELOR-PROJECT', 'ELECTIVE-9-II', 'ELECTIVE-10-I'],
+      spring: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'ELECTIVE-10-II'],
+    },
+  },
+  { fullName: 'Tarek Nabil', studentId: '55-27701', major: 'CS', advisor: 'Dr. Karim Adel', failed: ['PHYS 202'] },
+  {
+    fullName: 'Youmna Adel', studentId: '55-27703', major: 'CS', advisor: 'Dr. Karim Adel', failed: ['PHYS 202', 'ELCT 201'],
+    plan: {
+      status: 'Draft',
+      winter: ['DMET 901', 'CSEN 901', 'CSEN 903', 'BACHELOR-PROJECT', 'ELECTIVE-9-I', 'ELECTIVE-9-II', 'ELECTIVE-10-I', 'ELECTIVE-10-II'], // 30 h
+      spring: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'PHYS 202', 'ELCT 201'], // 27 h
+    },
+  },
+  {
+    fullName: 'Adam Samir', studentId: '55-27704', major: 'DMET', advisor: 'Dr. Karim Adel', failed: ['DMET 704'],
+    plan: { status: 'Draft', winter: ['DMET 901', 'DMET 902'], spring: [] },
+    exam: { courseCode: 'DMET 704', reasonType: 'not_offered', reason: 'DMET 704 is not offered in any of the next three terms.' },
+  },
+  {
+    fullName: 'Salma Fouad', studentId: '55-27702', major: 'DMET', advisor: 'Dr. Karim Adel', failed: [], inProgress: ['DMET 1061'],
+    plan: {
+      status: 'Submitted',
+      winter: ['DMET 901', 'DMET 902', 'DMET 904', 'BACHELOR-PROJECT', 'ELECTIVE-9-II', 'ELECTIVE-10-I'],
+      spring: ['HUMA 1001', 'SEMR 1001', 'DMET 1001', 'DMET 1002', 'DMET 1003', 'ELECTIVE-10-II'],
+    },
+  },
 ];
 const PLAN_DEMO_GRADE = 'C+';
 const PLAN_DEMO_POINTS = 2.7;
 
 /** Courses 1-7 of the major, each passed with C+ (a failed one: F in its term and F again in the first makeup). */
-function planDemoRecords(ctx, student, major, failed = []) {
+function planDemoRecords(ctx, student, major, failed = [], inProgress = []) {
   const rows = [];
   let points = 0;
   let gpaHours = 0;
@@ -520,6 +555,11 @@ function planDemoRecords(ctx, student, major, failed = []) {
       points += PLAN_DEMO_POINTS * c.creditHours;
       passedHours += c.creditHours;
     }
+  }
+  // courses the student is taking now (Winter 2026/2027): they leave the remaining list, and one elective less is left
+  for (const code of inProgress) {
+    const c = ctx.courseByCode[code];
+    if (c) rows.push({ student, course: c._id, courseCode: c.code, creditHours: c.creditHours, academicYear: '2026/2027', season: 'Winter', grade: null, status: 'in_progress' });
   }
   return { rows, gpa: Math.round((points / gpaHours) * 100) / 100, passedHours };
 }
@@ -556,9 +596,24 @@ async function seedGraduationPlanDemoStudents(ctx) {
         workflow: { status: 'Draft', blockingStep: 'Advisor must choose the groups', pendingRequestTypes: [], updatedAt: new Date() },
       },
     });
-    const { rows, gpa, passedHours } = planDemoRecords(ctx, user._id, d.major, d.failed);
+    const { rows, gpa, passedHours } = planDemoRecords(ctx, user._id, d.major, d.failed, d.inProgress);
     await AcademicRecord.insertMany(rows);
     await User.updateOne({ _id: user._id }, { $set: { 'student.gpa': gpa, 'student.completedHours': passedHours } });
     await AdvisorAssignment.create({ student: user._id, advisor: advisor._id, action: 'assigned', performedBy: ctx.coordinator._id });
+
+    if (d.plan) {
+      const terms = [
+        { season: 'Winter', year: PLAN_YEAR, plannedCourses: d.plan.winter },
+        { season: 'Spring', year: PLAN_YEAR, plannedCourses: d.plan.spring },
+      ].filter((x) => x.plannedCourses.length > 0);
+      await GraduationPlan.create({
+        student: user._id,
+        advisor: advisor._id,
+        status: d.plan.status,
+        submittedAt: d.plan.status === 'Submitted' ? new Date() : null,
+        terms,
+      });
+    }
+    if (d.exam) await ExitExamRequest.create({ student: user._id, advisor: advisor._id, ...d.exam });
   }
 }

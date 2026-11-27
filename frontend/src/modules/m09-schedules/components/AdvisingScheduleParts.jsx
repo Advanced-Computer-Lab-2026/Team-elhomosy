@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Button, Icon, Modal, Pagination, useToast } from '../../../components/ui';
+import { Button, Icon, Modal, Pagination, StatusBadge, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
-import { toneForStatus } from '../../../config/statusTones';
 import { withdrawSlotChange } from '../../m07-offerings/api';
 import { TYPE_LABELS, groupCode } from '../myWeek';
 
@@ -82,10 +81,9 @@ function responseText(r) {
   return `${r.responseNote ? `"${r.responseNote}"` : 'No message'}${by}`;
 }
 
-/** A request's status as coloured text (statusTones: Pending amber, Approved green, Rejected red, Withdrawn grey). */
+/** A request's status as the site's tag (Pending amber, Approved green, Rejected red, Withdrawn grey). */
 function StatusText({ status }) {
-  const label = STATUS_LABEL[status] ?? status;
-  return <span className={`m09-creq__status is-${toneForStatus(label)}`}>{label}</span>;
+  return <StatusBadge status={STATUS_LABEL[status] ?? status} />;
 }
 
 const PAGE_SIZE = 4; // so a pop-up never needs a scroll bar at 1440 x 900
@@ -149,12 +147,14 @@ export function RequestsModal({ kind, open, onClose, requests = [], onChanged })
                   <div className="m09-creq__main">
                     <div className="m09-creq__line">
                       <SlotText r={r} />
-                      <StatusText status={r.status} />
                     </div>
                     <p className="m09-creq__meta">
                       {detail} · Sent {date(r.createdAt)}
                     </p>
                   </div>
+                  <span className="m09-creq__tag">
+                    <StatusText status={r.status} />
+                  </span>
                   {isPending && (
                     <span className="m09-creq__actions">
                       {confirming ? (

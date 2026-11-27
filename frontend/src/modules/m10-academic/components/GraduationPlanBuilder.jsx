@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, ConfirmDialog, EmptyState, Icon, Spinner, useToast } from "../../../components/ui";
 import api, { errorMessage } from "../../../api/client";
 import {
@@ -66,6 +66,12 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
   const [openReq, setOpenReq] = useState(0); // opens the exit-exam request form
   const [saving, setSaving] = useState(null); // 'draft' | 'full' | null
   const [errors, setErrors] = useState([]);
+  const errorRef = useRef(null);
+
+  // a new error is brought into view: the buttons are at the bottom, the message is at the top
+  useEffect(() => {
+    if (errors.length > 0) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [errors]);
   const [warnings, setWarnings] = useState([]);
   const [savedNote, setSavedNote] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -109,6 +115,18 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
       cancelled = true;
     };
   }, [studentId, exitKey]);
+  // a request made or decided elsewhere (the overview, another tab, the Coordinator) shows here without a reload
+  useEffect(() => {
+    const again = () => document.visibilityState === "visible" && setExitKey((k) => k + 1);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
+    const timer = setInterval(again, 20000);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
+      clearInterval(timer);
+    };
+  }, []);
 
   // The running term: where the count starts for a student with no academic record yet
   const [running, setRunning] = useState(undefined); // undefined = loading, null = none
@@ -260,7 +278,7 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
     setHint(
       left.length === 0
         ? "Every course has a term. Check the plan, then save it as a draft."
-        : `${left.length} ${left.length === 1 ? "course" : "courses"} could not be placed${limit != null ? ` within the ${limit} h limit per term` : ""}: ${left.map(codeOf).join(", ")}. Their terms are full or they are not offered in the next three terms: place them by hand, or cover one failed course with an exit exam.`,
+        : `${left.length} ${left.length === 1 ? "course doesn't" : "courses don't"} fit${limit != null ? ` the ${limit} h limit` : ""}: ${left.map(codeOf).join(", ")}. Place ${left.length === 1 ? "it" : "them"} by hand or use an exit exam.`,
     );
   };
 
@@ -274,9 +292,25 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
       }))
       .filter((t) => t.courses.length > 0);
 
+  /** The server lists every problem; show it short: the unplaced courses as ONE line, the rest capped. */
+  const summarize = (list) => {
+    const unplaced = [];
+    const rest = [];
+    for (const e of list) {
+      const m = /^(\S+(?: \S+)?) \(.*\) is not assigned to any term\.$/.exec(e) ?? /^(\S+) is not assigned to any term\.$/.exec(e);
+      if (m) unplaced.push(m[1]);
+      else rest.push(e);
+    }
+    const out = [];
+    if (unplaced.length) out.push(`${unplaced.length} ${unplaced.length === 1 ? "course is" : "courses are"} not placed in a term: ${unplaced.join(", ")}.`);
+    out.push(...rest.slice(0, 3));
+    if (rest.length > 3) out.push(`…and ${rest.length - 3} more.`);
+    return out;
+  };
+
   const showError = (err) => {
     const data = err?.response?.data;
-    setErrors(err?.response?.status === 422 && Array.isArray(data?.errors) ? data.errors : [errorMessage(err)]);
+    setErrors(err?.response?.status === 422 && Array.isArray(data?.errors) ? summarize(data.errors) : [errorMessage(err)]);
   };
 
   const save = async (draft) => {
@@ -489,13 +523,19 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
       </div>
 
       {errors.length > 0 && (
-        <Alert tone="danger" title="The plan is not valid yet">
-          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-            {errors.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
-        </Alert>
+        <div ref={errorRef} tabIndex={-1} style={{ outline: "none" }}>
+          <Alert tone="danger" title="The plan can't be saved yet">
+            {errors.length === 1 ? (
+              errors[0]
+            ) : (
+              <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                {errors.map((e) => (
+                  <li key={e}>{e}</li>
+                ))}
+              </ul>
+            )}
+          </Alert>
+        </div>
       )}
       {warnings.length > 0 && (
         <Alert tone="warning" title="Fix these before submitting">
