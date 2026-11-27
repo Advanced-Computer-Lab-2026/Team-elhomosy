@@ -21,7 +21,8 @@ const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ 
 // the students + schedules + drafts loader is shared with Advising scheduling (journey/queue.js)
 const fetchAll = fetchAdvisingData;
 
-// "Needs action" (the default view) = the students with an action for the viewer in "Your next step".
+// The view switch: an Advisor gets "Mine | All" (Mine = the students assigned to them, what the page opens on); the Coordinator, who has no
+// students of their own, keeps "All | Needs action" (the students with an action for the viewer in "Your next step").
 
 /**
  * MODULE 5 (reqs 50, 51, 52) + the entry to each student's schedule journey (reqs 62-82). Advisors AND the Coordinator.
@@ -49,15 +50,18 @@ function AdvisingStudentsList() {
   const page = Number(params.get('page') ?? 1) || 1;
   const values = useMemo(() => {
     const v = Object.fromEntries(['status', ...MORE_KEYS].map((k) => [k, listParam(params, k)]));
-    v.status = v.status.filter((x) => x !== 'needs-action' && x !== 'all'); // the presets are not statuses
+    v.status = v.status.filter((x) => x !== 'needs-action' && x !== 'mine' && x !== 'all'); // the presets are not statuses
     return v;
   }, [params]);
   const advisorOptions = useAdvisorFilterOptions({ includeMe: user?.role === 'advisor', selfId: user?._id });
   const toast = useToast();
   const isCoordinator = user?.role === 'coordinator';
-  // ?status= : none or "all" = everyone (default) · "needs-action" = Needs action · a list of statuses = those
+  // ?status= : none or "all" = everyone · "needs-action" = Needs action (coordinator) · a list of statuses = those
+  // ?view= (advisors): none = Mine, the default (their own students) · "all" = every advising student
   const statusParam = params.get('status');
-  const needsAction = statusParam === 'needs-action';
+  const needsAction = isCoordinator && statusParam === 'needs-action';
+  const mineOnly = !isCoordinator && params.get('view') !== 'all';
+  const preset = needsAction ? 'needs-action' : '';
 
   const [data, setData] = useState({ students: [], schedules: null, drafts: null });
   const [starting, setStarting] = useState(null); // the student whose draft is being started
@@ -135,6 +139,8 @@ function AdvisingStudentsList() {
       })
       // "Needs action" = exactly the rows with an action for the viewer
       .filter((s) => !needsAction || Boolean(s.next?.label))
+      // "Mine" = the Advisor's own students
+      .filter((s) => !mineOnly || s.mineStudent)
       .filter((s) => !q || [s.fullName, s.studentId, s.email].some((v) => v?.toLowerCase().includes(q)))
       .filter((s) => has('status', s.workflow?.status ?? ''))
       .filter((s) => values.advisor.length === 0 || values.advisor.some((a) => (a === 'me' ? s.mineStudent : a === 'none' ? !s.advisor : s.advisor?._id === a)))
@@ -143,13 +149,13 @@ function AdvisingStudentsList() {
       .filter((s) => values.reason.length === 0 || (s.advisingReasons ?? []).some((r) => values.reason.includes(r)))
       .filter((s) => values.pendingType.length === 0 || (s.workflow?.pendingRequestTypes ?? []).some((t) => values.pendingType.includes(t)))
       .sort((a, b) => new Date(b.workflow?.updatedAt ?? 0) - new Date(a.workflow?.updatedAt ?? 0)); // last updated first
-  }, [students, search, values, user?._id, user?.role, needsAction, isCoordinator, data.schedules, scheduleOf, draftOf]);
+  }, [students, search, values, user?._id, user?.role, needsAction, mineOnly, isCoordinator, data.schedules, scheduleOf, draftOf]);
   const shownPage = Math.min(page, Math.max(1, Math.ceil(rows.length / fit.size)));
   const pageRows = rows.slice((shownPage - 1) * fit.size, shownPage * fit.size);
 
   const anyFilter = Boolean(search) || Object.values(values).some((v) => v.length > 0);
-  // Clear keeps the view (Needs action / All) and drops the search and filters
-  const clearAll = () => update({ search: '', status: needsAction ? 'needs-action' : '', ...Object.fromEntries(MORE_KEYS.map((k) => [k, []])) });
+  // Clear keeps the view (Mine / Needs action / All) and drops the search and filters
+  const clearAll = () => update({ search: '', status: preset, ...Object.fromEntries(MORE_KEYS.map((k) => [k, []])) });
 
   // "Start schedule": create the draft (the existing API), then open step 1
   const start = async (s) => {
@@ -247,7 +253,20 @@ function AdvisingStudentsList() {
   ];
 
   let empty;
-  if (!anyFilter && needsAction) {
+  if (!anyFilter && mineOnly) {
+    empty = (
+      <EmptyState
+        icon="users"
+        title="No students assigned to you"
+        description="The coordinator assigns advising students to you."
+        action={
+          <Button size="sm" onClick={() => update({ view: 'all' })}>
+            Show all students
+          </Button>
+        }
+      />
+    );
+  } else if (!anyFilter && needsAction) {
     empty = (
       <EmptyState
         icon="checkCircle"
@@ -288,12 +307,19 @@ function AdvisingStudentsList() {
         <SegmentedControl
           shape="pill"
           label="Which students"
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'needs', label: 'Needs action' },
-          ]}
-          value={needsAction ? 'needs' : 'all'}
-          onChange={(v) => update({ status: v === 'needs' ? 'needs-action' : '' })}
+          options={
+            isCoordinator
+              ? [
+                  { value: 'all', label: 'All' },
+                  { value: 'needs-action', label: 'Needs action' },
+                ]
+              : [
+                  { value: 'mine', label: 'My students' },
+                  { value: 'all', label: 'All' },
+                ]
+          }
+          value={isCoordinator ? preset || 'all' : mineOnly ? 'mine' : 'all'}
+          onChange={(v) => (isCoordinator ? update({ status: v === 'all' ? '' : v }) : update({ view: v === 'all' ? 'all' : '' }))}
         />
         <InlineChipFilter def={statusDef} selected={values.status} onChange={(v) => update({ status: v })} className="m05-as-tool" />
         <FilterButton defs={moreDefs} values={moreValues} onChange={(next) => update(Object.fromEntries(moreDefs.map((d) => [d.id, next[d.id] ?? []])))} />
