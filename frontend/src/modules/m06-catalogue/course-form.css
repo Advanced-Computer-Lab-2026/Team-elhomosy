@@ -1,0 +1,49 @@
+/* Module 6, reqs 18 and 20: the New Course / Edit course pop-up (CourseFormDrawer), laid out like Module 7's
+   "New Offering" pop-up: centred, two steps (a stepper under the header), the buttons in a bar at the bottom.
+   It never scrolls: each step holds only what fits. Tokens only. */
+.ot-modal.m06-cf { padding-bottom: 0; }
+
+/* the stepper, as New Offering's: a pill per step, the current one soft teal; a hairline under it */
+.m06-cf__steps { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0 0 14px; list-style: none; border-bottom: 1px solid var(--border); }
+.m06-cf__step { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font: 400 14px var(--font-sans); color: var(--primary); }
+.m06-cf__step.is-current { background: var(--accent-soft); font-weight: 600; }
+.m06-cf__step.is-todo { color: var(--muted); }
+.m06-cf__stepdot { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; font-size: 12px; background: var(--primary); color: var(--on-primary); }
+.m06-cf__step.is-todo .m06-cf__stepdot { background: transparent; color: var(--muted); border: 1px solid var(--border-strong); }
+
+/* the same height on both steps, so the pop-up doesn't jump between them */
+.m06-cf__body { display: flex; flex-direction: column; gap: 20px; min-height: 300px; }
+
+.ot-modal.m06-cf > .m06-cf__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: 14px 0 20px;
+  border-top: 1px solid var(--border);
+}
+.m06-cf__count { margin-right: auto; font: 400 13px var(--font-sans); color: var(--muted); }
+
+/* rows of fields: code (narrow) + name (wide) · the four hours side by side · type + faculty */
+.m06-cf__row { display: grid; gap: var(--space-4); }
+.m06-cf__row--name { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.m06-cf__row--hours { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
+.m06-cf__row--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* the section titles (Recommended major and semester, Offering season, Prerequisites), as New Offering's */
+.m06-cf__block { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.m06-cf__label { font: 700 14px/1.3 var(--font-sans); color: var(--text); }
+.m06-cf__majors { display: flex; flex-direction: column; gap: var(--space-3); }
+.m06-cf__major { display: flex; gap: var(--space-3); align-items: flex-end; }
+.m06-cf__major > div { flex: 1; min-width: 0; }
+.m06-cf__seasons { display: flex; gap: var(--space-5); flex-wrap: wrap; }
+.m06-cf__tags { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.m06-cf__none { font: 400 13px var(--font-sans); color: var(--muted); }
+.m06-cf__error { font: 400 12px var(--font-sans); color: var(--danger); }
+
+@media (max-width: 640px) {
+  .m06-cf__row--name,
+  .m06-cf__row--two { grid-template-columns: minmax(0, 1fr); }
+  .m06-cf__row--hours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

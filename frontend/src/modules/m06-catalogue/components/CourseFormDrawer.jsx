@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Drawer, IconButton, Select, Tag, TextField } from '../../../components/ui';
+import { Alert, Button, Checkbox, Icon, IconButton, Modal, Select, Tag, TextField } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
 import { createCourse, fetchAllCourseCodes, updateCourse } from '../coursesApi.js';
 import {
@@ -14,19 +14,40 @@ import {
   sumHours,
   validateCourseForm,
 } from '../courseUtils.js';
+import '../course-form.css';
 
-const grid = (min) => ({
-  display: 'grid',
-  gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`,
-  gap: 'var(--space-4)',
-});
-
-const groupLabel = { fontSize: 12, fontWeight: 600, marginBottom: 'var(--space-2)' };
-const errorText = { fontSize: 12, color: 'var(--danger)', marginTop: 'var(--space-2)' };
 // the fields that show their own error line; a server error about anything else goes in the red box
 const SHOWN_FIELDS = ['code', 'name', 'creditHours', 'courseType', 'recommendedFor', 'offeringSeasons'];
 
-/** One drawer for both creating (course = null, req 18) and editing (req 20) a course. */
+// The pop-up's two steps, like Module 7's New Offering: the fields of step 1, the rest are on step 2.
+const STEPS = ['Course', 'Majors and prerequisites'];
+const STEP_1_FIELDS = ['code', 'name', 'lectureHours', 'tutorialHours', 'labHours', 'creditHours', 'courseType', 'faculty'];
+const onStep1 = (errs) => Object.keys(errs).some((k) => errs[k] && STEP_1_FIELDS.includes(k));
+
+/** The steps above the fields (the same look as New Offering's). */
+function Stepper({ step }) {
+  return (
+    <ol aria-label="Steps" className="m06-cf__steps">
+      {STEPS.map((label, i) => {
+        const n = i + 1;
+        const state = n < step ? 'done' : n === step ? 'current' : 'todo';
+        return (
+          <li key={label} className={`m06-cf__step is-${state}`} aria-current={state === 'current' ? 'step' : undefined}>
+            <span className="m06-cf__stepdot">{state === 'done' ? <Icon name="check" size={12} /> : n}</span>
+            {label}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * One pop-up for both creating (course = null, req 18) and editing (req 20) a course. A centred pop-up in two steps
+ * like Module 7's New Offering (course-form.css): 1 Course (code, name, hours, type, faculty), 2 Majors and
+ * prerequisites (recommended majors, offering season, prerequisites). It never scrolls. Next checks step 1's fields;
+ * Save checks everything and goes back to step 1 when a problem is there.
+ */
 export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
   const isEdit = Boolean(course);
 
@@ -36,14 +57,16 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [creditTouched, setCreditTouched] = useState(false);
   const [codes, setCodes] = useState([]);
+  const [step, setStep] = useState(1);
 
-  // Each time the drawer opens, start from the course being edited (or an empty form).
+  // Each time the pop-up opens, start from the course being edited (or an empty form).
   useEffect(() => {
     if (!open) return;
     setForm(course ? formFromCourse(course) : blankForm());
     setErrors({});
     setFormError('');
     setCreditTouched(false);
+    setStep(1);
   }, [open, course]);
 
   // Load the existing course codes for the prerequisite picker.
@@ -135,11 +158,20 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
     return codes.filter((c) => c !== own && !form.prerequisites.includes(c));
   }, [codes, form.code, form.prerequisites]);
 
+  // Step 1 -> 2: only step 1's fields are checked here; the rest are checked on Save.
+  const next = () => {
+    const found = validateCourseForm(form);
+    const mine = Object.fromEntries(Object.entries(found).filter(([k]) => STEP_1_FIELDS.includes(k)));
+    setErrors(mine);
+    if (!Object.keys(mine).length) setStep(2);
+  };
+
   const save = async () => {
     setFormError('');
     const found = validateCourseForm(form);
     if (Object.keys(found).length) {
       setErrors(found); // each message is shown under its own field, so no red box as well
+      if (onStep1(found)) setStep(1);
       return;
     }
 
@@ -153,6 +185,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
       // The red box is only for an answer that names no field (e.g. the server is down).
       const fieldErrors = err?.response?.data?.details || {};
       setErrors(fieldErrors);
+      if (onStep1(fieldErrors)) setStep(1);
       const onAField = Object.keys(fieldErrors).some((k) => SHOWN_FIELDS.includes(k));
       setFormError(onAField ? '' : errorMessage(err));
     } finally {
@@ -161,27 +194,23 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
   };
 
   return (
-    <Drawer
+    <Modal
       open={open}
       onClose={onClose}
       title={isEdit ? `Edit ${course.code}` : 'New Course'}
       description="Follow the MET and DMET curriculum sheet."
       req={isEdit ? '20' : '18'}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button variant="primary" icon="check" onClick={save} loading={saving}>
-            Save course
-          </Button>
-        </>
-      }
+      width={760}
+      className="m06-cf"
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+      <Stepper step={step} />
+      <div className="m06-cf__body">
         {formError && <Alert tone="danger">{formError}</Alert>}
 
-        <div style={grid(200)}>
+        {step === 1 && (
+          <>
+
+        <div className="m06-cf__row m06-cf__row--name">
           <TextField
             label="Course code"
             placeholder="CSEN 704"
@@ -198,7 +227,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
           />
         </div>
 
-        <div style={grid(120)}>
+        <div className="m06-cf__row m06-cf__row--hours">
           <TextField label="Lecture hours" type="number" min="0" value={form.lectureHours} onChange={setHours('lectureHours')} onKeyDown={hoursKeys} />
           <TextField label="Tutorial hours" type="number" min="0" value={form.tutorialHours} onChange={setHours('tutorialHours')} onKeyDown={hoursKeys} />
           <TextField label="Lab hours" type="number" min="0" value={form.labHours} onChange={setHours('labHours')} onKeyDown={hoursKeys} />
@@ -214,24 +243,31 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
           />
         </div>
 
-        <div style={grid(200)}>
-          <Select
-            label="Course type"
-            options={COURSE_TYPE_OPTIONS}
-            value={form.courseType}
-            onChange={setValue('courseType')}
-            placeholder="Select type"
-          />
-          <Select label="Faculty" options={FACULTY_OPTIONS} value={form.faculty} onChange={setValue('faculty')} />
+        <div className="m06-cf__block">
+          <div className="m06-cf__row m06-cf__row--two">
+            <Select
+              label="Course type"
+              options={COURSE_TYPE_OPTIONS}
+              value={form.courseType}
+              onChange={setValue('courseType')}
+              placeholder="Select type"
+            />
+            <Select label="Faculty" options={FACULTY_OPTIONS} value={form.faculty} onChange={setValue('faculty')} />
+          </div>
+          {errors.courseType && <div className="m06-cf__error">{errors.courseType}</div>}
         </div>
-        {errors.courseType && <div style={{ ...errorText, marginTop: 0 }}>{errors.courseType}</div>}
+          </>
+        )}
 
-        <div>
-          <div style={groupLabel}>Recommended major and semester</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+        {step === 2 && (
+          <>
+
+        <div className="m06-cf__block">
+          <div className="m06-cf__label">Recommended major and semester</div>
+          <div className="m06-cf__majors">
             {form.recommendedFor.map((row, index) => (
-              <div key={index} style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-end' }}>
-                <div style={{ flex: 1 }}>
+              <div key={index} className="m06-cf__major">
+                <div>
                   <Select
                     label="Major"
                     options={MAJOR_OPTIONS}
@@ -240,7 +276,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
                     placeholder="Major"
                   />
                 </div>
-                <div style={{ flex: 1 }}>
+                <div>
                   <Select
                     label="Semester"
                     options={SEMESTER_OPTIONS}
@@ -253,17 +289,17 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
               </div>
             ))}
           </div>
-          <div style={{ marginTop: 'var(--space-3)' }}>
+          <div>
             <Button size="sm" icon="plus" onClick={addRow}>
               Add another major
             </Button>
           </div>
-          {errors.recommendedFor && <div style={errorText}>{errors.recommendedFor}</div>}
+          {errors.recommendedFor && <div className="m06-cf__error">{errors.recommendedFor}</div>}
         </div>
 
-        <div>
-          <div style={groupLabel}>Offering season</div>
-          <div style={{ display: 'flex', gap: 'var(--space-5)', flexWrap: 'wrap' }}>
+        <div className="m06-cf__block">
+          <div className="m06-cf__label">Offering season</div>
+          <div className="m06-cf__seasons">
             {SEASON_OPTIONS.map((season) => (
               <Checkbox
                 key={season}
@@ -273,19 +309,19 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
               />
             ))}
           </div>
-          {errors.offeringSeasons && <div style={errorText}>{errors.offeringSeasons}</div>}
+          {errors.offeringSeasons && <div className="m06-cf__error">{errors.offeringSeasons}</div>}
         </div>
 
-        <div>
-          <div style={groupLabel}>Prerequisites</div>
+        <div className="m06-cf__block">
+          <div className="m06-cf__label">Prerequisites</div>
           <Select
             options={prerequisiteOptions}
             value=""
             onChange={addPrerequisite}
             placeholder="Add a prerequisite"
           />
-          <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', marginTop: 'var(--space-3)' }}>
-            {form.prerequisites.length === 0 && <span style={{ fontSize: 13, opacity: 0.6 }}>None</span>}
+          <div className="m06-cf__tags">
+            {form.prerequisites.length === 0 && <span className="m06-cf__none">None</span>}
             {form.prerequisites.map((code) => (
               <Tag key={code} onRemove={() => removePrerequisite(code)}>
                 {code}
@@ -293,7 +329,33 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
             ))}
           </div>
         </div>
+          </>
+        )}
       </div>
-    </Drawer>
+
+      {/* the buttons: a bar at the bottom, as in New Offering */}
+      <div className="m06-cf__foot">
+        <span className="m06-cf__count">{`Step ${step} of ${STEPS.length}`}</span>
+        {step === 1 ? (
+          <>
+            <Button variant="ghost" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={next}>
+              Next: majors and prerequisites
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={() => setStep(1)} disabled={saving}>
+              Back
+            </Button>
+            <Button variant="primary" icon="check" onClick={save} loading={saving}>
+              Save course
+            </Button>
+          </>
+        )}
+      </div>
+    </Modal>
   );
 }
