@@ -26,13 +26,6 @@
 .m08-x-h3 { margin: 0; font: 600 16px var(--font-sans); color: var(--text); }
 .m08-x-muted { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
 
-.m08-x-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -14px; }
-.m08-x-tabs__tab { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 8px 14px; border-radius: var(--radius-sm); font: 400 15px var(--font-sans); color: var(--text); cursor: pointer; transition: background-color .15s; }
-.m08-x-tabs__tab:hover { background: var(--surface-alt); }
-.m08-x-tabs__tab[aria-selected="true"] { background: var(--accent-soft); color: var(--nav-active-text); font-weight: 600; }
-.m08-x-tabs__tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.m08-x-tabs__count { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
-.m08-x-tabs__tab[aria-selected="true"] .m08-x-tabs__count { color: inherit; }
 
 /* status: coloured text, never a pill */
 .m08-x-status { font: 600 13px var(--font-sans); white-space: nowrap; }
@@ -50,7 +43,9 @@
 .m08-link--inline { font-size: inherit; vertical-align: baseline; }
 
 /* ---------- the tabs row: tabs on the left, the swap deadline on the right ---------- */
-.m08-tabrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px var(--space-4); }
+/* the tabs row: the shared underlined tabs on the left, the swap deadline on the right, one hairline under both */
+.m08-tabrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px var(--space-4); border-bottom: 1px solid var(--border); }
+.m08-tabrow .ot-tabs { border-bottom: 0; }
 .m08-close { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); white-space: nowrap; cursor: default; }
 .m08-close b { font-weight: 600; color: var(--text); }
 .m08-close em { font-style: normal; font-weight: 600; color: var(--primary); }

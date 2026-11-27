@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toneForStatus } from '../../../config/statusTones';
-import { Alert, Badge, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, Icon, Modal, PageHeader, PageState, Skeleton, useToast } from '../../../components/ui';
+import { Alert, Badge, Tabs, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, Icon, Modal, PageHeader, PageState, Skeleton, useToast } from '../../../components/ui';
 import { parallel, useApi } from '../../../hooks';
 import { useDismiss } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
@@ -434,23 +434,8 @@ export default function SwapGroupsPage() {
               notice bar on Find a group; no separate banner */}
           <div className="m08-x">
             <div className="m08-tabrow">
-            <div className="m08-x-tabs" role="tablist" aria-label="Swap groups">
-              {TABS.map((t) => (
-                <button
-                  key={t.value}
-                  type="button"
-                  role="tab"
-                  id={`m08-tab-${t.value}`}
-                  aria-selected={tab === t.value}
-                  aria-controls={`m08-panel-${t.value}`}
-                  className="m08-x-tabs__tab"
-                  onClick={() => setTab(t.value)}
-                >
-                  {t.label}
-                  {counts[t.value] != null && <span className="m08-x-tabs__count"> ({counts[t.value]})</span>}
-                </button>
-              ))}
-            </div>
+            {/* the shared underlined tabs, exactly as on Academic history and My wallet (count in a chip) */}
+            <Tabs label="Swap groups" tabs={TABS.map((t) => ({ id: t.value, label: t.label, count: counts[t.value] ?? undefined }))} value={tab} onChange={setTab} />
             {deadlineFact}
             </div>
 
@@ -459,7 +444,7 @@ export default function SwapGroupsPage() {
               <section
                 id="m08-panel-find"
                 role="tabpanel"
-                aria-labelledby="m08-tab-find"
+                aria-label="Find a group"
                 className={`m08-find${findMessage ? ' m08-find--message' : ''}${findMotion ? ` is-${findMotion}` : ''}`}
               >
                 {/* An open request, or the deadline passed: only the centred message (no groups, sort or send bar) */}
@@ -534,7 +519,7 @@ export default function SwapGroupsPage() {
 
             {/* ---------- Requests for my group (reqs 36-37): only two-way matches ---------- */}
             {tab === 'requests' && (
-              <section id="m08-panel-requests" role="tabpanel" aria-labelledby="m08-tab-requests" className="m08-reqs">
+              <section id="m08-panel-requests" role="tabpanel" aria-label="Requests for my group" className="m08-reqs">
                 {availableError && (
                   <Alert tone="danger" title="Could not load the requests for your group">
                     {availableError}{' '}
@@ -572,7 +557,7 @@ export default function SwapGroupsPage() {
 
             {/* ---------- My requests (reqs 38-39) ---------- */}
             {tab === 'mine' && (
-              <section id="m08-panel-mine" role="tabpanel" aria-labelledby="m08-tab-mine" className="m08-mine">
+              <section id="m08-panel-mine" role="tabpanel" aria-label="My requests" className="m08-mine">
                 {requestsError && (
                   <Alert tone="danger" title="Could not load your requests">
                     {requestsError}{' '}
