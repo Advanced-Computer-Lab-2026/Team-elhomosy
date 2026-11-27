@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, Avatar, Button, EmptyState, FilterButton, Icon, IconButton, PageHeader, SearchBar, StatusBadge, useFitRows } from '../../../components/ui';
+import { Alert, Avatar, Button, EmptyState, FilterButton, Icon, IconButton, PageHeader, SearchBar, StatusBadge, Tag, useFitRows } from '../../../components/ui';
 import useOverlay from '../../../components/ui/useOverlay';
 import { useAuth } from '../../../context/AuthContext';
 import { errorMessage } from '../../../api/client';
-import { buildQueue, fetchAdvisingData, invalidateAdvisingData } from '../journey/queue';
+import { buildQueue, deadlineLineText, fetchAdvisingData, invalidateAdvisingData } from '../journey/queue';
 import { StudentNameLink } from '../journey/JourneyParts';
 import ScheduleJourney from '../journey/ScheduleJourney';
 import StudentScheduleSteps from '../../m09-schedules/components/StudentScheduleSteps';
@@ -238,6 +238,11 @@ export default function AdvisingSchedulingPage() {
                         <span className="m05-ws-row__name">{r.student.fullName}</span>
                         <span className="m05-ws-row__meta">{`${r.student.studentId} · ${r.meta}`}</span>
                       </span>
+                      {r.overdue && (
+                        <span className="m05-ws-overdue">
+                          <Tag>Overdue</Tag>
+                        </span>
+                      )}
                       <Icon name="chevRight" size={14} />
                     </Link>
                   </li>
@@ -338,7 +343,7 @@ export default function AdvisingSchedulingPage() {
       ) : null;
   } else if (isCoordinator && selectedStudent && !selectedStudent.advisor) {
     // Needs an advisor: the same journey header + all steps locked + ONE compact "next step" box (no tall empty state)
-    main = <UnassignedPane student={selectedStudent} onAssign={() => setAssigning(true)} />;
+    main = <UnassignedPane student={selectedStudent} onAssign={() => setAssigning(true)} deadlineLine={deadlineLineText(data?.advising)} />;
   } else {
     main = <ScheduleJourney key={studentId} studentId={studentId} step={step} embedded onChanged={refresh} />;
   }
@@ -412,7 +417,7 @@ export default function AdvisingSchedulingPage() {
  * The Coordinator's view of an UNASSIGNED student: the journey's own header (name, status, "Unassigned", the two
  * buttons), the steps all locked, then one compact "Next step: Assign an advisor" box with the existing Assign flow.
  */
-function UnassignedPane({ student, onAssign }) {
+function UnassignedPane({ student, onAssign, deadlineLine }) {
   const [prefsOpen, setPrefsOpen] = useState(false);
   // ?preferences=1 (a student page's "Preferences" button): open them once, then drop the flag from the URL
   const [query, setQuery] = useSearchParams();
@@ -457,6 +462,11 @@ function UnassignedPane({ student, onAssign }) {
         </div>
       </header>
       <StudentScheduleSteps compact student={{ _id: student._id, fullName: student.fullName }} here={-1} lockedAll="Assign an advisor first" />
+      {deadlineLine && (
+        <p className="m05-jr-deadline" role="status">
+          {deadlineLine}
+        </p>
+      )}
       <div className="m05-ws-next">
         <div>
           <span className="m05-ws-next__label">Next step</span>

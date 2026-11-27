@@ -557,3 +557,13 @@
 .m05-ws-foot > span:first-child {
   white-space: nowrap;
 }
+
+/* advising deadline: the "Overdue" tag (danger tokens) on an unfinished student's row */
+.m05-ws-overdue {
+  flex: none;
+}
+.m05-ws-overdue .ot-tag {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-color: var(--danger);
+}

@@ -221,22 +221,13 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
         variant="secondary"
         icon="pencil"
         className="m05-jr-blockable"
-        disabled={busy}
-        aria-disabled={!v.canReopen || undefined}
-        onClick={() => {
-          if (v.canReopen) openReopen();
-        }}
+        disabled={busy || !v.canReopen}
+        onClick={openReopen}
       >
         Reopen
       </Button>
     );
-    actions = v.canReopen ? (
-      reopenButton
-    ) : (
-      <Tooltip text="This schedule can no longer be reopened" align="end">
-        {reopenButton}
-      </Tooltip>
-    );
+    actions = reopenButton; // when it can't be reopened (the advising deadline passed) it is disabled; the reason is in the footer's left side
   }
 
   return (
@@ -341,7 +332,15 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
 
       </section>
 
-      <JourneyFooter back={links[1]} status={<SavedStatus at={s.updatedAt} saving={busy} />}>
+      <JourneyFooter
+        back={links[1]}
+        status={
+          <span className="m05-jr-foot__stack">
+            <SavedStatus at={s.updatedAt} saving={busy} />
+            {s.status === 'processed' && !v.canReopen && <span className="m05-jr-foot__why">{v.reopenReason ?? 'This schedule can no longer be reopened.'}</span>}
+          </span>
+        }
+      >
         {actions}
       </JourneyFooter>
     </>

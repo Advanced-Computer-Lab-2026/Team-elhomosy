@@ -17,8 +17,8 @@ import { PROBATION_GPA, RESULT_SEASONS } from '../../constants/enums.js';
  *  - Every student has a first makeup. A second makeup only when the student has one or two failed
  *    courses (unattended counts as failed), req 64.
  *  - "More than two failed courses" means in one season (req 59).
- *  - Hamza Wael and Rana Magdy (semester 9) cannot reach the base seed's 240 hours, so their
- *    completedHours is set to their real total. Nothing else on any user is changed.
+ *  - Hamza Wael and Rana Magdy (semester 9) cannot reach the base seed's 240 hours, and Malak Hany has not taken PHYSt 301
+ *    (it needs PHYS 202), so their completedHours is set to their real total. Nothing else on any user is changed.
  */
 
 const [WINTER, SPRING, SUMMER, FIRST_MAKEUP, SECOND_MAKEUP] = RESULT_SEASONS;
@@ -34,7 +34,7 @@ const UNATTENDED = 'U';
 const IN_PROGRESS = 'IP';
 
 // Real totals for the two semester-9 students (see the header comment).
-const COMPLETED_HOURS_OVERRIDE = { 'Hamza Wael': 204, 'Rana Magdy': 207 };
+const COMPLETED_HOURS_OVERRIDE = { 'Hamza Wael': 204, 'Rana Magdy': 207, 'Malak Hany': 175 };
 
 // ---------------------------------------------------------------- curriculum per semester (seed/data/courses.js)
 
@@ -88,7 +88,7 @@ const RECORDS = {
     ['2023/2024', WINTER, g(S1, 'C')],
     ['2023/2024', SPRING, g(S2, 'C+', { 'PHYS 202': 'F' })],
     ['2023/2024', FIRST_MAKEUP, { 'PHYS 202': 'F' }],
-    ['2024/2025', WINTER, g(S3, 'C')],
+    ['2024/2025', WINTER, g(S3, 'C', { 'PHYSt 301': null })], // PHYSt 301 needs PHYS 202, which she has not passed, so she has not taken it
     ['2024/2025', SPRING, g(S4, 'C+', { 'MATH 401': 'F', 'CSEN 403': 'F', 'ELCT 401': 'F' })],
     ['2024/2025', FIRST_MAKEUP, { 'MATH 401': 'D+', 'CSEN 403': 'D', 'ELCT 401': 'C-' }],
     ['2025/2026', WINTER, g(S5_DMET, 'C+')],

@@ -365,3 +365,42 @@
     flex-wrap: wrap;
   }
 }
+
+/* advising deadline: one slim line under the stepper of an unfinished schedule */
+.m05-jr-deadline {
+  margin: 0;
+  font: 500 13px/1.4 var(--font-sans);
+  color: var(--warning);
+}
+
+/* the footer: the status (and, after the advising deadline, the reason a processed schedule can't be reopened) on the left, wrapping
+   within the left side only; the buttons stay on the right, in one row, where they always are */
+.m05-jr-foot__right {
+  flex: none;
+}
+.m05-jr-foot__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.m05-jr-foot__why {
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .m05-jr-foot__status {
+    flex: none; /* phones: the status (and the reason) sit above the buttons */
+  }
+}
+/* desktop: the status line and the buttons share the footer's top row; the reason (when there is one) sits under the status only */
+@media (min-width: 601px) {
+  .m05-jr-foot {
+    align-items: flex-start;
+  }
+  .m05-jr-foot__status {
+    align-items: flex-start;
+  }
+  .m05-jr-foot__stack > .m05-jr-saved {
+    min-height: 36px;
+  }
+}

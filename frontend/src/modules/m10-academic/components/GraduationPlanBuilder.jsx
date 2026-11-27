@@ -157,10 +157,18 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
     return { kind: "ok" };
   };
 
+  // Req 27: a course is only listed in a KNOWN term (one with a Term document) where it has a published offering. A forecast term
+  // (no Term document) has nothing to check, and electives / the bachelor project have no offering.
+  const knownTerms = useMemo(() => new Set(remaining.knownTerms ?? []), [remaining]);
+  const isKnown = (t) => knownTerms.has(termValue(t));
+  const isPublished = (item, t) => item.kind !== "course" || !isKnown(t) || (item.publishedIn ?? []).includes(termValue(t));
+  const offersIn = (item, t) => item.offeringSeasons.includes(t.season) && isPublished(item, t);
+
   /** Can this course sit in term index ti? Season, prerequisites placed earlier, and courses that need it later. */
   const check = (item, ti, assign) => {
     const term = terms[ti];
     if (!item.offeringSeasons.includes(term.season)) return { ok: false, short: "Not offered", reason: `Not offered in ${term.season}` };
+    if (!isPublished(item, term)) return { ok: false, short: "Not published", reason: `No published offering in ${termLabel(term)}` };
     for (const code of item.prerequisites ?? []) {
       const st = prereqState(code, assign);
       if (st.kind === "unplaced") return { ok: false, short: `Needs ${code} first`, reason: `Place ${code} first` };
@@ -355,7 +363,7 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
       const text = st.kind === "passed" ? "passed" : st.kind === "current" ? "in progress" : st.kind === "placed" ? `in ${st.label}` : st.kind === "unplaced" ? "not placed yet" : "";
       return { code, tone, text, title: st.kind === "passed" ? `Passed in ${st.row.termLabel}` : undefined };
     });
-  const neverOffered = (item) => !terms.some((t) => item.offeringSeasons.includes(t.season));
+  const neverOffered = (item) => !assignment[item.planKey] && !terms.some((t) => offersIn(item, t));
 
   // prerequisite order: a course comes after the remaining courses it needs
   const depth = (() => {
@@ -372,7 +380,8 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
     return memo;
   })();
   const byOrder = (a, b) => (depth.get(a.planKey) ?? 0) - (depth.get(b.planKey) ?? 0) || a.semester - b.semester || codeOf(a).localeCompare(codeOf(b));
-  const offeredIdx = (r) => terms.map((t, i) => (r.offeringSeasons.includes(t.season) ? i : -1)).filter((i) => i >= 0);
+  // the terms a course can go to; the term a saved draft already has stays in the list, so the draft is never silently changed
+  const offeredIdx = (r) => terms.map((t, i) => (offersIn(r, t) || assignment[r.planKey] === termValue(t) ? i : -1)).filter((i) => i >= 0);
   // a course shows under ONE term: the only one that offers it, or the one it is placed in; never twice
   const colItems = (ti) =>
     items
@@ -439,6 +448,7 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
           {r.courseCode && r.courseCode !== "—" && <span className="m10-pb__name">{r.courseName}</span>}
           <span className="m10-pb__meta">
             {metaLines(r)}
+            {here && !isPublished(r, terms[ti]) && <span className="m10-pb__need is-warn">not published in {termLabel(terms[ti])}</span>}
             {!can && <span className="m10-pb__need is-warn">{res.reason}</span>}
             {adds && <span className="m10-pb__need is-warn">over the {limit} h limit</span>}
           </span>
@@ -552,7 +562,10 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
                   <i style={{ width: `${limit ? Math.min(100, (hours / limit) * 100) : hours ? 100 : 0}%` }} />
                 </span>
                 {over && <span className="m10-pb__overtext">{hours - limit} h over the limit</span>}
-                <span className="m10-pb__offered">Offered in {t.season}</span>
+                <span className="m10-pb__offered">
+                  Offered in {t.season}
+                  {!isKnown(t) && " · no offerings yet"}
+                </span>
                 <ul className="m10-pb__items">
                   {list.map((r) => item(r, i))}
                   {list.length === 0 && <li className="m10-pb__none">No remaining course is offered in {t.season}.</li>}

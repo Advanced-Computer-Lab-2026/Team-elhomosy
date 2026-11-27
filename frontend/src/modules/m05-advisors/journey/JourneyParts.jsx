@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Button, Icon, Modal, TextField, Tooltip, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { REOPEN_REASON_MAX, backToDraftAdvisingSchedule } from '../../m09-schedules/advisingSchedules';
+import { useAdvisingState } from './queue';
 import './journey.css';
 
 /** Pieces of the advising schedule journey (ScheduleJourney) that the step components use. */
@@ -169,17 +170,23 @@ export function BackToDraftDialog({ open, onClose, scheduleId, studentName, onDo
 
 export function LockedNotice({ text, reviewTo, canReopen, backToDraft }) {
   const [asking, setAsking] = useState(false);
+  // a processed schedule can't be reopened after the advising deadline: no button, one plain line instead
+  const advising = useAdvisingState();
+  const closed = Boolean(canReopen) && advising?.level === 'passed';
   return (
     <div className="m05-jr-locked" role="status">
       <span className="m05-jr-locked__text">
         <Icon name="info" size={18} />
-        {text}
+        <span>
+          {text}
+          {closed && <span className="m05-jr-locked__why">The advising deadline has passed, so this schedule can no longer be reopened.</span>}
+        </span>
       </span>
       <span className="m05-jr-locked__actions">
         <Button size="sm" variant="secondary" as={Link} to={reviewTo}>
           Go to Review
         </Button>
-        {canReopen && (
+        {canReopen && !closed && (
           <Button size="sm" variant="ghost" as={Link} to={`${reviewTo}?reopen=1`}>
             Reopen draft
           </Button>
