@@ -203,6 +203,7 @@ export async function scheduleDetails(schedule, { session = null } = {}) {
       : null,
     advisor: advisor ? { _id: advisor._id, fullName: advisor.fullName, email: advisor.email } : null,
     entries,
+    bachelorProject: schedule.bachelorProject ? { season: schedule.bachelorProject.season } : null, // req 60
     totals: validation.totals,
     validation: {
       issues,

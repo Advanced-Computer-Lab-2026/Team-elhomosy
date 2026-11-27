@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { User, Course, AcademicRecord, Term, CourseOffering, ExtraHoursRequest, SETTLEMENT_STATUSES } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
+import { releaseSlot } from "../services/seats.js"; // Module 7's shared seat helper
+import { syncAdvisingWorkflow } from "../services/advisingWorkflow.js"; // derives the advising workflow status (req 6)
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { paging } from "../utils/query.js";
 import {
@@ -592,6 +594,11 @@ function getAdvisingReasons(s, attempts) {
   return reasons;
 }
 
+/** Req 60: the bachelor-project eligibility of one student (loads the attempts itself). Used by Module 6's draft builder. */
+export async function bachelorEligibilityOf(student) {
+  return getBachelorEligibility(student, await loadAttempts(student._id));
+}
+
 async function getBachelorEligibility(s, attempts) {
   const { major } = s.student;
   if (major === UNDECLARED_MAJOR)
@@ -1011,24 +1018,37 @@ export const getGraduationPlan = asyncHandler(async (req, res) => {
 
 // ---------------------------------------------------------------- PUT /api/academic/:studentId/bachelor-project   (req 60)
 
-/**
- *   PUT /api/academic/<student _id>/bachelor-project     (advisor of that student, coordinator)
- * Body: { season: "Winter" | "Spring" }. Adds the bachelor project to the student's DRAFT schedule for the current
- * term, or changes its season. Saving again with another season changes it.
- * 200 { bachelorProject, extraHoursCourses } · 400 bad season · 403 · 409 no draft schedule · 422 { message, errors }
- * Humanities courses taken with the project are extra hours (they go through the extra-hours approval flow).
- */
-export const setBachelorProject = asyncHandler(async (req, res) => {
+/** The student behind :studentId + the advisor-owns-the-student rule shared by PUT and DELETE bachelor-project. */
+async function studentForBachelorProject(req) {
   const student = await resolveStudent(req);
   if (
     req.user.role === ROLES.ADVISOR &&
     String(student.student.assignedAdvisor?._id) !== String(req.user._id)
   )
     throw new ApiError(403, "You can only manage your own advising students");
+  return student;
+}
 
-  const season = req.body?.season;
-  if (!BACHELOR_PROJECT_SEASONS.includes(season))
-    throw new ApiError(400, "Choose Winter or Spring for the bachelor project");
+/** The student's DRAFT schedule for the current term (with its courses), or a 409 saying what is missing. */
+async function draftForBachelorProject(student) {
+  const { term, schedule } = await findCurrentAdvisingSchedule(student._id, true);
+  if (!term) throw new ApiError(409, "No current academic term is set");
+  if (!schedule)
+    throw new ApiError(409, "Create this student's draft schedule first (req 62)");
+  if (schedule.status !== "draft")
+    throw new ApiError(409, "Only a draft schedule can be changed. Reopen it first");
+  return { schedule, term };
+}
+
+/**
+ *   PUT /api/academic/<student _id>/bachelor-project     (advisor of that student, coordinator)
+ * No body: adds the bachelor project to the student's DRAFT schedule for the current term; its season is that term's season
+ * (409 in a Summer term).
+ * 200 { bachelorProject, extraHoursCourses } · 400 bad season · 403 · 409 no draft schedule · 422 { message, errors }
+ * Humanities courses taken with the project are extra hours (they go through the extra-hours approval flow).
+ */
+export const setBachelorProject = asyncHandler(async (req, res) => {
+  const student = await studentForBachelorProject(req);
 
   const attempts = await loadAttempts(student._id);
   const bachelor = await getBachelorEligibility(student, attempts);
@@ -1038,21 +1058,10 @@ export const setBachelorProject = asyncHandler(async (req, res) => {
       errors: bachelor.reasons,
     });
 
-  const { term, schedule } = await findCurrentAdvisingSchedule(
-    student._id,
-    true,
-  );
-  if (!term) throw new ApiError(409, "No current academic term is set");
-  if (!schedule)
-    throw new ApiError(
-      409,
-      "Create this student's draft schedule first (req 62)",
-    );
-  if (schedule.status !== "draft")
-    throw new ApiError(
-      409,
-      "Only a draft schedule can be changed. Reopen it first",
-    );
+  const { schedule, term } = await draftForBachelorProject(student);
+  // the project's season is the season of the term it is added to (no separate choice); it can't be taken in Summer
+  if (!BACHELOR_PROJECT_SEASONS.includes(term.season))
+    throw new ApiError(409, "The bachelor project can only be taken in a Winter or Spring term.");
 
   const courses = schedule.entries.map((e) => e.course);
   const problems = checkBachelorCourseLimits(courses);
@@ -1064,7 +1073,7 @@ export const setBachelorProject = asyncHandler(async (req, res) => {
     });
 
   schedule.bachelorProject = {
-    season,
+    season: term.season,
     addedBy: req.user._id,
     addedAt: new Date(),
   };
@@ -1072,8 +1081,79 @@ export const setBachelorProject = asyncHandler(async (req, res) => {
 
   res.json({
     bachelorProject: schedule.bachelorProject,
+    term: term.name,
     extraHoursCourses: courses.filter(isHumanities).map((c) => c.code),
   });
+});
+
+/**
+ *   DELETE /api/academic/<student _id>/bachelor-project[?dryRun=1]     (advisor of that student, coordinator)
+ * Takes the bachelor project out of the student's DRAFT schedule, together with its humanities courses (they are only offered because
+ * of the project). Their seats are given back (Module 7's releaseSlot) and a PENDING extra-hours request that covers only those
+ * courses is withdrawn. 409 (nothing changes) when a humanities course is covered by an approved or paid request.
+ * dryRun=1 changes nothing and answers what a real removal would do.
+ * 200 { bachelorProject: null, removedCourses: [code], withdrawnRequests: [reference] } · 403 · 409
+ */
+export const removeBachelorProject = asyncHandler(async (req, res) => {
+  const student = await studentForBachelorProject(req);
+  const { schedule } = await draftForBachelorProject(student);
+  if (!schedule.bachelorProject)
+    throw new ApiError(409, "This schedule has no bachelor project");
+
+  const humaEntries = schedule.entries.filter((e) => !e.isMandatory && isHumanities(e.course));
+  const humaIds = humaEntries.map((e) => String(e.course._id));
+  const requests = humaIds.length
+    ? await ExtraHoursRequest.find({
+        student: student._id,
+        $or: [{ term: schedule.term }, { term: null }],
+        status: { $in: ["pending", "approved", "paid"] },
+        settlementStatus: { $nin: [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED] },
+        "courses.course": { $in: humaIds },
+      }).lean()
+    : [];
+
+  // an approved or paid request covers one of the courses: nothing is removed
+  const settled = requests.find((r) => r.status !== "pending");
+  if (settled) {
+    const covered = humaEntries.find((e) => settled.courses.some((c) => String(c.course) === String(e.course._id)));
+    const state = settled.status === "paid" || ["Paid", "Deferred to Next Installment"].includes(settled.settlementStatus) ? "paid" : "approved, waiting for payment";
+    throw new ApiError(409, `${covered.course.code} is covered by ${settled.reference ?? "an extra-hours request"} (${state}). It can't be removed with the project.`);
+  }
+  // a pending request that covers only these courses is withdrawn; one that also covers other courses stays
+  const toWithdraw = requests.filter((r) => r.courses.every((c) => humaIds.includes(String(c.course))));
+  const result = {
+    bachelorProject: null,
+    removedCourses: humaEntries.map((e) => e.course.code),
+    withdrawnRequests: toWithdraw.map((r) => r.reference).filter(Boolean),
+  };
+  if (req.query.dryRun) return res.json({ ...result, dryRun: true });
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      for (const e of humaEntries)
+        for (const field of ["lectureGroup", "tutorialGroup", "labGroup"])
+          if (e[field]) await releaseSlot({ offeringId: e.offering, groupId: e[field], session });
+      // only if nobody changed the draft meanwhile (the same version check as Module 6)
+      const updated = await StudentSchedule.updateOne(
+        { _id: schedule._id, status: "draft", version: schedule.version },
+        { $pull: { entries: { course: { $in: humaIds } } }, $set: { bachelorProject: null }, $inc: { version: 1 } },
+        { session },
+      );
+      if (updated.modifiedCount !== 1)
+        throw new ApiError(409, "This draft was changed at the same moment. Reload the page and try again");
+      if (toWithdraw.length)
+        await ExtraHoursRequest.updateMany(
+          { _id: { $in: toWithdraw.map((r) => r._id) }, status: "pending" },
+          { $set: { status: "withdrawn", withdrawnAt: new Date() } },
+          { session },
+        );
+    });
+  } finally {
+    await session.endSession();
+  }
+  await syncAdvisingWorkflow(student._id);
+  res.json(result);
 });
 
 /**

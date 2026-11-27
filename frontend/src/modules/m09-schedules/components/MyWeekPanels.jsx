@@ -14,9 +14,11 @@ const tone = (c) => (c.tone ? { '--m09-bg': `var(--course-${c.tone}-bg)`, '--m09
 /**
  * plain (optional): no card of its own, for the side column inside the week's card; the total then sits under the
  * heading so "Registered courses" never wraps in the narrow column. The rows are the same either way.
+ * bachelor (optional, req 60): { term, hours } when the schedule has the bachelor project: a first row "Bachelor project" with the term, its
+ * hours (only when the response carries them; never a guessed number) counted in the total. It is not a class: not clickable, no colour.
  */
-export function RegisteredCoursesCard({ courses, selectedId, onSelect, note, plain = false }) {
-  const total = courses.reduce((sum, c) => sum + (c.credits || 0), 0);
+export function RegisteredCoursesCard({ courses, selectedId, onSelect, note, plain = false, bachelor = null }) {
+  const total = courses.reduce((sum, c) => sum + (c.credits || 0), 0) + (bachelor?.hours || 0);
   const Wrap = plain ? 'section' : Card;
   return (
     <Wrap className="m09-panel m09-courses-card" aria-label={plain ? 'Registered courses' : undefined}>
@@ -27,10 +29,25 @@ export function RegisteredCoursesCard({ courses, selectedId, onSelect, note, pla
         </span>
       </div>
       {note && <p className="m09-panel__note">{note}</p>}
-      {courses.length === 0 ? (
+      {courses.length === 0 && !bachelor ? (
         <EmptyState icon="book" title="No registered courses" description="You are not registered for any course this term yet." />
       ) : (
         <ul className="m09-courses">
+          {bachelor && (
+            <li key="bachelor-project">
+              <div className="m09-courses__row">
+                <span className="m09-courses__swatch is-icon" aria-hidden="true">
+                  <Icon name="grad" size={16} />
+                </span>
+                <span className="m09-courses__text">
+                  <span className="m09-courses__code">Bachelor project</span>
+                  {bachelor.term && <span className="m09-courses__name">{bachelor.term}</span>}
+                  <span className="m09-courses__note">No weekly classes</span>
+                </span>
+                {bachelor.hours != null && <span className="m09-courses__hours">{bachelor.hours} h</span>}
+              </div>
+            </li>
+          )}
           {courses.map((c) => {
             const selected = c.id === selectedId;
             const content = (
