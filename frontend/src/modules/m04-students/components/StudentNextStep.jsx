@@ -6,7 +6,7 @@ import { formatDateTime } from '../../m05-advisors/utils';
  * What the person viewing must do next for this student, read ONLY from the stored workflow's blocking step
  * (see workflow.js for the wording every module writes). Returns null when nothing is waiting on them.
  *   coordinator          "Coordinator must assign a schedule group" / "Coordinator must assign an advisor"
- *   the student's advisor "Advisor must review the slot-change request" / any other "Advisor must …" (the draft)
+ *   the student's advisor "Advisor must review the slot change request" / any other "Advisor must …" (the draft)
  * Administrators only read, and an advisor who isn't this student's advisor has nothing to do here.
  */
 export function nextStepFor({ student, role, userId, draftLink, onAssignAdvisor }) {
@@ -31,10 +31,10 @@ export function nextStepFor({ student, role, userId, draftLink, onAssignAdvisor 
     return null;
   }
   if (role === 'advisor' && student.advisor?._id && student.advisor._id === userId && /^advisor must/i.test(step)) {
-    if (/slot-change request/i.test(step)) {
+    if (/slot[- ]change request/i.test(step)) {
       return {
         icon: 'swap',
-        title: 'Review the slot-change request',
+        title: 'Review the slot change request',
         text: 'The student asked to change a slot. Their schedule stays on hold until you accept or reject it.',
         action: { label: 'Review requests', to: `/slot-change-requests?search=${encodeURIComponent(student.studentId)}` },
       };

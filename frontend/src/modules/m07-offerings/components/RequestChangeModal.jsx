@@ -51,7 +51,7 @@ export default function RequestChangeModal({ open, onClose, group, onSent }) {
     <M7Modal
       open={open}
       onClose={onClose}
-      title="Request a group change"
+      title="Request a Group Change"
       description={`${group.course.code} · ${group.course.name}`}
       icon="swap"
       width={560}

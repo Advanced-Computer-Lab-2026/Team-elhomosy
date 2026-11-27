@@ -169,7 +169,7 @@ export default function BachelorProjectControl({
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Add the bachelor project"
+        title="Add the Bachelor Project"
         description="Choose the term in which the student will take the bachelor project."
         width={460}
         footer={
@@ -207,7 +207,7 @@ export default function BachelorProjectControl({
           <Note>
             With the project, a student may take up to four other courses: at
             most two core and two humanities. Humanities courses count as extra
-            hours and go through the extra-hours approval and payment flow.
+            hours and go through the extra hours approval and payment flow.
           </Note>
         </div>
       </Modal>

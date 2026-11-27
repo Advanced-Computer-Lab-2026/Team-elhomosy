@@ -106,7 +106,7 @@ export default function OfferingsPage() {
   return (
     <div className="m07-offerings">
       <TriageLayout
-        title="Course offerings"
+        title="Course Offerings"
         actions={
           <span className="m07-head-actions">
             <Button size="sm" variant="secondary" icon="download" disabled={!targetTerm} onClick={() => setCopyOpen(true)}>

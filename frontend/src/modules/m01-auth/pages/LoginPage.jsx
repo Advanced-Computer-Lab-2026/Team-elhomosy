@@ -120,10 +120,8 @@ export default function LoginPage() {
     <div className="m01-login">
       <aside className="m01-login__brand">
         <div className="m01-login__logo">
-          <span className="m01-login__logo-tile">
-            <Icon name="calendar" size={18} strokeWidth={2.2} />
-          </span>
-          GUC Scheduling
+          <img className="m01-login__logo-img" src="/slotify-icon-light.svg" alt="" width="34" height="34" />
+          <span className="ot-wordmark ot-wordmark--on-dark">Slot<span>ify</span></span>
         </div>
 
         <div className="m01-login__brand-body">

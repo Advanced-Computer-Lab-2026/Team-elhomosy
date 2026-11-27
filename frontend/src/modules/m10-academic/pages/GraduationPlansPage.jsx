@@ -62,7 +62,7 @@ export default function GraduationPlansPage() {
 
   return (
     <TriageLayout
-      title="Graduation plans"
+      title="Graduation Plans"
       search={isCoordinator ? <SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search graduation plans by student name or ID" /> : null}
       activeFilters={Object.keys(filters).length}
       filters={

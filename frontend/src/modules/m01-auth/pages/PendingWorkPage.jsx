@@ -118,7 +118,7 @@ export default function PendingWorkPage({ embedded = false } = {}) {
         <div className="ot-backhead">
           <BackLink to="/" label="Home" />
           <PageHeader
-            title="Pending work"
+            title="Pending Work"
             subtitle="Every student's workflow status, what is blocking them and which requests are waiting for someone. Statuses come from completed actions and cannot be edited here."
           />
         </div>

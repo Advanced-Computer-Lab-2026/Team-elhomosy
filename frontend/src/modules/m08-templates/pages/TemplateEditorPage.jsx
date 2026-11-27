@@ -89,7 +89,7 @@ export default function TemplateEditorPage() {
       <div className="m08-ed">
         <BackLink to="/templates" label="Templates" />
         <header className="m08-ed-head">
-          <h1 className="m08-ed-title">{id ? 'Edit template' : 'New template'}</h1>
+          <h1 className="m08-ed-title">{id ? 'Edit Template' : 'New Template'}</h1>
           <Button variant="secondary" icon="x" as={Link} to="/templates">
             Cancel
           </Button>
@@ -265,7 +265,7 @@ function TemplateEditor({ template, defaults, preload }) {
       <BackLink to={backToList} label="Templates" />
       <header className="m08-ed-head">
         <h1 className="m08-ed-title">
-          {ed.editing ? 'Edit template ' : 'New template '}
+          {ed.editing ? 'Edit Template ' : 'New Template '}
           {(headerOk || ed.editing) && <span className="m08-ed-title__group">{headerOk ? ed.studyGroup : template.studyGroup}</span>}
         </h1>
         <Button variant="secondary" icon="x" onClick={cancel}>
@@ -347,7 +347,7 @@ function TemplateEditor({ template, defaults, preload }) {
           setLeaveTo(null);
           leave(to);
         }}
-        title="Discard changes?"
+        title="Discard Changes?"
         confirmLabel="Discard"
       >
         {`Your changes to ${headerOk ? ed.studyGroup : 'this template'} are not saved. Leave anyway?`}

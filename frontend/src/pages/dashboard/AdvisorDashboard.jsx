@@ -74,7 +74,7 @@ function AdvisorHome({ user, data }) {
   // date we have for "since this step"). A pending slot change is counted under Requests, not here again.
   const turn = TURN.map((t) => ({
     ...t,
-    list: (queue.groups.find((g) => g.id === t.id)?.rows ?? []).filter((r) => r.meta !== 'slot-change request').sort(oldestFirst),
+    list: (queue.groups.find((g) => g.id === t.id)?.rows ?? []).filter((r) => r.meta !== 'slot change request').sort(oldestFirst),
   })).filter((t) => t.list.length);
   const turnRows = turn.map((t) => ({
     key: t.id,

@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { toneForStatus } from '../../../config/statusTones';
 import { Alert, Badge, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, Icon, Modal, PageHeader, PageState, Skeleton, useToast } from '../../../components/ui';
 import { parallel, useApi } from '../../../hooks';
 import { useDismiss } from '../../../hooks';
@@ -30,23 +31,23 @@ import '../swap-groups.css';
  */
 
 const DAY = 24 * 60 * 60 * 1000;
-const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 const formatDeadline = (d) =>
-  new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' });
+const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Cairo' });
 const groupsText = (groups, sep = ', ') => groups.map((g) => g.studyGroup).join(sep);
 const daysLeft = (d) => Math.max(0, Math.ceil((new Date(d).getTime() - Date.now()) / DAY));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const TABS = [
-  { value: 'find', label: 'Find a group' },
-  { value: 'requests', label: 'Requests for my group' },
-  { value: 'mine', label: 'My requests' },
+  { value: 'find', label: 'Find a Group' },
+  { value: 'requests', label: 'Requests for My Group' },
+  { value: 'mine', label: 'My Requests' },
 ];
 
 // Swap request statuses (req 38) -> badge colour, the same colours as config/statusTones.js gives
 // "Swap Request Open" / "Swap Completed" / "Swap Withdrawn" / "Swap Expired".
-const STATUS_TONE = { Open: 'purple', Completed: 'success', Withdrawn: 'neutral', Expired: 'danger' };
+const STATUS_TONE = { Open: toneForStatus('Swap Request Open'), Completed: toneForStatus('Swap Completed'), Withdrawn: toneForStatus('Swap Withdrawn'), Expired: toneForStatus('Swap Expired') };
 
 /** When a past request changed status (its own Date column): "26 Nov 2026", or "At the deadline" for an expiry with no date. */
 function statusDate(r) {
@@ -402,7 +403,7 @@ export default function SwapGroupsPage() {
 
   return (
     <div className="m08-swap">
-      <PageHeader title="Swap groups" />
+      <PageHeader title="Swap Groups" />
 
       <PageState request={q} skeleton={<SwapSkeleton />} errorTitle="Could not load the groups">
       {() => (
@@ -651,7 +652,7 @@ export default function SwapGroupsPage() {
         {fullWeek && <WeekGrid sessions={fullWeek.sessions.map((s) => ({ ...s, color: toneOf(s.code) - 1 }))} showRooms />}
       </Modal>
 
-      <ConfirmDialog open={confirmSend} onClose={closeDialogs} onConfirm={send} loading={busy} tone="primary" title="Send swap request?" confirmLabel="Send request">
+      <ConfirmDialog open={confirmSend} onClose={closeDialogs} onConfirm={send} loading={busy} tone="primary" title="Send Swap Request?" confirmLabel="Send request">
         <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
           {/* req 35: the current group is filled in automatically and can't be changed */}
           <span>
@@ -662,13 +663,13 @@ export default function SwapGroupsPage() {
         </div>
       </ConfirmDialog>
 
-      <ConfirmDialog open={Boolean(toAccept)} onClose={closeDialogs} onConfirm={accept} loading={busy} tone="primary" title="Take this group?" confirmLabel={`Take group ${toAccept?.fromGroup.studyGroup ?? ''}`}>
+      <ConfirmDialog open={Boolean(toAccept)} onClose={closeDialogs} onConfirm={accept} loading={busy} tone="primary" title="Take This Group?" confirmLabel={`Take group ${toAccept?.fromGroup.studyGroup ?? ''}`}>
         <span>
           You'll move to <strong>{toAccept?.fromGroup.studyGroup}</strong> with all its slots, and the other student moves to {current?.studyGroup}.
         </span>
       </ConfirmDialog>
 
-      <ConfirmDialog open={Boolean(toWithdraw)} onClose={closeDialogs} onConfirm={withdraw} loading={busy} title="Withdraw swap request?" confirmLabel="Withdraw">
+      <ConfirmDialog open={Boolean(toWithdraw)} onClose={closeDialogs} onConfirm={withdraw} loading={busy} title="Withdraw Swap Request?" confirmLabel="Withdraw">
         <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
           <span>You can choose groups and send a new request later.</span>
           {actionError && <Alert tone="danger">{actionError}</Alert>}

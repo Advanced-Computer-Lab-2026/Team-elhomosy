@@ -6,13 +6,13 @@ export const STAFF_DOMAIN = '@guc.edu.eg';
 /** "2026-09-28T..." -> "28 Sep 2026" ("—" when empty). */
 export function formatDate(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 }
 
 /** Same as formatDate plus the time, for "last update" columns. */
 export function formatDateTime(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' });
 }
 
 export const reasonLabel = (r) => ADVISING_REASON_LABELS[r] ?? r;
@@ -24,7 +24,7 @@ export const majorLabel = (m) => (m === 'UNDECLARED' ? 'Undeclared' : m);
 /** History action -> what the details page shows. */
 export const ASSIGNMENT_ACTION_LABELS = { assigned: 'Assigned', reassigned: 'Reassigned', unassigned: 'Unassigned' };
 
-/** Slot-change request statuses (stored lowercase) -> the labels StatusBadge colours (config/statusTones.js). */
+/** Slot change request statuses (stored lowercase) -> the labels StatusBadge colours (config/statusTones.js). */
 export const SLOT_CHANGE_STATUS_LABELS = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' };
 export const slotStatusLabel = (s) => SLOT_CHANGE_STATUS_LABELS[s] ?? s;
 

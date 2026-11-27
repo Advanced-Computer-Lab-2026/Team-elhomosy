@@ -28,7 +28,7 @@
 .cd-tl__pt { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translateX(-50%); white-space: nowrap; }
 .cd-tl__pt.is-first { align-items: flex-start; transform: none; }
 .cd-tl__pt.is-last { align-items: flex-end; transform: translateX(-100%); }
-.cd-tl__name { height: 18px; font: 700 12.5px/18px var(--font-sans); }
+.cd-tl__name { height: 18px; font: 700 12px/18px var(--font-sans); }
 .cd-tl__when { height: 16px; font: 400 12px/16px var(--font-sans); color: color-mix(in srgb, var(--on-primary) 78%, transparent); }
 .cd-tl__dotwrap { display: grid; place-items: center; width: 20px; height: 20px; }
 .cd-tl__dotwrap i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--on-primary); background: var(--primary-hover); box-sizing: border-box; }
@@ -53,7 +53,7 @@
 .cd-bar .is-teal { background: var(--primary); }
 .cd-bar .is-none { background: var(--border-strong); }
 .cd-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; }
-.cd-legend span { display: inline-flex; align-items: center; gap: 7px; font: 500 12.5px var(--font-sans); color: var(--muted); }
+.cd-legend span { display: inline-flex; align-items: center; gap: 7px; font: 500 12px var(--font-sans); color: var(--muted); }
 .cd-legend span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
 .cd-legend .is-done::before { background: var(--primary); }
 .cd-legend .is-review::before { background: color-mix(in srgb, var(--primary) 60%, var(--surface)); }
@@ -73,7 +73,7 @@
 .cd-attn__col + .cd-attn__col::before { content: ""; position: absolute; left: calc(var(--space-8) / -2); top: 0; bottom: 0; width: 1px; background: var(--border); }
 
 .cd-group__head { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; }
-.cd-group__head h3 { margin: 0; font: 700 17px var(--font-sans); color: var(--text); }
+.cd-group__head h3 { margin: 0; font: 700 16px var(--font-sans); color: var(--text); }
 .cd-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border-radius: var(--radius-pill); font: 600 12px var(--font-sans); }
 .cd-chip.is-purple { margin-left: auto; background: var(--surface-alt); color: var(--muted); border: 1px solid var(--border); }
 
@@ -86,15 +86,15 @@
 .cd-row__go { grid-column: 4; justify-self: end; color: var(--muted); transition: color .12s ease, transform .12s ease; }
 .cd-row:hover .cd-row__go, .cd-row:focus-visible .cd-row__go { color: var(--primary); transform: translateX(2px); }
 /* the count: a soft teal tile, so it reads as "how many" and not as a stray digit */
-.cd-row__n { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--accent-soft); font: 800 17px/1 var(--font-sans); color: var(--nav-active-text); font-variant-numeric: tabular-nums; }
+.cd-row__n { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--accent-soft); font: 800 16px/1 var(--font-sans); color: var(--nav-active-text); font-variant-numeric: tabular-nums; }
 .cd-row__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.cd-row__text b { font: 600 14.5px var(--font-sans); color: var(--text); }
-.cd-row__text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px var(--font-sans); color: var(--muted); }
+.cd-row__text b { font: 600 14px var(--font-sans); color: var(--text); }
+.cd-row__text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px var(--font-sans); color: var(--muted); }
 
 /* how long the oldest request has waited: days, since when, and a bar that fills over two weeks */
 .cd-age { grid-column: 3; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.cd-age__line { display: flex; align-items: center; gap: 6px; font: 400 12.5px var(--font-sans); color: var(--muted); white-space: nowrap; }
-.cd-age__line b { font: 700 12.5px var(--font-sans); color: var(--text); }
+.cd-age__line { display: flex; align-items: center; gap: 6px; font: 400 12px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.cd-age__line b { font: 700 12px var(--font-sans); color: var(--text); }
 .cd-age__line b.is-late { color: var(--danger); }
 .cd-age__track { height: 3px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .cd-age__track span { display: block; height: 100%; border-radius: 2px; background: var(--border-strong); }

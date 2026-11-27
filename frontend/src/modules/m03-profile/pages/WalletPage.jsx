@@ -6,14 +6,15 @@ import {
 import WalletBalanceCard from '../components/WalletBalanceCard';
 import WaitingPaymentNotice from '../components/WaitingPaymentNotice';
 import PaymentDocumentModal from '../components/PaymentDocumentModal';
+import { formatMoney as money } from '../../../utils/format';
 
 const PAGE_SIZE = 20;
 const AWAITING_CHOICE = 'Awaiting Payment Choice'; // same status text the Extra hours page uses
 // Load up to the API maximum at once, so the totals, filter counts and filter are exact for every realistic wallet.
 const FETCH_LIMIT = 100;
 
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
-const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 const isCredit = (t) => t.type === 'credit';
 const sum = (items) => items.reduce((s, t) => s + Number(t.amount ?? 0), 0);
 
@@ -72,7 +73,7 @@ const columns = (openReceipt) => [
 
 /**
  * Req 89: the advising student's wallet balance and transaction history (refund credits and payment debits).
- * Also a shortcut to extra-hours requests Awaiting Payment Choice; paying itself happens on the Extra Hours page.
+ * Also a shortcut to extra hours requests Awaiting Payment Choice; paying itself happens on the Extra Hours page.
  */
 export default function WalletPage() {
   const [wallet, setWallet] = useState({ balance: 0, items: [], total: 0 });
@@ -125,11 +126,11 @@ export default function WalletPage() {
 
   const views = [
     { value: 'all', label: <>All {count(wallet.items.length)}</> },
-    { value: 'credit', label: <>Refund credits {count(credits.length)}</> },
-    { value: 'debit', label: <>Payment debits {count(debits.length)}</> },
+    { value: 'credit', label: <>Refund Credits {count(credits.length)}</> },
+    { value: 'debit', label: <>Payment Debits {count(debits.length)}</> },
   ];
 
-  const header = <PageHeader title="My wallet" />;
+  const header = <PageHeader title="Wallet" />;
 
   // Without the wallet there is nothing reliable to show, so the page shows only the error and a retry.
   if (walletError) {

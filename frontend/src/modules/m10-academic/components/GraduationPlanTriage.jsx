@@ -21,7 +21,7 @@ import { majorLabel } from "../../m05-advisors/utils";
 import GraduationRoad, { sortTerms } from "../../m02-notifications/components/GraduationRoad";
 import "../../m05-advisors/slot-changes.css"; // the student card shared with the other request pages
 
-const dateLabel = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+const dateLabel = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" , timeZone: 'Africa/Cairo' }) : "—");
 
 /** "Winter 2026/2027": the current term, for the road's "Now" stop. The page reads it with the list (shared cached read), so it is here at once. */
 const labelOf = (current) => (current?.term ? `${current.term.season} ${current.term.academicYear}` : "");
@@ -159,7 +159,7 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
           )}
         </TriageSection>
 
-        {/* Accepted (or an older Rejected one): the shared decision summary, like the extra-hours requests */}
+        {/* Accepted (or an older Rejected one): the shared decision summary, like the extra hours requests */}
         {!pending && (
           <DecisionSummary
             approved={p.status === "Accepted"}

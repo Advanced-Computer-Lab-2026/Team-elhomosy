@@ -8,7 +8,7 @@
 }
 
 /* the account column: the switch with its label in the status colour; muted when deactivated */
-.m03-ua-account .ot-switch { font: 500 13.5px var(--font-sans); color: var(--success); }
+.m03-ua-account .ot-switch { font: 500 13px var(--font-sans); color: var(--success); }
 .m03-ua-account.is-off .ot-switch { color: var(--muted); }
-.m03-ua-me { font: 400 13.5px var(--font-sans); color: var(--muted); }
+.m03-ua-me { font: 400 13px var(--font-sans); color: var(--muted); }
 .m03-ua-on { font-weight: 500; color: var(--success); }

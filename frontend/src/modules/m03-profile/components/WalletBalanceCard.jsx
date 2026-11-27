@@ -1,7 +1,8 @@
 import { Icon } from '../../../components/ui';
+import { formatMoney as money } from '../../../utils/format';
 
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
-const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 
 const styles = {
   section: { display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 },

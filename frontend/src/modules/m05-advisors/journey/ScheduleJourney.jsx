@@ -259,7 +259,7 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
       <PageHeader
         className="m05-jr-head"
         // "draft schedule" while it is still a draft (or not started); once it is ready / processed, "schedule"
-        title={`${student.fullName}'s ${!schedule || schedule.status === 'draft' ? 'draft schedule' : 'schedule'}`}
+        title={`${student.fullName}'s ${!schedule || schedule.status === 'draft' ? 'Draft Schedule' : 'Schedule'}`}
         subtitle={<span className="m05-jr-sub">{[s.major === 'UNDECLARED' ? 'Undeclared' : s.major, `semester ${s.currentSemester}`, term?.name, ...draftOf].filter(Boolean).join(' · ')}</span>}
         actions={
           <>
@@ -300,7 +300,7 @@ export default function ScheduleJourney({ studentId, step: stepProp, embedded = 
           pending.current = null;
         }}
         onConfirm={confirmEdit}
-        title={`Edit ${advisorName ?? 'the advisor'}'s draft?`}
+        title={`Edit ${advisorName ?? 'the advisor'}'s Draft?`}
         confirmLabel="Edit draft"
         tone="info"
       >

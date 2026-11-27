@@ -28,6 +28,7 @@
 .m03-x-status.is-danger { color: var(--danger); }
 .m03-x-status.is-info { color: var(--info); }
 .m03-x-status.is-neutral { color: var(--neutral); }
+.m03-x-status.is-purple { color: var(--purple); }
 
 /* ---------- Tabs: plain text, soft teal fill on the active one (as Academic history) ---------- */
 .m03-x-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -14px; }
@@ -56,5 +57,5 @@
 /* ---------- Smaller screens ---------- */
 @media (max-width: 760px) {
   .m03-x { padding: 24px 18px 28px; gap: 28px; }
-  .m03-x-fact strong { font-size: 22px; }
+  .m03-x-fact strong { font-size: 20px; }
 }

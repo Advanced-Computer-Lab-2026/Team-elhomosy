@@ -41,7 +41,7 @@ export async function reopenAdvisingSchedule(id, reason) {
   return data;
 }
 
-/** A Ready schedule back to a draft (version + 1). reason: 10 to 500 characters. 409 when a slot-change request is pending. */
+/** A Ready schedule back to a draft (version + 1). reason: 10 to 500 characters. 409 when a slot change request is pending. */
 export async function backToDraftAdvisingSchedule(id, reason) {
   const { data } = await api.post(`/schedules/advising-schedules/${id}/back-to-draft`, { reason });
   return data;

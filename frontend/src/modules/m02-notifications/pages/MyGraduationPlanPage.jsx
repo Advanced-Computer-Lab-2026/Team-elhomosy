@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, CardHeader, DataTable, Icon, PageHeader, Spinner } from '../../../components/ui';
 import api, { errorMessage } from '../../../api/client';
+import { toneForStatus } from '../../../config/statusTones';
 import { fetchMyExitExams, fetchMyGraduationPlan } from '../api';
 import '../graduation-plan.css';
 import GraduationRoad, { lastTerm, sortTerms } from '../components/GraduationRoad';
@@ -20,7 +21,7 @@ import GraduationRoad, { lastTerm, sortTerms } from '../components/GraduationRoa
  * One type scale throughout: section titles 15px bold, body 14px, small print 13px muted.
  */
 
-const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : '—');
 
 /* ---------- Graduation plan: no accepted plan yet ---------- */
 
@@ -51,7 +52,7 @@ function EmptyRoad() {
 
 /* ---------- Exit exams (req 115) ---------- */
 
-const EXAM_TONE = { Approved: 'success', Rejected: 'danger', Pending: 'warning' };
+const EXAM_TONE = { Approved: toneForStatus('Approved'), Rejected: toneForStatus('Rejected'), Pending: toneForStatus('Pending') };
 const EXAM_LABEL = { Pending: 'Waiting' };
 
 /** What a decision without a note means (req 109). */
@@ -133,7 +134,7 @@ export default function MyGraduationPlanPage() {
 
   return (
     <>
-      <PageHeader title="Graduation plan" />
+      <PageHeader title="Graduation Plan" />
       {loading || error ? (
         // loading / could not load: the same full-height card, its content centred
         <div className="m02-gp-sheet m02-gp-sheet--state">

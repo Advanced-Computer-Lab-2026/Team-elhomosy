@@ -271,7 +271,7 @@ export default function RemovalTriage({ id, onDecided }) {
 
         </div>
 
-        {/* the shared decision summary, like the extra-hours requests, graduation plans and exit exams */}
+        {/* the shared decision summary, like the extra hours requests, graduation plans and exit exams */}
         {!pending && r.status !== 'Withdrawn' && (
           <DecisionSummary
             approved={r.status === 'Approved'}

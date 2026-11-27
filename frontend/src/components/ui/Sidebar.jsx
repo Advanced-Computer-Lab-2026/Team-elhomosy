@@ -23,7 +23,7 @@ const readOpenGroups = () => {
 // The icon shown on each dropdown section of the sidebar
 const SECTION_ICONS = {
   Overview: "home",
-  "Term setup": "calendar",
+  "Term Setup": "calendar",
   People: "users",
   Students: "users",
   Decisions: "checkCircle",
@@ -31,8 +31,8 @@ const SECTION_ICONS = {
   Scheduling: "grid",
   Reminders: "bell",
   Records: "file",
-  "My schedule": "calendar",
-  Academics: "grad",
+  "My Schedule": "calendar",
+  Academics: "file",
   Payments: "wallet",
 };
 
@@ -162,7 +162,7 @@ export default function Sidebar({ role, items, user, onLogout, brand = "Schedule
   );
   const logo = (
     <span className="ot-sidebar__logo" aria-hidden="true">
-      <Icon name="calendar" size={18} strokeWidth={2.2} />
+      <img src="/slotify-icon.svg" alt="" width="34" height="34" />
     </span>
   );
 

@@ -762,11 +762,11 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
 
       {items.length === 0 && <EmptyState icon="checkCircle" title="No remaining courses" />}
 
-      <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={removeDraft} title="Delete this draft?" confirmLabel="Delete draft" loading={deleting}>
+      <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={removeDraft} title="Delete This Draft?" confirmLabel="Delete draft" loading={deleting}>
         This can't be undone.
       </ConfirmDialog>
 
-      <ConfirmDialog open={submitOpen} onClose={() => setSubmitOpen(false)} onConfirm={submitPlan} title="Submit this graduation plan?" confirmLabel="Submit plan" tone="primary" loading={submitting}>
+      <ConfirmDialog open={submitOpen} onClose={() => setSubmitOpen(false)} onConfirm={submitPlan} title="Submit This Graduation Plan?" confirmLabel="Submit plan" tone="primary" loading={submitting}>
         You can't edit or delete it until the coordinator decides.
       </ConfirmDialog>
     </div>

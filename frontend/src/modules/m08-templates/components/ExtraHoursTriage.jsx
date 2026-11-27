@@ -141,12 +141,12 @@ function Steps({ steps }) {
 }
 
 /**
- * MODULE 8, one extra-hours request in the triage view (req 84): student, Advisor, courses and hours, the
+ * MODULE 8, one extra hours request in the triage view (req 84): student, Advisor, courses and hours, the
  * eligibility checks, the itemized cost, the decision and the settlement.
  *  - Coordinator, pending: Approve / Reject with a required reply (req 87)
  *  - the Advisor who sent it, pending: Withdraw (req 96)
  */
-/** One extra-hours request (also used by the page to open the first one together with its list). */
+/** One extra hours request (also used by the page to open the first one together with its list). */
 export const loadExtraHoursDetail = (id) => fetchExtraHoursRequest(id);
 
 export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
@@ -389,7 +389,7 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
                 </Rule>
                 {live && !live.costOk && (
                   <Rule ok={false}>
-                    <span>The itemized cost does not match the extra-hours prices (EGP 1,000 repeated, EGP 800 new per hour)</span>
+                    <span>The itemized cost does not match the extra hours prices (EGP 1,000 repeated, EGP 800 new per hour)</span>
                   </Rule>
                 )}
                 {live?.draftChanged && (

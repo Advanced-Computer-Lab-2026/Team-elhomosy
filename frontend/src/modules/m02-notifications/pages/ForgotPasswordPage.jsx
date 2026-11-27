@@ -124,9 +124,9 @@ export default function ForgotPasswordPage() {
       <Card style={{ width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', padding: 'var(--space-8)' }}>
         <div className="ot-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
           <span className="ot-sidebar__logo" aria-hidden="true">
-            <Icon name="calendar" size={18} strokeWidth={2.2} />
+            <img src="/slotify-icon.svg" alt="" width="34" height="34" />
           </span>
-          <strong style={{ font: '700 15px var(--font-sans)' }}>GUC Scheduling</strong>
+          <span className="ot-wordmark">Slot<span>ify</span></span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>

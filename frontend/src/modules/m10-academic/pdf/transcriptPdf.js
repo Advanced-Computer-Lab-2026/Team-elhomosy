@@ -21,7 +21,7 @@ export function downloadTranscriptPdf(transcript) {
   const { student, academicYear, sections } = transcript;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const generatedOn = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const generatedOn = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 
   // ---- Title
   doc.setTextColor(TEXT);
@@ -35,7 +35,7 @@ export function downloadTranscriptPdf(transcript) {
     startY: 33,
     theme: 'plain',
     margin: { left: MARGIN, right: MARGIN },
-    styles: { fontSize: 9.5, cellPadding: 1, textColor: TEXT },
+    styles: { fontSize: 11, cellPadding: 1, textColor: TEXT },
     columnStyles: { 0: { textColor: MUTED, cellWidth: 32 }, 2: { textColor: MUTED, cellWidth: 32 } },
     body: [
       ['Full name', student.fullName, 'Student ID', student.studentId],
@@ -61,7 +61,7 @@ export function downloadTranscriptPdf(transcript) {
       startY: y + 2,
       theme: 'grid',
       margin: { left: MARGIN, right: MARGIN },
-      styles: { fontSize: 9.5, cellPadding: 1.8, textColor: TEXT, lineColor: 210, lineWidth: 0.2 },
+      styles: { fontSize: 11, cellPadding: 1.8, textColor: TEXT, lineColor: 210, lineWidth: 0.2 },
       headStyles: { fillColor: HEAD_FILL, textColor: TEXT, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 28 }, 2: { cellWidth: 26, halign: 'right' }, 3: { cellWidth: 18, halign: 'center' } },
       head: [['Code', 'Course', 'Credit hours', 'Grade']],

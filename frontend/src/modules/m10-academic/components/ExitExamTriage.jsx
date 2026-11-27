@@ -27,7 +27,7 @@ const REASON_LABELS = {
   not_offered: "The course is not offered in the next terms",
   no_valid_placement: "No valid placement remains before graduation",
 };
-const dateLabel = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+const dateLabel = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" , timeZone: 'Africa/Cairo' }) : "—");
 
 /*
  * The student's exit-exam context (remaining failed course) and graduation plan, loaded TOGETHER so the right side opens
@@ -49,7 +49,7 @@ export function loadExitExamDetails(r, isCoordinator) {
 
 const dateTime = (d) =>
   d
-    ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" , timeZone: 'Africa/Cairo' })
     : "—";
 
 /**
@@ -218,7 +218,7 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
           </dl>
         </TriageSection>
 
-        {/* req 109: the shared decision summary, like the extra-hours requests and graduation plans */}
+        {/* req 109: the shared decision summary, like the extra hours requests and graduation plans */}
         {!pending && (
           <>
             <DecisionSummary

@@ -283,10 +283,10 @@ export default function OfferingDetail({ offeringId, initial = null, onInitialUs
   let dialog = null;
   if (confirm?.kind === 'offering') {
     const templates = offering.usedByTemplates ?? [];
-    if (offeringStudents > 0) dialog = { title: `${course.code} can't be deleted`, text: `${students(offeringStudents)} assigned to its groups. Move or remove them first.`, blocked: true };
+    if (offeringStudents > 0) dialog = { title: `${course.code} Can't Be Deleted`, text: `${students(offeringStudents)} assigned to its groups. Move or remove them first.`, blocked: true };
     else if (templates.length > 0)
-      dialog = { title: `${course.code} can't be deleted`, text: `It's used by the template${templates.length === 1 ? '' : 's'} ${templates.join(', ')}. Remove it from ${templates.length === 1 ? 'it' : 'them'} first.`, blocked: true };
-    else dialog = { title: `Delete the ${course.code} offering?`, text: "Its groups are deleted, but the course stays in the catalogue. This can't be undone." };
+      dialog = { title: `${course.code} Can't Be Deleted`, text: `It's used by the template${templates.length === 1 ? '' : 's'} ${templates.join(', ')}. Remove it from ${templates.length === 1 ? 'it' : 'them'} first.`, blocked: true };
+    else dialog = { title: `Delete the ${course.code} Offering?`, text: "Its groups are deleted, but the course stays in the catalogue. This can't be undone." };
   }
 
   const noGroups = offering.groups.length === 0;

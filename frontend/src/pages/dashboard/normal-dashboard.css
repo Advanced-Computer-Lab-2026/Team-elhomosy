@@ -26,7 +26,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font: 700 17px var(--font-sans);
+  font: 700 16px var(--font-sans);
 }
 
 /* ---------- Layout: term band + agenda on the left, one side panel on the right, same height ---------- */
@@ -71,7 +71,7 @@
   color: var(--text);
 }
 .nsd-panel__title.is-big {
-  font-size: 17px;
+  font-size: 16px;
 }
 .nsd-link {
   font: 600 13px var(--font-sans);
@@ -125,7 +125,7 @@
   color: var(--muted);
 }
 .nsd-band__left strong {
-  font-size: 19px;
+  font-size: 18px;
   color: var(--text);
 }
 
@@ -151,7 +151,7 @@
 .nsd-weeks__tag {
   padding: 3px 8px;
   border-radius: var(--radius-xs);
-  font: 700 10px var(--font-sans);
+  font: 700 11px var(--font-sans);
   white-space: nowrap;
 }
 .nsd-weeks__tag.is-now {
@@ -216,7 +216,7 @@
   color: var(--muted);
 }
 .nsd-stat__line strong {
-  font-size: 17px;
+  font-size: 16px;
   color: var(--text);
 }
 
@@ -282,7 +282,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font: 600 10px var(--font-sans);
+  font: 600 11px var(--font-sans);
   color: var(--muted);
 }
 .nsd-days__day.is-off {
@@ -445,7 +445,7 @@
   align-items: center;
 }
 .nsd-tile__top {
-  font: 700 10px var(--font-sans);
+  font: 700 11px var(--font-sans);
   color: var(--muted);
 }
 .nsd-tile__bottom {

@@ -6,6 +6,9 @@ import { sessionsOverlap } from '../../services/offeringRules.js';
 import { makeAllocator, sessionsPerWeek, CAPACITY } from './m07-offerings.js';
 import { SWAP_STATUSES } from '../../models/SwapRequest.js';
 import { logActivity } from '../../utils/activity.js';
+import { syncAdvisingWorkflow, REVIEW_PHASE } from '../../services/advisingWorkflow.js';
+import { ExtraHoursRequest, FinancialRecord, EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES, SETTLEMENT_OPTIONS, PAYMENT_METHODS, FINANCIAL_STATUSES } from '../../models/index.js';
+import { extraHoursChecks } from '../extraHoursChecks.js';
 
 /**
  * The LAST seed step (evaluation data). It only makes the data of the other seeds consistent and complete; it never
@@ -387,10 +390,76 @@ async function notifications() {
   return `${n} notifications`;
 }
 
+/* ------------------------------------------------------------------ 6. advising workflow statuses, derived by the app's own rule
+ * Four drafts that are ready to be marked ready are marked ready here, each with the requests that lead to one of the four
+ * review-phase statuses. The status itself is then DERIVED by syncAdvisingWorkflow (never written by hand). */
+const KEEP_AS_DRAFT = new Set(['Rana Magdy', 'Mostafa Gamal', 'Youssef Ibrahim', 'Farida Mostafa']); // named test accounts stay drafts
+async function reviewPhaseDemos() {
+  const term = await Term.findOne({ isCurrent: true }).lean();
+  const course = await Course.findOne({ code: 'DMET 706' }).lean();
+  if (!term || !course) return 'no term or course';
+  const drafts = await StudentSchedule.find({ term: term._id, kind: 'advising', status: 'draft' }).lean();
+  const picked = [];
+  for (const sc of drafts) {
+    const u = await User.findById(sc.student).lean();
+    if (!u || KEEP_AS_DRAFT.has(u.fullName) || u.student.academicStanding === 'probation') continue;
+    if (!sc.entries?.length || !/mark the schedule ready/i.test(u.student.workflow?.blockingStep ?? '')) continue;
+    if (await ExtraHoursRequest.exists({ student: u._id })) continue;
+    picked.push(u);
+    if (picked.length === 4) break;
+  }
+  const plans = ['review', 'pending', 'deferred', 'paid'];
+  const done = [];
+  for (const [i, u] of picked.entries()) {
+    await StudentSchedule.updateOne({ student: u._id, term: term._id }, { $set: { status: 'ready_for_review' } });
+    await User.updateOne({ _id: u._id }, { $set: { 'student.workflow.status': REVIEW_PHASE.REVIEW.status, 'student.workflow.blockingStep': REVIEW_PHASE.REVIEW.blockingStep } });
+    const plan = plans[i];
+    if (plan !== 'review') {
+      const price = EXTRA_HOUR_PRICES.new;
+      const hours = 1;
+      const number = String(53 + i - 1).padStart(4, '0');
+      const when = daysAgo(3);
+      const request = await ExtraHoursRequest.create({
+        student: u._id, advisor: u.student.assignedAdvisor, term: term._id, reference: `EH-${number}`,
+        requestDetails: `${hours} extra hour for DMET 706`,
+        courses: [{ course: course._id, creditHours: hours, kind: 'new', pricePerHour: price, subtotal: hours * price }],
+        amount: hours * price,
+        checks: extraHoursChecks(u, hours, { graduatingWithinYear: false }),
+        status: plan === 'pending' ? 'pending' : plan === 'paid' ? 'paid' : 'approved',
+        settlementStatus: plan === 'pending' ? null : plan === 'paid' ? SETTLEMENT_STATUSES.PAID : SETTLEMENT_STATUSES.DEFERRED,
+        ...(plan !== 'pending' && { decision: { by: (await User.findOne({ role: 'coordinator' }))._id, at: when, note: 'Approved.' }, activatedAt: when,
+          settlementOption: plan === 'paid' ? SETTLEMENT_OPTIONS.PAY_NOW : SETTLEMENT_OPTIONS.NEXT_INSTALLMENT }),
+        createdAt: daysAgo(5),
+      });
+      if (plan === 'deferred') {
+        await FinancialRecord.create({ request: request._id, student: u._id, amount: request.amount, settlementOption: SETTLEMENT_OPTIONS.NEXT_INSTALLMENT, status: FINANCIAL_STATUSES.OUTSTANDING,
+          reference: `DEF-${number}`, installment: { label: 'Spring 2026/2027 installment' }, confirmedAt: when, history: [{ status: FINANCIAL_STATUSES.OUTSTANDING, at: when, by: u._id }], createdAt: when });
+      }
+      if (plan === 'paid') {
+        await FinancialRecord.create({ request: request._id, student: u._id, amount: request.amount, settlementOption: SETTLEMENT_OPTIONS.PAY_NOW, method: PAYMENT_METHODS.GATEWAY, status: FINANCIAL_STATUSES.PAID,
+          reference: `PAY-${number}-1`, gatewayTransactionId: `test_seed_${number}_1`, paidAt: when, history: [{ status: FINANCIAL_STATUSES.PENDING, at: when, by: u._id }, { status: FINANCIAL_STATUSES.PAID, at: when }], createdAt: when });
+      }
+    }
+    done.push(`${u.fullName} (${plan})`);
+  }
+  return done.join(', ') || 'no draft was ready to mark ready';
+}
+
+async function derivedWorkflow() {
+  const demos = await reviewPhaseDemos();
+  console.log(`      review-phase demos: ${demos}`);
+  const counts = {};
+  for (const u of await User.find({ role: 'student', 'student.studentType': STUDENT_TYPES.ADVISING }).select('_id').lean()) {
+    const status = await syncAdvisingWorkflow(u._id);
+    if (status) counts[status] = (counts[status] ?? 0) + 1;
+  }
+  return Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ');
+}
+
 export default async function seed(ctx) {
   const steps = [
     ['previous term', () => previousTerm(ctx)], ['expired swap', () => expiredSwap(ctx)], ['swap', completedSwap], ['withdrawn', withdrawnStatus],
-    ['seats', recountSeats], ['history', activityHistory], ['reopened', reopenedStudent], ['probation', probationWarnings], ['notifications', notifications],
+    ['seats', recountSeats], ['history', activityHistory], ['reopened', reopenedStudent], ['probation', probationWarnings], ['notifications', notifications], ['workflow', derivedWorkflow],
   ];
   const out = [];
   for (const [name, fn] of steps) out.push(`${name}: ${await fn()}`);

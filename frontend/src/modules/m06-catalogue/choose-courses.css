@@ -1123,7 +1123,7 @@
   align-items: center;
   gap: 6px;
   font: 500 12px var(--font-sans);
-  color: #b45309;
+  color: var(--warning);
   white-space: nowrap;
 }
 .m06-cc-missbadge svg {

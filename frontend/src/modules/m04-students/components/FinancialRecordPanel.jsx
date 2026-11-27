@@ -2,9 +2,10 @@ import { useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import { Alert, Button, DecisionConfirm, useToast } from '../../../components/ui';
 import { FINANCIAL_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '../../m03-profile/labels';
+import { formatMoney as money } from '../../../utils/format';
 
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
-const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+
+const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' }) : '');
 
 /** "Wallet", "PayPal" or "Installment": how the record is settled. */
 export const optionLabel = (r) => (r.settlementOption === 'next_installment' ? 'Installment' : PAYMENT_METHOD_LABELS[r.method] ?? 'Immediate');
@@ -135,7 +136,7 @@ export function ReverseAction({ record: r, onChanged }) {
         onConfirm={reverse}
         loading={busy}
         tone="danger"
-        title={action.url === 'refund' ? `Refund ${r.student?.fullName ?? 'the student'}?` : `Cancel deferred charge ${r.reference}?`}
+        title={action.url === 'refund' ? `Refund ${r.student?.fullName ?? 'the student'}?` : `Cancel Deferred Charge ${r.reference}?`}
         confirmLabel={action.url === 'refund' ? `Refund ${money(r.amount)}` : 'Cancel charge'}
       >
         <Alert tone="danger" title="This cannot be undone">

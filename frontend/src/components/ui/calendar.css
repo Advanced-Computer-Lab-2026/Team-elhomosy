@@ -4,7 +4,7 @@
 
 /* quick picks */
 .ot-cal__quick { display: flex; flex-wrap: wrap; gap: 6px; }
-.ot-cal__chip { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font: 500 12.5px var(--font-sans); color: var(--text); cursor: pointer; transition: border-color .12s ease, background .12s ease; }
+.ot-cal__chip { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font: 500 12px var(--font-sans); color: var(--text); cursor: pointer; transition: border-color .12s ease, background .12s ease; }
 .ot-cal__chip:hover { border-color: var(--border-strong); }
 .ot-cal__chip.is-on { border-color: var(--primary); background: var(--accent-soft); color: var(--nav-active-text); }
 .ot-cal__chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

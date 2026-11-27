@@ -17,7 +17,7 @@ import './home-dashboard.css';
  */
 
 const DAY = 24 * 60 * 60 * 1000;
-const utc = (value, opts) => new Date(value).toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
+const utc = (value, opts) => new Date(value).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', ...opts });
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "19 Sep" (three-letter months, never the browser's "Sept") */
 export const dayMonth = (value) => `${new Date(value).getUTCDate()} ${MONTHS[new Date(value).getUTCMonth()]}`;

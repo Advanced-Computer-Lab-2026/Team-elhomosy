@@ -84,7 +84,7 @@ async function loadAdvisingData() {
 const WAITING_GROUPS = [
   { id: 'wait-student', label: 'Waiting on student', todo: false }, // student reviewing
   { id: 'wait-advisor', label: 'Waiting on advisor', todo: false }, // a complete draft the advisor still has to mark ready (and its "n issues")
-  { id: 'wait-requests', label: 'Pending requests', todo: false }, // slot-change request, extra hours pending
+  { id: 'wait-requests', label: 'Pending requests', todo: false }, // slot change request, extra hours pending
   { id: 'wait-payment', label: 'Awaiting payment', todo: false }, // awaiting payment, payment deferred
   { id: 'processed', label: 'Processed', todo: false },
 ];
@@ -105,7 +105,7 @@ const COORDINATOR_GROUPS = [
 /** Which waiting group a waiting row belongs to, from its meta (the reason it shows). */
 function waitingGroupOf(meta) {
   if (meta === 'student reviewing') return 'wait-student';
-  if (meta === 'slot-change request' || meta === 'extra hours pending') return 'wait-requests';
+  if (meta === 'slot change request' || meta === 'extra hours pending') return 'wait-requests';
   if (meta === 'awaiting payment' || meta === 'payment deferred') return 'wait-payment';
   if (meta === 'processed') return 'processed';
   return 'wait-advisor'; // "ready to mark", "n issues": the advisor's step
@@ -114,7 +114,7 @@ function waitingGroupOf(meta) {
 // "Waiting on others": a short state for each workflow status
 const WAITING_META = {
   'Ready for Student Review': 'student reviewing',
-  'Change Request Pending': 'slot-change request',
+  'Change Request Pending': 'slot change request',
   'Pending Approval': 'extra hours pending',
   'Awaiting Payment Choice': 'awaiting payment',
   'Deferred to Next Installment': 'payment deferred',
@@ -141,8 +141,8 @@ export function placeOf({ student, schedule, draft, role, userId }) {
   const step = student.workflow?.blockingStep ?? '';
   if (status === 'Pending Approval') return { group: 'waiting', meta: WAITING_META[status] };
   if (status === 'Change Request Pending') {
-    // the advisor reviews the slot-change request; for the Coordinator it waits on the advisor
-    return isCoordinator || !/^advisor must/i.test(step) ? { group: 'waiting', meta: WAITING_META[status] } : { group: 'review', meta: 'slot-change request' };
+    // the advisor reviews the slot change request; for the Coordinator it waits on the advisor
+    return isCoordinator || !/^advisor must/i.test(step) ? { group: 'waiting', meta: WAITING_META[status] } : { group: 'review', meta: 'slot change request' };
   }
   if (status === 'Ready to Process') return { group: isCoordinator ? 'process' : 'review', meta: 'ready to process' };
 

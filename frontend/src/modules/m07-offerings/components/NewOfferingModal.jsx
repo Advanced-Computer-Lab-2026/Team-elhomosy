@@ -326,7 +326,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       open={open}
       onClose={onClose}
       width={880}
-      title={course && step > 1 ? `New offering · ${course.code}` : 'New offering'}
+      title={course && step > 1 ? `New Offering · ${course.code}` : 'New Offering'}
       description={termName ? `${termName} · It stays a draft until you publish it.` : undefined}
       footer={footer}
       top={<Stepper step={step} />}

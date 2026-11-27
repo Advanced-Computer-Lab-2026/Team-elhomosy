@@ -78,7 +78,7 @@ export default function StudentGraduationPlanPage() {
           <BackLink to={parent} label={student?.fullName ?? "Student"} />
         )}
         <PageHeader
-          title="Graduation plan and exit exam"
+          title="Graduation Plan and Exit Exam"
           subtitle={isAdvisor ? undefined : "Read-only. Submitted plans and exit-exam requests are decided under Decisions."}
           actions={
             !isAdvisor && student?.studentId ? (

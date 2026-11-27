@@ -31,7 +31,7 @@ const weekOf = (entries) =>
     })
   );
 
-const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Cairo' });
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** The card's shape while it loads: the three pickers, the group tabs, the group's head and its week. */
@@ -222,7 +222,7 @@ export default function TemplatesPage() {
   return (
     <>
       <PageHeader
-        title="Schedule templates"
+        title="Schedule Templates"
         actions={
           <Button variant="primary" icon="plus" as={Link} to={newLink()} disabled={!effectiveTerm}>
             New template

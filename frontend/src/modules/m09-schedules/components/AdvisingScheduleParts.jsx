@@ -17,7 +17,7 @@ import { TYPE_LABELS, groupCode } from '../myWeek';
  */
 
 const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' };
-const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : '');
 const when = (sessions = []) => sessions.map((s) => `${s.day.slice(0, 3)} ${s.startTime}`).join(', ');
 
 /** The change-request group behind a class in the week (same course and type), or null. */
@@ -130,7 +130,7 @@ export function RequestsModal({ kind, open, onClose, requests = [], onChanged })
   const shown = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <Modal open={open} onClose={onClose} title={isPending ? 'Pending requests' : 'Past requests'} width={640} className="m09-creqpop">
+    <Modal open={open} onClose={onClose} title={isPending ? 'Pending Requests' : 'Past Requests'} width={640} className="m09-creqpop">
       {items.length === 0 ? (
         <p className="m09-creq__empty">{isPending ? 'No pending requests.' : 'No past requests yet.'}</p>
       ) : (

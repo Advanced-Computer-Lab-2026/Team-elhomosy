@@ -279,7 +279,7 @@ function AdvisingStudentsList() {
 
   return (
     <>
-      <PageHeader title="Advising students" />
+      <PageHeader title="Advising Students" />
 
       <div className="m05-as-toolbar">
         <div className="m05-as-search">

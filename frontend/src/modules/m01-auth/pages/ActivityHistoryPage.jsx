@@ -65,7 +65,7 @@ export default function ActivityHistoryPage() {
   return (
     <>
       <PageHeader
-        title="Activity history"
+        title="Activity History"
         subtitle="Every time an advising student's schedule was processed or reopened, recorded automatically."
         actions={<ExportButton onExport={() => downloadActivityHistory(withDayBounds(queryString))} disabled={loading || data.total === 0} />}
       />

@@ -55,7 +55,7 @@ function scheduleTextOf(student, { hasSchedule, mine, canEdit = false }) {
     return { label: 'Schedule', line: student.workflow?.status ?? 'In progress', explain: '' };
   }
   let explain = '';
-  if (/slot-change request/i.test(step)) explain = `${name}'s schedule stays on hold until ${who} ${mine ? 'accept or reject' : 'accepts or rejects'} the request.`;
+  if (/slot[- ]change request/i.test(step)) explain = `${name}'s schedule stays on hold until ${who} ${mine ? 'accept or reject' : 'accepts or rejects'} the request.`;
   else if (/mark (the schedule|it) ready/i.test(step)) explain = `${name} can't review the schedule until ${who} ${mine ? 'mark' : 'marks'} it ready.`;
   else if (/choose the courses/i.test(step)) explain = mine ? `Choose ${name}'s courses to start the draft.` : `${Who} still has to choose ${name}'s courses.`;
   else if (/choose the groups/i.test(step)) explain = mine ? 'Choose a group for every course so the draft can be marked ready.' : `${Who} still has to choose the groups.`;
@@ -102,7 +102,7 @@ function Row({ label, value, rest, tone, title, children }) {
 function AdvisorHistoryModal({ open, onClose, history }) {
   const { user } = useAuth();
   return (
-    <Modal open={open} onClose={onClose} icon="clock" title="Advisor history" width={720}>
+    <Modal open={open} onClose={onClose} icon="clock" title="Advisor History" width={720}>
       <DataTable
         caption="Advisor history"
         rows={history}
@@ -227,7 +227,7 @@ export default function AdvisingStudentView({ id }) {
     return (
       <div className="m05-sd">
         {back}
-        <PageHeader title={error.notFound ? 'Student not found' : 'Advising student'} />
+        <PageHeader title={error.notFound ? 'Student Not Found' : 'Advising Student'} />
         {error.notFound ? (
           <EmptyState
             icon="users"
@@ -522,7 +522,7 @@ export default function AdvisingStudentView({ id }) {
           open={activityOpen}
           onClose={() => setActivityOpen(false)}
           icon="clock"
-          title="Processing history"
+          title="Processing History"
           description={`Every time ${firstName(student)}'s schedule was processed or reopened, by whom and why`}
           width={620}
         >

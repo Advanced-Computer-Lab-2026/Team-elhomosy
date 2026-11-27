@@ -46,7 +46,7 @@ const FILTERS = [
 ];
 
 const dateTime = (d) =>
-  d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' }) : '—';
 
 export default function ProbationWarningsPage() {
   const { user } = useAuth();
@@ -123,7 +123,7 @@ export default function ProbationWarningsPage() {
   return (
     <>
       <PageHeader
-        title="Probation warnings"
+        title="Probation Warnings"
         subtitle="Advising students on probation get a warning email automatically after their second consecutive probation semester."
         actions={
           isCoordinator && (

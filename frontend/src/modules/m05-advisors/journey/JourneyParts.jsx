@@ -47,7 +47,7 @@ export function StudentNameLink({ to, name }) {
 /** Set by the journey: true when a coordinator is looking at an advisor's draft (the footer then says "· under your name"). */
 export const CoordinatorEditContext = createContext(false);
 
-const savedText = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const savedText = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' });
 
 /**
  * The footer's small muted status: "Saving…" · "Saved 26 Nov, 01:09" · "Not saved yet". For a coordinator on an advisor's draft it
@@ -136,7 +136,7 @@ export function BackToDraftDialog({ open, onClose, scheduleId, studentName, onDo
     <Modal
       open={open}
       onClose={() => !busy && onClose()}
-      title="Take this schedule back to a draft?"
+      title="Take This Schedule Back to a Draft?"
       description={`It becomes a draft again and is hidden from ${studentName ?? 'the student'} until it is marked ready for student review again.`}
       icon="pencil"
       width={480}
@@ -184,7 +184,7 @@ export function LockedNotice({ text, reviewTo, canReopen, backToDraft }) {
       </span>
       <span className="m05-jr-locked__actions">
         <Button size="sm" variant="secondary" as={Link} to={reviewTo}>
-          Go to Review
+          Go to review
         </Button>
         {canReopen && !closed && (
           <Button size="sm" variant="ghost" as={Link} to={`${reviewTo}?reopen=1`}>

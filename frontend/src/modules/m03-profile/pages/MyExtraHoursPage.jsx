@@ -8,9 +8,10 @@ import PaymentDocumentModal from '../components/PaymentDocumentModal';
 import { PAYMENT_METHOD_LABELS, SETTLEMENT_OPTION_LABELS, FINANCIAL_STATUS_LABELS } from '../labels';
 import '../house.css';
 import '../my-extra-hours.css';
+import { formatMoney as money } from '../../../utils/format';
 
 /**
- * The advising student's extra-hours requests, showing only what reqs 88, 90-95 and 97 need (the wallet history,
+ * The advising student's extra hours requests, showing only what reqs 88, 90-95 and 97 need (the wallet history,
  * req 89, stays on the Wallet page):
  *  The shared PageHeader holds the title (as on Students); one white card below it fills the content area.
  *  Two text tabs (?tab=topay|past; default To pay while anything awaits a choice, else Past requests):
@@ -31,14 +32,14 @@ const KIND_LABELS = { repeated: 'Repeated', new: 'New course' };
 const AWAITING_CHOICE = 'Awaiting Payment Choice';
 const DECISION_LABELS = { approved: 'Approved', paid: 'Paid', rejected: 'Rejected' };
 
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
+
 const hoursOf = (r) => (r.courses ?? []).reduce((sum, c) => sum + c.creditHours, 0);
 const statusOf = (r) => r.settlementStatus ?? DECISION_LABELS[r.status] ?? r.status;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const isAwaiting = (r) => r.settlementStatus === AWAITING_CHOICE;
 const TABS = [
-  { value: 'topay', label: 'To pay' },
-  { value: 'past', label: 'Past requests' },
+  { value: 'topay', label: 'To Pay' },
+  { value: 'past', label: 'Past Requests' },
 ];
 
 /**
@@ -50,13 +51,13 @@ const TABS = [
 const CONFIRMATIONS = {
   installment: {
     url: (id) => `/profile/my-extra-hours/${id}/confirm-installment`,
-    title: (amount) => `Add ${money(amount)} to your next installment?`,
+    title: (amount) => `Add ${money(amount)} to Your Next Installment?`,
     body: 'Your extra hours become active now. Nothing is charged today.',
     done: 'Added to your next installment',
   },
   wallet: {
     url: (id) => `/profile/my-extra-hours/${id}/pay-wallet`,
-    title: (amount) => `Pay ${money(amount)} from your wallet?`,
+    title: (amount) => `Pay ${money(amount)} from Your Wallet?`,
     body: "Your extra hours become active once it's paid.",
     done: 'Paid from your wallet',
   },
@@ -77,7 +78,7 @@ const documentLabel = (r) => {
   if (r.settlementOption === 'next_installment' && r.status === 'outstanding') return 'Deferred confirmation';
   return null;
 };
-const longDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
+const longDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : null);
 /**
  * Req 97: a record's second line: settlement option · method or installment · date, then for a failed / cancelled
  * PayPal attempt its reason ("Pay now · PayPal · 21 Feb 2026 · Card declined (sandbox)").
@@ -276,7 +277,7 @@ function ToPayBlock({ request, walletBalance, startOn = null, onSettled }) {
     <article className="m03-x-topay" aria-labelledby={`${name}-title`}>
       <div className="m03-x-topay__head">
         <h3 id={`${name}-title`} className="m03-x-topay__title">
-          {request.reference ?? 'Extra-hours request'}
+          {request.reference ?? 'Extra hours request'}
         </h3>
         <span className="m03-x-status is-warning">{AWAITING_CHOICE}</span>
       </div>
@@ -393,7 +394,7 @@ function RequestModal({ request, payments, onClose, onOpenDocument }) {
       onClose={onClose}
       title={
         <span className="m03-ehm__title">
-          <span className="m03-ehm__ref">{request.reference ?? 'Extra-hours request'}</span>
+          <span className="m03-ehm__ref">{request.reference ?? 'Extra hours request'}</span>
           <StatusBadge status={status} />
         </span>
       }
@@ -472,7 +473,7 @@ function RequestModal({ request, payments, onClose, onOpenDocument }) {
 
 /* ------------------------------------------------------------------ page */
 
-/** Reqs 88, 90-95, 97: the advising student's decided extra-hours requests, what to pay and what happened. */
+/** Reqs 88, 90-95, 97: the advising student's decided extra hours requests, what to pay and what happened. */
 export default function MyExtraHoursPage() {
   const [requests, setRequests] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -556,7 +557,7 @@ export default function MyExtraHoursPage() {
 
   return (
     <>
-      <PageHeader title="My extra hours" />
+      <PageHeader title="Extra Hours" />
       {paypalResult && (
         <Alert tone={paypalResult.tone} title={paypalResult.title}>
           {paypalResult.text}
@@ -570,7 +571,7 @@ export default function MyExtraHoursPage() {
           {loading ? (
             <Spinner label="Loading your requests…" />
           ) : (
-            <EmptyState icon="file" title="No decided extra-hours requests" description="Requests appear here once the Coordinator approves or rejects them." />
+            <EmptyState icon="file" title="No decided extra hours requests" description="Requests appear here once the Coordinator approves or rejects them." />
           )}
         </div>
       )}
@@ -609,7 +610,7 @@ export default function MyExtraHoursPage() {
             <>
               <div className="ot-fit" ref={fit.ref} id="m03-panel-past" role="tabpanel" aria-label="Past requests">
                 <DataTable
-                  caption="Past extra-hours requests"
+                  caption="Past extra hours requests"
                   rows={past.slice((Math.min(pastPage, Math.max(1, Math.ceil(past.length / fit.size))) - 1) * fit.size, Math.min(pastPage, Math.max(1, Math.ceil(past.length / fit.size))) * fit.size)}
                   rowKey="_id"
                   onRowClick={(r) => setParam('request', r._id)}

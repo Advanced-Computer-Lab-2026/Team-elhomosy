@@ -3,7 +3,7 @@ import api, { errorMessage } from '../../../api/client';
 import { toneForStatus } from '../../../config/statusTones';
 import { ROLE_LABELS } from '../labels';
 
-const longDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const longDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : '');
 const STAFF = ['coordinator', 'advisor'];
 const BAD = ['Failed', 'Rejected'];
 
@@ -21,7 +21,7 @@ function noteOf(e) {
 }
 
 /**
- * Req 95: the status and decision history of one extra-hours request, as a vertical timeline, one step per line:
+ * Req 95: the status and decision history of one extra hours request, as a vertical timeline, one step per line:
  * a dot, the status, the date (muted, on the right), and the step's staff note as a muted indented line under it.
  * Only the last (current) step keeps its status colour; earlier steps are grey, except Failed / Rejected in red.
  * Same data as ExtraHoursHistoryDrawer: GET /profile/extra-hours-requests/:id/history (oldest first).

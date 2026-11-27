@@ -45,7 +45,7 @@ export default function AccountStatusSwitch({ userId, name, isActive, onChange, 
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onConfirm={() => save(false)}
-        title={name ? `Deactivate ${name}'s account?` : 'Deactivate this account?'}
+        title={name ? `Deactivate ${name}'s Account?` : 'Deactivate this account?'}
         confirmLabel="Deactivate"
         loading={saving}
       >

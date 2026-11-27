@@ -390,7 +390,7 @@ export default function TermsPage() {
 
       <ConfirmDialog
         open={confirmCurrent && Boolean(selectedTerm)}
-        title={`Make ${selectedTerm?.name ?? 'this term'} the current term?`}
+        title={`Make ${selectedTerm?.name ?? 'This Term'} the Current Term?`}
         tone="primary"
         confirmLabel="Set as current"
         loading={settingCurrent}

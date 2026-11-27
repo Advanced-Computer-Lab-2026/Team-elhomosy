@@ -172,6 +172,7 @@
 
 /* Pagination */
 .ot-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 400 13px var(--font-sans); color: var(--muted); }
+.ot-pager > span { white-space: nowrap; }
 .ot-pager__pages { display: flex; gap: 6px; align-items: center; }
 .ot-pager__page { height: 32px; min-width: 32px; border: none; border-radius: var(--radius-button); background: transparent; font: 600 13px var(--font-sans); color: var(--text); cursor: pointer; }
 .ot-pager__page[aria-current="page"] { background: var(--primary); color: var(--on-primary); font-weight: 700; }
@@ -209,8 +210,13 @@
 .ot-sidebar--collapsed { width: 72px; }
 .ot-sidebar__top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .ot-sidebar--collapsed .ot-sidebar__top { flex-direction: column; }
-.ot-sidebar__logo { width: 34px; height: 34px; border-radius: var(--radius-control); background: var(--accent); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ot-sidebar__logo { width: 34px; height: 34px; border-radius: var(--radius-control); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
+.ot-sidebar__logo img { display: block; width: 100%; height: 100%; }
 .ot-sidebar__brand { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 700 15px var(--font-sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ot-wordmark { font: 800 22px/1.1 var(--font-sans); letter-spacing: -.03em; color: #113535; }
+.ot-wordmark > span { color: var(--primary); }
+.ot-wordmark--on-dark { color: #ffffff; }
+.ot-wordmark--on-dark > span { color: #f3e9a1; }
 .ot-sidebar__brand small { font: 400 12px var(--font-sans); color: var(--nav-section); }
 .ot-sidebar__toggle { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--nav-border); background: var(--surface); color: var(--nav-text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .ot-sidebar__toggle:hover { background: var(--nav-hover); color: var(--text); }
@@ -228,7 +234,7 @@
 .ot-navgroup .ot-nav__badge + .ot-navgroup__chev { margin-left: 6px; }
 .ot-navgroup.is-open .ot-navgroup__chev { transform: rotate(180deg); }
 .ot-navgroup__items { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px 20px; padding-left: 8px; border-left: 2px solid var(--nav-border); }
-.ot-navgroup__items .ot-nav__item { min-height: 34px; font-size: 13.5px; }
+.ot-navgroup__items .ot-nav__item { min-height: 34px; font-size: 13px; }
 /* One line per item: a long label ("Graduation plans") is cut with … instead of wrapping when a count bubble or the
    bold active state makes it wider */
 .ot-nav__item > span:not(.ot-nav__badge) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -254,7 +260,7 @@
 /* Every pop-up: a round icon, the title, one muted line under it; the content; a hairline, then the buttons */
 .ot-modal__head { display: flex; align-items: flex-start; gap: 14px; }
 .ot-modal__head .ot-cardhead__icon { flex: none; }
-.ot-modal__title { margin: 0; font: 700 19px/1.3 var(--font-sans); letter-spacing: -.005em; text-wrap: balance; }
+.ot-modal__title { margin: 0; font: 700 18px/1.3 var(--font-sans); letter-spacing: -.005em; text-wrap: balance; }
 .ot-modal__desc { margin-top: 3px; font: 400 13px/1.4 var(--font-sans); color: var(--muted); }
 .ot-modal__foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--border); }
 /* Dialog and drawer footers: squarer buttons, and Close / Cancel is an outlined button (the main action is the green one) */
@@ -297,7 +303,7 @@
 .ot-sched__block { height: 100%; border-radius: 9px; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between; border: none; width: 100%; text-align: left; font-family: var(--font-sans); cursor: default; }
 .ot-sched__block[data-clickable="true"] { cursor: pointer; }
 .ot-sched__code { font: 700 12px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.ot-sched__type { font: 800 10px var(--font-sans); letter-spacing: .05em; border-radius: 5px; padding: 1px 5px; background: rgba(255,255,255,.55); }
+.ot-sched__type { font: 800 11px var(--font-sans); letter-spacing: .05em; border-radius: 5px; padding: 1px 5px; background: rgba(255,255,255,.55); }
 .ot-sched__room { display: flex; align-items: center; gap: 4px; font: 500 11px var(--font-sans); }
 .ot-sched__off { grid-column: span 5; border-left: 1px solid var(--border); border-top: 1px solid var(--border); height: 66px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 13px var(--font-sans); color: var(--muted); background: repeating-linear-gradient(135deg, var(--surface), var(--surface) 8px, var(--surface-alt) 8px, var(--surface-alt) 16px); }
 .ot-legend { display: flex; gap: 14px; flex-wrap: wrap; }
@@ -309,7 +315,7 @@
 .ot-timeline__track { position: absolute; left: 0; right: 0; top: 14px; height: 8px; border-radius: 4px; background: var(--surface-alt); border: 1px solid var(--border); }
 .ot-timeline__range { position: absolute; top: 14px; height: 10px; border-radius: 4px; background: var(--primary); opacity: .35; }
 .ot-timeline__today { position: absolute; top: 14px; height: 10px; width: 3px; background: var(--primary); }
-.ot-timeline__todaylbl { position: absolute; top: -6px; transform: translateX(-50%); font: 800 10px var(--font-sans); letter-spacing: .05em; color: var(--primary); }
+.ot-timeline__todaylbl { position: absolute; top: -6px; transform: translateX(-50%); font: 800 11px var(--font-sans); letter-spacing: .05em; color: var(--primary); }
 .ot-timeline__mark { position: absolute; top: 8px; transform: translateX(-50%); width: 110px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .ot-timeline__dot { width: 20px; height: 20px; border-radius: 50%; background: var(--surface); border: 4px solid var(--primary); }
 .ot-timeline__label { font: 700 12px/1.2 var(--font-sans); text-align: center; }

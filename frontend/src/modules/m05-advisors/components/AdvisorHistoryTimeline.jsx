@@ -7,7 +7,7 @@ import '../assign-advisor.css';
  * history = [{ _id, createdAt, action: assigned | reassigned | unassigned, advisor, previousAdvisor, reason, performedBy }]
  */
 const ACTION_WORD = { assigned: 'Assigned to', reassigned: 'Reassigned to', unassigned: 'Unassigned from' };
-const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : '');
 
 export default function AdvisorHistoryTimeline({ history = [], label = 'Advisor history', empty = null }) {
   const { user } = useAuth();

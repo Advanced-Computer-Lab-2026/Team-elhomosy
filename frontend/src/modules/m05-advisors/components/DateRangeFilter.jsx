@@ -19,7 +19,7 @@ const fromKey = (k) => {
 };
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const short = (k) => fromKey(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const long = (k) => fromKey(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const long = (k) => fromKey(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 
 function presets(today) {
   const t = toKey(today);
@@ -75,7 +75,7 @@ export default function DateRangeFilter({ label = 'Submitted', value, onChange }
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const offset = (first.getDay() + 1) % 7; // Saturday-first week
   const days = Array.from({ length: 42 }, (_, i) => addDays(first, i - offset));
-  const monthTitle = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const monthTitle = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' , timeZone: 'Africa/Cairo' });
   const shiftMonth = (n) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
 
   return (

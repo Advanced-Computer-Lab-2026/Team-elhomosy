@@ -7,7 +7,7 @@ export const ROLE_LABELS = { student: 'Student', advisor: 'Advisor', coordinator
 /** "4 Nov 2026, 14:05" ("—" when empty). */
 export function formatDateTime(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' });
 }
 
 /** The URL keeps plain dates (YYYY-MM-DD); the API gets the start / end of those LOCAL days, so "to" is inclusive. */
@@ -35,4 +35,4 @@ export const FINANCIAL_STATUS_LABELS = {
 };
 
 /** "EGP 4,000" */
-export const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
+export { formatMoney as money } from '../../utils/format';

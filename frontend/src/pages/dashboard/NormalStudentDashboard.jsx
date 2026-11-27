@@ -33,12 +33,12 @@ const toMinutes = (hhmm) => {
   const [h, m] = String(hhmm).split(':').map(Number);
   return h * 60 + m;
 };
-export const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+export const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', year: 'numeric' });
 const tileOf = (d) => {
   const date = new Date(d);
   return {
-    top: date.toLocaleDateString('en-GB', { timeZone: 'UTC', month: 'short' }).toUpperCase(),
-    bottom: date.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric' }),
+    top: date.toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', month: 'short' }).toUpperCase(),
+    bottom: date.toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric' }),
   };
 };
 export const initials = (name = '') =>
@@ -71,7 +71,7 @@ function teachingWeeks(now, term) {
 
 /** "Sunday 15 Nov 2026 · Week 6 of 14" (the week only during the teaching period). Kept for other pages. */
 export function dateLine(now, term) {
-  const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+  const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
   const t = teachingWeeks(now, term);
   return t ? `${date} · Week ${t.week} of ${t.weeks}` : date;
 }

@@ -24,7 +24,7 @@ export default function AcademicHistoryPage() {
 
   return (
     <>
-      <PageHeader title="Academic history" />
+      <PageHeader title="Academic History" />
       <div className="m10-x-sheet m10-x-page">
         {record ? (
           <RecordStrip student={record.history.student} standing={user?.student?.academicStanding} sections={record.sections} current={record.current} />

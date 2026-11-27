@@ -11,6 +11,7 @@ import {
 } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import { useAuth } from "../../../context/AuthContext";
+import { toneForStatus } from "../../../config/statusTones";
 import { decideExitExam, fetchExitExam, requestExitExam } from "../api";
 
 /**
@@ -33,7 +34,7 @@ const REASONS = [
 ];
 const reasonLabel = (v) => REASONS.find((r) => r.value === v)?.label ?? "";
 
-const TONE = { Approved: "success", Rejected: "danger", Pending: "warning" };
+const TONE = { Approved: toneForStatus("Approved"), Rejected: toneForStatus("Rejected"), Pending: toneForStatus("Pending") };
 const ICON = { Approved: "checkCircle", Rejected: "x", Pending: "clock" };
 
 const textareaStyle = {
@@ -41,8 +42,8 @@ const textareaStyle = {
   minHeight: 90,
   padding: "8px 10px",
   borderRadius: 8,
-  border: "1px solid var(--border, #d6dad9)",
-  background: "var(--surface, #fff)",
+  border: "1px solid var(--border)",
+  background: "var(--surface)",
   font: "inherit",
   boxSizing: "border-box",
 };
@@ -136,7 +137,7 @@ export default function ExitExamCard({ studentId, onChanged, openRequest = 0, mo
 
   // the advisor can ask when exactly one failed course remains and no request exists for it yet
   const canAsk = isAdvisor && candidate && !requests.some((r) => r.courseCode === candidate.courseCode);
-  const when = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+  const when = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" , timeZone: 'Africa/Cairo' }) : "");
 
   const body = (
     <>

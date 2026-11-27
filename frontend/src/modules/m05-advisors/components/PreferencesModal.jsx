@@ -19,7 +19,7 @@ export default function PreferencesModal({ open, onClose, name, preferences }) {
     <Popup
       open={open}
       onClose={onClose}
-      title={`${name ?? 'The student'}'s preferences`}
+      title={`${name ?? 'The student'}'s Preferences`}
       // the latest version's last update (date and time, the viewer's time zone); submittedAt if there is no updatedAt
       subtitle={has && (preferences.updatedAt || preferences.submittedAt) ? `Last updated ${formatDateTime(preferences.updatedAt || preferences.submittedAt)} · most important first` : name}
     >

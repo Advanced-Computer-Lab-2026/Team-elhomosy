@@ -4,6 +4,7 @@ import { EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES } from '../models/ExtraHoursRequ
 import { SETTLEMENT_OPTIONS } from '../models/FinancialRecord.js';
 import { ACADEMIC_STANDING, PROBATION_GPA, ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import { ApiError } from '../utils/ApiError.js';
+import { syncAdvisingWorkflow } from '../services/advisingWorkflow.js'; // derives the advising workflow status (req 6)
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, toArray } from '../utils/query.js';
 import { getCreditAllowance } from '../utils/advising.js';
@@ -372,6 +373,7 @@ export const createExtraHoursRequest = asyncHandler(async (req, res) => {
     )
   );
 
+  await syncAdvisingWorkflow(student._id);
   res.status(201).json({ request: present(await populateAll(ExtraHoursRequest.findById(created._id)).lean()) });
 });
 
@@ -386,6 +388,7 @@ export const withdrawExtraHoursRequest = asyncHandler(async (req, res) => {
   }
   const updated = await ExtraHoursRequest.findOneAndUpdate({ _id: request._id, status: 'pending' }, { $set: { status: 'withdrawn', withdrawnAt: new Date() } }, { new: true });
   if (!updated) throw new ApiError(409, 'This request was decided meanwhile, so it can no longer be withdrawn');
+  await syncAdvisingWorkflow(updated.student);
   res.json({ request: present(await populateAll(ExtraHoursRequest.findById(updated._id)).lean()) });
 });
 
@@ -523,6 +526,7 @@ export const decideExtraHoursRequest = asyncHandler(async (req, res) => {
   const updated = await ExtraHoursRequest.findOneAndUpdate({ _id: request._id, status: 'pending' }, { $set: set }, { new: true });
   if (!updated) throw new ApiError(409, 'This request was withdrawn or decided meanwhile. Refresh the page');
 
+  await syncAdvisingWorkflow(updated.student);
   const approved = decision === 'approve';
   const message = `${request.reference ?? 'An extra-hours request'} for ${request.student.fullName} was ${approved ? 'approved' : 'rejected'}${note ? `: ${note}` : '.'}`;
   await Promise.allSettled([

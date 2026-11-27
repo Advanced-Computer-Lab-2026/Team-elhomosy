@@ -1,5 +1,6 @@
 import { User, SlotChangeRequest } from '../models/index.js';
 import { PENDING_REQUEST_TYPES } from '../constants/enums.js';
+import { syncAdvisingWorkflow } from './advisingWorkflow.js';
 
 /**
  * MODULE 7 (SHARED with Module 5): keeps a student's workflow in step with their slot-change requests.
@@ -14,7 +15,7 @@ import { PENDING_REQUEST_TYPES } from '../constants/enums.js';
  */
 const PENDING_STATUS = 'Change Request Pending';
 const REVIEW_STATUS = 'Ready for Student Review';
-const BLOCKING_PENDING = 'Advisor must review the slot-change request';
+const BLOCKING_PENDING = 'Advisor must review the slot change request';
 const BLOCKING_REVIEW = 'Student is reviewing the schedule';
 
 export async function syncSlotChangeWorkflow(studentId, now = new Date()) {
@@ -44,5 +45,6 @@ export async function syncSlotChangeWorkflow(studentId, now = new Date()) {
   set['student.workflow.pendingRequestTypes'] = [...types];
 
   await User.updateOne({ _id: studentId }, { $set: set });
+  await syncAdvisingWorkflow(studentId, now); // extra hours and payment steps (req 6)
   return { pending, status: set['student.workflow.status'] ?? workflow.status ?? null };
 }

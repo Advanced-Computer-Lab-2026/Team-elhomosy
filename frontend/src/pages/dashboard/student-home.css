@@ -37,9 +37,9 @@
 
 /* the next classes use a small calendar tile in place of the count */
 .sh-daytile { display: grid; place-items: center; align-content: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); line-height: 1.05; }
-.sh-daytile small { font: 600 9.5px var(--font-sans); letter-spacing: .04em; color: var(--muted); }
+.sh-daytile small { font: 600 11px var(--font-sans); letter-spacing: .04em; color: var(--muted); }
 .sh-daytile b { font: 800 15px var(--font-sans); color: var(--text); }
 
-.sh-empty { margin: 0; padding: 14px 0; border-top: 1px solid var(--border); font: 400 13.5px var(--font-sans); color: var(--muted); }
+.sh-empty { margin: 0; padding: 14px 0; border-top: 1px solid var(--border); font: 400 13px var(--font-sans); color: var(--muted); }
 .sh-link { margin-left: auto; font: 600 13px var(--font-sans); color: var(--primary); text-decoration: none; }
 .sh-link:hover { text-decoration: underline; text-underline-offset: 3px; }

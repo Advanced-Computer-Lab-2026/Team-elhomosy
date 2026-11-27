@@ -82,7 +82,7 @@ export default function StudentAcademicHistoryPage() {
       </div>
       <div className="m10-s-stat">
         <span>Credit-hour allowance</span>
-        <strong>{eligibility.creditAllowance != null ? `${eligibility.creditAllowance} hrs` : "—"}</strong>
+        <strong>{eligibility.creditAllowance != null ? `${eligibility.creditAllowance} credit hours` : "—"}</strong>
       </div>
     </div>
   );
@@ -91,7 +91,7 @@ export default function StudentAcademicHistoryPage() {
     <div className="m10-s-sheet">
       <div className="ot-backhead">
         <BackLink to={parentOf(underStudents, id)} label={student?.fullName ?? "Student"} />
-        <PageHeader title="Academic history" actions={stats || undefined} />
+        <PageHeader title="Academic History" actions={stats || undefined} />
       </div>
       {eligibilityError && <Alert tone="danger">{eligibilityError}</Alert>}
 

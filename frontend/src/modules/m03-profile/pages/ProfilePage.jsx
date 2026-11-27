@@ -61,7 +61,7 @@ export default function ProfilePage() {
 
   return (
     <>
-      <PageHeader title="My profile" />
+      <PageHeader title="My Profile" />
       {/* loading / could not load: the same full-height sheet, its content centred (never a shorter page) */}
       {!profile && (
         <div className="m03-x m03-pf-wait">

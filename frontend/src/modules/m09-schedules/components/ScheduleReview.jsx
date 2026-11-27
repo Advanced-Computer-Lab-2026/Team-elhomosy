@@ -117,7 +117,7 @@ function fixRows(issues) {
 
 /** Where a row opens, for screen readers (nothing is written on the row itself: the arrow is enough). */
 const CTA = { draft: 'Open Choose courses', assign: 'Open Assign groups' };
-const DEST_LABEL = { ...CTA, slotChanges: 'Open the slot-change request', extraHours: 'Open the extra-hours request', profile: 'Open the student profile', removals: 'Open the removal request' };
+const DEST_LABEL = { ...CTA, slotChanges: 'Open the slot change request', extraHours: 'Open the extra hours request', profile: 'Open the student profile', removals: 'Open the removal request' };
 
 /** One short line saying what to do about a problem that is fixed in the draft. */
 function actionFor(r) {
@@ -158,9 +158,9 @@ function unpublishedRows(issues = []) {
 }
 
 /**
- * The processing blockers (slot-change request, extra hours) as rows, each in the group of the VIEWER:
- *   pending slot-change request   the Advisor AND the Coordinator can decide it (req 48) -> "You can fix" for both
- *   pending extra-hours request   the Coordinator approves it -> "You can fix" for the coordinator, "Waiting on others" for an advisor
+ * The processing blockers (slot change request, extra hours) as rows, each in the group of the VIEWER:
+ *   pending slot change request   the Advisor AND the Coordinator can decide it (req 48) -> "You can fix" for both
+ *   pending extra hours request   the Coordinator approves it -> "You can fix" for the coordinator, "Waiting on others" for an advisor
  *   extra hours approved, unpaid  the student -> "Waiting on others" for everyone
  * They block PROCESS only, so a draft (the "marked ready" list) shows none. Removal requests are not blockers and are never listed.
  * Nothing else is a wait: not the workflow's blocking step ("Student is reviewing the schedule", "Advisor must ...").
@@ -181,12 +181,12 @@ function blockerRows(blockers = [], { isCoordinator, forProcess }) {
       fix: slot ? 'slotChanges' : 'extraHours',
       kind: mine
         ? slot
-          ? 'Slot-change request · your decision'
-          : 'Extra-hours request · your decision'
+          ? 'Slot change request · your decision'
+          : 'Extra hours request · your decision'
         : slot
-        ? 'Waiting · slot-change request'
+        ? 'Waiting · slot change request'
         : pendingApproval
-        ? 'Waiting · extra-hours approval'
+        ? 'Waiting · extra hours approval'
         : 'Waiting · payment',
     };
     (mine ? fix : wait).push(row);
@@ -262,7 +262,7 @@ export function ReviewList({ schedule, links, isCoordinator = false }) {
   const blockers = blockerRows(v.blockers, { isCoordinator, forProcess: schedule.status !== 'draft' });
   const fixes = [...fixRows(v.issues), ...blockers.fix];
   const waits = [...unpublishedRows(v.issues), ...blockers.wait];
-  // "Approved extra hours are not counted yet..." only matters next to an hours problem or an extra-hours request
+  // "Approved extra hours are not counted yet..." only matters next to an hours problem or an extra hours request
   const note = v.notes?.[0];
   const isHours = (r) => r.type === 'credit_hours' || r.type === 'extra_hours';
   const noteInFixes = fixes.some(isHours);

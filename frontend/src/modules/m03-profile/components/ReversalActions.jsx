@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import { Button, ConfirmDialog, TextField, Alert, useToast } from '../../../components/ui';
+import { formatMoney as money } from '../../../utils/format';
 
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
 
 /**
  * Req 102: the Coordinator / Administrator refunds a paid charge (to the student's wallet) or cancels an unpaid
@@ -23,7 +23,7 @@ export default function ReversalActions({ record, onReversed }) {
       ? {
           label: 'Refund',
           url: 'refund',
-          title: `Refund ${money(record.amount)} to the student's wallet?`,
+          title: `Refund ${money(record.amount)} to the Student's Wallet?`,
           body: 'The extra hours are revoked. A payment can only be refunded once.',
           done: 'Refunded to the student wallet',
         }
@@ -31,7 +31,7 @@ export default function ReversalActions({ record, onReversed }) {
         ? {
             label: 'Cancel charge',
             url: 'cancel',
-            title: `Cancel deferred charge ${record.reference}?`,
+            title: `Cancel Deferred Charge ${record.reference}?`,
             body: `${money(record.amount)} comes off the next installment (no wallet credit). The extra hours are revoked.`,
             done: 'Deferred charge cancelled',
           }

@@ -56,11 +56,11 @@ export const reasonTypeLabel = (t) => REASON_TYPE_LABELS[t] ?? t;
 /** "2026-10-28T..." -> "28 Oct 2026" ("—" when empty). */
 export function formatDate(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 }
 
 /** Same as formatDate plus the time: "28 Oct 2026, 10:15". */
 export function formatDateTime(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' });
 }

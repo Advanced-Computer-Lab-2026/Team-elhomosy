@@ -56,7 +56,7 @@ export const fetchAvailableSwapRequests = () => api.get('/templates/swap-request
 // Req 37: accept one; both students exchange groups -> { studyGroup, previousGroup }
 export const completeSwapRequest = (id) => api.post(`/templates/swap-requests/${id}/complete`).then((r) => r.data);
 
-// ---------------------------------------------------------------- extra-hours requests (reqs 83-87, 96)
+// ---------------------------------------------------------------- extra hours requests (reqs 83-87, 96)
 // Advisor: my advising students -> { items: [{ _id, fullName, studentId, semester, major }] }
 export const fetchExtraHoursStudents = () => api.get('/templates/extra-hours/students').then((r) => r.data.items);
 // Req 83: limits + courses for one student -> { student, term, limits, courses, prices, hasPending }

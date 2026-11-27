@@ -8,9 +8,9 @@ import { KIND, KIND_TITLE, emptyPreferences, itemText, rankedKinds } from '../pr
 import InlinePicker from '../components/InlinePicker';
 import '../preferences.css';
 
-const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 const formatDateTime = (d) =>
-  new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' });
 
 // Time ranges are picked as GUC slots (GUC_SLOTS): From slot -> To slot, saved as the From slot's start time and the
 // To slot's end time (the same data as before). The menus show each slot's time as a muted hint.
@@ -233,7 +233,7 @@ export default function PreferencesPage() {
   return (
     <>
       {/* just the title: the deadline is on the card (next to "My ranked list"), like Swap groups' tabs row */}
-      <PageHeader title="Scheduling preferences" />
+      <PageHeader title="Scheduling Preferences" />
 
       {/* loading / could not load: the same full-height sheet, its content centred (never a shorter page) */}
       {!data && (

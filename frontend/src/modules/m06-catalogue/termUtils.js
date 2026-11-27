@@ -1,7 +1,7 @@
 // Helpers for the Academic Terms page. Dates are formatted in UTC so a date
 // saved as "2026-09-19" is never shown as the 18th or 20th.
 
-const fmt = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+const fmt = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', ...options });
 // three-letter months everywhere ("Sep", never the browser's "Sept")
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const mon = (date) => MONTHS[new Date(date).getUTCMonth()];

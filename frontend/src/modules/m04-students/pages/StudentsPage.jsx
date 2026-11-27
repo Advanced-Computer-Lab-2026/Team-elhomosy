@@ -153,9 +153,9 @@ export default function StudentsPage() {
   // Waiting-on shortcuts as underline tabs (the shared Tabs), each with its count
   const tabs = [
     { id: 'all', label: 'All', count: counts.all },
-    { id: WAIT.YOU, label: isCoordinator ? 'Waiting on you' : 'On coordinator', count: counts[WAIT.YOU] },
-    { id: WAIT.ADVISOR, label: 'On advisor', count: counts[WAIT.ADVISOR] },
-    { id: WAIT.STUDENT, label: 'On student', count: counts[WAIT.STUDENT] },
+    { id: WAIT.YOU, label: isCoordinator ? 'Waiting on You' : 'On Coordinator', count: counts[WAIT.YOU] },
+    { id: WAIT.ADVISOR, label: 'On Advisor', count: counts[WAIT.ADVISOR] },
+    { id: WAIT.STUDENT, label: 'On Student', count: counts[WAIT.STUDENT] },
     { id: WAIT.DONE, label: 'Done', count: counts[WAIT.DONE] },
   ];
 

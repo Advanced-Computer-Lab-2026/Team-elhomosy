@@ -4,7 +4,7 @@
  *
  * WHO IT WAITS ON comes ONLY from the blocking step's wording (the text every module writes):
  *   "Coordinator must …"                         -> you (the coordinator)
- *   "Advisor must …"                             -> the advisor (incl. "Advisor must review the slot-change request")
+ *   "Advisor must …"                             -> the advisor (incl. "Advisor must review the slot change request")
  *   "Student is …" / "Waiting for a student …"   -> the student
  *   no blocking step                             -> done
  *
@@ -91,7 +91,7 @@ export function actionFor(student, isCoordinator) {
     return { kind: 'link', to: `/student-groups?student=${encodeURIComponent(student._id)}`, label: 'Assign group', primary: true };
   }
   if (/^coordinator must assign an advisor/i.test(step)) return { kind: 'assign-advisor', label: 'Assign advisor', primary: true };
-  if (/slot-change request/i.test(step)) {
+  if (/slot[- ]change request/i.test(step)) {
     return { kind: 'link', to: `/slot-change-requests?search=${encodeURIComponent(student.studentId)}`, label: 'View slot change' };
   }
   if (who === WAIT.ADVISOR && student.studentType === 'advising') {

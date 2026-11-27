@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Icon } from '../../../components/ui';
+import { formatMoney as money } from '../../../utils/format';
 
 const EXTRA_HOURS_PATH = '/my-extra-hours'; // where the student actually pays (reqs 90-93)
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
 
 /**
- * One line at the bottom of the wallet card: extra-hours requests still Awaiting Payment Choice, and whether the
+ * One line at the bottom of the wallet card: extra hours requests still Awaiting Payment Choice, and whether the
  * balance covers them. Shown only when something is waiting; no payment logic here (that is on the Extra hours page).
  * Card (PayPal) attempts are not mentioned: they never touch the wallet.
  */
@@ -17,7 +17,7 @@ export default function WaitingPaymentNotice({ requests, balance }) {
   const what =
     requests.length === 1
       ? `Request ${requests[0].reference ?? ''} is waiting for payment`
-      : `${requests.length} extra-hours requests are waiting for payment`;
+      : `${requests.length} extra hours requests are waiting for payment`;
   const detail = covers
     ? requests.length === 1
       ? 'Your balance covers it.'

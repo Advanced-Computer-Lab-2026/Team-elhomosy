@@ -5,6 +5,7 @@ import { toneForStatus } from '../../../config/statusTones';
 import { documentTitle, documentRows, downloadPaymentDocumentPdf } from '../pdf/paymentDocumentPdf';
 import '../house.css';
 import '../my-extra-hours.css';
+import { formatMoney as money } from '../../../utils/format';
 
 /**
  * Req 94: view a payment receipt or a deferred-payment confirmation, and download it as a PDF.
@@ -16,9 +17,9 @@ import '../my-extra-hours.css';
  */
 
 const KIND_LABELS = { repeated: 'Repeated', new: 'New course' };
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
+
 // Shown in the header or the line under it, so they are not repeated in the rows
-const IN_HEADER = new Set(['Extra-hours request', 'Payment reference', 'Deferred-charge reference', 'Amount paid', 'Amount due']);
+const IN_HEADER = new Set(['Extra hours request', 'Payment reference', 'Deferred-charge reference', 'Amount paid', 'Amount due']);
 
 const statusOf = (d) => (d.type === 'receipt' ? (d.refundedAt ? 'Refunded' : 'Paid') : 'Outstanding');
 

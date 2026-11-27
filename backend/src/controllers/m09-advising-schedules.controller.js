@@ -7,6 +7,7 @@ import { MAJORS, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js'
 import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, WORKFLOW, draftBlockingStep, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
 import { SCHEDULE_ACTIONS } from '../models/ScheduleActivity.js';
 import { logActivity } from '../utils/activity.js';
+import { syncAdvisingWorkflow } from '../services/advisingWorkflow.js'; // derives the advising workflow status (req 6)
 import { isDeadlinePassed, advisingState } from '../services/termDeadlines.js';
 import { notifyScheduleReady, notifyScheduleProcessed, notifyScheduleReopened } from '../services/notificationEvents.js'; // Module 2, req 117
 
@@ -285,7 +286,10 @@ export const markReady = asyncHandler(async (req, res) => {
     if (issues.length) throw issuesError(issues, 'marking it ready');
     await moveStatus(schedule, SCHEDULE_STATUS.DRAFT, { $set: { status: SCHEDULE_STATUS.READY } }, session);
     await setWorkflow(schedule.student._id, WORKFLOW.READY, session);
-  }, (fresh) => notifyScheduleReady(fresh.student._id, req.user)); // Module 2, req 117
+  }, async (fresh) => {
+    await syncAdvisingWorkflow(fresh.student._id); // a pending request or payment already changes the status (req 6)
+    await notifyScheduleReady(fresh.student._id, req.user); // Module 2, req 117
+  });
 });
 
 // ---------------------------------------------------------------- POST /api/schedules/advising-schedules/:id/process   (req 81)

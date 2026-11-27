@@ -60,7 +60,7 @@ const NO_SCHEDULE = {
 
 
 const TYPE_NAME = { lecture: 'lecture', tutorial: 'tutorial', lab: 'lab' };
-const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 
 export default function MySchedulePage() {
   const toast = useToast();
@@ -188,7 +188,7 @@ export default function MySchedulePage() {
   if (loading) {
     return (
       <div className="m09-myweek">
-        <PageHeader title="Weekly schedule" />
+        <PageHeader title="Weekly Schedule" />
         <Card className="m09-fillcard">
           <Spinner />
         </Card>
@@ -198,7 +198,7 @@ export default function MySchedulePage() {
   if (error) {
     return (
       <div className="m09-myweek">
-        <PageHeader title="Weekly schedule" />
+        <PageHeader title="Weekly Schedule" />
         <Card className="m09-fillcard">
           <Alert tone="danger" title="Could not load your schedule">
             {error}
@@ -213,7 +213,7 @@ export default function MySchedulePage() {
     const empty = updating ? NO_SCHEDULE.updating : (NO_SCHEDULE[user?.student?.studentType] ?? NO_SCHEDULE.normal);
     return (
       <div className="m09-myweek">
-        <PageHeader title="Weekly schedule" />
+        <PageHeader title="Weekly Schedule" />
         {/* no schedule / advisor updating: the card fills the page down to the bottom, the message centred in it */}
         <Card className="m09-fillcard">
           <EmptyState
@@ -339,7 +339,7 @@ export default function MySchedulePage() {
   return (
     <div className="ot-page m09-myweek">
       <PageHeader
-        title="Weekly schedule"
+        title="Weekly Schedule"
         actions={
           (isAdvising || processed) && (
             <>

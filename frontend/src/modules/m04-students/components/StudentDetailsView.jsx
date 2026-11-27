@@ -230,7 +230,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
             open={advisorHistoryOpen}
             onClose={() => setAdvisorHistoryOpen(false)}
             icon="users"
-            title="Advisor history"
+            title="Advisor History"
             description={`Who has advised ${student.fullName.split(' ')[0]}, newest first`}
             width={480}
           >
@@ -242,7 +242,7 @@ export default function StudentDetailsView({ id, load: loadStudent, list }) {
           open={seesHistory && scheduleHistory}
           onClose={() => setScheduleHistory(false)}
           icon="clock"
-          title="Processing history"
+          title="Processing History"
           description={`Every time ${student.fullName.split(' ')[0]}'s schedule was processed or reopened, by whom and why`}
           width={620}
         >

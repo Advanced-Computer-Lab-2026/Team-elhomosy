@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Card, CardHeader, Badge, EmptyState, Alert, Spinner } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
+import { toneForStatus } from '../../../config/statusTones';
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { toWeekSessions } from '../../m09-schedules/schedule';
 import { fetchStudentSchedule } from '../api';
 
 const STATUS_LABELS = { draft: 'Draft', review: 'Ready for review', ready_for_review: 'Ready for review', processed: 'Processed' };
-const STATUS_TONES = { draft: 'warning', processed: 'success' };
+const STATUS_TONES = { draft: toneForStatus('Draft'), processed: toneForStatus('Processed') };
 
 /** What to say when the student has no schedule yet (wording depends on how this student gets one). */
 const EMPTY = {

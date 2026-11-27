@@ -54,7 +54,7 @@ export default function AddGroupsModal({ open, onClose, offering, onSaved, type 
       open={open}
       onClose={onClose}
       width={860}
-      title={`Add groups · ${offering?.course.code ?? ''}`}
+      title={`Add Groups · ${offering?.course.code ?? ''}`}
       description={offering ? `${offering.course.name}. Add as many lectures, tutorials and labs as you need, then save once.` : undefined}
       footer={
         <>

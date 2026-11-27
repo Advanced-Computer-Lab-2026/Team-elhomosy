@@ -129,7 +129,7 @@ function GroupPicker({ label, placeholder, groups, short, value, onChange }) {
 }
 
 /**
- * MODULE 5, reqs 46-48: one slot-change request in the triage view.
+ * MODULE 5, reqs 46-48: one slot change request in the triage view.
  *  - 46: the shared request header (RequestHeader): the student with the status, "View profile", ID · major ·
  *        semester · sent date, and their note (nothing shows when they wrote none), then the course
  *  - 47: the current group (red, "Requested to leave") -> the new group (blue; GroupPicker: every other group of the
@@ -138,7 +138,7 @@ function GroupPicker({ label, placeholder, groups, short, value, onChange }) {
  *  - 48: approve (moves the seat) or reject, with an optional reply. `onDecided()` moves on to the next request.
  * Groups use their short names everywhere: T1, L2, Lab3.
  */
-/** One slot-change request with its alternatives (only a pending one has them), fetched together. */
+/** One slot change request with its alternatives (only a pending one has them), fetched together. */
 export function loadSlotDetail(id, pending = true) {
   return parallel({
     request: () => fetchSlotChangeRequest(id).then((res) => res.request),

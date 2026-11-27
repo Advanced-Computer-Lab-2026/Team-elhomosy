@@ -3,11 +3,12 @@ import api, { errorMessage } from '../../../api/client';
 import { Card, CardHeader, DataTable, StatusBadge, Pagination, EmptyState, Alert, Button } from '../../../components/ui';
 import { SETTLEMENT_OPTION_LABELS, PAYMENT_METHOD_LABELS, FINANCIAL_STATUS_LABELS } from '../labels';
 import PaymentDocumentModal from './PaymentDocumentModal';
+import { formatMoney as money } from '../../../utils/format';
 
 const PAGE_SIZE = 20;
 
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
-const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 
 /** Pay now shows its method; next installment shows which installment. */
 const settlementText = (r) =>
@@ -42,7 +43,7 @@ const columns = (openDocument) => [
   },
 ];
 
-/** Req 97: the advising student's extra-hours payment and deferred-charge history. Req 94: its receipts and confirmations. */
+/** Req 97: the advising student's extra hours payment and deferred-charge history. Req 94: its receipts and confirmations. */
 export default function PaymentHistoryCard() {
   const [data, setData] = useState({ items: [], total: 0 });
   const [page, setPage] = useState(1);

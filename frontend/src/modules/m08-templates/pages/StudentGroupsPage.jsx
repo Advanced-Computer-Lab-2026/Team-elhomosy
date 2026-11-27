@@ -308,7 +308,7 @@ export default function StudentGroupsPage() {
   const termAside = term?.name ? <span className="m08-sg-term">{term.name}</span> : null;
   const header = (
     <>
-      <PageHeader title="Study groups" actions={termAside} />
+      <PageHeader title="Study Groups" actions={termAside} />
       <FlowSteps steps={NORMAL_FLOW} current={1} label="Normal students' scheduling steps" />
     </>
   );
@@ -323,7 +323,7 @@ export default function StudentGroupsPage() {
       id: NEEDS,
       label: (
         <span className="m08-sg-tab">
-          Needs a group
+          Needs a Group
           <span className="m08-sg-pill is-warning">{needing.length}</span>
         </span>
       ),

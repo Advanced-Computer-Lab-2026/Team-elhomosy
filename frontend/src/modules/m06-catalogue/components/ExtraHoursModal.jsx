@@ -74,7 +74,7 @@ export default function ExtraHoursModal({ open, onClose, studentId, studentName,
       open={open}
       onClose={() => !busy && onClose()}
       icon="plus"
-      title={`Request extra hours for ${studentName}`}
+      title={`Request Extra Hours for ${studentName}`}
       description="The coordinator decides; the hours count once the student pays or defers them."
       width={560}
       footer={
@@ -97,7 +97,7 @@ export default function ExtraHoursModal({ open, onClose, studentId, studentName,
           </Alert>
         ) : (
           <>
-            <dl className="m06-eh__stats" aria-label="Extra-hours limits">
+            <dl className="m06-eh__stats" aria-label="Extra hours limits">
               <div>
                 <dt>Standard allowance</dt>
                 <dd>{`${limits.standardAllowance} h`}</dd>

@@ -164,7 +164,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
     <Drawer
       open={open}
       onClose={onClose}
-      title={isEdit ? `Edit ${course.code}` : 'New course'}
+      title={isEdit ? `Edit ${course.code}` : 'New Course'}
       description="Follow the MET and DMET curriculum sheet."
       req={isEdit ? '20' : '18'}
       footer={

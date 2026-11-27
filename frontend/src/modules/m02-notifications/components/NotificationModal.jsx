@@ -13,8 +13,8 @@ import '../notifications.css';
  * like the decision pages; then Close and, when the notification points to a page, "Go to <that page>".
  */
 const longDate = (d) =>
-  new Date(d).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const shortDate = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  new Date(d).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' });
+const shortDate = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' });
 
 // Sidebar page names by path, e.g. '/preferences' -> 'Preferences', for the "Go to …" button.
 const PAGE_NAMES = Object.fromEntries(
@@ -132,7 +132,7 @@ function targetOf(n) {
 
 export default function NotificationModal({ notification: n, icon = 'bell', onClose }) {
   if (!n) return null;
-  const sender = n.sender || 'GUC Scheduling';
+  const sender = n.sender || 'Slotify';
   const link = targetOf(n);
   const goTo = link ? pageName(link) : null;
   const category = CATEGORY[n.type];

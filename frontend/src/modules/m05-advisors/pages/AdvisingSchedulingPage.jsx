@@ -192,6 +192,11 @@ export default function AdvisingSchedulingPage() {
               onChange={(next) => setAdvisor(next.advisor?.[0] ?? '')}
             />
           )}
+          {where === 'side' && (
+            <button type="button" className="m05-ws-qbtn m05-ws-qbtn--circle" aria-label="Collapse student list" title="Collapse student list" onClick={() => choose('rail')}>
+              «
+            </button>
+          )}
         </div>
       </div>
       <div className={`m05-ws-queue__list${pageIds.size >= pageSize ? ' is-full' : ''}`} ref={where === 'side' ? setList : undefined}>
@@ -252,16 +257,16 @@ export default function AdvisingSchedulingPage() {
           </section>
         ))}
       </div>
-      {/* one line, like the Extra hours list: "Showing 1–7 of 11" left, ‹ Page 1 of 2 › right (its classes, ot-triage__pager) */}
+      {/* one line, like the Extra hours list: "Showing 1–7 of 11" left, ‹ 1 / 2 › right (its classes, ot-triage__pager) */}
       {rows.length > 0 && (
         <nav className="ot-triage__pager m05-ws-foot" aria-label="Student list pages">
-          <span aria-live="polite">{pages > 1 ? `Showing ${(shownPage - 1) * pageSize + 1}–${Math.min(shownPage * pageSize, rows.length)} of ${rows.length}` : `Showing ${rows.length} of ${rows.length}`}</span>
-          {pages > 1 && (
+          <span aria-live="polite">{`Showing ${(shownPage - 1) * pageSize + 1}–${Math.min(shownPage * pageSize, rows.length)} of ${rows.length}`}</span>
+          {(
             <span className="ot-triage__pager-btns">
               <button type="button" aria-label="Previous page" disabled={shownPage <= 1} onClick={() => setListPage(shownPage - 1)}>
                 <Icon name="chevLeft" size={16} />
               </button>
-              <span className="ot-triage__pager-page">{`Page ${shownPage} of ${pages}`}</span>
+              <span className="ot-triage__pager-page" aria-label={`Page ${shownPage} of ${pages}`}>{`${shownPage} / ${pages}`}</span>
               <button type="button" aria-label="Next page" disabled={shownPage >= pages} onClick={() => setListPage(shownPage + 1)}>
                 <Icon name="chevRight" size={16} />
               </button>
@@ -352,7 +357,7 @@ export default function AdvisingSchedulingPage() {
 
   return (
     <div className="m05-ws">
-      <PageHeader title="Advising scheduling" />
+      <PageHeader title="Advising Scheduling" />
       <div className={`m05-ws-card is-${layout}`}>
         {/* under 1024px: the queue is this bar, which opens the overlay */}
         <button type="button" className="m05-ws-bar" aria-haspopup="dialog" aria-expanded={overlay} onClick={() => setOverlay(true)}>
@@ -364,12 +369,6 @@ export default function AdvisingSchedulingPage() {
           rail
         ) : (
           <aside className="m05-ws-queue" aria-label="Work queue">
-            <div className="m05-ws-queue__head">
-              <span>Students</span>
-              <button type="button" className="m05-ws-qbtn" aria-label="Collapse student list" title="Collapse student list" onClick={() => choose('rail')}>
-                «
-              </button>
-            </div>
             {queueBody('side')}
           </aside>
         )}

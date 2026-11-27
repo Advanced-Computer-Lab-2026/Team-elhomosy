@@ -6,6 +6,7 @@ import { Age, Attention, Bar, Chip, Due, HomeGroup, HomeRow, IconTile, Legend, S
 import { NextClasses } from './NormalStudentDashboard';
 import { buildWeek } from '../../modules/m09-schedules/myWeek';
 import './schedule-stepper.css';
+import { formatMoney as money } from '../../utils/format';
 
 /**
  * Advising student Home, in the Coordinator Home's style (StudentHomeParts):
@@ -27,7 +28,7 @@ const STEPS = ['Preferences sent', 'Advisor built draft', 'You review', 'Changes
  * To go back to the previous design, set this to 'bar'. Nothing else changes.
  */
 const STEPS_DESIGN = 'stepper';
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
+
 const slotLabel = { lecture: 'lecture', tutorial: 'tutorial', lab: 'lab' };
 const link = (next) => next.actions.find((x) => x.primary)?.to ?? next.actions[0]?.to ?? '/my-schedule';
 
@@ -68,7 +69,7 @@ function nextStep(status, { prefsOpen, prefsSent, advisorName, blockingStep }) {
     case 'Change Request Pending':
       return {
         title: 'Waiting for your advisor to answer',
-        text: 'Your slot-change request is with your advisor. Your schedule is processed once it is answered.',
+        text: 'Your slot change request is with your advisor. Your schedule is processed once it is answered.',
         actions: [{ to: '/my-schedule', label: 'View request', primary: true }],
       };
     case 'Pending Approval':

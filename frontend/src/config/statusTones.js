@@ -24,7 +24,6 @@ export const STATUS_TONES = {
   "Change Request Pending": "warning",
   "Pending Approval": "warning",
   "Awaiting Payment Choice": "warning",
-  "Deferred to Next Installment": "warning",
   Pending: "warning",
   Outstanding: "warning", // Module 3: a deferred charge still owed
   Paid: "success", // Module 3
@@ -33,8 +32,11 @@ export const STATUS_TONES = {
   // purple: an open request
   "Swap Request Open": "purple",
   Reopened: "purple",
+  "Deferred to Next Installment": "purple", // the amount waits for the next installment (UI audit C4)
+  Deferred: "purple",
   // danger: error / expired
-  "Swap Expired": "danger",
+  "Swap Expired": "neutral", // expired = nothing more to do (UI audit C4)
+  Expired: "neutral",
   Deactivated: "danger",
   Failed: "danger",
   Rejected: "danger",

@@ -25,7 +25,7 @@ function apiQuery(queryString) {
 }
 
 /**
- * MODULE 5 (reqs 43-48): advising students' slot-change requests as a split triage view.
+ * MODULE 5 (reqs 43-48): advising students' slot change requests as a split triage view.
  *  - 43: an Advisor sees their CURRENT advising students' requests; the Coordinator sees all of them
  *  - 44: search by student ID, student name or course code
  *  - 45: filter by status, Advisor (Coordinator only), course and submission date range
@@ -97,8 +97,8 @@ export default function SlotChangeRequestsPage() {
 
   return (
     <TriageLayout
-      title="Slot changes"
-      search={<SearchBar value={search} onSearch={setSearch} placeholder="Name, ID, course code" label="Search slot-change requests by student ID, student name or course code" />}
+      title="Slot Changes"
+      search={<SearchBar value={search} onSearch={setSearch} placeholder="Name, ID, course code" label="Search slot change requests by student ID, student name or course code" />}
       filters={{
         defs: filterDefs,
         values: filters,
@@ -133,7 +133,7 @@ export default function SlotChangeRequestsPage() {
       empty={
         <EmptyState
           icon="swap"
-          title={hasFilters ? 'No requests match' : 'No slot-change requests yet'}
+          title={hasFilters ? 'No requests match' : 'No slot change requests yet'}
           description={hasFilters ? 'Try another search or clear a filter.' : 'Requests appear here when advising students ask to change a lecture, tutorial or lab group.'}
           action={
             hasFilters ? (

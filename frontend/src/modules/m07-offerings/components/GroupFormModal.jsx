@@ -174,7 +174,7 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
       width={760}
       open={open}
       onClose={confirmDelete ? () => {} : onClose}
-      title={editing ? `Edit ${TYPE_LABEL[group.type].toLowerCase()} ${group.groupNumber}` : 'Add group'}
+      title={editing ? `Edit ${TYPE_LABEL[group.type].toLowerCase()} ${group.groupNumber}` : 'Add Group'}
       description={offering ? `${offering.course.code} · ${offering.course.name}` : undefined}
       footer={
         <>
@@ -255,7 +255,7 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
       {editing && (
         <ConfirmDialog
           open={confirmDelete}
-          title={blocked ? `${TYPE_LABEL[group.type]} ${group.groupNumber} can't be deleted` : `Delete ${groupLabel}?`}
+          title={blocked ? `${TYPE_LABEL[group.type]} ${group.groupNumber} Can't Be Deleted` : `Delete ${groupLabel}?`}
           tone={blocked ? 'info' : 'danger'}
           confirmLabel={blocked ? 'OK' : `Delete ${groupLabel}`}
           loading={deleting}

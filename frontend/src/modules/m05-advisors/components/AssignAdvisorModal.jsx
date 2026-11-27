@@ -55,7 +55,7 @@ export default function AssignAdvisorModal({ student, open, onClose, onDone, his
       open={open}
       onClose={onClose}
       icon="users"
-      title={current ? 'Reassign advisor' : 'Assign advisor'}
+      title={current ? 'Reassign Advisor' : 'Assign Advisor'}
       description={student ? `${student.fullName} · ${student.studentId}` : undefined}
       footer={
         <>

@@ -16,7 +16,7 @@ const dateLabel = (value) =>
         day: "numeric",
         month: "short",
         year: "numeric",
-      })
+      , timeZone: 'Africa/Cairo' })
     : "—";
 
 const STATUS_FILTER = {
@@ -231,7 +231,7 @@ export default function SubmittedGraduationPlans() {
   return (
     <div className="ot-col">
       <PageHeader
-        title="Submitted graduation plans"
+        title="Submitted Graduation Plans"
         showBell={false}
         subtitle={
           isCoordinator

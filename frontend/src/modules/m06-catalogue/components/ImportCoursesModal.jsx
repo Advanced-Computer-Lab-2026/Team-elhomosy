@@ -101,7 +101,7 @@ export default function ImportCoursesModal({ open, onClose, onImported }) {
       open={open}
       onClose={() => !busy && onClose()}
       icon="upload"
-      title="Import courses from CSV"
+      title="Import Courses from CSV"
       description="New codes are created, existing codes are updated. No duplicates."
       req="128"
       width={720}

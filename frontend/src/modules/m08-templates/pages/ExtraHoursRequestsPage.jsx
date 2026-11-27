@@ -12,7 +12,7 @@ const FILTER_KEYS = ['decision', 'advisor', 'settlementOption', 'settlementStatu
 const isPending = (r) => r.status === 'pending';
 
 /**
- * Extra-hours requests (Module 8) as a split triage view.
+ * Extra hours requests (Module 8) as a split triage view.
  * Advisor: the requests I sent, "New request" (req 83) and Withdraw on pending ones (req 96).
  * Coordinator: every request (req 84), search by student ID (req 85), filters by decision, Advisor, settlement option
  * and settlement status (req 86); the open request on the right has Approve / Reject with a reply (req 87).
@@ -70,7 +70,7 @@ export default function ExtraHoursRequestsPage() {
   return (
     <>
       <TriageLayout
-        title="Extra hours"
+        title="Extra Hours"
         actions={
           !isCoordinator && (
             <Button size="sm" variant="primary" icon="plus" onClick={() => setCreating(true)}>
@@ -78,7 +78,7 @@ export default function ExtraHoursRequestsPage() {
             </Button>
           )
         }
-        search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search extra-hours requests by student name or ID" />}
+        search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search extra hours requests by student name or ID" />}
         filters={{ defs: filterDefs, values: filters, onChange: setFilters }}
         activeFilters={Object.keys(filters).length}
         items={items}
@@ -98,7 +98,7 @@ export default function ExtraHoursRequestsPage() {
         empty={
           <EmptyState
             icon="file"
-            title={hasFilters ? 'No requests match' : 'No extra-hours requests yet'}
+            title={hasFilters ? 'No requests match' : 'No extra hours requests yet'}
             description={hasFilters ? 'Try a different student name or ID, or clear a filter.' : isCoordinator ? 'Requests from advisors appear here.' : 'Use "New" to ask for extra hours.'}
             action={
               hasFilters ? (

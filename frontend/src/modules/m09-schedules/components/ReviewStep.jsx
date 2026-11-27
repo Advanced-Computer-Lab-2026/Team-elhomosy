@@ -141,13 +141,13 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
     profile: isCoordinator ? `/students/${st?._id}` : `/advising-students/${st?._id}`,
   };
   const items = (n) => `${n} item${n === 1 ? '' : 's'}`;
-  // "Blocked: 2 slot-change requests pending" (the blockers, else what is left to fix)
+  // "Blocked: 2 slot change requests pending" (the blockers, else what is left to fix)
   const slotChanges = (v.blockers ?? []).filter((b) => b.type === 'slot_change').length;
   const extraHours = (v.blockers ?? []).filter((b) => b.type === 'extra_hours').length;
   const processBlocked = `Blocked: ${
     [
-      slotChanges && `${slotChanges} slot-change request${slotChanges === 1 ? '' : 's'} pending`,
-      extraHours && `${extraHours} extra-hours request${extraHours === 1 ? '' : 's'} not settled`,
+      slotChanges && `${slotChanges} slot change request${slotChanges === 1 ? '' : 's'} pending`,
+      extraHours && `${extraHours} extra hours request${extraHours === 1 ? '' : 's'} not settled`,
       counts.fix && `${items(counts.fix)} to fix`,
     ]
       .filter(Boolean)
@@ -243,7 +243,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
         open={dialog === 'ready'}
         onClose={() => !busy && setDialog(null)}
         onConfirm={() => runAction(() => markScheduleReady(s._id), 'Schedule marked ready for student review')}
-        title="Mark ready for student review?"
+        title="Mark Ready for Student Review?"
         confirmLabel="Mark ready"
         tone="info"
         loading={busy}
@@ -255,7 +255,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
         open={dialog === 'process'}
         onClose={() => !busy && setDialog(null)}
         onConfirm={() => runAction(() => processAdvisingSchedule(s._id), 'Schedule processed')}
-        title="Process this schedule?"
+        title="Process This Schedule?"
         confirmLabel="Process schedule"
         tone="info"
         loading={busy}
@@ -266,7 +266,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
       <Modal
         open={dialog === 'reopen'}
         onClose={() => !busy && setDialog(null)}
-        title="Reopen this schedule?"
+        title="Reopen This Schedule?"
         description={`It becomes a draft again (version ${s.version + 1}) and is hidden from ${st?.fullName ?? 'the student'} until it is marked ready for student review again.`}
         icon="pencil"
         width={480}

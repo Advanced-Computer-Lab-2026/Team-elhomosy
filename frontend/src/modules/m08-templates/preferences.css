@@ -56,8 +56,8 @@
 .pf-picker__hint { align-self: center; margin: 0; font-size: 14px; color: var(--muted); }
 /* a small label over a field: "Day", "From", "To", "Group number" */
 .pf-field { display: flex; flex-direction: column; gap: 4px; }
-.pf-field__label { font-size: 12.5px; font-weight: 500; color: var(--muted); }
-.pf-field .pf-inline { font-size: 17px; }
+.pf-field__label { font-size: 12px; font-weight: 500; color: var(--muted); }
+.pf-field .pf-inline { font-size: 16px; }
 
 .pf-days { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* the day buttons: thin 40px pills, the same height and shape as the Day / From / To / Group dropdowns, so switching
@@ -73,7 +73,7 @@
 .pf-day[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 3px var(--accent-soft); }
 .pf-day:disabled { border-color: transparent; background: var(--surface-alt); color: var(--muted); cursor: not-allowed; }
 .pf-day:disabled .pf-day__name { color: var(--border-strong); text-decoration: line-through; }
-.pf-day small { font-size: 10px; font-weight: 500; line-height: 1; }
+.pf-day small { font-size: 11px; font-weight: 500; line-height: 1; }
 
 .pf-inline {
   appearance: none; -webkit-appearance: none;
@@ -101,9 +101,9 @@
 .pf-week__day--strong { color: var(--text); }
 .pf-week__time { font-size: 11px; color: var(--muted); text-align: center; }
 .pf-week__cell { height: 26px; border-radius: 5px; background: var(--surface-alt); }
-.pf-week__cell--off { background: repeating-linear-gradient(135deg, #BFE0D9 0 2px, var(--surface) 2px 7px); }
-.pf-week__cell--free { background: repeating-linear-gradient(135deg, #E2E5E8 0 4px, var(--surface) 4px 8px); }
-.pf-week__cell--hours { background: #CFE9E4; }
+.pf-week__cell--off { background: repeating-linear-gradient(135deg, var(--accent-soft) 0 2px, var(--surface) 2px 7px); }
+.pf-week__cell--free { background: repeating-linear-gradient(135deg, var(--border) 0 4px, var(--surface) 4px 8px); }
+.pf-week__cell--hours { background: var(--accent-soft); }
 .pf-week__cell--day { background: var(--nav-active); }
 .pf-week__cell--fewer { background: var(--neutral-bg); }
 .pf-week__key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
@@ -182,7 +182,7 @@
   .pf-types__list { margin-left: -14px; }
   .pf-days { gap: 6px; }
   .pf-day { height: 36px; padding: 0 12px; font-size: 13px; }
-  .pf-inline { font-size: 17px; }
+  .pf-inline { font-size: 16px; }
   .pf-week__grid { grid-template-columns: 34px repeat(5, minmax(0, 1fr)); }
   .pf-week__cell { height: 22px; }
 }

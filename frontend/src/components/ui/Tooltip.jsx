@@ -4,7 +4,7 @@ import cx from "./cx";
 /**
  * A short text that explains a control, shown on hover AND on keyboard focus, linked with aria-describedby.
  * Esc hides it until the pointer / focus leaves (WCAG 1.4.13). Wrap ONE focusable element:
- *   <Tooltip text="Blocked: 1 slot-change request pending"><Button aria-disabled="true">Process schedule</Button></Tooltip>
+ *   <Tooltip text="Blocked: 1 slot change request pending"><Button aria-disabled="true">Process schedule</Button></Tooltip>
  * A blocked action stays focusable (aria-disabled, not the native `disabled`), so keyboard users can read why.
  * text: the tip (nothing is added when empty) · align: "center" (default) | "start" (left edges line up) | "end" (right edges line up) · placement: "top" | "bottom"
  */

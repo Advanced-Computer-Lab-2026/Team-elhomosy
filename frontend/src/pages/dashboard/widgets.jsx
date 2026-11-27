@@ -8,7 +8,7 @@ import useLoad from './useLoad';
 const DAY = 24 * 60 * 60 * 1000;
 
 export const formatDate = (value) =>
-  value ? new Date(value).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  value ? new Date(value).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
 /** Same rule as the backend (services/termDeadlines.js): a deadline stays open for its whole day. */
 export function daysLeft(deadline, now = new Date()) {
@@ -139,7 +139,7 @@ export function TermCard({ show = ['advising'] }) {
 /* ------------------------------------------------------------------ advising deadline reminder (req 121) */
 
 const OPEN_LABEL = { not_started: 'Not Started', draft: 'Draft', ready_for_review: 'Ready for Student Review' };
-const dateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const dateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' }) : '');
 
 /**
  * Req 121 on the Advisor and Coordinator dashboards: the advising schedules still open before the deadline (an

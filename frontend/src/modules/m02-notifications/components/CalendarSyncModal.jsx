@@ -18,9 +18,9 @@ import { disconnectCalendar, fetchCalendarStatus, getGoogleConnectUrl, syncCalen
  * Render it on every state of the page (also "no schedule yet"), so a result from Google is always shown.
  */
 
-const dateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : null);
+const dateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' , timeZone: 'Africa/Cairo' }) : null);
 // Term dates are calendar days stored at midnight UTC: format them in UTC so they never move a day.
-const day = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+const day = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Cairo' }) : '');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** The query a return from Google carries (?calendar=...). "open" just opens the modal (old /calendar-sync links). */
@@ -169,7 +169,7 @@ export default function CalendarSyncModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={close}
-      title="Sync to Google Calendar"
+      title="Calendar Sync"
       description="Add your final weekly schedule to Google Calendar as repeating events."
       icon="calendar"
       width={560}
@@ -190,7 +190,7 @@ export default function CalendarSyncModal({ open, onClose }) {
 
         {data && confirming && (
           <Alert tone="warning" title="Disconnect Google Calendar?">
-            {`The ${plural(connection?.eventCount ?? 0, 'event')} GUC Scheduling added will be removed from your calendar, and its access to your Google account will be revoked.`}
+            {`The ${plural(connection?.eventCount ?? 0, 'event')} Slotify added will be removed from your calendar, and its access to your Google account will be revoked.`}
           </Alert>
         )}
 
@@ -241,7 +241,7 @@ export default function CalendarSyncModal({ open, onClose }) {
             />
 
             <Note>
-              You sign in on Google’s own page. GUC Scheduling never asks for or stores your Google password, and you can remove its
+              You sign in on Google’s own page. Slotify never asks for or stores your Google password, and you can remove its
               access at any time by disconnecting here or from your Google account settings.
             </Note>
           </>

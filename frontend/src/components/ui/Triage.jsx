@@ -147,7 +147,7 @@ export function timeAgo(value) {
   if (hours < 24) return `${hours}h`;
   const days = Math.round(hours / 24);
   if (days < 30) return `${days}d`;
-  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" });
 }
 
 /**
@@ -361,7 +361,7 @@ export default function TriageLayout({
                   <button type="button" aria-label="Previous page" disabled={pager.page <= 1} onClick={() => pager.onChange(pager.page - 1)}>
                     <Icon name="chevLeft" size={16} />
                   </button>
-                  <span className="ot-triage__pager-page">Page {pager.page} of {pages}</span>
+                  <span className="ot-triage__pager-page" aria-label={`Page ${pager.page} of ${pages}`}>{pager.page} / {pages}</span>
                   <button type="button" aria-label="Next page" disabled={pager.page >= pages} onClick={() => pager.onChange(pager.page + 1)}>
                     <Icon name="chevRight" size={16} />
                   </button>
@@ -378,7 +378,7 @@ export default function TriageLayout({
                 <button type="button" aria-label="Previous page" disabled={pager.page <= 1} onClick={() => pager.onChange(pager.page - 1)}>
                   <Icon name="chevLeft" size={16} />
                 </button>
-                <span className="ot-triage__pager-page">Page {pager.page} of {pages}</span>
+                <span className="ot-triage__pager-page" aria-label={`Page ${pager.page} of ${pages}`}>{pager.page} / {pages}</span>
                 <button type="button" aria-label="Next page" disabled={pager.page >= pages} onClick={() => pager.onChange(pager.page + 1)}>
                   <Icon name="chevRight" size={16} />
                 </button>

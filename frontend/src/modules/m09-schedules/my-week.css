@@ -208,7 +208,7 @@
   gap: 2px;
 }
 .m09-reqnote__text b {
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--text);
 }
 
@@ -475,7 +475,7 @@ button.m09-courses__row:hover {
 .m09-creq__empty {
   margin: 0;
   padding: var(--space-4) 0;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--muted);
   text-align: center;
 }

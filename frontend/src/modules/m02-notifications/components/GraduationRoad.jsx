@@ -12,7 +12,7 @@ import '../graduation-plan.css';
  *   exams:  [{ _id, course: { code, name }, status, requestedBy, requestedAt, coordinatorNotes, decidedBy, decidedAt }]
  */
 
-const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : '—');
 
 // A graduation plan reads in time order: by academic year, then Winter, Spring, Summer within the year (so Spring
 // 2026/2027 comes before Winter 2027/2028); each season keeps one colour.

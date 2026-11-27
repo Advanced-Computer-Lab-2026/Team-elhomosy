@@ -66,7 +66,7 @@ export default function AcademicHistoryView({ studentId, staff = false, onLoaded
 
   const tabs = [
     ...BASE_TABS,
-    ...(staff ? [{ id: "mandatory", label: "Mandatory candidates" }] : []),
+    ...(staff ? [{ id: "mandatory", label: "Mandatory Candidates" }] : []),
   ];
   const raw = searchParams.get("tab");
   const wanted = LEGACY_TABS[raw] ?? raw;

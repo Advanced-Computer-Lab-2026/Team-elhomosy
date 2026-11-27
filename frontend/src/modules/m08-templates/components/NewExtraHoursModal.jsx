@@ -6,7 +6,7 @@ import { KIND_LABEL, money } from '../extraHours';
 import './extra-hours.css';
 
 /**
- * Can an extra-hours request be valid for this student right now? Only for a course that does not fit in the hours
+ * Can an extra hours request be valid for this student right now? Only for a course that does not fit in the hours
  * still free in the draft (req 63). If the biggest available course still fits, the advisor just adds it to the draft.
  */
 function needsExtra(options) {
@@ -222,7 +222,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
       open={open}
       onClose={onClose}
       icon="plus"
-      title="Request extra hours"
+      title="Request Extra Hours"
       description="For one of your advising students, this term."
       width={studentId ? 820 : 520}
       footer={

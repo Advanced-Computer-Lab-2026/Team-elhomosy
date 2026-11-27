@@ -129,7 +129,7 @@ export default function UserAccountsPage() {
 
   return (
     <>
-      <PageHeader title="User accounts" subtitle="Every GUC account, its role and whether it is active." />
+      <PageHeader title="User Accounts" subtitle="Every GUC account, its role and whether it is active." />
 
       <div className="m04-toolbar">
         <SearchBar value={search} onSearch={setSearch} placeholder="Search by Name, Email, ID" label="Search by full name, GUC email or student ID" />

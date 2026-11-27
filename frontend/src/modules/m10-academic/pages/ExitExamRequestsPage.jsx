@@ -62,7 +62,7 @@ export default function ExitExamRequestsPage() {
 
   return (
     <TriageLayout
-      title="Exit exams"
+      title="Exit Exams"
       search={<SearchBar value={search} onSearch={setSearch} placeholder="Search name or ID" label="Search exit-exam requests by student name or ID" />}
       filters={{ defs: [STATUS_FILTER], values: filters, onChange: setFilters }}
       activeFilters={Object.keys(filters).length}

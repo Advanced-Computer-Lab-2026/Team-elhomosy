@@ -77,7 +77,7 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
       open={open}
       onClose={onClose}
       icon={isAdd ? 'userPlus' : 'trash'}
-      title={isAdd ? 'Add an advisor' : 'Remove an advisor'}
+      title={isAdd ? 'Add an Advisor' : 'Remove an Advisor'}
       description={
         isAdd
           ? "Type the advisor's GUC email. Their name appears once the email is found."

@@ -312,7 +312,7 @@ export default function CoursesPage() {
         open={Boolean(toDelete)}
         onClose={() => !deleting && setToDelete(null)}
         onConfirm={confirmDelete}
-        title={toDelete ? `Delete ${toDelete.code}?` : 'Delete course?'}
+        title={toDelete ? `Delete ${toDelete.code}?` : 'Delete Course?'}
         confirmLabel="Delete course"
         loading={deleting}
       >

@@ -48,7 +48,7 @@ export default function EditOfferingModal({ open, onClose, offering, onSaved }) 
       width={640}
       open={open}
       onClose={onClose}
-      title={offering ? `Edit ${offering.course.code}` : 'Edit offering'}
+      title={offering ? `Edit ${offering.course.code}` : 'Edit Offering'}
       description="Instructors and the groups of students who may take this course."
       footer={
         <>

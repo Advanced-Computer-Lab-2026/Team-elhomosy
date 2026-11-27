@@ -16,7 +16,7 @@ import '../choose-courses.css';
 // Database value -> label used by StatusBadge (its colours live in config/statusTones.js)
 const STATUS_LABELS = { draft: 'Draft', ready_for_review: 'Ready for Student Review', processed: 'Processed' };
 const TYPE_LABELS = { core: 'Core', elective: 'Elective', huma: 'Humanities' };
-const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : '');
 
 /**
  * MODULE 6, reqs 62-63 + 70-74 (advisors + coordinator): step 1 "Choose courses" of an advising student's schedule
@@ -43,7 +43,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const [rowError, setRowError] = useState(null); // { title, text }
   const [saving, setSaving] = useState(false);
   const isAdvisor = !isCoordinator;
-  // this student's requests (reqs 64, 83): removal state per mandatory course, extra-hours requests, the options
+  // this student's requests (reqs 64, 83): removal state per mandatory course, extra hours requests, the options
   const [removals, setRemovals] = useState(new Map()); // course code -> { status, coordinatorNotes }
   const [removalList, setRemovalList] = useState([]); // every removal request of this student (the panel), newest first
   const [ehRequests, setEhRequests] = useState([]);
@@ -133,7 +133,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   ];
   /** Why a course can't be added (shown in the row AND as the button's title), or null. */
   const addReason = (hours) => (used + hours > limit ? `Needs ${hours} h · ${Math.max(0, left)} h left` : null);
-  // extra-hours requests still in progress: waiting for the coordinator, or approved and waiting for the student to pay
+  // extra hours requests still in progress: waiting for the coordinator, or approved and waiting for the student to pay
   const activeEh = ehRequests.filter((r) => r.status === 'pending' || (r.status === 'approved' && !['Paid', 'Deferred to Next Installment', 'Refunded', 'Cancelled'].includes(r.settlementStatus)));
   const waitingRows = activeEh.flatMap((r) =>
     r.courses.filter((c) => c.course && !inDraftIds.has(String(c.course._id))).map((c) => ({ req: r, id: `${r._id}-${c.course._id}`, code: c.course.code, name: c.course.name, hours: c.creditHours }))
@@ -502,12 +502,12 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   );
   const requestsModal = (
     <>
-      <Modal open={chipModal === 'eh'} onClose={() => setChipModal(null)} title="Extra-hours requests" description={student.fullName} width={520} className="m05-pop" footer={ehListFooter}>
+      <Modal open={chipModal === 'eh'} onClose={() => setChipModal(null)} title="Extra Hours Requests" description={student.fullName} width={520} className="m05-pop" footer={ehListFooter}>
         <div className="m05-pop__body">
           {shownEh.length === 0 ? (
-            <PopupEmpty icon="clock" title={`No extra-hours requests for ${firstNameOf}.`} text="Requests you send from this page appear here." />
+            <PopupEmpty icon="clock" title={`No extra hours requests for ${firstNameOf}.`} text="Requests you send from this page appear here." />
           ) : (
-            <PopupList label="Extra-hours requests">
+            <PopupList label="Extra hours requests">
             {shownEh.map((r) => {
               const [tone, label] = ehStatus(r);
               return (
@@ -543,7 +543,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
       <Popup
         open={chipModal === 'removal'}
         onClose={() => setChipModal(null)}
-        title="Removal requests"
+        title="Removal Requests"
         subtitle={student.fullName}
         link={{ to: `/removal-requests?search=${encodeURIComponent(sid ?? '')}`, label: 'Open in Requests ›' }}
       >
@@ -804,7 +804,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
           setToWithdraw(null);
           try {
             await withdrawExtraHoursRequest(r._id);
-            toast('Extra-hours request withdrawn');
+            toast('Extra hours request withdrawn');
             loadRequests();
           } catch (err) {
             toast(errorMessage(err), { tone: 'danger' });

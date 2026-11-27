@@ -56,7 +56,7 @@ export default function RemovalRequestModal({ open, onClose, course, studentId, 
       open={open}
       onClose={() => !busy && onClose()}
       icon="outArrow"
-      title={course ? `Request removal of ${course.code}` : 'Request removal'}
+      title={course ? `Request Removal of ${course.code}` : 'Request Removal'}
       description={course?.name}
       width={520}
       footer={
