@@ -133,12 +133,8 @@ export default function CalendarSyncModal({ open, onClose }) {
   const schedule = data?.schedule;
   const processed = schedule?.processed;
 
-  // Footer: the actions that fit the current state (one primary).
-  let footer = (
-    <Button variant="ghost" onClick={close} disabled={Boolean(busy)}>
-      Close
-    </Button>
-  );
+  // Footer: the actions that fit the current state (one primary). It closes with the x at the top right.
+  let footer = null;
   if (data && confirming) {
     footer = (
       <>
@@ -163,14 +159,9 @@ export default function CalendarSyncModal({ open, onClose }) {
     );
   } else if (data) {
     footer = (
-      <>
-        <Button variant="ghost" onClick={close} disabled={Boolean(busy)}>
-          Close
-        </Button>
-        <Button variant="primary" icon="calendar" loading={busy === 'connect'} disabled={!configured || Boolean(busy)} onClick={connect}>
-          Connect Google Calendar
-        </Button>
-      </>
+      <Button variant="primary" icon="calendar" loading={busy === 'connect'} disabled={!configured || Boolean(busy)} onClick={connect}>
+        Connect Google Calendar
+      </Button>
     );
   }
 

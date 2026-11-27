@@ -41,8 +41,8 @@ export default function Modal({ open, onClose, title, description, icon, req, fo
             {description && <div className="ot-modal__desc">{description}</div>}
           </div>
           {req && <ReqChip req={req} />}
-          {/* with a footer (Close / Cancel) the x would be a second way to do the same thing, so it is left out */}
-          {!footer && <IconButton icon="x" label="Close" onClick={onClose} />}
+          {/* every pop-up closes with the x at the top right; a footer never has a "Close" button (a form keeps its Cancel) */}
+          <IconButton icon="x" label="Close" onClick={onClose} />
         </div>
         {children}
         {footer && <div className="ot-modal__foot">{footer}</div>}

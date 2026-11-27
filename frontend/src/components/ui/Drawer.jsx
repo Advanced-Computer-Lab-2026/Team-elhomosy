@@ -25,7 +25,8 @@ export default function Drawer({ open, onClose, title, description, req, footer,
             {description && <div className="ot-modal__desc">{description}</div>}
           </div>
           {req && <ReqChip req={req} />}
-          {!footer && <IconButton icon="x" label="Close" onClick={onClose} />}
+          {/* always the x at the top right, as in Modal; a form's footer keeps its Cancel */}
+          <IconButton icon="x" label="Close" onClick={onClose} />
         </div>
         <div className="ot-drawer__body">{children}</div>
         {footer && <div className="ot-drawer__foot">{footer}</div>}

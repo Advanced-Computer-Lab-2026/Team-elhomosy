@@ -474,7 +474,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const REMOVAL_STATUS = { Pending: ['warning', 'Waiting for coordinator'], Approved: ['success', 'Approved'], Rejected: ['danger', 'Rejected'] };
   const firstNameOf = data.student?.fullName?.split(' ')[0] ?? 'this student';
   // the hours block's two chips open pop-ups in the journey's pop-up design (journey/Popup). The Extra-hours list is a Modal of
-  // its own so its footer can hold the link (left) and Close + "Request extra hours" (right).
+  // its own so its footer can hold the link (left) and "Request extra hours" (right); it closes with the ×.
   // why the request button is off, as ONE reason: the header button's (probation / at the maximum) or the pop-up's own
   const ehReason = isAdvisor ? ehBlocked ?? (askBlocked === 'Loading…' ? null : askBlocked) : null;
   const ehListFooter = (
@@ -483,9 +483,6 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         Open in Requests ›
       </Link>
       <span className="m06-cc-popfoot">
-        <Button variant="secondary" onClick={() => setChipModal(null)}>
-          Close
-        </Button>
         {isAdvisor && !ehBlocked && (
           <Button
             variant="primary"

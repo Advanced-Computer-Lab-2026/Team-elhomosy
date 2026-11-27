@@ -150,16 +150,11 @@ export default function NotificationModal({ notification: n, icon = 'bell', onCl
       icon={icon}
       width={620}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Close
+        link ? (
+          <Button as={Link} to={link} variant="primary" iconRight="arrowRight" onClick={onClose}>
+            {goTo ? `Go to ${goTo}` : 'Open page'}
           </Button>
-          {link && (
-            <Button as={Link} to={link} variant="primary" iconRight="arrowRight" onClick={onClose}>
-              {goTo ? `Go to ${goTo}` : 'Open page'}
-            </Button>
-          )}
-        </>
+        ) : null
       }
     >
       <Body text={n.details || n.message} />
