@@ -105,7 +105,10 @@ export default function AdvisingSchedulingPage() {
     return 1;
   };
   const fit = useFitRows({ rowHeight: ROW_HEIGHT, table: false, count: fitCount, watch: rows, page: listPage, onPage: setListPage });
-  const pageSize = fit.size;
+  // the list's real height, watched: if it shrinks after the size was measured (a footer or a font arriving late), the page
+  // holds fewer rows, so the list never needs a scrollbar
+  const [listH, setListH] = useState(0);
+  const pageSize = fit.size && listH ? Math.min(fit.size, fitCount(listH)) : fit.size;
   const pagedFor = useRef(null); // the student whose page was last shown (so a new search still starts on page 1)
   useEffect(() => {
     if (!studentId || pagedFor.current === studentId) return;
@@ -139,11 +142,18 @@ export default function AdvisingSchedulingPage() {
   // the selected student stays in view (expanded list or rail)
   const listRef = useRef(null);
   const railRef = useRef(null);
+  const watchH = useRef(null);
   const fitRef = fit.ref;
   const setList = useCallback(
     (node) => {
       listRef.current = node;
       fitRef(node); // the side list is what the page size is measured on
+      watchH.current?.disconnect();
+      watchH.current = null;
+      if (node && typeof ResizeObserver !== 'undefined') {
+        watchH.current = new ResizeObserver(() => setListH(node.clientHeight));
+        watchH.current.observe(node);
+      }
     },
     [fitRef]
   );
@@ -258,6 +268,8 @@ export default function AdvisingSchedulingPage() {
         ))}
       </div>
       {/* one line, like the Extra hours list: "Showing 1–7 of 11" left, ‹ 1 / 2 › right (its classes, ot-triage__pager) */}
+      {/* while the queue loads the footer's place is kept (empty), so the page size is measured on the final height */}
+      {rows.length === 0 && !queue && !error && <div className="ot-triage__pager m05-ws-foot" aria-hidden="true" />}
       {rows.length > 0 && (
         <nav className="ot-triage__pager m05-ws-foot" aria-label="Student list pages">
           <span aria-live="polite">{`Showing ${(shownPage - 1) * pageSize + 1}–${Math.min(shownPage * pageSize, rows.length)} of ${rows.length}`}</span>
