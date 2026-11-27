@@ -2,6 +2,25 @@ import { AcademicRecord, CourseOffering, MandatoryRemovalRequest, SlotChangeRequ
 import { RESULT_SEASONS, SLOT_TYPES } from '../constants/enums.js';
 import { sessionsOverlap } from './offeringRules.js';
 import { getCreditAllowance } from '../utils/advising.js';
+import { checkBachelorCourseLimits, isHumanities } from '../utils/bachelorProject.js'; // Module 10's req 60 rule
+import { BACHELOR_PROJECT } from '../controllers/m10-academic.controller.js'; // the ONE bachelor-project credit-hours value (graduation plan too)
+
+/**
+ * Req 60: how a schedule with the bachelor project is counted against the allowance (Module 6's totals and validation use this).
+ * The project counts with BACHELOR_PROJECT.creditHours; the humanities taken with it do NOT count (an extra-hours request covers
+ * them, paid on top). Without the project: { active: false, projectHours: 0, humanitiesIds: [], humanitiesHours: 0 }.
+ * courses: the Course documents of the schedule's entries.
+ */
+export function bachelorCounting(schedule, courses) {
+  if (!schedule?.bachelorProject) return { active: false, projectHours: 0, humanitiesIds: [], humanitiesHours: 0 };
+  const huma = (courses ?? []).filter((c) => c && isHumanities(c));
+  return {
+    active: true,
+    projectHours: BACHELOR_PROJECT.creditHours,
+    humanitiesIds: huma.map((c) => String(c._id)),
+    humanitiesHours: huma.reduce((n, c) => n + (c.creditHours ?? 0), 0),
+  };
+}
 
 /**
  * MODULE 9: the rules of an advising student's schedule lifecycle (reqs 69, 79-82). Only the Module 9 owner edits
@@ -36,6 +55,8 @@ export const ISSUE_TYPES = Object.freeze({
   CREDIT_HOURS: 'credit_hours',
   MISSING_MANDATORY: 'missing_mandatory',
   NO_COURSES: 'no_courses', // an empty draft: nothing to mark ready
+  BACHELOR_LIMITS: 'bachelor_limits', // req 60: too many core / humanities / courses with the bachelor project
+  BACHELOR_EXTRA_HOURS: 'bachelor_extra_hours', // req 60: a humanities course without an approved extra-hours request
 });
 
 // ---------------------------------------------------------------- a draft's blocking step (req 6: derived)
@@ -178,7 +199,7 @@ export async function validateSchedule(schedule, student, { session = null } = {
   const offeringIds = schedule.entries.map((e) => e.offering?._id ?? e.offering);
   const [offeringList, passedCodes, candidates, approvedRemovals] = await Promise.all([
     CourseOffering.find({ _id: { $in: offeringIds } })
-      .populate('course', 'code name creditHours prerequisites')
+      .populate('course', 'code name creditHours prerequisites courseType')
       .session(session)
       .lean(),
     AcademicRecord.distinct('courseCode', { student: student._id, status: 'passed' }).session(session),
@@ -192,6 +213,7 @@ export async function validateSchedule(schedule, student, { session = null } = {
   const chosen = []; // { label, sessions }
   let creditHours = 0;
   const codesInSchedule = new Set();
+  const bachelor = bachelorCounting(schedule, schedule.entries.map((e) => offerings.get(String(e.offering?._id ?? e.offering))?.course)); // req 60
   for (const entry of schedule.entries) {
     const offering = offerings.get(String(entry.offering?._id ?? entry.offering));
     if (!offering) {
@@ -200,7 +222,7 @@ export async function validateSchedule(schedule, student, { session = null } = {
     }
     const code = offering.course.code;
     codesInSchedule.add(code);
-    creditHours += offering.course.creditHours ?? 0;
+    if (!bachelor.humanitiesIds.includes(String(offering.course._id))) creditHours += offering.course.creditHours ?? 0; // req 60: humanities are paid on top
 
     if (!offering.isPublished) add(ISSUE_TYPES.UNPUBLISHED, `${code}: the course offering is not published`, code);
 
@@ -250,7 +272,12 @@ export async function validateSchedule(schedule, student, { session = null } = {
   })
     .session(session)
     .lean();
-  const extra = extraRequests.reduce((sum, r) => sum + (r.courses ?? []).reduce((s, c) => s + (c.creditHours ?? 0), 0), 0);
+  // req 60: extra hours that cover a bachelor humanities course are paid on top, so they do not raise the limit
+  const extra = extraRequests.reduce(
+    (sum, r) => sum + (r.courses ?? []).filter((c) => !bachelor.humanitiesIds.includes(String(c.course))).reduce((s, c) => s + (c.creditHours ?? 0), 0),
+    0
+  );
+  creditHours += bachelor.projectHours; // req 60: the project counts with its credit hours (Module 10's constant)
   const limit = allowance + extra;
   if (creditHours > limit) {
     add(
@@ -259,6 +286,31 @@ export async function validateSchedule(schedule, student, { session = null } = {
         ? `${creditHours} credit hours; the limit is ${limit} (${allowance} allowance + ${extra} extra)`
         : `${creditHours} credit hours, over the allowance of ${allowance} for this student`,
     );
+  }
+
+  // Req 60: with the bachelor project, at most 2 core + 2 humanities (4 courses), and every humanities course is extra hours:
+  // it needs an approved (or paid) extra-hours request that names it. A pending / unpaid one is a process blocker (processBlockers).
+  if (schedule.bachelorProject) {
+    const courses = schedule.entries.map((e) => offerings.get(String(e.offering?._id ?? e.offering))?.course).filter(Boolean);
+    for (const message of checkBachelorCourseLimits(courses)) add(ISSUE_TYPES.BACHELOR_LIMITS, message);
+    const humanities = courses.filter(isHumanities);
+    if (humanities.length) {
+      const approved = await ExtraHoursRequest.find({
+        student: student._id,
+        $or: [{ term: schedule.term?._id ?? schedule.term }, { term: null }],
+        status: { $in: ['approved', 'paid'] },
+        settlementStatus: { $nin: [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED] },
+      })
+        .session(session)
+        .select('courses.course')
+        .lean();
+      const covered = new Set(approved.flatMap((r) => (r.courses ?? []).map((c) => String(c.course))));
+      for (const c of humanities) {
+        if (!covered.has(String(c._id))) {
+          add(ISSUE_TYPES.BACHELOR_EXTRA_HOURS, `${c.code} is a humanities course taken with the bachelor project, so it needs an approved extra-hours request`, c.code);
+        }
+      }
+    }
   }
 
   // Missing mandatory: a candidate with a PUBLISHED offering this term, not in the schedule, no approved removal this term.
@@ -280,7 +332,7 @@ export async function validateSchedule(schedule, student, { session = null } = {
   return {
     issues,
     notes: ['Only paid or deferred (activated) extra hours count toward the limit; extra hours still awaiting payment do not.'],
-    totals: { creditHours, allowance, extra, limit },
+    totals: { creditHours, allowance, extra, limit, ...(bachelor.active && { bachelor: { season: schedule.bachelorProject.season, projectHours: bachelor.projectHours, humanitiesHours: bachelor.humanitiesHours } }) },
     offerings,
   };
 }

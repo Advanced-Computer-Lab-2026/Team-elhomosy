@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, EmptyState, Icon, IconButton, Modal, Select, Spinner, TextField } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { createExtraHoursRequest, fetchExtraHoursOptions, fetchExtraHoursStudents } from '../api';
@@ -9,8 +9,11 @@ import './extra-hours.css';
  * Can an extra hours request be valid for this student right now? Only for a course that does not fit in the hours
  * still free in the draft (req 63). If the biggest available course still fits, the advisor just adds it to the draft.
  */
+const hasBachelorHuma = (options) => (options?.courses ?? []).some((c) => c.bachelorHuma);
+
 function needsExtra(options) {
   const { draft, courses = [] } = options;
+  if (hasBachelorHuma(options)) return true; // req 60: with the bachelor project, humanities are always extra hours
   const free = draft.covered - draft.draftHours;
   if (free <= 0) return true; // the draft is full (or over): any further course goes beyond the allowance
   const biggest = Math.max(0, ...courses.map((c) => c.creditHours || 0));
@@ -47,6 +50,9 @@ function HoursSummary({ options }) {
     tone = 'warning';
     title = 'Schedule already processed';
     text = `${name}'s schedule is processed. Reopen it before asking for extra hours.`;
+  } else if (hasBachelorHuma(options)) {
+    // req 60: the humanities of a bachelor schedule are extra hours whatever the allowance says
+    text = `With the bachelor project, humanities are always extra hours. ${first}'s draft has ${draft.draftHours} h; the allowance is ${draft.covered} h.`;
   } else if (limits.available === 0) {
     tone = 'warning';
     title = 'No extra hours left';
@@ -153,7 +159,10 @@ function Stepper({ step }) {
   );
 }
 
-export default function NewExtraHoursModal({ open, onClose, onCreated }) {
+export default function NewExtraHoursModal({ open, onClose, onCreated, studentId: presetStudentId = '', preselectCourseIds = null }) {
+  // optional (Choose courses, req 60): course ids ticked, with all their hours, as soon as the options load; ids not in the options are ignored
+  const preselect = useRef(preselectCourseIds);
+  preselect.current = preselectCourseIds;
   const [students, setStudents] = useState(null);
   const [studentId, setStudentId] = useState('');
   const [options, setOptions] = useState(null);
@@ -167,14 +176,14 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
   useEffect(() => {
     if (!open) return;
     setStep(1);
-    setStudentId('');
+    setStudentId(presetStudentId); // Choose courses opens the pop-up for its own student
     setOptions(null);
     setChosen([]);
     setError('');
     fetchExtraHoursStudents()
       .then(setStudents)
       .catch((err) => setError(errorMessage(err)));
-  }, [open]);
+  }, [open, presetStudentId]);
 
   useEffect(() => {
     if (!studentId) return;
@@ -184,7 +193,11 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
     setChosen([]);
     setError('');
     fetchExtraHoursOptions(studentId)
-      .then(setOptions)
+      .then((o) => {
+        setOptions(o);
+        const ids = (preselect.current ?? []).map(String);
+        if (ids.length) setChosen((o.courses ?? []).filter((c) => ids.includes(String(c._id))).map((c) => ({ id: c._id, hours: c.creditHours })));
+      })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   }, [studentId]);
@@ -198,18 +211,29 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
   const draft = options?.draft;
   // Req 63: how many extra hours the chosen courses really need = draft + courses to add - what is already covered
   const neededWith = (list) => (draft ? draft.draftHours + list.filter((c) => !c.inDraft).reduce((n, c) => n + c.creditHours, 0) - draft.covered : 0);
-  const needed = neededWith(rows);
-  const adding = rows.some((c) => !c.inDraft);
-  const over = limits && hours > limits.available;
+  // Req 60: the humanities of a bachelor schedule are extra hours on their own (all their hours, outside the "3 h above" limit);
+  // only the other courses are held to req 63's "beyond the allowance" rule, with the humanities' hours counted as covered
+  const humaRows = rows.filter((c) => c.bachelorHuma);
+  const restRows = rows.filter((c) => !c.bachelorHuma);
+  const humaHours = humaRows.reduce((s, c) => s + (c.hours || 0), 0);
+  const restHours = hours - humaHours;
+  const needed = restRows.length ? neededWith(restRows) - humaHours : humaHours;
+  const adding = restRows.some((c) => !c.inDraft);
+  const over = limits && restHours > limits.available;
+  const humaPartial = humaRows.find((c) => c.hours !== c.creditHours);
   const problem = !rows.length
     ? ''
-    : needed <= 0
+    : humaPartial
+      ? `${humaPartial.code} is taken with the bachelor project: ask for all ${humaPartial.creditHours} hours.`
+      : !restRows.length
+        ? ''
+        : needed <= 0
       ? 'These courses fit within the allowance: add them to the draft directly, no extra hours are needed.'
       : needed > (limits?.available ?? 0)
         ? `This needs ${needed} extra hours but only ${limits.available} are allowed.`
-        : hours > needed
+        : restHours > needed
           ? `Only ${needed} h go beyond the allowance: ask for at most ${needed}.`
-          : adding && hours < needed
+          : adding && restHours < needed
             ? `Adding these courses needs all ${needed} extra hours.`
             : '';
   const choices = (options?.courses ?? [])
@@ -223,8 +247,8 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
   const add = (id) => {
     const c = byId.get(id);
     if (c) {
-      const need = neededWith([...rows, c]) - hours;
-      setChosen((cur) => [...cur, { id, hours: Math.max(1, Math.min(c.creditHours, need)) }]);
+      const need = neededWith([...restRows, c]) - humaHours - restHours;
+      setChosen((cur) => [...cur, { id, hours: c.bachelorHuma ? c.creditHours : Math.max(1, Math.min(c.creditHours, need)) }]);
     }
     setPick('');
   };
@@ -245,7 +269,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
 
   const blocked = limits?.onProbation || options?.hasPending;
   // step 2 is only open when extra hours can be asked for (the same rule that used to show the course part)
-  const canCourses = Boolean(limits) && !blocked && draft?.editable && limits.available > 0 && needsExtra(options);
+  const canCourses = Boolean(limits) && !blocked && draft?.editable && (limits.available > 0 || hasBachelorHuma(options)) && needsExtra(options);
   return (
     <Modal
       open={open}
@@ -322,7 +346,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
                           <small>{c.name}</small>
                         </span>
                         <span className="m08-eh-tags">
-                          <Badge tone={c.inDraft ? 'neutral' : 'purple'}>{c.inDraft ? (c.isMandatory ? 'In draft · mandatory' : 'In draft') : 'To add'}</Badge>
+                          <Badge tone={c.inDraft ? 'neutral' : 'purple'}>{c.inDraft ? (c.bachelorHuma ? 'In draft · bachelor project' : c.isMandatory ? 'In draft · mandatory' : 'In draft') : 'To add'}</Badge>
                           <Badge tone={c.kind === 'repeated' ? 'warning' : 'info'}>{KIND_LABEL[c.kind]}</Badge>
                         </span>
                         <span>
@@ -349,7 +373,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
                 )}
                 <div className="m08-eh-total">
                   <span className={over || problem ? 'is-bad' : 'm08-eh-muted'}>
-                    {over ? `${hours} h is more than the ${limits.available} h left` : problem || (rows.length ? `${hours} extra ${hours === 1 ? 'hour' : 'hours'} (${needed} needed beyond the allowance)` : '')}
+                    {over ? `${hours} h is more than the ${limits.available} h left` : problem || (rows.length ? `${hours} extra ${hours === 1 ? 'hour' : 'hours'} (${restRows.length ? `${needed} needed beyond the allowance` : 'bachelor project humanities'})` : '')}
                   </span>
                   <span className="m08-eh-total__sum">
                     <small>Total</small>

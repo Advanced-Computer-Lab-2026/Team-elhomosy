@@ -4,6 +4,7 @@ import { AcademicRecord } from '../models/AcademicRecord.js';
 import { GUC_SLOTS } from '../constants/enums.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
+import { BACHELOR_PROJECT } from './m10-academic.controller.js'; // the ONE bachelor-project credit-hours value (req 60)
 
 /**
  * Helper to map a startTime (e.g., "08:15") to a GUC slot index (1-5).
@@ -62,6 +63,7 @@ const transformSchedule = (schedule) => {
     term: schedule.term,
     status: schedule.status,
     processedAt: schedule.processedAt ?? null, // "processed 2 Oct 2026"
+    bachelorProject: schedule.bachelorProject ? { season: schedule.bachelorProject.season, creditHours: BACHELOR_PROJECT.creditHours } : null, // req 60
     courses: formattedCourses
   };
 };

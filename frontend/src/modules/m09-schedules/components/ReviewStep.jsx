@@ -154,6 +154,19 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
       .join(' · ') || v.processReason || 'see the list under the schedule'
   }`;
   const over = s.totals.creditHours > s.totals.allowance;
+  const bachelorSeason = s.bachelorProject?.season ?? journey?.schedule?.bachelorProject?.season ?? journey?.bachelor?.season ?? null;
+  // req 60: the humanities taken with the project are paid on top (not in the allowance line); the status comes from the same
+  // checks as the list above: no approved request = an issue, pending / approved-unpaid = a process blocker
+  const humanities = bachelorSeason ? (journey?.schedule?.entries ?? []).filter((e) => e.course?.courseType === 'huma').map((e) => ({ code: e.course.code, hours: e.course.creditHours ?? 0 })) : [];
+  let humaStatus = 'paid';
+  if (humanities.length) {
+    const blockers = s.validation?.blockers ?? [];
+    const waiting = blockers.find((b) => b.type === 'extra_hours' && /waiting for approval/.test(b.message));
+    const unpaid = blockers.find((b) => b.type === 'extra_hours');
+    if (waiting) humaStatus = `${waiting.message.match(/EH-\d+/)?.[0] ?? 'Request'} · waiting for the Coordinator`;
+    else if ((s.validation?.issues ?? []).some((i) => i.type === 'bachelor_extra_hours')) humaStatus = 'not requested yet';
+    else if (unpaid) humaStatus = `${unpaid.message.match(/EH-\d+/)?.[0] ?? 'Request'} · approved · waiting for payment`;
+  }
 
   // The one action for the current status (reqs 80, 81, 82). A blocked action stays visible, disabled, with the reason.
   let actions = null;
@@ -318,9 +331,17 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
             </h2>
             <span className="m09-sd-muted">
               {`${s.entries.length} course${s.entries.length === 1 ? '' : 's'} · `}
-              <span className={over ? 'm09-sd-over' : undefined}>{`${s.totals.creditHours} of ${s.totals.allowance} h`}</span>
+              <span className={over ? 'm09-sd-over' : undefined}>{`${bachelorSeason ? 'Allowance: ' : ''}${s.totals.creditHours} of ${s.totals.allowance} h`}</span>
             </span>
           </div>
+          {/* req 60: the bachelor project has no sessions: a line above the week (its hours are not counted: only courses are) */}
+          {bachelorSeason && <p className="m09-sd-muted">{`Bachelor project · ${bachelorSeason}${s.totals.bachelor ? ` · ${s.totals.bachelor.projectHours} h` : ''}`}</p>}
+          {humanities.length > 0 && (
+            <p className="m09-sd-muted">
+              <strong>Extra hours with the bachelor project:</strong>
+              {` ${humanities.map((h) => `${h.code} · ${h.hours} h`).join(', ')} (paid on top) · ${humaStatus}`}
+            </p>
+          )}
           {sessions.length === 0 ? (
             <p className="m09-sd-muted">{s.entries.length ? 'No groups are chosen yet, so there is nothing to draw.' : 'No courses in this schedule yet.'}</p>
           ) : (

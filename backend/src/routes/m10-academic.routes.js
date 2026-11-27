@@ -14,6 +14,7 @@ import {
   createGraduationPlan,
   getGraduationPlan,
   setBachelorProject,
+  removeBachelorProject,
   updateGraduationPlan,
   deleteGraduationPlan,
   submitGraduationPlan,
@@ -34,6 +35,7 @@ const staff = [
 ];
 const router = Router();
 router.put("/:studentId/bachelor-project", protect, ...staff, setBachelorProject);
+router.delete("/:studentId/bachelor-project", protect, ...staff, removeBachelorProject); // req 60: draft only
 router.get("/_ping", (_req, res) => res.json({ module: 10, ok: true }));
 
 router.use(protect); // every other Module 10 route needs a login

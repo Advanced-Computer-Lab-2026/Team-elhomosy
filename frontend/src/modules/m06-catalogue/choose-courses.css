@@ -1303,3 +1303,32 @@
     white-space: normal;
   }
 }
+
+/* req 60: the humanities taken with the bachelor project are paid on top: their own line in the hours block, their own heading */
+.m06-cc-hb__extra {
+  margin: 0;
+  font: 400 14px var(--font-sans);
+  color: var(--muted);
+}
+.m06-cc-hb__extra strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.m06-cc-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: 10px var(--space-4);
+  background: var(--surface-alt);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.m06-cc-subhead {
+  margin: 0;
+  font: 700 12px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

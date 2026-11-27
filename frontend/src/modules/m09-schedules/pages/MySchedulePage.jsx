@@ -388,7 +388,17 @@ export default function MySchedulePage() {
           </div>
         </div>
         <div className="m09-weekcard__side">
-          <RegisteredCoursesCard plain courses={week.courses} selectedId={selectedId} onSelect={select} />
+          <RegisteredCoursesCard
+            plain
+            courses={week.courses}
+            selectedId={selectedId}
+            onSelect={select}
+            bachelor={
+              schedule.bachelorProject?.season
+                ? { term: schedule.term ? `${schedule.term.season} ${schedule.term.academicYear}` : schedule.bachelorProject.season, hours: schedule.bachelorProject.creditHours ?? null }
+                : null
+            }
+          />
           {isAdvising && <RequestChangeNote slotData={slotData} />}
         </div>
       </Card>
