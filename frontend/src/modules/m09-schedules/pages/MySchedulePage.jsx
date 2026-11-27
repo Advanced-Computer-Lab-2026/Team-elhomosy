@@ -388,7 +388,17 @@ export default function MySchedulePage() {
           </div>
         </div>
         <div className="m09-weekcard__side">
-          <RegisteredCoursesCard plain courses={week.courses} selectedId={selectedId} onSelect={select} />
+          <RegisteredCoursesCard
+            plain
+            courses={week.courses}
+            selectedId={selectedId}
+            onSelect={select}
+            bachelor={
+              schedule.bachelorProject?.season
+                ? { term: schedule.term ? `${schedule.term.season} ${schedule.term.academicYear}` : schedule.bachelorProject.season, hours: schedule.bachelorProject.creditHours ?? null }
+                : null
+            }
+          />
           {/* reqs 87, 91, 92: an approved extra-hours course stays hidden until the student pays or defers it (the server
               leaves it out of the grid, the courses, the total, Print / PDF); one muted line says where to settle it */}
           {schedule.unsettledExtraHours > 0 && (

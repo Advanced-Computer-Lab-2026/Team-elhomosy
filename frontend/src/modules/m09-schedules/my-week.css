@@ -341,6 +341,25 @@ button.m09-courses__row:hover {
   white-space: nowrap;
 }
 /* the selected course's instructors, small, under its name */
+/* the bachelor project is no class: a muted graduation-cap in the colour bar's slot (same 12px slot, so the text lines up) */
+.m09-courses__swatch.is-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px; /* the colour bar's width, so the text starts at the same x as the course rows */
+  height: 16px;
+  margin-top: 2px;
+  background: transparent;
+  color: var(--muted);
+}
+.m09-courses__swatch.is-icon svg {
+  flex: none;
+}
+.m09-courses__note {
+  margin-top: 6px;
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
 .m09-courses__people {
   display: inline-flex;
   align-items: center;

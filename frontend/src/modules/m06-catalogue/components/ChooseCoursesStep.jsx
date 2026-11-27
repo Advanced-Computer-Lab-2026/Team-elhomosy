@@ -11,6 +11,8 @@ import { fetchExtraHoursOptions, fetchExtraHoursRequests, withdrawExtraHoursRequ
 import { fetchRemovalRequests, reasonTypeLabel } from '../../m09-schedules/removalRequests';
 import RemovalRequestModal from './RemovalRequestModal';
 import ExtraHoursModal from './ExtraHoursModal';
+import NewExtraHoursModal from '../../m08-templates/components/NewExtraHoursModal';
+import BachelorProjectControl from '../../m10-academic/components/BachelorProjectControl';
 import '../choose-courses.css';
 
 // Database value -> label used by StatusBadge (its colours live in config/statusTones.js)
@@ -60,6 +62,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const [ehRequests, setEhRequests] = useState([]);
   const [ehOptions, setEhOptions] = useState(null);
   const [removing, setRemoving] = useState(null); // the mandatory course in the removal pop-up
+  const [bpEhOpen, setBpEhOpen] = useState(false); // req 60: the New extra-hours pop-up, for this student's bachelor humanities
   const [ehOpen, setEhOpen] = useState(null); // the code clicked ("Request extra hours")
   const [toWithdraw, setToWithdraw] = useState(null);
   const [chipModal, setChipModal] = useState(null);
@@ -140,10 +143,10 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
       .map((m) => ({ id: String(m.courseId), course: m, code: m.code, name: m.name, hours: m.creditHours, mandatory: true, tag: mandatoryTag(m) })),
     ...(data.eligibleCourses ?? [])
       .filter((c) => !c.inDraft && !inDraftIds.has(String(c.courseId)) && !mandatoryById.has(String(c.courseId)))
-      .map((c) => ({ id: String(c.courseId), course: c, code: c.code, name: c.name, hours: c.creditHours, mandatory: false, tag: typeTag(c) })),
+      .map((c) => ({ id: String(c.courseId), course: c, code: c.code, name: c.name, hours: c.creditHours, mandatory: false, bachelorHuma: Boolean(c.bachelorHuma), tag: typeTag(c) })),
   ];
   /** Why a course can't be added (shown in the row AND as the button's title), or null. */
-  const addReason = (hours) => (used + hours > limit ? `Needs ${hours} h · ${Math.max(0, left)} h left` : null);
+  const addReason = (hours, bachelorHuma = false) => (!bachelorHuma && used + hours > limit ? `Needs ${hours} h · ${Math.max(0, left)} h left` : null);
   // extra hours requests still in progress: waiting for the coordinator, or approved and waiting for the student to pay
   const activeEh = ehRequests.filter((r) => r.status === 'pending' || (r.status === 'approved' && !['Paid', 'Deferred to Next Installment', 'Refunded', 'Cancelled'].includes(r.settlementStatus)));
   const waitingRows = activeEh.flatMap((r) =>
@@ -154,7 +157,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   // for a course only waiting on extra hours, the advisor's extra-hours options list only the PUBLISHED offerings
   const unpublishedInDraft = new Set((data.issues ?? []).filter((i) => i.type === 'unpublished' && i.courseCode).map((i) => i.courseCode));
   const publishedOptionCodes = ehOptions?.courses ? new Set(ehOptions.courses.map((c) => c.code)) : null;
-  const blockedCodes = addRows.filter((r) => !waitingCodes.has(r.code) && addReason(r.hours)).map((r) => r.code);
+  const blockedCodes = addRows.filter((r) => !waitingCodes.has(r.code) && addReason(r.hours, r.bachelorHuma)).map((r) => r.code);
   // extra hours: probation / at the maximum / a request waiting / can ask (the hours block's chip, "You can add")
   const firstName = data.student?.fullName?.split(' ')[0] ?? 'The student';
   const lim = ehOptions?.limits;
@@ -274,6 +277,33 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
       setSaving(false);
     }
   };
+
+  // ---------------------------------------------------------------- req 60: the bachelor project block
+  // data.bachelor = { eligible, reasons, season } comes with the draft (no extra call). Its humanities courses are extra hours.
+  const bachelor = data.bachelor ?? null;
+  const bachelorSeason = bachelor?.season ?? schedule?.bachelorProject?.season ?? null;
+  const bachelorView = bachelor && {
+    bachelorEligible: bachelor.eligible,
+    bachelorReasons: bachelor.reasons ?? [],
+    hasDraftSchedule: isDraft,
+    bachelorProjectSeason: bachelorSeason,
+    student,
+  };
+  // each humanities course of the draft, and where its extra-hours request stands
+  const humaRows = bachelorSeason
+    ? entries
+        .filter((e) => e.course?.courseType === 'huma')
+        .map((e) => {
+          const mine = ehRequests.filter((r) => (r.courses ?? []).some((c) => String(c.course?._id) === String(e.course._id)));
+          const settled = mine.find((r) => r.status === 'paid' || (r.status === 'approved' && !['Cancelled', 'Refunded'].includes(r.settlementStatus)));
+          const pending = mine.find((r) => r.status === 'pending');
+          const req = settled ?? pending ?? null;
+          const ref = req?.reference ?? 'Extra hours';
+          const paid = settled && (settled.status === 'paid' || ['Paid', 'Deferred to Next Installment'].includes(settled.settlementStatus));
+          const statusText = !req ? 'not requested yet' : pending && !settled ? `${ref} waiting for the Coordinator` : paid ? `${ref} paid` : `${ref} approved, waiting for payment`;
+          return { id: String(e.course._id), entry: e, code: e.course.code, name: e.course.name, hours: e.course.creditHours ?? 0, req, state: settled ? 'approved' : pending ? 'pending' : 'none', statusText };
+        })
+    : [];
 
   // ---------------------------------------------------------------- render helpers
   const busy = busyId !== null;
@@ -411,7 +441,9 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   // req 63: mandatory first on screen. The offered mandatory courses (in the draft, or still to add), the other draft
   // courses, and the optional ones (never blocked: the advisor decides; a muted note says what is still missing)
   const mandatoryRows = [...draftRows.filter((r) => r.mandatory).map((r) => ({ ...r, inDraft: true })), ...addable.filter((r) => r.mandatory).map((r) => ({ ...r, inDraft: false }))];
-  const otherRows = draftRows.filter((r) => !r.mandatory);
+  const toRequest = humaRows.filter((h) => h.state === 'none').reduce((n, h) => n + h.hours, 0); // hours not covered by a request yet
+  const humaCodes = new Set(humaRows.map((h) => h.code)); // req 60: shown under their own heading in the Bachelor project block
+  const otherRows = draftRows.filter((r) => !r.mandatory && !humaCodes.has(r.code));
   const optionalAdd = addable.filter((r) => !r.mandatory);
   // offered mandatory courses still not in the draft (a pending removal request counts as handled)
   // offered mandatory courses still not in the draft (only an Approved removal takes it off the list; a Pending one is not decided yet): the "You can add" header says how many.
@@ -584,76 +616,42 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
     </>
   );
 
-  return (
-    <>
-      <section className={`m06-cc-card is-full${isDraft ? '' : ' is-locked'}`}>
-        {!isDraft && (
-          <LockedNotice
-            text={`Courses are locked because this schedule is ${STATUS_LABELS[schedule.status] ?? schedule.status}.`}
-            reviewTo={links[2]}
-            canReopen={schedule.status === 'processed'}
-            backToDraft={schedule.status === 'ready_for_review' ? { scheduleId: schedule._id, studentName: student?.fullName, onDone: load } : null}
-          />
-        )}
-
-        {/* req 73: credit hours, with this student's two kinds of request beside them */}
-        <div className="m06-cc-hb">
-          <div className="m06-cc-hb__top">
-            <p>
-              <strong tabIndex={0} title={allowanceTip} aria-label={`${used} of ${limit} credit hours. ${allowanceTip}`}>{`${used} of ${limit} credit hours`}</strong>
-              <span className={left < 0 ? 'is-over' : 'm06-cc-muted'}>{left < 0 ? ` · ${-left} h over` : ` · ${left} left`}</span>
-              {extra > 0 && <span className="m06-cc-muted">{` · incl. ${extra} h extra`}</span>}
-            </p>
-            <span className="m06-cc-hb__chips">
-              {/* a disabled button shows no tooltip of its own: the reason sits on this wrapper */}
-              <span className="m06-cc-hb__wrap" title={ehBlocked ?? undefined}>
-                <Button variant="secondary" disabled={Boolean(ehBlocked)} aria-haspopup="dialog" aria-label={ehBlocked ? `Extra hours: ${ehBlocked}` : undefined} onClick={() => setChipModal('eh')}>
-                  {ehChip[1] === 'none yet' ? 'Extra hours' : `Extra hours · ${ehChip[1]}`}
-                </Button>
-              </span>
-              <Button variant="secondary" aria-haspopup="dialog" onClick={() => setChipModal('removal')}>
-                {rmChip[1] === 'none' ? 'Removal requests' : `Removal requests · ${rmChip[1]}`}
-              </Button>
-            </span>
-          </div>
-          <MiniBar value={used} max={limit} label="Credit hours used" />
-        </div>
-
-        {rowError && (
-          <Alert tone="danger" title={rowError.title}>
-            {rowError.text}
-          </Alert>
-        )}
-
-        {/* req 63: MANDATORY FIRST. Three boxes: Mandatory (offered this term, in the draft or not yet), Other courses in
-            this draft (+ the ones waiting for extra hours), You can add (blocked until every mandatory course is in) */}
-        <div className="m06-cc-boxes">
-          {mandatoryRows.length > 0 && (
-            <section className="m06-cc-box" aria-labelledby="m06-cc-mand">
+  // req 60: with the bachelor project the draft is three slots: the project, core courses (counted), humanities (paid on top)
+  const coreCount = entries.filter((e) => e.course?.courseType === 'core').length;
+  const humaCount = humaRows.length;
+  const limitReason = (r) => {
+    if (!bachelorSeason) return null;
+    if (r.course?.courseType === 'core' && coreCount >= 2) return 'Core limit reached';
+    if (r.course?.courseType === 'huma' && humaCount >= 2) return 'Humanities limit reached';
+    if (entries.length >= 4) return '4 courses with the project';
+    return null;
+  };
+  // the project row: Winter | Spring, Remove (above the course boxes once it is added; at the old place before that)
+  // shown only for an eligible student, or when the schedule already has the project (so it can still be seen and removed)
+  const projectBox = bachelorView && (bachelorView.bachelorEligible || bachelorSeason) && (isDraft || bachelorSeason) && (
+            <section className="m06-cc-box" aria-labelledby="m06-cc-bp">
               <header className="m06-cc-box__head">
                 <div>
-                  <h2 id="m06-cc-mand">Mandatory</h2>
+                  <h2 id="m06-cc-bp">Bachelor project</h2>
                 </div>
-                <span className="m06-cc-box__note">Add these first; they use the student's hours before anything else.</span>
               </header>
-              <ul className="m06-cc-list">
-                {mandatoryRows.map((r) => {
-                  if (!isDraft) return row(r, {});
-                  const a = mandatoryActions(r);
-                  return row(r, { reason: r.inDraft ? null : addReason(r.hours), left: a.left, wide: a.stated, node: a.right, noRemovalTag: true });
-                })}
-              </ul>
+              {isDraft ? (
+                <BachelorProjectControl studentId={studentId} eligibility={bachelorView} onChanged={load} bare guard={guard} term={term} hours={credit?.bachelor?.projectHours ?? null} />
+              ) : (
+                <p className="m06-cc-box__empty">{`Bachelor project · ${bachelorSeason}${credit?.bachelor ? ` · ${credit.bachelor.projectHours} h` : ''}`}</p>
+              )}
             </section>
-          )}
-
+  );
+  const coreBox = (
           <section className="m06-cc-box" aria-labelledby="m06-cc-in">
             <header className="m06-cc-box__head">
               <div>
-                <h2 id="m06-cc-in">Other courses in this draft</h2>
+                <h2 id="m06-cc-in">{bachelorSeason ? `Core courses · ${coreCount} of 2` : 'Other courses in this draft'}</h2>
+                {bachelorSeason && <p>Counted in the allowance</p>}
               </div>
             </header>
             {otherRows.length === 0 && waitingRows.length === 0 ? (
-              <p className="m06-cc-box__empty">None yet. Add them from the list below.</p>
+              <p className="m06-cc-box__empty">{bachelorSeason ? 'No core course yet. Up to 2 can be taken with the project.' : 'None yet. Add them from the list below.'}</p>
             ) : (
               <ul className="m06-cc-list">
                 {otherRows.map((r) => {
@@ -716,7 +714,119 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
               </ul>
             )}
           </section>
+  );
+  const humaBox = (
+          <section className="m06-cc-box" aria-labelledby="m06-cc-hu">
+            <header className="m06-cc-box__head">
+              <div>
+                <h2 id="m06-cc-hu">{`Humanities · ${humaRows.length} of 2`}</h2>
+                <p>Extra hours, paid on top</p>
+              </div>
+              {isAdvisor && isDraft && toRequest > 0 && (
+                <Button size="sm" variant="secondary" onClick={() => guard(() => setBpEhOpen(true))}>
+                  {`Request extra hours (${toRequest} h)`}
+                </Button>
+              )}
+            </header>
+            {humaRows.length === 0 ? (
+              <p className="m06-cc-box__empty">No humanities yet. Up to 2 can be taken with the project.</p>
+            ) : (
+              <ul className="m06-cc-list">
+                {humaRows.map((h) =>
+                  row(
+                    { id: `bp-${h.code}`, code: h.code, name: h.name, hours: h.hours, mandatory: false, tag: 'Humanities · paid on top' },
+                    { node: action('remove', { id: h.id, label: `Remove ${h.code}`, onClick: () => removeEntry(h.entry) }) }
+                  )
+                )}
+              </ul>
+            )}
+          </section>
+  );
 
+  return (
+    <>
+      <section className={`m06-cc-card is-full${isDraft ? '' : ' is-locked'}`}>
+        {!isDraft && (
+          <LockedNotice
+            text={`Courses are locked because this schedule is ${STATUS_LABELS[schedule.status] ?? schedule.status}.`}
+            reviewTo={links[2]}
+            canReopen={schedule.status === 'processed'}
+            backToDraft={schedule.status === 'ready_for_review' ? { scheduleId: schedule._id, studentName: student?.fullName, onDone: load } : null}
+          />
+        )}
+
+        {/* req 73: credit hours, with this student's two kinds of request beside them */}
+        <div className="m06-cc-hb">
+          <div className="m06-cc-hb__top">
+            {credit?.bachelor ? (
+              <p>
+                <strong>{`Allowance: ${used} of ${limit} h`}</strong>
+                <span className={left < 0 ? 'is-over' : 'm06-cc-muted'}>{left < 0 ? ` · ${-left} h over` : ` · ${left} left`}</span>
+              </p>
+            ) : (
+            <p>
+              <strong tabIndex={0} title={allowanceTip} aria-label={`${used} of ${limit} credit hours. ${allowanceTip}`}>{`${used} of ${limit} credit hours`}</strong>
+              <span className={left < 0 ? 'is-over' : 'm06-cc-muted'}>{left < 0 ? ` · ${-left} h over` : ` · ${left} left`}</span>
+              {extra > 0 && <span className="m06-cc-muted">{` · incl. ${extra} h extra`}</span>}
+            </p>
+            )}
+            <span className="m06-cc-hb__chips">
+              {/* a disabled button shows no tooltip of its own: the reason sits on this wrapper */}
+              <span className="m06-cc-hb__wrap" title={ehBlocked ?? undefined}>
+                <Button variant="secondary" disabled={Boolean(ehBlocked)} aria-haspopup="dialog" aria-label={ehBlocked ? `Extra hours: ${ehBlocked}` : undefined} onClick={() => setChipModal('eh')}>
+                  {ehChip[1] === 'none yet' ? 'Extra hours' : `Extra hours · ${ehChip[1]}`}
+                </Button>
+              </span>
+              <Button variant="secondary" aria-haspopup="dialog" onClick={() => setChipModal('removal')}>
+                {rmChip[1] === 'none' ? 'Removal requests' : `Removal requests · ${rmChip[1]}`}
+              </Button>
+            </span>
+          </div>
+          <MiniBar value={used} max={limit} label="Credit hours used" />
+          {/* req 60: the humanities are paid on top, so they are a line of their own, not part of the bar */}
+          {credit?.bachelor && humaRows.length > 0 && (
+            <p className="m06-cc-hb__extra">
+              <strong>Extra hours with the bachelor project:</strong>
+              {` ${humaRows.map((h) => `${h.code} · ${h.hours} h`).join(', ')} (paid on top) · `}
+              {humaRows.every((h) => h.statusText === humaRows[0].statusText)
+                ? humaRows[0].req
+                  ? <Link className="m06-cc-r__link" to={`/extra-hours-requests?search=${encodeURIComponent(sid ?? '')}&open=${humaRows[0].req._id}`}>{humaRows[0].statusText}</Link>
+                  : humaRows[0].statusText
+                : humaRows.map((h) => `${h.code} ${h.statusText}`).join(' · ')}
+            </p>
+          )}
+        </div>
+
+        {rowError && (
+          <Alert tone="danger" title={rowError.title}>
+            {rowError.text}
+          </Alert>
+        )}
+
+        {/* req 63: MANDATORY FIRST. Three boxes: Mandatory (offered this term, in the draft or not yet), Other courses in
+            this draft (+ the ones waiting for extra hours), You can add (blocked until every mandatory course is in) */}
+        <div className="m06-cc-boxes">
+          {mandatoryRows.length > 0 && (
+            <section className="m06-cc-box" aria-labelledby="m06-cc-mand">
+              <header className="m06-cc-box__head">
+                <div>
+                  <h2 id="m06-cc-mand">Mandatory</h2>
+                </div>
+                <span className="m06-cc-box__note">Add these first; they use the student's hours before anything else.</span>
+              </header>
+              <ul className="m06-cc-list">
+                {mandatoryRows.map((r) => {
+                  if (!isDraft) return row(r, {});
+                  const a = mandatoryActions(r);
+                  return row(r, { reason: r.inDraft ? null : addReason(r.hours), left: a.left, wide: a.stated, node: a.right, noRemovalTag: true });
+                })}
+              </ul>
+            </section>
+          )}
+
+{bachelorSeason && projectBox}
+          {coreBox}
+          {bachelorSeason ? humaBox : projectBox}
           {/* reqs 70-71: what else the student can take; req 63: only once the mandatory courses are in */}
           {isDraft && (
             <section className="m06-cc-box" aria-labelledby="m06-cc-add">
@@ -741,9 +851,10 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
               ) : (
                 <ul className="m06-cc-list">
                   {optionalAdd.map((r) => {
-                    const hoursReason = addReason(r.hours);
+                    const hoursReason = limitReason(r) ?? addReason(r.hours, r.bachelorHuma);
                     return row(r, {
                       reason: hoursReason,
+                      hint: r.bachelorHuma ? 'With the bachelor project: extra hours' : null,
                       node: action('add', {
                         id: r.id,
                         label: `Add ${r.code}`,
@@ -824,6 +935,20 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
           loadRequests();
         }}
       />
+      {isAdvisor && (
+        <NewExtraHoursModal
+          open={bpEhOpen}
+          studentId={studentId}
+          preselectCourseIds={humaRows.filter((h) => h.state === 'none').map((h) => h.id)}
+          onClose={() => setBpEhOpen(false)}
+          onCreated={() => {
+            setBpEhOpen(false);
+            toast('Extra hours requested · waiting for the coordinator');
+            loadRequests();
+            load(); // the humanities courses are now linked to the request
+          }}
+        />
+      )}
       <ExtraHoursModal
         open={ehOpen !== null}
         studentId={studentId}

@@ -10,6 +10,7 @@ import { escapeRegex, paging, toArray } from '../utils/query.js';
 import { getCreditAllowance } from '../utils/advising.js';
 import { createNotification, NOTIFICATION_TYPES } from '../utils/notify.js';
 import { removeExtraHoursEntries } from '../services/extraHoursEntries.js'; // its courses leave the draft (reqs 87, 96)
+import { isHumanities } from '../utils/bachelorProject.js'; // req 60: humanities taken with the bachelor project are extra hours
 
 /**
  * MODULE 8, Sprint 2: extra-hours requests (reqs 83, 84, 85, 86, 87, 96). Mounted under /api/templates/extra-hours.
@@ -96,12 +97,19 @@ async function limitsFor(student, term, exceptId = null) {
  */
 async function draftOf(student, term) {
   const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id, kind: 'advising' })
-    .populate('entries.course', 'code name creditHours')
+    .populate('entries.course', 'code name creditHours courseType')
     .lean();
-  if (!schedule) return { exists: false, editable: false, status: null, draftHours: 0, mandatoryHours: 0, entries: [] };
+  if (!schedule) return { exists: false, editable: false, status: null, draftHours: 0, mandatoryHours: 0, entries: [], bachelor: false };
   const entries = schedule.entries
     .filter((e) => e.course)
-    .map((e) => ({ courseId: String(e.course._id), code: e.course.code, hours: e.course.creditHours ?? 0, isMandatory: Boolean(e.isMandatory), extraHoursRequest: e.extraHoursRequest ?? null }));
+    .map((e) => ({
+      courseId: String(e.course._id),
+      code: e.course.code,
+      hours: e.course.creditHours ?? 0,
+      isMandatory: Boolean(e.isMandatory),
+      isHuma: isHumanities(e.course),
+      extraHoursRequest: e.extraHoursRequest ?? null,
+    }));
   return {
     exists: true,
     _id: schedule._id,
@@ -113,6 +121,7 @@ async function draftOf(student, term) {
     draftHours: entries.reduce((n, x) => n + x.hours, 0),
     mandatoryHours: entries.filter((x) => x.isMandatory).reduce((n, x) => n + x.hours, 0),
     entries,
+    bachelor: Boolean(schedule.bachelorProject), // req 60: the schedule has the bachelor project
   };
 }
 
@@ -148,7 +157,8 @@ async function courseOptions(student, term, draft, allowance) {
   for (const c of draftCourses) {
     const x = inDraft.get(String(c._id));
     if (x.extraHoursRequest) continue; // already covered by its own extra-hours request
-    if (!x.isMandatory || mandatoryOver) push(c, { inDraft: true, isMandatory: x.isMandatory });
+    const bachelorHuma = isBachelorHuma(draft, c._id); // req 60: offered even when the draft is within the allowance
+    if (!x.isMandatory || mandatoryOver || bachelorHuma) push(c, { inDraft: true, isMandatory: x.isMandatory, bachelorHuma });
   }
   // Eligible courses to add (with their published offering: the request adds them to the draft)
   for (const o of offerings) {
@@ -163,6 +173,20 @@ async function courseOptions(student, term, draft, allowance) {
  */
 const neededFor = (draft, limits, chosen) =>
   draft.draftHours + chosen.filter((c) => !c.inDraft).reduce((n, c) => n + c.creditHours, 0) - (limits.standardAllowance + limits.alreadyRequested);
+
+/**
+ * Req 60: with the bachelor project in the schedule, every humanities course of it is extra hours, whatever the credit
+ * allowance says. These courses are asked for in FULL and are not held to the "3 hours above the allowance" cap (only to
+ * the 34-hour total); the hours they bring count as already requested when the other courses are checked.
+ */
+const isBachelorHuma = (draft, courseId) => draft.bachelor && draft.entries.some((x) => x.courseId === String(courseId) && x.isHuma);
+
+/** Splits a request's courses into the bachelor humanities and the rest, with the humanities' hours. */
+function splitBachelor(draft, items, hoursOfItem) {
+  const huma = items.filter((c) => isBachelorHuma(draft, c.courseId));
+  const rest = items.filter((c) => !isBachelorHuma(draft, c.courseId));
+  return { huma, rest, humaHours: huma.reduce((n, c) => n + hoursOfItem(c), 0) };
+}
 
 /** EH-0027 style references, continuing after the highest one in use (seeded ones included). */
 async function nextReference() {
@@ -317,37 +341,50 @@ export const createExtraHoursRequest = asyncHandler(async (req, res) => {
     }
     return { course: c._id, creditHours: hours, kind: c.kind, pricePerHour: c.pricePerHour, subtotal: hours * c.pricePerHour };
   });
+  // Req 60: the humanities of a bachelor schedule are extra hours on their own, so they are checked apart from the rest
+  const bachelor = splitBachelor(draft, courses.map((c) => ({ ...c, courseId: String(c.course) })), (c) => c.creditHours);
+  for (const c of bachelor.huma) {
+    const o = options.get(c.courseId);
+    if (c.creditHours !== o.creditHours) throw new ApiError(400, `${o.code} is taken with the bachelor project, so all of its ${o.creditHours} hours are extra hours: ask for all ${o.creditHours}`);
+  }
+  if (bachelor.humaHours > 0 && limits.standardAllowance + limits.alreadyRequested + bachelor.humaHours > MAX_TOTAL_HOURS) {
+    throw new ApiError(400, `The humanities courses of the bachelor project would take the student above ${MAX_TOTAL_HOURS} credit hours`);
+  }
   const requestedHours = courses.reduce((s, c) => s + c.creditHours, 0);
 
-  // Req 63: extra hours only cover what goes beyond the allowance (mandatory courses first)
-  const chosen = ids.map((id) => options.get(id));
-  const needed = neededFor(draft, limits, chosen);
-  const adding = chosen.filter((c) => !c.inDraft);
-  if (needed <= 0) {
-    const left = limits.standardAllowance + limits.alreadyRequested - draft.draftHours;
-    throw new ApiError(
-      400,
-      adding.length
-        ? `${adding.map((c) => c.code).join(', ')} ${adding.length === 1 ? 'fits' : 'fit'} in the ${left} h still free in the draft: add ${adding.length === 1 ? 'it' : 'them'} to the draft directly`
-        : `The draft uses ${draft.draftHours} of ${limits.standardAllowance + limits.alreadyRequested} hours, so no extra hours are needed`
-    );
-  }
-  if (needed > limits.available) {
-    throw new ApiError(400, `This needs ${needed} extra hours but only ${limits.available} ${limits.available === 1 ? 'is' : 'are'} allowed (${limits.reason.toLowerCase()})`);
-  }
-  if (requestedHours > needed) throw new ApiError(400, `Only ${needed} ${needed === 1 ? 'hour goes' : 'hours go'} beyond the allowance, so ask for at most ${needed}`);
-  if (adding.length && requestedHours < needed) {
-    throw new ApiError(400, `Adding ${adding.map((c) => c.code).join(', ')} needs ${needed} extra hours, so ask for all ${needed}`);
-  }
-  const mandatoryAsked = courses.filter((c) => options.get(String(c.course)).isMandatory).reduce((n, c) => n + c.creditHours, 0);
-  if (mandatoryAsked > 0 && mandatoryAsked > draft.mandatoryHours - limits.standardAllowance) {
-    throw new ApiError(400, `Mandatory courses go beyond the allowance by only ${draft.mandatoryHours - limits.standardAllowance} hours`);
-  }
-  if (requestedHours > limits.available) {
-    throw new ApiError(
-      400,
-      `${requestedHours} hours requested but only ${limits.available} extra ${limits.available === 1 ? 'hour is' : 'hours are'} allowed (${limits.reason.toLowerCase()})`
-    );
+  // Req 63: extra hours only cover what goes beyond the allowance (mandatory courses first), for the other courses
+  if (bachelor.rest.length > 0) {
+    const restLimits = { ...limits, alreadyRequested: limits.alreadyRequested + bachelor.humaHours }; // the humanities hours are covered already
+    const restHours = requestedHours - bachelor.humaHours;
+    const chosen = bachelor.rest.map((c) => options.get(c.courseId));
+    const needed = neededFor(draft, restLimits, chosen);
+    const adding = chosen.filter((c) => !c.inDraft);
+    if (needed <= 0) {
+      const left = restLimits.standardAllowance + restLimits.alreadyRequested - draft.draftHours;
+      throw new ApiError(
+        400,
+        adding.length
+          ? `${adding.map((c) => c.code).join(', ')} ${adding.length === 1 ? 'fits' : 'fit'} in the ${left} h still free in the draft: add ${adding.length === 1 ? 'it' : 'them'} to the draft directly`
+          : `The draft uses ${draft.draftHours} of ${restLimits.standardAllowance + restLimits.alreadyRequested} hours, so no extra hours are needed`
+      );
+    }
+    if (needed > limits.available) {
+      throw new ApiError(400, `This needs ${needed} extra hours but only ${limits.available} ${limits.available === 1 ? 'is' : 'are'} allowed (${limits.reason.toLowerCase()})`);
+    }
+    if (restHours > needed) throw new ApiError(400, `Only ${needed} ${needed === 1 ? 'hour goes' : 'hours go'} beyond the allowance, so ask for at most ${needed}`);
+    if (adding.length && restHours < needed) {
+      throw new ApiError(400, `Adding ${adding.map((c) => c.code).join(', ')} needs ${needed} extra hours, so ask for all ${needed}`);
+    }
+    const mandatoryAsked = bachelor.rest.filter((c) => options.get(c.courseId).isMandatory).reduce((n, c) => n + c.creditHours, 0);
+    if (mandatoryAsked > 0 && mandatoryAsked > draft.mandatoryHours - limits.standardAllowance) {
+      throw new ApiError(400, `Mandatory courses go beyond the allowance by only ${draft.mandatoryHours - limits.standardAllowance} hours`);
+    }
+    if (restHours > limits.available) {
+      throw new ApiError(
+        400,
+        `${restHours} hours requested but only ${limits.available} extra ${limits.available === 1 ? 'hour is' : 'hours are'} allowed (${limits.reason.toLowerCase()})`
+      );
+    }
   }
 
   const codes = new Map(courses.map((c) => [String(c.course), options.get(String(c.course)).code]));
@@ -497,16 +534,25 @@ async function approvalChecks(request) {
     request.courses.every((c) => c.pricePerHour === EXTRA_HOUR_PRICES[c.kind] && c.subtotal === c.creditHours * c.pricePerHour) &&
     request.amount === request.courses.reduce((s, c) => s + c.subtotal, 0);
   // The draft may have changed since the Advisor asked: the hours must still be beyond the allowance
+  // (req 60: the humanities of a bachelor schedule are extra hours whatever the allowance says, so they are left out of this)
   const draft = await draftOf(student, term);
   const inDraft = new Set(draft.entries.map((x) => x.courseId));
-  const stillNeeded = neededFor(draft, limits, request.courses.map((c) => ({ inDraft: inDraft.has(String(c.course._id)), creditHours: c.course.creditHours ?? c.creditHours })));
-  const draftChanged = draft.exists && hours > stillNeeded;
+  const items = request.courses.map((c) => ({ courseId: String(c.course._id), inDraft: inDraft.has(String(c.course._id)), creditHours: c.course.creditHours ?? c.creditHours, asked: c.creditHours }));
+  const bachelor = splitBachelor(draft, items, (c) => c.asked);
+  const restHours = hours - bachelor.humaHours;
+  const stillNeeded = bachelor.rest.length
+    ? neededFor(draft, { ...limits, alreadyRequested: limits.alreadyRequested + bachelor.humaHours }, bachelor.rest)
+    : restHours;
+  const draftChanged = draft.exists && bachelor.rest.length > 0 && restHours > stillNeeded;
 
   const problems = [];
   if (limits.onProbation) problems.push(limits.reason);
   // most useful reason first: the hour limit, then the draft, then the cost
-  if (!limits.onProbation && hours > limits.available) {
+  if (!limits.onProbation && restHours > limits.available) {
     problems.push(`${hours} hours requested but only ${limits.available} extra hours are allowed now (${limits.reason.toLowerCase()})`);
+  }
+  if (!limits.onProbation && bachelor.humaHours > 0 && limits.standardAllowance + limits.alreadyRequested + bachelor.humaHours > MAX_TOTAL_HOURS) {
+    problems.push(`The humanities courses of the bachelor project would take the student above ${MAX_TOTAL_HOURS} credit hours`);
   }
   if (draftChanged) problems.push(`The draft changed: only ${Math.max(0, stillNeeded)} hours are beyond the allowance now`);
   if (!costOk) problems.push("This request's itemized cost does not match the extra-hours prices");

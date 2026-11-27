@@ -16,11 +16,12 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { findCurrentTerm, deadlineStatus } from '../services/termDeadlines.js';
 import { getCreditAllowance } from '../utils/advising.js';
-import { DRAFT_STEPS, draftBlockingStep, mandatoryCandidates, validateSchedule } from '../services/m09-schedule-rules.js'; // shared rules (Module 10's req 61, Module 9's req 79)
+import { DRAFT_STEPS, draftBlockingStep, mandatoryCandidates, validateSchedule, bachelorCounting } from '../services/m09-schedule-rules.js'; // shared rules (Module 10's req 61, Module 9's req 79)
 import mongoose from 'mongoose';
 import { releaseSlot } from '../services/seats.js'; // Module 7's shared seat helper
 import { checkBachelorCourseLimits } from '../utils/bachelorProject.js'; // Module 10's req 60 rule
 import { ENTRY_STATE, linkedRequests, pendingLinkedHours, requestState, staffEntryInfo } from '../services/extraHoursEntries.js'; // courses added with extra hours
+import { bachelorEligibilityOf } from './m10-academic.controller.js'; // req 60: is the student eligible for the project
 
 const TERM_FIELDS = [
   'academicYear',
@@ -344,7 +345,9 @@ async function loadEligibleCourses(student, term, schedule, mandatoryCodes) {
     const forMajor = (c.recommendedFor ?? []).filter((r) => undeclared || r.major === major);
     if (!forMajor.length) continue;
     const semester = Math.min(...forMajor.map((r) => r.semester));
-    if (semester > currentSemester) continue; // semester progression
+    // req 60: with the bachelor project, the published humanities courses are offered whatever their semester (they are extra hours)
+    const bachelorHuma = Boolean(schedule?.bachelorProject) && c.courseType === 'huma';
+    if (semester > currentSemester && !bachelorHuma) continue; // semester progression
     if ((c.prerequisites ?? []).some((p) => !passed.has(p))) continue;
     items.push({
       courseId: c._id,
@@ -355,6 +358,7 @@ async function loadEligibleCourses(student, term, schedule, mandatoryCodes) {
       semester,
       offeringId,
       inDraft: inDraft.has(String(c._id)),
+      bachelorHuma, // req 60: shown with "With the bachelor project: extra hours"; its hours are covered by an extra-hours request
     });
   }
   return items.sort((a, b) => a.semester - b.semester || a.code.localeCompare(b.code));
@@ -369,13 +373,15 @@ const sumHours = (list) => list.reduce((total, x) => total + (x.creditHours ?? x
 // Req 73: the student's extra hours this term (Module 8's ExtraHoursRequest). Like Module 8, a request with no term
 // counts for the current term. Hours are usable only once settled (paid or deferred: Module 3 sets activatedAt);
 // approval alone does not activate them (reqs 87, 91, 92).
-async function loadExtraHours(studentId, term) {
+async function loadExtraHours(studentId, term, excludeCourseIds = []) {
   const requests = await ExtraHoursRequest.find({
     student: studentId,
     $or: [{ term: term._id }, { term: null }],
     status: { $in: ['approved', 'paid'] },
   }).lean();
-  const hoursOf = (r) => (r.courses ?? []).reduce((s, c) => s + (c.creditHours ?? 0), 0);
+  // req 60: the extra hours that cover a bachelor humanities course are paid on top: they do not raise the allowance
+  const skip = new Set(excludeCourseIds.map(String));
+  const hoursOf = (r) => (r.courses ?? []).filter((c) => !skip.has(String(c.course))).reduce((s, c) => s + (c.creditHours ?? 0), 0);
   const revoked = [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED];
   return {
     extra: requests.filter((r) => r.activatedAt).reduce((s, r) => s + hoursOf(r), 0),
@@ -386,14 +392,19 @@ async function loadExtraHours(studentId, term) {
 }
 
 // Req 73: selected, allowed, extra and remaining hours (also the limit reqs 63 and 71 check against)
-async function creditSummary(student, term, entries) {
+async function creditSummary(student, term, entries, schedule = null) {
   const allowance = allowanceOf(student); // Module 10's req 59 allowance
-  const { extra, awaitingExtra } = await loadExtraHours(student._id, term);
-  const usedHours = sumHours(entries);
+  // req 60 (Module 9's bachelorCounting): with the project, it counts with its credit hours and the humanities do not count
+  const counting = bachelorCounting(schedule, entries.map((e) => e.course));
+  const { extra, awaitingExtra } = await loadExtraHours(student._id, term, counting.humanitiesIds);
+  const usedHours = sumHours(entries.filter((e) => !counting.humanitiesIds.includes(String(e.course?._id ?? e.course)))) + counting.projectHours;
   // a course added with its extra-hours request is covered by that request while it is pending (same rule as Module 9)
-  const pendingExtra = pendingLinkedHours(entries, await linkedRequests(entries));
+  const pendingExtra = pendingLinkedHours(entries, await linkedRequests(entries), counting.humanitiesIds);
   const limit = allowance + extra + pendingExtra;
-  return { allowance, extra, awaitingExtra, pendingExtra, limit, usedHours, remaining: limit - usedHours };
+  return {
+    allowance, extra, awaitingExtra, pendingExtra, limit, usedHours, remaining: limit - usedHours,
+    bachelor: counting.active ? { season: schedule.bachelorProject.season, projectHours: counting.projectHours, humanitiesHours: counting.humanitiesHours } : null,
+  };
 }
 
 const limitText = (credit) => `${credit.limit} (allowance ${credit.allowance} + extra ${credit.extra})`;
@@ -416,12 +427,18 @@ async function setDraftWorkflow(studentId, blockingStep) {
 
 
 
+// Req 60: the bachelor project block of the draft: the student's eligibility and the season already chosen (null = not added)
+async function bachelorOf(student, schedule) {
+  const { eligible, reasons } = await bachelorEligibilityOf(student);
+  return { eligible, reasons, season: schedule?.bachelorProject?.season ?? null };
+}
+
 // GET /api/catalogue/advising-students/:studentId/draft-schedule?termId=  (req 62)
 export const getDraftSchedule = asyncHandler(async (req, res) => {
   const { student, term, preferences } = await loadDraftContext(req.params.studentId, req.query.termId, req.user);
 
   const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
-    .populate('entries.course', 'code name creditHours');
+    .populate('entries.course', 'code name creditHours courseType');
   // Courses added with an extra-hours request: course code -> { reference, status, settlementStatus, state } (staff see
   // "Pending extra hours · EH-0056 · <status>"); extraHoursRefs keeps the old code -> reference map the page already reads
   const linked = await linkedRequests(schedule?.entries ?? []);
@@ -453,7 +470,8 @@ export const getDraftSchedule = asyncHandler(async (req, res) => {
     issues, // req 74: what is still missing (Module 9's req 79 checks)
     extraHoursCourses: extraHoursRefs, // course code -> the extra-hours request that covers it (e.g. "CSEN 703": "EH-0031")
     extraHoursStatus, // course code -> { reference, status, settlementStatus, state: active | pending | gone }
-    credit: await creditSummary(student, term, schedule?.entries ?? []), // req 73
+    bachelor: await bachelorOf(student, schedule), // req 60: { eligible, reasons, season }: the Choose courses step needs no other call
+    credit: await creditSummary(student, term, schedule?.entries ?? [], schedule), // req 73
   });
 });
 
@@ -495,7 +513,7 @@ export const saveDraft = asyncHandler(async (req, res) => {
     { _id: schedule._id, status: 'draft', version: schedule.version },
     { $inc: { version: 1 } },
     { new: true }
-  ).populate('entries.course', 'code name creditHours');
+  ).populate('entries.course', 'code name creditHours courseType');
   if (!saved) throw new ApiError(409, 'This draft was changed at the same moment. Reload the page and try again');
 
   await setDraftWorkflow(student._id, draftBlockingStep(saved, issues));
@@ -510,7 +528,7 @@ export const setMandatoryCourses = asyncHandler(async (req, res) => {
   const wanted = new Set(courseIds.map(String));
 
   const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
-    .populate('entries.course', 'code creditHours');
+    .populate('entries.course', 'code creditHours courseType');
   if (!schedule) throw new ApiError(404, 'Create the draft schedule first');
   if (schedule.status !== 'draft') throw new ApiError(400, 'Only a draft schedule can be changed');
 
@@ -533,12 +551,13 @@ export const setMandatoryCourses = asyncHandler(async (req, res) => {
 
   // Mandatory courses come first and consume the hours (req 63 rule)
   const others = schedule.entries.filter((e) => !e.isMandatory && !wanted.has(String(e.course._id)));
-  const credit = await creditSummary(student, term, schedule.entries); // allowance + settled extra hours (req 73)
+  const credit = await creditSummary(student, term, schedule.entries, schedule); // allowance + settled extra hours (req 73)
   const mandatoryHours = sumHours(chosen);
   if (mandatoryHours > credit.limit) {
     throw new ApiError(400, `Selected mandatory courses need ${mandatoryHours} hours but the limit is ${limitText(credit)}`);
   }
-  if (mandatoryHours + sumHours(others) > credit.limit) {
+  const humaIds = bachelorCounting(schedule, schedule.entries.map((e) => e.course)).humanitiesIds;
+  if (mandatoryHours + sumHours(others.filter((e) => !humaIds.includes(String(e.course._id)))) + (credit.bachelor?.projectHours ?? 0) > credit.limit) {
     throw new ApiError(400, 'Not enough hours left: remove a non-mandatory course first');
   }
 
@@ -568,10 +587,10 @@ export const setMandatoryCourses = asyncHandler(async (req, res) => {
     { _id: schedule._id, status: 'draft', version: schedule.version },
     { $set: { entries }, $inc: { version: 1 } },
     { new: true }
-  ).populate('entries.course', 'code name creditHours');
+  ).populate('entries.course', 'code name creditHours courseType');
   if (!updated) throw new ApiError(409, 'This draft was changed at the same moment. Reload the page and try again');
 
-  res.json({ schedule: updated, credit: await creditSummary(student, term, updated.entries) });
+  res.json({ schedule: updated, credit: await creditSummary(student, term, updated.entries, updated) });
 });
 
 // POST /api/catalogue/advising-students/:studentId/draft-schedule/courses   body: { courseId, termId? }  (req 71)
@@ -581,7 +600,7 @@ export const addDraftCourse = asyncHandler(async (req, res) => {
   if (!courseId) throw new ApiError(400, 'courseId is required');
 
   const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id })
-    .populate('entries.course', 'code creditHours');
+    .populate('entries.course', 'code creditHours courseType');
   if (!schedule) throw new ApiError(404, 'Create the draft schedule first');
   if (schedule.status !== 'draft') throw new ApiError(400, 'Only a draft schedule can be changed');
 
@@ -598,9 +617,10 @@ export const addDraftCourse = asyncHandler(async (req, res) => {
   if (course.inDraft) throw new ApiError(409, `${course.code} is already in the draft`);
 
   // Mandatory courses already used their share; nothing goes over allowance + settled extra hours (reqs 63, 73)
-  const credit = await creditSummary(student, term, schedule.entries);
-  const after = credit.usedHours + course.creditHours;
-  if (after > credit.limit) {
+  const credit = await creditSummary(student, term, schedule.entries, schedule);
+  // req 60: a humanities course of a bachelor schedule does not count toward the allowance (its extra-hours request covers it)
+  const after = credit.usedHours + (course.bachelorHuma ? 0 : course.creditHours);
+  if (after > credit.limit && !course.bachelorHuma) {
     throw new ApiError(400, `Adding ${course.code} makes ${after} credit hours, over the limit of ${limitText(credit)}`);
   }
 
@@ -614,10 +634,10 @@ export const addDraftCourse = asyncHandler(async (req, res) => {
       $inc: { version: 1 },
     },
     { new: true }
-  ).populate('entries.course', 'code name creditHours');
+  ).populate('entries.course', 'code name creditHours courseType');
   if (!updated) throw new ApiError(409, 'This draft was changed at the same moment. Reload the page and try again');
 
-  res.status(201).json({ schedule: updated, credit: await creditSummary(student, term, updated.entries) });
+  res.status(201).json({ schedule: updated, credit: await creditSummary(student, term, updated.entries, updated) });
 });
 
 const SLOT_FIELDS = ['lectureGroup', 'tutorialGroup', 'labGroup'];

@@ -41,7 +41,7 @@ export function requestState(request) {
 export async function linkedRequests(entries = [], { session = null } = {}) {
   const ids = [...new Set(entries.map((e) => idOf(e.extraHoursRequest)).filter(Boolean).map(String))];
   if (!ids.length) return new Map();
-  const list = await ExtraHoursRequest.find({ _id: { $in: ids } }, 'reference status settlementStatus activatedAt courses.creditHours')
+  const list = await ExtraHoursRequest.find({ _id: { $in: ids } }, 'reference status settlementStatus activatedAt courses.course courses.creditHours')
     .session(session)
     .lean();
   return new Map(list.map((r) => [String(r._id), r]));
@@ -81,8 +81,12 @@ export function staffEntryInfo(entry, requests) {
     : { _id: id, reference: null, status: null, settlementStatus: null, state: ENTRY_STATE.GONE };
 }
 
-/** The hours of the linked requests that are still pending (they cover their own courses until they are settled). */
-export function pendingLinkedHours(entries, requests) {
+/**
+ * The hours of the linked requests that are still pending (they cover their own courses until they are settled).
+ * skipCourseIds: courses whose hours don't count in the schedule anyway (req 60: bachelor humanities), left out here too.
+ */
+export function pendingLinkedHours(entries, requests, skipCourseIds = []) {
+  const skip = new Set(skipCourseIds.map(String));
   const seen = new Set();
   let hours = 0;
   for (const e of entries) {
@@ -90,7 +94,7 @@ export function pendingLinkedHours(entries, requests) {
     if (!id || seen.has(id)) continue;
     seen.add(id);
     const r = requests.get(id);
-    if (r && requestState(r) === ENTRY_STATE.PENDING) hours += (r.courses ?? []).reduce((s, c) => s + (c.creditHours ?? 0), 0);
+    if (r && requestState(r) === ENTRY_STATE.PENDING) hours += (r.courses ?? []).filter((c) => !skip.has(String(c.course?._id ?? c.course))).reduce((s, c) => s + (c.creditHours ?? 0), 0);
   }
   return hours;
 }
