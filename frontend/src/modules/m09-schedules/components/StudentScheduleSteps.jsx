@@ -44,7 +44,8 @@ export function scheduleStepLinks({ studentId }) {
  * compact: only the steps (no name / status line), e.g. inside a pane whose header already shows the student
  */
 // lockedAll (optional): every step locked with this reason as its title, e.g. "Assign an advisor first"
-export default function StudentScheduleSteps({ student, termName, statusLabel, scheduleId, here, scheduleStatus, courseCount, groupsComplete, isCoordinator, compact = false, lockedAll = null }) {
+// readOnly (optional): the same steps, but none is a link (the Administrator's view of an advising student)
+export default function StudentScheduleSteps({ student, termName, statusLabel, scheduleId, here, scheduleStatus, courseCount, groupsComplete, isCoordinator, compact = false, lockedAll = null, readOnly = false }) {
   const state = lockedAll ? { current: -1, done: [false, false, false], locked: [lockedAll, lockedAll, lockedAll] } : scheduleSteps({ scheduleStatus, courseCount, groupsComplete });
   const links = scheduleStepLinks({ studentId: student?._id, scheduleId, isCoordinator });
   return (
@@ -82,7 +83,7 @@ export default function StudentScheduleSteps({ student, termName, statusLabel, s
                   <span className="m09-ss__link" aria-disabled="true" title={locked ?? undefined}>
                     {inner}
                   </span>
-                ) : i === here ? (
+                ) : i === here || readOnly ? (
                   <span className="m09-ss__link">{inner}</span>
                 ) : (
                   <Link className="m09-ss__link" to={links[i]}>

@@ -214,8 +214,11 @@ export default function AdvisingStudentView({ id }) {
     };
   }, [sid]);
 
-  // Level 1: back to the list it was opened from: "All students" (the Coordinator's row click there), else "Advising students"
-  const back = cameFromPage ? (
+  // Level 1: back to the list it was opened from: "All students" (the Coordinator's row click there), "Students" (the
+  // Administrator, who opens an advising student from /students), else "Advising students"
+  const back = user?.role === 'admin' ? (
+    <BackLink to="/students" label="Students" />
+  ) : cameFromPage ? (
     <BackLink to={cameFromPage.to.split('?')[0]} label={cameFromPage.label} />
   ) : fromAllStudents ? (
     <BackLink to="/students" label="All students" />
@@ -255,6 +258,9 @@ export default function AdvisingStudentView({ id }) {
   const wf = student.workflow ?? {};
   const onProbation = student.academicStanding === 'probation';
   const isCoordinator = user?.role === 'coordinator';
+  // The Administrator sees this same page, read-only: no schedule actions, the steps are not links, and the
+  // Academic history / Graduation plan pages (advisor and coordinator only) are not linked
+  const isAdmin = user?.role === 'admin';
   const mine = Boolean(student.advisor?._id) && student.advisor._id === user?._id;
   const canEdit = mine || (isCoordinator && Boolean(student.advisor)); // who may work on the schedule
   const draftLink = canEdit ? `/advising-scheduling/${student._id}/courses` : null;
@@ -375,6 +381,8 @@ export default function AdvisingStudentView({ id }) {
                 Reassign advisor
               </Button>
             )}
+{!isAdmin && (
+              <>
             <Button
               icon="grad"
               as={Link}
@@ -385,6 +393,8 @@ export default function AdvisingStudentView({ id }) {
             <Button icon="flag" as={Link} to={`/advising-students/${student._id}/graduation-plan`}>
               Graduation plan &amp; exit exam
             </Button>
+              </>
+            )}
           </>
         }
       />
@@ -407,6 +417,7 @@ export default function AdvisingStudentView({ id }) {
                 scheduleStatus={ds?.status ?? (wf.status === 'Processed' ? 'processed' : wf.status && wf.status !== 'Not Started' ? 'ready_for_review' : null)}
                 courseCount={ds ? dEntries.length : wf.status && wf.status !== 'Not Started' ? 1 : 0}
                 groupsComplete={ds ? missingCourses.size === 0 : true}
+                readOnly={isAdmin}
               />
             )}
           </div>
@@ -489,7 +500,7 @@ export default function AdvisingStudentView({ id }) {
               Weekly schedule
             </h2>
             <div className="m05-sd-week__meta">
-              {isCoordinator && (
+              {(isCoordinator || isAdmin) && (
                 <Button size="sm" variant="secondary" icon="clock" onClick={() => setActivityOpen(true)}>
                   History
                 </Button>
@@ -516,8 +527,8 @@ export default function AdvisingStudentView({ id }) {
 
       <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} name={student.fullName} preferences={prefs?.preferences ?? null} />
 
-      {/* Req 123: this student's processing and reopening history (Coordinator) */}
-      {isCoordinator && (
+      {/* Req 123: this student's processing and reopening history (Coordinator, and the Administrator as before) */}
+      {(isCoordinator || isAdmin) && (
         <Modal
           open={activityOpen}
           onClose={() => setActivityOpen(false)}

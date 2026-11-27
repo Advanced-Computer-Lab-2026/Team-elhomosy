@@ -50,7 +50,8 @@ router.get('/', ...staff, listAdvisors);
 router.get('/lookup', ...coordinator, lookupAdvisor);
 router.post('/', ...coordinator, addAdvisor);
 router.get('/students', ...staff, listAdvisingStudents);
-router.get('/students/:id', ...staff, getAdvisingStudent);
+// the Administrator reads it too (read-only): /students/:id shows an advising student with this same page
+router.get('/students/:id', protect, authorize(ROLES.COORDINATOR, ROLES.ADVISOR, ROLES.ADMIN), requireActiveAdvisor, getAdvisingStudent);
 router.patch('/students/:id/advisor', ...coordinator, assignAdvisor);
 router.get('/slot-change-requests', ...staff, listSlotChangeRequests);
 router.get('/slot-change-requests/filter-options', ...staff, slotChangeFilterOptions);
