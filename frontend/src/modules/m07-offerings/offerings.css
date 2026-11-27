@@ -14,7 +14,9 @@
 }
 
 /* ---------- left: head, list rows ---------- */
+/* a little smaller than the shared 24px title, so "Course Offerings" fits beside Copy and New without "…" */
 .m07-offerings .ot-triage__title {
+  font-size: 20px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
