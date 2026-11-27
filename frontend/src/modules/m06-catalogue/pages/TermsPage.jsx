@@ -96,6 +96,7 @@ export default function TermsPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+  const [termTaken, setTermTaken] = useState(''); // "Winter 2027/2028 already exists…": about Academic year + Season together
   const [confirmCurrent, setConfirmCurrent] = useState(false);
   const [settingCurrent, setSettingCurrent] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -124,6 +125,7 @@ export default function TermsPage() {
     setForm(formFromTerm(term));
     setFormError('');
     setFieldErrors({});
+    setTermTaken('');
     setActionError('');
     setEditing(false);
     // another term: the calendar opens on this month (current term) or the month its teaching starts
@@ -136,6 +138,7 @@ export default function TermsPage() {
     setForm(emptyForm);
     setFormError('');
     setFieldErrors({});
+    setTermTaken('');
     setEditing(true);
   };
 
@@ -174,6 +177,7 @@ export default function TermsPage() {
     const next = value && value.target ? value.target.value : value;
     setForm((f) => ({ ...f, [name]: next }));
     setFieldErrors((e) => ({ ...e, [name]: undefined }));
+    if (name === 'academicYear' || name === 'season') setTermTaken('');
   };
 
   const cancel = () => {
@@ -206,6 +210,7 @@ export default function TermsPage() {
   const save = async () => {
     setFormError('');
     setFieldErrors({});
+    setTermTaken('');
 
     const missing = Object.keys(emptyForm).filter((k) => k !== 'isCurrent' && !form[k]);
     if (missing.length) {
@@ -234,6 +239,11 @@ export default function TermsPage() {
       // The backend returns { message, details: { field: message } } for validation errors: shown under those fields.
       // The red box is only for an answer about no field of this form.
       const details = err?.response?.data?.details || {};
+      // the same season + year already exists: ONE sentence under the Term row, both fields outlined (never the raw field name)
+      if (err?.response?.status === 409 && /already exists/i.test(err?.response?.data?.message || '')) {
+        setTermTaken(`${form.season} ${form.academicYear} already exists. Pick another season or academic year.`);
+        return;
+      }
       setFieldErrors(details);
       setFormError(Object.keys(details).some((k) => k in emptyForm) ? '' : errorMessage(err));
     } finally {
@@ -300,7 +310,7 @@ export default function TermsPage() {
       )}
 
       {showBody && (
-        <div className="m06-terms">
+        <div className={`m06-terms${editing ? ' is-editing' : ''}`}>
           {sortedTerms.length > 0 && !isNew && (
             <TermPicker terms={sortedTerms} selectedId={selectedId} onSelect={select} onSetCurrent={() => setConfirmCurrent(true)} />
           )}
@@ -333,44 +343,54 @@ export default function TermsPage() {
             <Card className="m06-term-details">
               <CardHeader title={isNew ? 'New term' : `Edit ${selectedTerm?.name ?? 'term'}`} icon={isNew ? 'plus' : 'pencil'} />
 
-              {formError && <Alert tone="danger">{formError}</Alert>}
+              <div className="m06-term-scroll">
+                {formError && <Alert tone="danger">{formError}</Alert>}
 
-              <section className="m06-term-section">
-                <h3 className="m06-term-section__title">Term</h3>
-                <div className="m06-term-grid m06-term-grid--3">
-                  <Select
-                    label="Academic year"
-                    icon="calendar"
-                    options={yearOptions(form.academicYear)}
-                    value={form.academicYear}
-                    onChange={setField('academicYear')}
-                    placeholder="Select year"
-                    error={fieldErrors.academicYear}
-                  />
-                  <Select label="Season" options={SEASON_OPTIONS} value={form.season} onChange={setField('season')} placeholder="Select season" error={fieldErrors.season} />
-                  <div className="m06-term-switch">
-                    <Switch label="Current term" checked={form.isCurrent} onChange={setField('isCurrent')} />
+                <section className="m06-term-section">
+                  <h3 className="m06-term-section__title">Term</h3>
+                  <div className={`m06-term-grid m06-term-grid--3${termTaken ? ' has-taken' : ''}`}>
+                    <Select
+                      label="Academic year"
+                      icon="calendar"
+                      options={yearOptions(form.academicYear)}
+                      value={form.academicYear}
+                      onChange={setField('academicYear')}
+                      placeholder="Select year"
+                      error={fieldErrors.academicYear}
+                    />
+                    <Select label="Season" options={SEASON_OPTIONS} value={form.season} onChange={setField('season')} placeholder="Select season" error={fieldErrors.season} />
+                    <div className="ot-field m06-term-switch">
+                      <span aria-hidden="true">&nbsp;</span>
+                      <div className="m06-term-switch__ctl">
+                        <Switch label="Current term" checked={form.isCurrent} onChange={setField('isCurrent')} />
+                      </div>
+                    </div>
+                    {termTaken && (
+                      <p className="m06-term-taken" role="alert">
+                        {termTaken}
+                      </p>
+                    )}
                   </div>
-                </div>
-              </section>
+                </section>
 
-              <section className="m06-term-section">
-                <h3 className="m06-term-section__title">Dates</h3>
-                <div className="m06-term-grid m06-term-grid--2">
-                  {date('termStart', 'Term start')}
-                  {date('termEnd', 'Term end')}
-                  {date('teachingStart', 'Teaching start')}
-                  {date('teachingEnd', 'Teaching end')}
-                </div>
-              </section>
+                <section className="m06-term-section">
+                  <h3 className="m06-term-section__title">Dates</h3>
+                  <div className="m06-term-grid m06-term-grid--2">
+                    {date('termStart', 'Term start')}
+                    {date('termEnd', 'Term end')}
+                    {date('teachingStart', 'Teaching start')}
+                    {date('teachingEnd', 'Teaching end')}
+                  </div>
+                </section>
 
-              <section className="m06-term-section">
-                <h3 className="m06-term-section__title">Deadlines</h3>
-                <div className="m06-term-grid m06-term-grid--2">
-                  {date('advisingDeadline', 'Advising deadline')}
-                  {date('swapDeadline', 'Normal-student swap deadline')}
-                </div>
-              </section>
+                <section className="m06-term-section">
+                  <h3 className="m06-term-section__title">Deadlines</h3>
+                  <div className="m06-term-grid m06-term-grid--2">
+                    {date('advisingDeadline', 'Advising deadline')}
+                    {date('swapDeadline', 'Normal-student swap deadline')}
+                  </div>
+                </section>
+              </div>
 
               <div className="m06-term-actions">
                 <Button variant="ghost" onClick={cancel} disabled={saving}>
