@@ -9,11 +9,11 @@ import { escapeRegex } from '../utils/query.js';
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Login errors are specific so the user knows exactly what to fix. Every error tells the page:
- *   message  the short title shown in the red box
- *   details  { field: 'email' | 'password' (which input to outline in red), hint: how to fix it }
+ * Login errors are specific so the user knows exactly what to fix, in one short line. Every error tells the page:
+ *   message  the line shown in the red box
+ *   details  { field: 'email' | 'password' | null } (which input to outline in red)
  */
-const loginError = (status, message, field, hint) => new ApiError(status, message, { field, hint });
+const loginError = (status, message, field) => new ApiError(status, message, { field });
 
 // ---------------------------------------------------------------- POST /api/auth/login   (req 1)
 
@@ -22,39 +22,21 @@ export const login = asyncHandler(async (req, res) => {
   const password = String(req.body?.password ?? '');
 
   // Same checks as the login page, so the API gives the same clear answers when called directly.
-  if (!email) throw loginError(400, 'Enter your GUC email.', 'email');
-  if (!EMAIL_FORMAT.test(email)) {
-    throw loginError(400, "That doesn't look like an email address.", 'email', 'Use the format name@guc.edu.eg.');
-  }
+  if (!email) throw loginError(400, 'Enter your GUC email', 'email');
+  if (!EMAIL_FORMAT.test(email)) throw loginError(400, 'Incorrect email format', 'email');
   if (!email.endsWith(EMAIL_DOMAINS.STAFF) && !email.endsWith(EMAIL_DOMAINS.STUDENT)) {
-    throw loginError(
-      400,
-      'Use your GUC email.',
-      'email',
-      `Staff emails end with ${EMAIL_DOMAINS.STAFF} and student emails with ${EMAIL_DOMAINS.STUDENT}.`
-    );
+    throw loginError(400, 'Use your GUC email', 'email');
   }
-  if (!password) throw loginError(400, 'Enter your password.', 'password');
+  if (!password) throw loginError(400, 'Enter your password', 'password');
 
   const user = await User.findOne({ email }).select('+password');
-  if (!user) {
-    throw loginError(
-      401,
-      'No account found for this GUC email.',
-      'email',
-      'Check it for typos. Accounts are created by the university, so there is no sign-up.'
-    );
-  }
+  if (!user) throw loginError(401, 'No account with this email', 'email');
 
   const isMatch = await user.comparePassword(password);
-  if (!isMatch) {
-    throw loginError(401, 'Incorrect password.', 'password', 'Check that Caps Lock is off, or use "Forgot password?" to reset it.');
-  }
+  if (!isMatch) throw loginError(401, 'Incorrect password', 'password');
 
   // Checked AFTER the password, so an account's status is only revealed to someone who knows its password.
-  if (!user.isActive) {
-    throw loginError(403, 'This account is deactivated.', null, 'Contact the administrator to have it reactivated.');
-  }
+  if (!user.isActive) throw loginError(403, 'This account is deactivated', null);
 
   const token = signToken(user);
   res.cookie(env.COOKIE_NAME, token, { ...cookieOptions, secure: isProd });

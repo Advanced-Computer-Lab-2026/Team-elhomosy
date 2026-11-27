@@ -1,0 +1,29 @@
+/* BackLink: "← <parent>" above the page title (the journey pages' style) */
+.ot-backlink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ot-backlink:hover {
+  color: var(--text);
+}
+.ot-backlink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* BackLink + PageHeader on a page whose wrapper has no gap of its own */
+.ot-backhead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

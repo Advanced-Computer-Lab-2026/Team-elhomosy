@@ -59,6 +59,10 @@ export default function ImportCoursesModal({ open, onClose, onImported }) {
       setChecking(true);
       const text = await file.text();
       setCsv(text);
+      if (text.trim() === '') {
+        setError('The file is empty. Download the template to see the columns.');
+        return;
+      }
       setPreview(await previewCourseImport(text));
     } catch (err) {
       setError(errorMessage(err));
@@ -84,8 +88,12 @@ export default function ImportCoursesModal({ open, onClose, onImported }) {
   };
 
   const busy = checking || importing;
-  const hasErrors = preview && !preview.valid;
+  const missingColumns = preview?.missingColumns ?? [];
+  const fileError = preview?.fileError ?? '';
+  const fileProblem = missingColumns.length > 0 || Boolean(fileError); // the file itself, not its rows
+  const hasErrors = preview && !preview.valid && !fileProblem;
   const rows = preview?.rows ?? 0;
+  const rowsWord = `${rows} row${rows === 1 ? '' : 's'}`;
   const rowErrors = (preview?.errors ?? []).map((e, i) => ({ ...e, id: i }));
 
   return (
@@ -93,7 +101,7 @@ export default function ImportCoursesModal({ open, onClose, onImported }) {
       open={open}
       onClose={() => !busy && onClose()}
       icon="upload"
-      title="Import courses from CSV"
+      title="Import Courses from CSV"
       description="New codes are created, existing codes are updated. No duplicates."
       req="128"
       width={720}
@@ -118,7 +126,7 @@ export default function ImportCoursesModal({ open, onClose, onImported }) {
         <FileDropzone
           accept=".csv,text/csv"
           fileName={fileName}
-          meta={checking ? 'Checking the file...' : preview ? `${rows} rows · required columns found` : undefined}
+          meta={checking ? 'Checking the file...' : preview ? `${rowsWord} · ${missingColumns.length ? 'required columns missing' : 'required columns found'}` : undefined}
           onFile={handleFile}
         />
 
@@ -129,6 +137,13 @@ export default function ImportCoursesModal({ open, onClose, onImported }) {
         </div>
 
         {error && !hasErrors && <Alert tone="danger">{error}</Alert>}
+
+        {missingColumns.length > 0 && (
+          <Alert tone="danger" title="This doesn't look like a course file">
+            Missing columns: {missingColumns.join(', ')}. Download the template to see the columns a course file needs.
+          </Alert>
+        )}
+        {!missingColumns.length && fileError && <Alert tone="danger">{fileError} Download the template to see the columns.</Alert>}
 
         {preview?.valid && (
           <Alert tone="success">

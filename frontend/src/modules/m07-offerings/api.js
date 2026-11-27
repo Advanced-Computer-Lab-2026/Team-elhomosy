@@ -139,7 +139,7 @@ export async function setCourseGroups(scheduleId, courseId, groups) {
   return data.schedule;
 }
 
-// ---------------------------------------------------------------- slot-change requests of an advising student (reqs 40-42)
+// ---------------------------------------------------------------- slot change requests of an advising student (reqs 40-42)
 
 /** Req 41: the whole "Schedule changes" page. Returns { schedule: { status, term, canRequest, reason } | null, groups, requests }. */
 export async function fetchMySlotChanges() {

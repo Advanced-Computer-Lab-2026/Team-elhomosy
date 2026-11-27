@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  BackLink,
   PageHeader,
   SearchBar,
   FilterBar,
@@ -42,8 +43,10 @@ const ATTENTION_FILTER = {
  *  - grouped by student type, request type and Advisor; clicking a group filters the list below
  * Search, filters and page live in the URL (useUrlFilters).
  */
-export default function PendingWorkPage() {
+/** embedded = shown on the Coordinator's Home (pending work merged into Home): a section title, no page header. */
+export default function PendingWorkPage({ embedded = false } = {}) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
   const [data, setData] = useState(null);
   const [options, setOptions] = useState(null);
@@ -108,10 +111,18 @@ export default function PendingWorkPage() {
 
   return (
     <>
-      <PageHeader
-        title="Pending work"
-        subtitle="Every student's workflow status, what is blocking them and which requests are waiting for someone. Statuses come from completed actions and cannot be edited here."
-      />
+      {embedded ? (
+        <CardHeader title="Pending work" icon="alert" />
+      ) : (
+        // level 1: opened from Home ("Pending work ›"), not from the sidebar
+        <div className="ot-backhead">
+          <BackLink to="/" label="Home" />
+          <PageHeader
+            title="Pending Work"
+            subtitle="Every student's workflow status, what is blocking them and which requests are waiting for someone. Statuses come from completed actions and cannot be edited here."
+          />
+        </div>
+      )}
 
       {error && <Alert tone="danger">{error}</Alert>}
 
@@ -213,21 +224,19 @@ export default function PendingWorkPage() {
         />
       </Card>
 
-      <div style={{ display: 'flex' }}>
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, name or email" />
-      </div>
-      <div className="m01-pw-filters">
-        <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
-        <span className="m01-pw-meta m01-pw-right" aria-live="polite">
-          {loading ? 'Loading…' : `Showing ${data?.items.length ?? 0} of ${data?.total ?? 0}`}
-        </span>
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search by ID, Name, Email" label="Search by student ID, name or email" />
+        <div className="m01-pw-filters">
+          <FilterBar filters={filterDefs} values={filters} onChange={setFilters} />
+        </div>
       </div>
 
       <DataTable
         caption="Students and their pending work"
         loading={loading}
         rows={data?.items ?? []}
-        onRowClick={(r) => navigate(`/students/${r._id}`)}
+        onRowClick={(r) => navigate(`/students/${r._id}`, { state: { from: location.pathname + location.search } })}
         columns={[
           { key: 'student', header: 'Student', render: (r) => <NameCell name={r.fullName} sub={r.studentId} /> },
           { key: 'type', header: 'Type', render: (r) => STUDENT_TYPE_LABELS[r.studentType] ?? r.studentType },

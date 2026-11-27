@@ -1,0 +1,504 @@
+/* Module 10: the advising student's Academic history page (reqs 54-56). App tokens only (teal, greys, grade tones). */
+
+.m10-hist { display: flex; flex-direction: column; gap: var(--space-4); }
+.m10-hist-eyebrow { font: 600 12px var(--font-sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.m10-hist-hint { display: inline-flex; align-items: center; gap: 6px; font: 400 13px var(--font-sans); color: var(--muted); }
+
+/* ---------- shared card ---------- */
+.m10-hist-card { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.m10-hist-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.m10-hist-card__head h3 { margin: 0; font: 700 16px var(--font-sans); color: var(--text); }
+
+/* ---------- hero: facts left, chart right ---------- */
+.m10-hist-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); overflow: hidden; }
+.m10-hist-hero__facts { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6); }
+.m10-hist-hero__chart { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-5) var(--space-6); border-left: 1px solid var(--border); background: var(--surface-alt); }
+.m10-hist-hero__charthead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+
+.m10-hist-gpa { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.m10-hist-gpa__value { font: 800 52px/1 var(--font-sans); letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.m10-hist-note { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+
+.m10-hist-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.m10-hist-strip > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface-alt); }
+.m10-hist-strip__value { font: 700 18px var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m10-hist-strip__label { font: 500 12px var(--font-sans); color: var(--muted); }
+
+.m10-hist-advisor { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.m10-hist-advisor > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.m10-hist-advisor__name { font: 600 14px var(--font-sans); color: var(--text); }
+.m10-hist-advisor__role { font: 400 12px var(--font-sans); color: var(--muted); }
+.m10-hist-advisor__none { width: 36px; height: 36px; border-radius: 50%; border: 1.5px dashed var(--border-strong); }
+
+/* ---------- GPA chart (inline SVG) ---------- */
+.m10-hist-chart { display: block; width: 100%; height: auto; }
+.m10-hist-chart__empty { margin: 0; font-size: 13px; }
+.m10-hist-chart__zone { fill: var(--danger-bg); opacity: .55; }
+.m10-hist-chart__grid { stroke: var(--border); stroke-width: 1; }
+.m10-hist-chart__axis { fill: var(--muted); font: 500 11px var(--font-sans); }
+.m10-hist-chart__probation { stroke: var(--danger); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.m10-hist-chart__probation-label { fill: var(--danger); font: 600 11px var(--font-sans); }
+.m10-hist-chart__line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.m10-hist-chart__dot { fill: var(--surface); stroke: var(--primary); stroke-width: 2.5; }
+.m10-hist-chart__value { fill: var(--text); font: 700 11px var(--font-sans); }
+.m10-hist-chart__pending-line { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; opacity: .7; }
+.m10-hist-chart__pending { fill: var(--surface); stroke: var(--primary); stroke-width: 2; stroke-dasharray: 2 2.5; }
+.m10-hist-chart__pending-label { fill: var(--primary); font: 600 11px var(--font-sans); }
+
+/* ---------- tabs (segmented, with a count) ---------- */
+.m10-hist-tabs { display: inline-flex; align-self: flex-start; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt); max-width: 100%; overflow-x: auto; }
+.m10-hist-tabs__tab { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border: none; border-radius: var(--radius-sm); background: transparent; font: 600 13px var(--font-sans); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.m10-hist-tabs__tab:hover { color: var(--text); }
+.m10-hist-tabs__tab[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-xs); }
+.m10-hist-tabs__tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.m10-hist-tabs__count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--danger-bg); color: var(--danger); font: 700 11px var(--font-sans); }
+
+/* ---------- Terms tab ---------- */
+.m10-hist-termbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; padding-bottom: var(--space-4); border-bottom: 1px solid var(--border); }
+.m10-hist-termbar__chips { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.m10-hist-termbar__action { margin-left: auto; display: flex; align-items: center; min-height: 40px; }
+.m10-hist-chip { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--accent-soft); font: 700 14px var(--font-sans); color: var(--nav-active-text); font-variant-numeric: tabular-nums; }
+.m10-hist-chip + .m10-hist-chip { background: var(--surface-alt); color: var(--text); font-weight: 600; }
+.m10-hist-chip__label { font: 500 12px var(--font-sans); color: var(--nav-active-text); opacity: .8; }
+
+.m10-hist-courses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.m10-hist-courses--one { grid-template-columns: minmax(0, 1fr); }
+.m10-hist-course { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface); transition: border-color .15s ease, box-shadow .15s ease; }
+.m10-hist-course:hover { border-color: var(--border-strong); box-shadow: var(--shadow-xs); }
+.m10-hist-course.is-failed { border-color: color-mix(in srgb, var(--danger) 30%, var(--border)); background: color-mix(in srgb, var(--danger-bg) 25%, var(--surface)); }
+.m10-hist-course__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.m10-hist-course__code { font: 600 12px var(--font-mono); color: var(--muted); }
+.m10-hist-course__name { font: 600 14px var(--font-sans); color: var(--text); }
+.m10-hist-course__meta { font: 400 12px var(--font-sans); color: var(--muted); }
+.m10-hist-course__note { font: 600 12px var(--font-sans); color: var(--danger); }
+
+/* ---------- term dropdown ---------- */
+.m10-tp { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.m10-tp__label { font: 600 12px var(--font-sans); color: var(--muted); }
+.m10-tp__button { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 230px; height: 40px; padding: 0 12px 0 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: 600 14px var(--font-sans); color: var(--text); cursor: pointer; }
+.m10-tp__button:hover { border-color: var(--border-strong); }
+.m10-tp__button[aria-expanded="true"], .m10-tp__button:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.m10-tp__chev { color: var(--muted); transition: transform .15s ease; }
+.m10-tp__chev.is-open { transform: rotate(180deg); }
+.m10-tp__list { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: max(100%, 300px); max-height: 320px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-list); background: var(--surface); box-shadow: var(--shadow-popover); outline: none; }
+.m10-tp__group { padding: 8px 10px 4px; font: 700 11px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.m10-tp__options { margin: 0; padding: 0; list-style: none; }
+.m10-tp__option { display: grid; grid-template-columns: 1fr auto 16px; align-items: center; gap: var(--space-2); padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; }
+.m10-tp__option.is-active { background: var(--surface-alt); }
+.m10-tp__option.is-selected { background: var(--accent-soft); }
+.m10-tp__name { font: 600 13px var(--font-sans); color: var(--text); }
+.m10-tp__meta { font: 400 12px var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m10-tp__option.is-selected .m10-tp__meta { color: var(--nav-active-text); }
+.m10-tp__check { color: var(--primary); }
+
+/* ---------- Still to take ---------- */
+.m10-hist-left { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-4); align-items: start; }
+.m10-hist-plain { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.m10-hist-plain__row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 10px 0; border-top: 1px solid var(--border); }
+.m10-hist-plain__row:first-child { border-top: none; }
+.m10-hist-plain__code { font: 600 12px var(--font-mono); color: var(--muted); }
+.m10-hist-plain__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.m10-hist-plain__name { font: 600 14px var(--font-sans); color: var(--text); }
+.m10-hist-plain__sub { font: 400 12px var(--font-sans); color: var(--muted); }
+.m10-hist-plain__hours { font: 600 13px var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 1100px) {
+  .m10-hist-courses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .m10-hist-left { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .m10-hist-hero { grid-template-columns: minmax(0, 1fr); }
+  .m10-hist-hero__chart { border-left: none; border-top: 1px solid var(--border); }
+}
+@media (max-width: 640px) {
+  .m10-hist-courses { grid-template-columns: minmax(0, 1fr); }
+  .m10-hist-strip { grid-template-columns: minmax(0, 1fr); }
+  .m10-hist-termbar__action { margin-left: 0; }
+  .m10-tp__button { min-width: 0; width: 100%; }
+  .m10-hist-gpa__value { font-size: 42px; }
+}
+
+/* =====================================================================================================
+   Academic history, calm layout (2026 redesign). New classes only (m10-x-*); the ones above stay for
+   anything else that still uses them.
+   ===================================================================================================== */
+
+/* one white sheet: tabs and content on the left, the record on the right */
+.m10-x-sheet { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
+
+/* tabs: words, the open one highlighted in mint */
+
+/* a tab's content: teal bar on the left, 24px title, one grey line */
+.m10-x-sec { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.m10-x-sec__head { display: flex; flex-direction: column; gap: 4px; }
+.m10-x-sec__head--row { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-4); }
+.m10-x-sec__head h2 { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m10-x-sec__head p, .m10-x-termhead p { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); }
+.m10-x-termhead { display: flex; flex-direction: column; gap: 4px; }
+.m10-x-hint { display: inline-flex; align-items: center; gap: 6px; font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-warn { color: var(--warning); }
+.m10-x-muted { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-link { border: 0; background: none; padding: 0; font: 600 12px var(--font-sans); color: var(--primary); cursor: pointer; }
+.m10-x-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* the term name as the dropdown */
+.m10-tp--heading { gap: 0; }
+.m10-tp--heading .m10-tp__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.m10-tp--heading .m10-tp__button { min-width: 0; height: auto; justify-content: flex-start; gap: 10px; padding: 0 0 4px; border: 0; border-bottom: 1.5px solid var(--text); border-radius: 0; background: none; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; }
+.m10-tp--heading .m10-tp__button:hover { border-bottom-color: var(--primary); }
+.m10-tp--heading .m10-tp__button[aria-expanded="true"], .m10-tp--heading .m10-tp__button:focus-visible { box-shadow: none; color: var(--primary); border-bottom-color: var(--primary); }
+.m10-tp--heading .m10-tp__chev { color: inherit; }
+
+/* course rows: code, name (+ note), hours, grade */
+.m10-x-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.m10-x-row { display: grid; grid-template-columns: 100px minmax(0, 1fr) 60px 90px; gap: var(--space-4); align-items: baseline; padding: 15px 4px; border-bottom: 1px solid var(--border); }
+.m10-x-row--plain { grid-template-columns: 100px minmax(0, 1fr) 60px; }
+.m10-x-row.is-failed { padding-left: 12px; box-shadow: inset 3px 0 0 var(--danger); }
+.m10-x-row__code { font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-row__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.m10-x-row__name { font: 500 16px var(--font-sans); color: var(--text); }
+.m10-x-row__note { font: 600 12px var(--font-sans); color: var(--danger); }
+.m10-x-row__sub { font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-x-row__hours { font: 400 13px var(--font-sans); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* grades and statuses as coloured text, no chips */
+.m10-x-grade { font: 600 16px var(--font-sans); text-align: right; color: var(--text); }
+.m10-x-grade small { font-size: 11px; font-weight: 500; }
+.m10-x-grade.is-danger { color: var(--danger); }
+.m10-x-grade.is-warning { color: var(--warning); }
+.m10-x-grade.is-info { font-size: 13px; font-weight: 400; color: var(--info); }
+/* in a table (the Transcript tab): the table's 13px text size, still bold and coloured */
+.ot-table .m10-x-grade { font-size: 13px; }
+.m10-x-status { font: 400 13px var(--font-sans); }
+.m10-x-status.is-success { color: var(--success); }
+.m10-x-status.is-danger { color: var(--danger); }
+.m10-x-status.is-info { color: var(--info); }
+.m10-x-status.is-neutral { color: var(--neutral); }
+.m10-x-cell-name { font-weight: 500; }
+
+/* right column: GPA line + record */
+.m10-x-spark { display: block; width: 100%; height: auto; overflow: visible; }
+.m10-x-spark__prob { stroke: var(--warning); stroke-width: 1; stroke-dasharray: 3 4; opacity: .7; }
+.m10-x-spark__probtext { fill: var(--warning); font: 400 11px var(--font-sans); }
+.m10-x-spark__line { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.m10-x-spark__pending { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 1 5; stroke-linecap: round; }
+.m10-x-spark__dot { fill: var(--surface); stroke: var(--primary); stroke-width: 1.5; }
+.m10-x-spark__dot.is-last { fill: var(--primary); }
+.m10-x-spark__now { fill: var(--surface); stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 2 2; }
+
+@media (max-width: 640px) {
+  .m10-x-sheet { border-radius: var(--radius-card); }
+  .m10-x-sec__head h2, .m10-tp--heading .m10-tp__button { font-size: 20px; }
+  .m10-x-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .m10-x-row__code { grid-column: 1 / -1; }
+  .m10-x-row__hours { display: none; }
+  .m10-x-row--plain { grid-template-columns: minmax(0, 1fr) auto; }
+  .m10-x-row--plain .m10-x-row__hours { display: block; }
+}
+
+/* staff view of one student's academic history: one sheet with the header, the tabs and the open tab */
+/* the advisor / coordinator page: one card down to the bottom of the page on every tab (like the student's own page) */
+.m10-s-sheet { flex: 1 0 auto; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); padding: var(--space-5) var(--space-6) var(--space-6); }
+.m10-s-sheet .ot-backhead { margin: 0; padding: 0 0 var(--space-4); border-bottom: 1px solid var(--border); }
+.m10-s-stats { display: flex; align-items: center; gap: var(--space-5); }
+.m10-s-stat { display: flex; flex-direction: column; gap: 2px; }
+.m10-s-stat + .m10-s-stat { padding-left: var(--space-5); border-left: 1px solid var(--border); }
+.m10-s-stat span { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m10-s-stat strong { font: 600 16px var(--font-sans); color: var(--text); }
+.m10-s-view { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+/* the tab's body grows to the bottom of the card, so a table can take exactly the room that is left (useFitRows: the
+   rows that fit, then pages) and the page itself never scrolls */
+.m10-s-body { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
+.m10-s-body > .m10-x-sec, .m10-s-body > .m10-s-sec--fit { flex: 1 0 auto; }
+.m10-s-body > .ot-card { border: 0; box-shadow: none; padding: 0; background: none; }
+.m10-s-sec { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.m10-s-h2 { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
+.m10-x-sec--flat { padding-left: 0; border-left: 0; }
+.m10-s-total { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-6); padding-top: var(--space-3); border-top: 1.5px solid var(--text); }
+.m10-s-total__nums { display: flex; gap: var(--space-6); }
+.m10-s-total__nums > span { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.m10-s-total small { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m10-s-total b { font: 600 15px var(--font-sans); color: var(--text); font-variant-numeric: tabular-nums; }
+.m10-s-total b.is-probation { color: var(--danger); } /* the term GPA in the probation range (3.70 or above) */
+/* compact rows: the Transcript (a whole term on one page) and Remaining, so they fit the screen without scrolling */
+.m10-s-trans .ot-table tbody td { padding-top: 7px; padding-bottom: 7px; }
+.m10-s-band td, .m10-s-band th { text-align: left; padding: 6px 12px; background: var(--surface-alt); font: 700 12px var(--font-sans); color: var(--text); }
+@media (max-width: 720px) {
+  .m10-s-sheet { padding: var(--space-4); }
+  .m10-s-stats { flex-wrap: wrap; gap: var(--space-3); }
+}
+/* graduation plan road + exit exam (staff Academic history, last tab) */
+.m10-gp { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.m10-gp__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.m10-gp__top-right { display: inline-flex; align-items: center; gap: var(--space-3); }
+.m10-gp__label { font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m10-gp__scroll { overflow-x: auto; padding-bottom: var(--space-2); }
+.m10-gp__road { display: grid; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; min-width: min-content; }
+.m10-gp__step { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.m10-gp__step > strong { font: 600 14px var(--font-sans); color: var(--text); }
+.m10-gp__term { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.m10-gp__term span { font: 400 12px var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.m10-gp__note { font: 400 12px/1.4 var(--font-sans); color: var(--muted); }
+.m10-gp__head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.m10-gp__head::after { content: ""; flex: 1; height: 2px; background: var(--border); }
+.m10-gp__step.is-end .m10-gp__head::after { display: none; }
+.m10-gp__step.is-now .m10-gp__head::after { background: var(--primary); }
+.m10-gp__dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--primary); background: var(--surface); color: var(--primary); font: 600 13px var(--font-sans); }
+.m10-gp__dot.is-done { background: var(--primary); color: var(--surface); }
+.m10-gp__dot.is-end { border-color: var(--border); color: var(--muted); }
+.m10-gp__step.tone-2 .m10-gp__dot { border-color: var(--info); color: var(--info); }
+.m10-gp__chips { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.m10-gp__chip { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 10px; font: 400 11px var(--font-sans); background: var(--accent-soft); color: var(--text); }
+.m10-gp__chip b { font: 700 11px var(--font-sans); color: var(--nav-active-text); }
+.m10-gp__chip span { color: var(--muted); }
+.m10-gp__step.tone-1 .m10-gp__chip { background: var(--success-bg); }
+.m10-gp__step.tone-2 .m10-gp__chip { background: var(--info-bg); }
+.m10-gp__step.tone-2 .m10-gp__chip b { color: var(--info); }
+
+.m10-xe { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.m10-xe__status { display: flex; align-items: center; gap: var(--space-3); }
+.m10-xe__icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; }
+.m10-xe__icon.is-danger { background: var(--danger-bg); color: var(--danger); }
+.m10-xe__icon.is-success { background: var(--success-bg); color: var(--success); }
+.m10-xe__icon.is-warning { background: var(--warning-bg); color: var(--warning); }
+.m10-xe__word { font: 700 26px/1 var(--font-sans); letter-spacing: -.02em; }
+.m10-xe__word.is-danger { color: var(--danger); }
+.m10-xe__word.is-success { color: var(--success); }
+.m10-xe__word.is-warning { color: var(--warning); }
+.m10-xe__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.m10-xe__label { display: block; margin-bottom: 4px; font: 600 12px var(--font-sans); color: var(--text); }
+.m10-xe__text { margin: 0; font: 400 15px/1.45 var(--font-sans); color: var(--text); }
+.m10-xe__text.is-small { font-size: 13px; color: var(--muted); }
+.m10-xe__text.is-small b { color: var(--text); }
+.m10-xe__text.is-muted { color: var(--muted); font-size: 14px; }
+.m10-xe__hint { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-xe__empty { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+@media (max-width: 720px) { .m10-xe__cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); } }
+
+/* ---- the student page's card (same rule as My extra hours): below the shared PageHeader, the full width of the
+   content area and down to the bottom of the viewport. No side column: the summary strip on top, then the staff
+   page's tabs (AcademicHistoryView) across the full width. ---- */
+.m10-x-sheet { flex: 1 0 auto; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; }
+/* No page scroll at 1440 x 900: tighter card padding and gaps. Everything below is scoped to .m10-x-page (the
+   student's own page), so the staff page (.m10-s-sheet) keeps its own spacing. */
+.m10-x-page { gap: 14px; padding: 20px var(--space-8) 20px; }
+
+/* req 54: the summary strip, one line: the six facts on the left, GPA per term on the right */
+/* Desktop: ALWAYS one row (never wrap), so the chart is on the right on every tab and for every student; a page
+   scroll bar or a long major / advisor name only makes the facts wrap inside their own column. Narrow screens
+   (max-width 900px, below) stack the chart under the facts. */
+.m10-x-strip { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px 28px; margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.m10-x-strip--loading { display: block; }
+.m10-x-strip__facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; align-content: center; gap: 18px 44px; flex: 0 1 auto; min-width: 0; margin: 0; } /* two tidy rows of three: GPA · Standing · Hours / Semester · Major · Advisor */
+.m10-x-strip__fact { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.m10-x-strip__fact dt { font: 400 12px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.m10-x-strip__fact dd { margin: 0; font: 600 16px var(--font-sans); color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m10-x-strip__standing { cursor: help; }
+.m10-x-strip__standing.is-success { color: var(--success); }
+.m10-x-strip__standing.is-warning { color: var(--warning); }
+.m10-x-strip__standing.is-danger, .m10-x-strip__gpa-big.is-probation { color: var(--danger); } /* on probation: GPA and standing in red */
+/* the chart, right of the facts: "GPA per term ↑ better · - - probation 3.70" on one line above it, the line
+   (viewBox 300 x 32: about 42-49px tall at 400-460px wide), then under each point its term and GPA on three lines:
+   about 100px in all, the same as before. It takes the room the facts leave (at least 340px, at most 460px). */
+/* flex-shrink 100: when the row is tight the chart gives up its room first (down to 320px), and only then do the
+   facts wrap onto a second line */
+.m10-x-strip__chart { display: flex; flex-direction: column; gap: 4px; flex: 1 100 380px; min-width: 320px; max-width: 460px; }
+.m10-x-strip__charthead { display: flex; align-items: center; gap: 14px; font: 400 12px/16px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.m10-x-strip__better { font-size: 12px; line-height: 16px; cursor: help; }
+/* the probation note, with a dashed swatch in the probation line's own colour (.m10-x-warn) */
+.m10-x-strip__prob { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; }
+.m10-x-strip__swatch { width: 14px; height: 0; flex: none; border-top: 1.5px dashed currentColor; }
+.m10-x-page .m10-x-spark__probtext { display: none; } /* the sparkline's own label would sit on the line */
+.m10-x-strip__terms { position: relative; height: 39px; margin: 0; padding: 0; list-style: none; }
+.m10-x-strip__term { position: absolute; top: 0; transform: translateX(-50%); font: 400 11px/13px var(--font-sans); color: var(--muted); text-align: center; white-space: nowrap; }
+/* the term's GPA under its label: the latest graded term bold, probation-range GPAs amber, the running term muted */
+.m10-x-strip__gpa { font-weight: 500; font-variant-numeric: tabular-nums; }
+.m10-x-strip__gpa:not(.m10-x-warn):not(.is-now) { color: var(--text); } /* .m10-x-warn keeps the probation line's amber */
+.m10-x-strip__gpa.is-latest { font-weight: 700; }
+.m10-x-strip__gpa.is-now { font-weight: 400; color: var(--muted); }
+.m10-x-strip__term.is-first { transform: none; text-align: left; }
+.m10-x-strip__term.is-last { transform: translateX(-100%); text-align: right; }
+
+/* the staff view's tabs inside this card: the same components, a little tighter on this page only */
+.m10-x-page .m10-s-view { flex: 1 0 auto; gap: 16px; }        /* tabs -> term dropdown row */
+.m10-x-page .m10-x-sec { gap: 14px; }                         /* term dropdown row -> first course row */
+.m10-x-page .m10-x-row { padding-top: 10px; padding-bottom: 10px; } /* course rows: between the staff 15px and 8px */
+.m10-x-page .m10-s-total { padding-top: 10px; }
+.m10-x-page .m10-s-sec { gap: 12px; }                         /* Current and Remaining: heading / table / pagination */
+
+/* course names wrap instead of widening a table */
+.m10-x-cell-name { display: block; min-width: 160px; white-space: normal; }
+
+@media (max-width: 1080px) {
+  .m10-x-page { padding: 20px var(--space-6) 24px; }
+}
+/* narrow: the facts first, the chart under them, full width */
+@media (max-width: 900px) {
+  .m10-x-strip { flex-wrap: wrap; }
+  .m10-x-strip__facts, .m10-x-strip__chart { flex-basis: 100%; }
+  .m10-x-strip__chart { max-width: 420px; }
+}
+@media (max-width: 640px) {
+  .m10-x-page { padding: 20px var(--space-4) 28px; }
+  .m10-x-strip__facts { grid-template-columns: repeat(2, minmax(0, auto)); gap: 14px 28px; }
+}
+
+/* Exit-exam requests as rows: the course and its status, then the Coordinator's answer after a hairline */
+.m10-xl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.m10-xl__row { display: grid; grid-template-columns: minmax(200px, 320px) minmax(0, 1fr); gap: var(--space-5); padding: var(--space-4) 0; border-top: 1px solid var(--border); }
+.m10-xl__row:first-child { border-top: none; padding-top: var(--space-2); }
+.m10-xl__course { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.m10-xl__course b { font: 700 16px/1.35 var(--font-sans); }
+.m10-xl__status { display: inline-flex; align-items: center; gap: 6px; font: 700 14px var(--font-sans); }
+.m10-xl__status.is-success { color: var(--success); }
+.m10-xl__status.is-danger { color: var(--danger); }
+.m10-xl__status.is-warning { color: var(--warning); }
+.m10-xl__answer { display: flex; flex-direction: column; gap: 4px; padding-left: var(--space-5); border-left: 1px solid var(--border); min-width: 0; }
+.m10-xl__text { margin: 0; font: 400 15px/1.5 var(--font-sans); }
+.m10-xl__text.is-muted { color: var(--muted); }
+.m10-xl__by { font: 400 12px var(--font-sans); color: var(--muted); }
+.m10-xl__why { margin: 4px 0 0; font: 400 13px/1.45 var(--font-sans); color: var(--muted); }
+.m10-xl__why b { color: var(--text); font-weight: 600; }
+@media (max-width: 720px) {
+  .m10-xl__row { grid-template-columns: 1fr; gap: var(--space-2); }
+  .m10-xl__answer { padding-left: 0; border-left: none; }
+}
+
+/* ---- Graduation plan builder: the road is the header, one line per course, one cell per term ---- */
+.m10-pb { display: flex; flex-direction: column; gap: var(--space-4); }
+.m10-pb__top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
+.m10-pb__title { margin: 0; font: 700 20px var(--font-sans); letter-spacing: -.01em; }
+.m10-pb__sub { margin: 2px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--muted); max-width: 70ch; }
+.m10-pb__progress { display: flex; align-items: center; gap: var(--space-3); }
+.m10-pb__bar { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; }
+.m10-pb__bar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width .2s ease; }
+.m10-pb__count { font: 400 13px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.m10-pb__count b { color: var(--text); }
+.m10-pb__hint { margin: 0; font: 400 13px/1.5 var(--font-sans); color: var(--muted); }
+.m10-pb__empty { margin: 0; padding: var(--space-5) 0; font: 400 14px var(--font-sans); color: var(--muted); }
+
+.m10-pb__now { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-pb__now b { color: var(--text); }
+.m10-pb__now svg { color: var(--primary); }
+.m10-pb__road { gap: 0 var(--space-6); align-items: start; }
+.m10-pb__stop .m10-gp__head { gap: 8px; margin-bottom: 4px; }
+.m10-pb__stop .m10-gp__term span.is-bad { color: var(--danger); font-weight: 700; }
+.m10-pb__meterbar { display: block; height: 6px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; margin-top: 2px; }
+.m10-pb__meterbar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.m10-pb__stop.is-over .m10-pb__meterbar i { background: var(--danger); }
+.m10-pb__overtext { font: 600 12px var(--font-sans); color: var(--danger); }
+.m10-pb__offered { margin-top: 2px; font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.m10-pb__items { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; }
+.m10-pb__none { padding: 12px 0; font: 400 13px var(--font-sans); color: var(--muted); }
+.m10-pb__item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border); }
+.m10-pb__item:first-child { border-top: 1px solid var(--border); }
+.m10-pb__tick { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border: 1.5px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--on-primary); cursor: pointer; padding: 0; }
+.m10-pb__tick:hover:not(:disabled) { border-color: var(--primary); background: var(--accent-soft); }
+.m10-pb__item.is-here .m10-pb__tick { background: var(--primary); border-color: var(--primary); }
+.m10-pb__tick:disabled, .m10-pb__tick.is-none { cursor: default; background: var(--surface-alt); border-style: dashed; opacity: .7; }
+.m10-pb__tick.is-none { color: var(--warning); border: none; background: none; opacity: 1; }
+.m10-pb__item.is-blocked .m10-pb__code, .m10-pb__item.is-blocked .m10-pb__name { opacity: .6; }
+.m10-pb__item.is-elsewhere .m10-pb__code, .m10-pb__item.is-elsewhere .m10-pb__name { opacity: .55; }
+.m10-pb__item.is-here .m10-pb__code { color: var(--primary); }
+.m10-pb__itemtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.m10-pb__line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.m10-pb__code { font: 700 13px var(--font-mono, ui-monospace, monospace); white-space: nowrap; }
+.m10-pb__hours { font: 600 12px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.m10-pb__name { font: 400 13px/1.35 var(--font-sans); }
+.m10-pb__meta { display: flex; flex-direction: column; gap: 1px; font: 400 12px/1.4 var(--font-sans); }
+.m10-pb__need { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.m10-pb__need.is-ok { color: var(--success); }
+.m10-pb__need.is-plan { color: var(--info); }
+.m10-pb__need.is-warn { color: var(--warning); font-weight: 600; }
+.m10-pb__need.is-plain { color: var(--muted); }
+.m10-pb__nowhere { padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.m10-pb__nowhere .m10-pb__h3 { margin: 0 0 4px; }
+
+.m10-pb__exit { display: flex; flex-direction: column; gap: 2px; padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.m10-pb__exit .m10-xe { border-top: none; padding-top: var(--space-3); }
+.m10-pb__actions { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.m10-pb__status { font: 400 13px var(--font-sans); color: var(--muted); }
+
+/* the road (the plan's own timeline, built here) */
+.m10-pb__road { gap: 0 var(--space-4); }
+.m10-pb__stop { padding: 0 0 12px; border-radius: 12px; transition: opacity .12s ease, background .12s ease; }
+.m10-pb__stop .m10-gp__term span.is-bad { color: var(--danger); font-weight: 700; }
+.m10-pb__meterbar { display: block; height: 6px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; }
+.m10-pb__meterbar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.m10-pb__stop.is-over .m10-pb__meterbar i { background: var(--danger); }
+.m10-pb__overtext { font: 600 12px var(--font-sans); color: var(--danger); }
+.m10-pb__placed { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.m10-pb__stop.is-can { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
+.m10-pb__stop.is-cannot { opacity: .6; }
+.m10-pb__stop.is-here .m10-pb__placed { outline: 1px dashed var(--primary); outline-offset: 4px; border-radius: 8px; }
+.m10-pb__drop { margin-top: 8px; padding: 7px 8px; border: 1px dashed var(--primary); border-radius: 8px; background: transparent; font: 600 12px var(--font-sans); color: var(--primary); cursor: pointer; text-align: center; }
+.m10-pb__drop:disabled { border-color: var(--border-strong); color: var(--muted); font-weight: 500; cursor: default; }
+.m10-pb__drop:not(:disabled):hover { background: var(--surface); }
+.m10-pb__dropempty { margin-top: 6px; font: 400 12px var(--font-sans); color: var(--muted); }
+
+/* the courses to place: cards in a grid, the prerequisites on each */
+.m10-pb__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.m10-pb__needs { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin-top: 2px; font: 400 12px/1.35 var(--font-sans); }
+.m10-pb__needs > span { display: inline-flex; align-items: center; gap: 5px; }
+.m10-pb__needs b { font: 700 12px var(--font-mono, ui-monospace, monospace); }
+.m10-pb__needs .is-ok { color: var(--success); }
+.m10-pb__needs .is-plan { color: var(--info); }
+.m10-pb__needs .is-warn { color: var(--warning); font-weight: 600; }
+.m10-pb__needs .is-plain { color: var(--muted); }
+.m10-pb__needs.is-plain-text { color: var(--muted); }
+.m10-pb__linkbtn { border: 0; background: none; padding: 0; font: 600 12px var(--font-sans); color: var(--primary); cursor: pointer; }
+.m10-pb__linkbtn:hover { text-decoration: underline; }
+.m10-pb__flex { padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.m10-pb__flex .m10-pb__h3 span { font-weight: 600; letter-spacing: 0; padding: 0 7px; border-radius: 999px; background: var(--surface-alt); }
+.m10-pb__flex .m10-pb__item { align-items: center; justify-content: space-between; gap: var(--space-4); }
+.m10-pb__termbtns { display: flex; flex-wrap: nowrap; gap: 6px; flex: none; }
+.m10-pb__termbtn { padding: 6px 12px; border: 1px dashed var(--border-strong); border-radius: 999px; background: var(--surface); font: 600 12px var(--font-sans); color: var(--primary); cursor: pointer; }
+.m10-pb__termbtn:hover:not(:disabled) { border-style: solid; border-color: var(--primary); background: var(--accent-soft); }
+.m10-pb__termbtn:disabled { color: var(--muted); font-weight: 500; cursor: default; opacity: .6; }
+.m10-pb__termbtn.is-full { color: var(--warning); }
+.m10-pb__lane { padding-left: var(--space-4); border-left: 1px dashed var(--border-strong); }
+.m10-gp__dot.is-lane { border-style: dashed; border-color: var(--border-strong); color: var(--muted); }
+.m10-pb__lane .m10-gp__head::after { display: none; }
+.m10-pb__lanenote { margin: 4px 0 0; font: 400 13px/1.5 var(--font-sans); color: var(--muted); }
+.m10-pb__laneitem { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); width: 100%; }
+.m10-pb__laneitem .m10-pb__line { width: 100%; }
+.m10-pb__flex .m10-pb__h3, .m10-pb__nowhere .m10-pb__h3 { margin: 0 0 6px; font: 700 12px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.m10-pb__laneitem .m10-pb__need { font: 400 12px/1.45 var(--font-sans); }
+.m10-pb__laneitem .m10-pb__need.is-warn { font-weight: 600; }
+.m10-pb__laneitem .m10-pb__need svg { flex: none; }
+.m10-pb__termbtn { white-space: nowrap; }
+/* more than one term: a compact list, the term buttons right after the course (no half-empty rows) */
+.m10-pb__flex { padding-top: var(--space-3); }
+.m10-pb__flex .m10-pb__items { margin-top: 2px; }
+.m10-pb__flex .m10-pb__item { padding: 8px 0; align-items: center; gap: var(--space-4); }
+.m10-pb__flex .m10-pb__item:first-child { border-top: none; }
+.m10-pb__flex .m10-pb__itemtext { flex: 1 1 auto; }
+.m10-pb__flex .m10-pb__line { justify-content: flex-start; gap: 12px; }
+.m10-pb__flex .m10-pb__termbtn { padding: 4px 11px; }
+.m10-pb__flex .m10-pb__item { justify-content: space-between; }
+.m10-pb__termbtns.is-inline { margin-top: 4px; gap: 6px; }
+.m10-pb__termbtns.is-inline .m10-pb__termbtn { padding: 2px 10px; font-size: 12px; }
+.m10-pb__termbtn.is-active { background: var(--primary); border-style: solid; border-color: var(--primary); color: var(--on-primary); cursor: default; opacity: 1; }
+
+/* the plan is read-only: the button looks disabled, does nothing on click, its tooltip says why */
+.m10-gp__blocked[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.m10-gp__blocked[aria-disabled="true"]:hover { background: var(--surface); }
+
+/* hover / focus targets over the chart's points: one column each, so every term (also those whose label is left out) can be read */
+.m10-x-strip__plot { position: relative; z-index: 5; } /* above the term labels under the line, so the tooltip is not seen through */
+.m10-x-strip__hits { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.m10-x-strip__hits > li { position: absolute; top: 0; bottom: 0; width: 24px; transform: translateX(-50%); }
+.m10-x-strip__hits .ot-tip { display: block; height: 100%; }
+.m10-x-strip__hit { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: default; border-radius: var(--radius-sm); }
+.m10-x-strip__hit:hover { background: var(--surface-alt); opacity: .6; }
+.m10-x-strip__hit:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* bachelor project, not eligible: plain lines inside the section (no card) */
+.m10-bp__head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.m10-bp { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.m10-bp__sentence { margin: 0; font: 500 14px/1.4 var(--font-sans); color: var(--text); overflow-wrap: anywhere; }
+.m10-bp__lines { margin: 0; padding-left: 18px; font: 13px/1.5 var(--font-sans); color: var(--muted); }
+.m10-bp__toggle { padding: 0; border: 0; background: none; font: 600 13px var(--font-sans); color: var(--primary); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.m10-bp__toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+.m10-bp__codes { display: flex; flex-wrap: wrap; gap: var(--space-1); max-height: 160px; overflow-y: auto; width: 100%; }

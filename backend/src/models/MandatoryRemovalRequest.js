@@ -25,6 +25,7 @@ const mandatoryRemovalRequestSchema = new mongoose.Schema(
         "wrong_designation_makeup",
         "deferral_over_157_hours",
         "deferral_restricted_pair",
+        "other", // req 64 allows other valid cases: the advisor explains, the Coordinator judges
       ],
     },
     reason: {

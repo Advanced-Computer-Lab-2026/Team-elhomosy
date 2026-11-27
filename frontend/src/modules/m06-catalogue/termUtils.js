@@ -1,13 +1,16 @@
 // Helpers for the Academic Terms page. Dates are formatted in UTC so a date
 // saved as "2026-09-19" is never shown as the 18th or 20th.
 
-const fmt = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+const fmt = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', ...options });
+// three-letter months everywhere ("Sep", never the browser's "Sept")
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const mon = (date) => MONTHS[new Date(date).getUTCMonth()];
 
 /** "19 Sep" */
-export const formatDay = (date) => fmt(date, { day: 'numeric', month: 'short' });
+export const formatDay = (date) => `${new Date(date).getUTCDate()} ${mon(date)}`;
 
 /** "19 Sep 2026" */
-export const formatFull = (date) => fmt(date, { day: 'numeric', month: 'short', year: 'numeric' });
+export const formatFull = (date) => `${formatDay(date)} ${new Date(date).getUTCFullYear()}`;
 
 /** ISO string from the API -> "2026-09-19" for <input type="date"> */
 export const toInputDate = (iso) => (iso ? String(iso).slice(0, 10) : '');
@@ -60,4 +63,37 @@ export function formFromTerm(term) {
     swapDeadline: toInputDate(term.swapDeadline),
     isCurrent: Boolean(term.isCurrent),
   };
+}
+
+// ------------------------------------------------------------------ periods and deadlines (Academic Terms card)
+
+const DAY = 24 * 60 * 60 * 1000;
+const WEEK = 7 * DAY;
+
+/** "Sep" / "19" for a date tile */
+export const monthShort = (date) => mon(date);
+export const dayNumber = (date) => fmt(date, { day: 'numeric' });
+
+/**
+ * Where today is in a period [start, end] (end day included):
+ *   { state: 'future', weeks, startsIn }  |  { state: 'running', weeks, week, progress }  |  { state: 'finished', weeks }
+ */
+export function periodProgress(start, end, now = new Date()) {
+  const s = new Date(start).getTime();
+  const e = new Date(end).getTime() + DAY; // the whole last day counts
+  const weeks = Math.max(1, Math.ceil((e - s) / WEEK));
+  const t = now.getTime();
+  if (t < s) return { state: 'future', weeks, startsIn: Math.max(1, Math.ceil((s - t) / DAY)) };
+  if (t >= e) return { state: 'finished', weeks };
+  const week = Math.min(weeks, Math.floor((t - s) / WEEK) + 1);
+  return { state: 'running', weeks, week, progress: week / weeks };
+}
+
+/** A deadline relative to today: "in N days" / "today" / "passed", and whether it is 30 days away or less. */
+export function deadlineWhen(date, now = new Date()) {
+  const left = Math.ceil((new Date(date).getTime() + DAY - now.getTime()) / DAY); // 1 on the day itself
+  if (left <= 0) return { text: 'passed', soon: false };
+  if (left === 1) return { text: 'today', soon: true };
+  const n = left - 1;
+  return { text: `in ${n} day${n === 1 ? '' : 's'}`, soon: n <= 30 };
 }

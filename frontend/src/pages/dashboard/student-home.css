@@ -1,0 +1,45 @@
+/* Student homes (normal + advising): the Coordinator Home's styles (coordinator-dashboard.css, cd-*) plus these few. */
+
+/* this week: one cell per teaching day, a hatched cell for a day off */
+.sh-days { display: flex; gap: 4px; }
+.sh-days span { flex: 1; display: grid; place-items: center; height: 30px; border-radius: var(--radius-control); background: var(--accent-soft); font: 600 12px var(--font-sans); color: var(--nav-active-text); }
+.sh-days span.is-off { background: repeating-linear-gradient(135deg, var(--border) 0 1px, var(--surface-alt) 1px 6px); color: var(--muted); font-weight: 500; }
+
+/* the GPA bar: filled from the worst end (5.0) towards the best (0.7); amber when on probation */
+.cd-bar .is-late { background: var(--warning); }
+.cd-legend .is-late::before { background: var(--warning); }
+.cd-legend .is-teal::before { background: var(--primary); }
+
+/* Advising student: the schedule's 5 steps. Done steps get a teal ramp (step 1 lightest -> step 5 full teal), so the
+   bar reads as progress and every legend dot matches its own segment, even when all 5 are done. The current step is
+   a plain teal that slowly breathes (no stripes); steps still to come stay grey (is-none). */
+.cd-bar .is-s1, .cd-legend .is-s1::before { background: color-mix(in srgb, var(--primary) 32%, var(--surface)); }
+.cd-bar .is-s2, .cd-legend .is-s2::before { background: color-mix(in srgb, var(--primary) 48%, var(--surface)); }
+.cd-bar .is-s3, .cd-legend .is-s3::before { background: color-mix(in srgb, var(--primary) 64%, var(--surface)); }
+.cd-bar .is-s4, .cd-legend .is-s4::before { background: color-mix(in srgb, var(--primary) 82%, var(--surface)); }
+.cd-bar .is-s5, .cd-legend .is-s5::before { background: var(--primary); }
+.cd-bar .is-current, .cd-legend .is-current::before { background: var(--primary); animation: sh-breathe 2.4s ease-in-out infinite; }
+.cd-legend .is-current { color: var(--text); font-weight: 600; }
+@keyframes sh-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .cd-bar .is-current, .cd-legend .is-current::before { animation: none; } }
+
+/* Normal student: the credit-hours bar, one segment per course in that course's own colour (the weekly schedule's) */
+.cd-bar .is-c1, .cd-legend .is-c1::before { background: color-mix(in srgb, var(--course-1-fg) 62%, var(--course-1-bg)); }
+.cd-bar .is-c2, .cd-legend .is-c2::before { background: color-mix(in srgb, var(--course-2-fg) 62%, var(--course-2-bg)); }
+.cd-bar .is-c3, .cd-legend .is-c3::before { background: color-mix(in srgb, var(--course-3-fg) 62%, var(--course-3-bg)); }
+.cd-bar .is-c4, .cd-legend .is-c4::before { background: color-mix(in srgb, var(--course-4-fg) 62%, var(--course-4-bg)); }
+.cd-bar .is-c5, .cd-legend .is-c5::before { background: color-mix(in srgb, var(--course-5-fg) 62%, var(--course-5-bg)); }
+
+/* an icon in place of the count (wallet, a tick for "done", a warning) */
+.sh-icontile { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-control); background: var(--accent-soft); color: var(--primary); }
+.sh-icontile.is-warn { background: var(--warning-bg); color: var(--warning); }
+.sh-icontile.is-plain { background: var(--surface-alt); color: var(--muted); }
+
+/* the next classes use a small calendar tile in place of the count */
+.sh-daytile { display: grid; place-items: center; align-content: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); line-height: 1.05; }
+.sh-daytile small { font: 600 11px var(--font-sans); letter-spacing: .04em; color: var(--muted); }
+.sh-daytile b { font: 800 15px var(--font-sans); color: var(--text); }
+
+.sh-empty { margin: 0; padding: 14px 0; border-top: 1px solid var(--border); font: 400 13px var(--font-sans); color: var(--muted); }
+.sh-link { margin-left: auto; font: 600 13px var(--font-sans); color: var(--primary); text-decoration: none; }
+.sh-link:hover { text-decoration: underline; text-underline-offset: 3px; }

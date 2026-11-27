@@ -1,122 +1,75 @@
-import { useEffect, useState } from 'react';
-import { Card, Pagination, StatusBadge, EmptyState, Alert, Checkbox, Spinner } from '../../../components/ui';
-import useUrlFilters from '../../../hooks/useUrlFilters';
-import { errorMessage } from '../../../api/client';
-import { fetchOfferings } from '../api';
+import { useEffect, useRef } from 'react';
+import { sharedRead } from '../../../api/sharedRead';
+import { parallel, useApi } from '../../../hooks';
+import { fetchOffering, fetchOfferings, fetchTerms } from '../api';
 
 /**
- * MODULE 7, req 23: the LEFT panel of the Course offerings page: the offerings of the chosen term
- * as compact cards (from the wireframe). The term picker, search and tabs live in the toolbar at the
- * top of the page; they are stored in the URL, so this panel simply reads them from there.
- *
- *   <OfferingsList selectedId={id} onSelect={setId} refreshKey={listKey} checked={ids} onCheckedChange={setIds} emptyAction={<buttons/>} />
- *   - checked / onCheckedChange: the ticked offerings, for Publish / Unpublish in the page header (req 27)
+ * MODULE 7, req 23: the LEFT side of the Course offerings page (inside the shared TriageLayout).
+ * The term, search, status filter and page live in the URL (useUrlFilters), so refresh and Back keep them.
+ *   const q = useOfferingsView(queryString, urlTerm, refreshKey, openId)
+ *   <TriageLayout renderRow={offeringRow} … />
  */
 
-/** The URL filters this page uses. The page toolbar and this list must use the same ones. */
+/** The URL filters this page uses. */
 export const FILTER_KEYS = ['status', 'term'];
 
-/** { lecture: 1, tutorial: 5, lab: 3 }  ->  "1 L · 5 T · 3 Lab" */
-function groupSummary({ lecture, tutorial, lab }) {
-  const parts = [lecture && `${lecture} L`, tutorial && `${tutorial} T`, lab && `${lab} Lab`].filter(Boolean);
-  return parts.length ? parts.join(' · ') : 'No groups yet';
-}
+/** Inside "Filters": one status at a time (the API takes status=published | draft). */
+export const STATUS_FILTER = {
+  id: 'status',
+  label: 'Status',
+  options: [
+    { value: 'published', label: 'Published' },
+    { value: 'draft', label: 'Draft' },
+  ],
+  multiple: false,
+};
 
-export default function OfferingsList({ selectedId, onSelect, refreshKey = 0, checked = [], onCheckedChange, emptyAction }) {
-  const { search, filters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS);
-  const [data, setData] = useState({ items: [], total: 0, term: null });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+/** One list row, two lines: the code (mono, bold) and the course name. Drafts get the grey dot and "Draft". */
+export const offeringRow = (o) => ({
+  title: <span className="m07-row__code ot-mono">{o.course.code}</span>,
+  sub: o.course.name,
+  meta: o.isPublished ? null : 'Draft',
+  pending: !o.isPublished,
+});
 
-  const hasFilters = Boolean(search) || Boolean(filters.status?.length);
-
-  // Load the list again whenever the term, search, tab or page changes (or the page asks with refreshKey).
-  useEffect(() => {
-    let cancelled = false; // ignore an old answer that arrives after a newer request
-    setLoading(true);
-    setError('');
-    fetchOfferings(queryString)
-      .then((res) => {
-        if (!cancelled) setData(res);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(errorMessage(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [queryString, refreshKey]);
-
-  // Open the first offering automatically, so the right panel isn't empty when there is data.
-  // Only when a FRESH list arrives: right after a delete the selection is cleared while the old list
-  // (which still contains the deleted offering) is on screen, and we must not re-open that one.
-  useEffect(() => {
-    if (!selectedId && data.items.length > 0) onSelect(data.items[0]._id);
-  }, [data.items]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const visibleIds = data.items.map((o) => o._id);
-  const allChecked = visibleIds.length > 0 && visibleIds.every((id) => checked.includes(id));
-  const toggle = (id) => onCheckedChange?.(checked.includes(id) ? checked.filter((x) => x !== id) : [...checked, id]);
-  const toggleAll = () => onCheckedChange?.(allChecked ? [] : visibleIds);
-
-  return (
-    <Card>
-      <div className="ot-col">
-        <div className="ot-row" style={{ justifyContent: 'space-between' }}>
-          <strong>
-            {data.total} offering{data.total === 1 ? '' : 's'}
-          </strong>
-          {data.items.length > 0 && <Checkbox label="Select all" checked={allChecked} onChange={toggleAll} />}
-        </div>
-
-        {error && <Alert tone="danger">{error}</Alert>}
-
-        {loading ? (
-          <Spinner />
-        ) : data.items.length === 0 ? (
-          <EmptyState
-            icon="layers"
-            title={hasFilters ? 'No offerings match' : 'No offerings in this term yet'}
-            description={hasFilters ? 'Try a different search or switch tabs.' : 'Copy them from an earlier term, or create them one by one.'}
-            action={hasFilters ? undefined : emptyAction}
-          />
-        ) : (
-          <ul className="ot-col" style={{ gap: 6, listStyle: 'none', margin: 0, padding: 0 }} aria-label="Course offerings">
-            {data.items.map((o) => {
-              const selected = o._id === selectedId;
-              return (
-                <li key={o._id} className={`ot-listitem ot-listitem--bordered${selected ? ' ot-listitem--selected' : ''}`}>
-                  <Checkbox aria-label={`Select ${o.course.code}`} checked={checked.includes(o._id)} onChange={() => toggle(o._id)} />
-                  <button
-                    type="button"
-                    className="ot-listitem__body"
-                    aria-current={selected ? 'true' : undefined}
-                    onClick={() => onSelect(o._id)}
-                    style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit' }}
-                  >
-                    <span className="ot-listitem__title ot-mono">{o.course.code}</span>
-                    <span className="ot-listitem__sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {o.course.name}
-                    </span>
-                    <span className="ot-listitem__sub">{groupSummary(o.groupCounts)}</span>
-                    {o.conflictCount > 0 && (
-                      <span className="ot-listitem__sub" style={{ color: 'var(--danger)' }}>
-                        ⚠ {o.conflictCount === 1 ? '1 group clashes' : `${o.conflictCount} groups clash`}
-                      </span>
-                    )}
-                  </button>
-                  <StatusBadge status={o.isPublished ? 'Published' : 'Draft'} />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
-      </div>
-    </Card>
+/**
+ * Everything the first view of the page needs, started at the same time: the terms, the list, the term's totals for the
+ * footer and the offering that opens by itself (the one in ?open=, else the first of the list: only that one has to wait
+ * for the list). Later changes (search, status, page, a saved change) keep what is on screen; the open offering loads itself.
+ *   const q = useOfferingsView(queryString, urlTerm, refreshKey, openId)  ->  useApi result; q.data = { terms, list, counts, first }
+ */
+export function useOfferingsView(queryString, urlTerm, refreshKey, openId, enabled = true) {
+  const firstDone = useRef(false);
+  const openRef = useRef(openId);
+  openRef.current = openId;
+  const q = useApi(
+    (signal) =>
+      parallel(
+        {
+          terms: () => sharedRead('m07:terms', fetchTerms, { ttl: 60000 }),
+          list: () => fetchOfferings(queryString),
+          counts: () => {
+            const term = urlTerm ? `term=${encodeURIComponent(urlTerm)}&` : '';
+            return sharedRead(
+              `m07:counts:${urlTerm}:${refreshKey}`,
+              () => Promise.all([fetchOfferings(`${term}limit=1`), fetchOfferings(`${term}status=draft&limit=1`)]).then(([all, drafts]) => ({ total: all.total, drafts: drafts.total })),
+              { ttl: 30000 }
+            );
+          },
+        },
+        { optional: ['terms', 'counts'] }
+      ).then(async (r) => {
+        // the first view also shows the open offering: fetched as soon as its id is known, and handed to the detail
+        const phone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px)').matches;
+        const id = openRef.current || (phone ? null : r.list.items[0]?._id);
+        const first = !firstDone.current && id ? await fetchOffering(id).catch(() => null) : null;
+        return { ...r, first };
+      }),
+    [queryString, urlTerm, refreshKey],
+    { enabled }
   );
+  useEffect(() => {
+    if (q.ready) firstDone.current = true;
+  }, [q.ready]);
+  return q;
 }

@@ -1,19 +1,18 @@
 import { Modal } from '../../../components/ui';
+import '../new-offering.css';
 
 /**
- * MODULE 7's pop-up: the team's <Modal>, optionally wider, with the buttons PINNED at the bottom while the
- * content scrolls (long forms like Add groups or Copy from another term stay easy to finish).
- *   <M7Modal open title="..." description="..." width={860} footer={<buttons/>} onClose={close}>...</M7Modal>
+ * MODULE 7's pop-up: the team's <Modal>, optionally wider, with three parts that never overlap:
+ *   top (optional, e.g. a stepper) and the header stay at the top · the content scrolls in the middle ·
+ *   the footer (the buttons) is a solid bar below the scroll area. The pop-up is never taller than the screen.
+ *   <M7Modal open title="..." description="..." width={860} top={<Stepper />} footer={<buttons/>} onClose={close}>...</M7Modal>
  */
-export default function M7Modal({ footer, children, ...props }) {
+export default function M7Modal({ footer, top, children, ...props }) {
   return (
-    <Modal {...props}>
-      {children}
-      {footer && (
-        <div className="ot-row" style={{ position: 'sticky', bottom: 0, zIndex: 1, background: 'var(--surface)', padding: '14px 0 4px', borderTop: '1px solid var(--border)', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-          {footer}
-        </div>
-      )}
+    <Modal {...props} className="m07-modal">
+      {top}
+      <div className="m07-modal__scroll">{children}</div>
+      {footer && <div className="m07-modal__foot">{footer}</div>}
     </Modal>
   );
 }

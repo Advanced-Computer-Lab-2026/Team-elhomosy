@@ -1,7 +1,503 @@
-/* Module 4: the Students table has many columns (ID, type, major, advisor, status, blocking step, assign button),
-   so its cells use less side padding than the default 16px, so it fits a 1366px laptop without scrolling. */
-.m04-students-table .ot-table th,
+/* Module 4: the Students list (reqs 6-9). Only the app's primary (teal) and greys. Tokens only. */
+
+/* ---------- Toolbar: search, Student type, Advisor, More filters: one row, all 46px, white, same border/radius ---------- */
+.m04-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.m04-toolbar .ot-search {
+  flex: 1 1 240px; /* small enough that the chips and "More filters" stay on the search's row */
+}
+.m04-toolbar .ot-filterbar {
+  flex: none;
+}
+.m04-toolbar .ot-fbar,
+.m04-tool {
+  height: 46px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.m04-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 16px;
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.m04-tool:hover {
+  border-color: var(--border-strong);
+}
+.m04-tool:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m04-tool__label {
+  color: var(--muted);
+}
+.m04-tool__value {
+  font-weight: 600;
+}
+.m04-tool.is-on {
+  border-color: var(--primary);
+}
+.m04-tool.is-on .m04-tool__value {
+  color: var(--primary);
+}
+
+/* ---------- Tabs + "Showing X of N" ---------- */
+.m04-tabsrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m04-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.m04-tab__count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  font: 600 11px/18px var(--font-sans);
+  color: var(--muted);
+  text-align: center;
+}
+.m04-showing {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- The table: the shared DataTable look (one card, thin row lines), roomier rows ---------- */
 .m04-students-table .ot-table td {
-  padding-left: var(--space-2);
-  padding-right: var(--space-2);
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+/* Deactivated: the whole row muted */
+.m04-students-table .ot-table tr.m04-row--off td,
+.m04-students-table .ot-table tr.m04-row--off .ot-mono {
+  color: var(--muted);
+}
+
+/* Program: "CS · Sem 7 · Advising" and the advisor under it */
+.m04-program {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m04-program__advisor {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- Workflow: the steps and who it waits on (one line), the blocking step under it ---------- */
+.m04-wf {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  white-space: normal;
+  min-width: 200px;
+  max-width: 380px;
+}
+.m04-wf__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.m04-wf__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  font: 600 12px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m04-wf.is-you .m04-wf__chip {
+  background: var(--accent-soft);
+  color: var(--nav-active-text);
+}
+.m04-wf.is-done .m04-wf__chip {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.m04-wf__step {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+}
+.m04-stepper.m04-stepper {
+  margin: 0;
+}
+
+.m04-stepper {
+  display: flex;
+  align-items: center;
+  margin: 0 0 2px;
+  padding: 0;
+  list-style: none;
+}
+.m04-stepper__step {
+  display: flex;
+  align-items: center;
+}
+/* the line between two dots */
+.m04-stepper__step + .m04-stepper__step::before {
+  content: '';
+  width: 22px;
+  height: 2px;
+  background: var(--border);
+}
+.m04-stepper__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+/* waiting on others: grey */
+.m04-stepper.is-others .is-complete .m04-stepper__dot {
+  border-color: var(--muted);
+  background: var(--muted);
+}
+.m04-stepper.is-others .is-complete + .m04-stepper__step::before {
+  background: var(--muted);
+}
+.m04-stepper.is-others .is-current .m04-stepper__dot {
+  border-color: var(--muted);
+  box-shadow: 0 0 0 3px var(--neutral-bg);
+}
+/* waiting on you: teal */
+.m04-stepper.is-you .is-complete .m04-stepper__dot {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.m04-stepper.is-you .is-complete + .m04-stepper__step::before {
+  background: var(--primary);
+}
+.m04-stepper.is-you .is-current .m04-stepper__dot {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* done: every dot light grey and filled */
+.m04-stepper.is-done .m04-stepper__dot {
+  border-color: var(--border-strong);
+  background: var(--border-strong);
+}
+.m04-stepper.is-done .m04-stepper__step + .m04-stepper__step::before {
+  background: var(--border-strong);
+}
+
+/* Row actions: one size (Button sm) and one min-width, so they line up in one column */
+.m04-action {
+  min-width: 132px;
+  justify-content: center;
+}
+
+/* ---------- Deactivated student: muted name, grey avatar with a small lock ---------- */
+.m04-off,
+.m04-off .ot-namecell__name,
+.m04-off .ot-namecell__sub {
+  color: var(--muted);
+}
+.m04-off__note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m04-avatar-off {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.m04-avatar-off__avatar {
+  background: var(--neutral-bg);
+  color: var(--muted);
+  border-color: var(--border-strong);
+}
+.m04-avatar-off__badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--surface);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* ======================================================================================================
+   Student details page (Module 4 /students/:id and Module 5 /advising-students/:id): one layout for everyone.
+   ====================================================================================================== */
+.m04-details {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.m04-details > .ot-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* Header: name + chips on one line, "ID · email" under it, buttons on the right; everything wraps */
+.m04-dhead {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 12px;
+}
+.m04-dhead > div:first-child {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.m04-dhead .ot-pagehead__title {
+  overflow-wrap: anywhere;
+}
+.m04-dhead .ot-pagehead__actions {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+  min-width: 0;
+}
+.m04-dhead__chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.m04-dhead__sub {
+  overflow-wrap: anywhere;
+}
+.m04-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font: 600 12px/1.4 var(--font-sans);
+  white-space: nowrap;
+}
+.m04-chip--teal {
+  color: var(--primary);
+  background: var(--accent-soft);
+}
+.m04-chip--red {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+/* Facts strip: one card, items spread evenly in ONE row with thin dividers, wrapping only on narrow screens.
+   ".ot-card.m04-facts" (two classes) beats the shared .ot-card's flex-direction: column, whatever the CSS order. */
+.ot-card.m04-facts {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0;
+  row-gap: 12px;
+  padding: 16px 4px;
+}
+.m04-facts > .m04-fact {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 18px;
+  border-left: 1px solid var(--border);
+}
+.m04-facts > .m04-fact:first-child {
+  border-left: none;
+}
+.m04-fact__label {
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+}
+.m04-fact__value {
+  font: 700 18px/1.25 var(--font-sans);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.m04-fact__value--danger {
+  color: var(--danger);
+}
+.m04-fact__value--muted {
+  color: var(--muted);
+}
+.m04-fact__note {
+  font: 400 12px/1.35 var(--font-sans);
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Next-step card: icon, title + status badge, one sentence, time; the action on the right */
+.ot-card.m04-next {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.m04-next__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  color: var(--primary);
+  background: var(--accent-soft);
+}
+.m04-next__body {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.m04-next__titlerow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.m04-next__title {
+  margin: 0;
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+}
+.m04-next__text {
+  margin: 0;
+  font: 400 13px/1.45 var(--font-sans);
+  color: var(--muted);
+}
+.m04-next__time {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+.m04-next__action {
+  flex-shrink: 0;
+}
+
+/* Waiting-on tabs (shared underline Tabs) with "Showing N of M" at the right, on one line */
+.m04-tabsrow .ot-tabs { border-bottom: none; }
+.m04-updated { font-size: 13px; color: var(--muted); }
+.m04-wf.is-done .m04-wf__step { color: var(--muted); }
+
+/* Fits the page width (no sideways scroll): text cells may wrap, the email and long names break inside their cell,
+   and the action column stays as narrow as its button */
+.m04-students-table .ot-table td { white-space: normal; }
+.m04-students-table .ot-table td:nth-child(2),
+.m04-students-table .ot-table td:nth-child(5),
+.m04-students-table .ot-table td:last-child { white-space: nowrap; }
+.m04-students-table .ot-namecell__sub { overflow-wrap: anywhere; }
+.m04-students-table .ot-table th,
+.m04-students-table .ot-table td { padding-left: 12px; padding-right: 12px; }
+.m04-students-table .m04-action { min-width: 120px; }
+
+.m04-wf__updated { display: none; font-size: 12px; color: var(--muted); }
+@media (max-width: 1240px) {
+  .m04-students-table .ot-table th:nth-child(5),
+  .m04-students-table .ot-table td:nth-child(5) { display: none; }
+  .m04-wf__updated { display: block; }
+  .m04-wf { min-width: 180px; }
+  .m04-students-table .m04-action { min-width: 0; }
+  .m04-students-table .ot-table th,
+  .m04-students-table .ot-table td { padding-left: 10px; padding-right: 10px; }
+}
+
+/* Next step: every button fills the column, so they all share the width of the longest label and line up */
+.m04-action-cell { display: block; }
+.m04-students-table .m04-action { width: 100%; min-width: 0; }
+
+/* ---------- Normal student details: one profile card + a compact weekly schedule ---------- */
+.m04-profile-wrap { display: flex; flex-direction: column; gap: 8px; }
+.m04-profile { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface-alt); }
+.m04-profile__main { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 24px; }
+.m04-profile-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 0; }
+.m04-profile-top__bell { margin-left: auto; }
+/* the page's buttons: at the right end of the card's facts line */
+.m04-profile__actions { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* the facts line under the main row: Advisor · since · Reassign | Bachelor · reason */
+.m04-profile__more { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; padding-top: 12px; border-top: 1px solid var(--border); font: 400 13px var(--font-sans); color: var(--muted); }
+.m04-profile__more b { color: var(--text); font-weight: 600; }
+.m04-more { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.m04-more + .m04-more { padding-left: 18px; border-left: 1px solid var(--border); }
+.m04-more__link { display: inline-flex; align-items: center; gap: 5px; align-self: center; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-pill); background: var(--accent-soft); font: 600 12px var(--font-sans); color: var(--nav-active-text); cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.m04-more__link:hover { border-color: color-mix(in srgb, var(--primary) 40%, transparent); }
+.m04-more__link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* the allowance meter in the schedule card's header (advising students) */
+.m04-meter { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 170px; font: 400 12px var(--font-sans); color: var(--muted); }
+.m04-meter b { color: var(--text); font-weight: 700; }
+.m04-meter__track { width: 100%; height: 5px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
+.m04-meter__track span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.m04-meter.is-over .m04-meter__track span { background: var(--danger); }
+.m04-meter__note { font-size: 12px; }
+.m04-sched__right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-left: auto; }
+.m04-sched__left { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.m04-profile__avatar { display: inline-grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--accent-soft); color: var(--primary); font: 700 16px var(--font-sans); }
+.m04-profile__who { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; margin-left: -10px; }
+.m04-profile__name { margin: 0; font: 800 20px/1.15 var(--font-sans); letter-spacing: -0.015em; color: var(--text); }
+.m04-profile__ids { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font: 400 13px/1.3 var(--font-sans); color: var(--muted); }
+.m04-profile__id { font-size: 12px; color: var(--muted); }
+.m04-profile__email { display: inline-flex; align-items: center; gap: 5px; color: var(--primary); overflow-wrap: anywhere; }
+.m04-profile__place { display: flex; flex-direction: column; gap: 3px; padding-left: 24px; border-left: 1px solid var(--border); font: 400 13px var(--font-sans); color: var(--muted); }
+.m04-profile__place b { font: 700 14px var(--font-sans); color: var(--text); }
+.m04-profile__stats { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; margin-left: auto; }
+.m04-profile__stat { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font: 400 12px var(--font-sans); color: var(--muted); }
+.m04-profile__stat b { font: 800 26px/1 var(--font-sans); letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.m04-profile__stat b.is-danger { color: var(--danger); }
+.m04-profile__stat em { font-style: normal; font-weight: 600; }
+.m04-profile__stat em.is-ok { color: var(--success); }
+.m04-profile__stat em.is-danger { color: var(--danger); }
+@media (max-width: 720px) {
+  .m04-profile__place { padding-left: 0; border-left: none; }
+  .m04-profile__stats { margin-left: 0; width: 100%; justify-content: space-between; }
+  .m04-profile__stat { align-items: flex-start; }
+}
+
+.m04-sched { display: flex; flex-direction: column; gap: 12px; }
+.m04-sched__head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
+.m04-sched__title { margin: 0; font: 700 15px var(--font-sans); color: var(--text); }
+.m04-sched__meta { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font: 400 13px var(--font-sans); color: var(--muted); }
+.m04-sched__meta b { color: var(--text); font-weight: 600; }
+
+/* the bachelor reason is written in full: it wraps on its own lines, the buttons stay together */
+@media (min-width: 900px) {
+  .m04-more--fill { flex: 1 1 320px; min-width: 0; }
+  .m04-more__note { min-width: 0; overflow-wrap: anywhere; }
+  .m04-profile__actions { flex: none; flex-wrap: nowrap; }
+}
+
+/* Students list: the Advisor column (normal students show their group instead) */
+.m04-advisor { font: 400 14px var(--font-sans); color: var(--text); }
+.m04-advisor.is-none { color: var(--warning); font-weight: 600; }
+.m04-advisor.is-muted { color: var(--muted); font-size: 13px; }
+
+/* Students list: the same row spacing and button size as the Advising students table (white buttons, one width) */
+.m04-students-table .ot-table th { padding: 14px var(--space-5); }
+.m04-students-table .ot-table td { padding: 16px var(--space-5); }
+.m04-students-table .ot-namecell { gap: var(--space-4); }
+.m04-students-table .m04-action { width: 150px; min-width: 0; }
+@media (max-width: 1240px) {
+  .m04-students-table .ot-table th, .m04-students-table .ot-table td { padding-left: var(--space-2); padding-right: var(--space-2); }
+  .m04-students-table .m04-action { width: 112px; }
 }

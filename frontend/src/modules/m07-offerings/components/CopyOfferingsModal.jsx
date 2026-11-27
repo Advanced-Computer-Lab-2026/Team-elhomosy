@@ -166,7 +166,7 @@ export default function CopyOfferingsModal({ open, onClose, terms = [], target, 
       width={900}
       open={open}
       onClose={onClose}
-      title={`Copy offerings into ${target?.name ?? 'this term'}`}
+      title={`Copy Offerings into ${target?.name ?? 'This Term'}`}
       description="Copies are drafts with no students. Review them, fix any clashes, then publish."
       footer={footer}
     >

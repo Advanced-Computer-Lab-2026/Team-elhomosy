@@ -36,14 +36,14 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
       return;
     }
     if (!debounced.endsWith(STAFF_DOMAIN)) {
-      setCheck({ state: 'error', message: `Advisor emails end with ${STAFF_DOMAIN}` });
+      setCheck({ state: 'error', message: `Advisor emails end with ${STAFF_DOMAIN}`, onField: true });
       return;
     }
     setCheck({ state: 'checking' });
     const run = isAdd ? findAdvisorToAdd(debounced) : findAdvisorToRemove(debounced);
     run
       .then((advisor) => latest.current === debounced && setCheck({ state: 'found', advisor }))
-      .catch((err) => latest.current === debounced && setCheck({ state: 'error', message: errorMessage(err) }));
+      .catch((err) => latest.current === debounced && setCheck({ state: 'error', message: errorMessage(err), onField: isAboutTheEmail(err) }));
   }, [debounced, isAdd]);
 
   const ready = check.state === 'found' && check.advisor.email === email.trim().toLowerCase();
@@ -65,7 +65,7 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
       onDone?.();
       onClose();
     } catch (err) {
-      setCheck({ state: 'error', message: errorMessage(err) });
+      setCheck({ state: 'error', message: errorMessage(err), onField: isAboutTheEmail(err) });
       setSaving(false);
     }
   };
@@ -77,7 +77,7 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
       open={open}
       onClose={onClose}
       icon={isAdd ? 'userPlus' : 'trash'}
-      title={isAdd ? 'Add an advisor' : 'Remove an advisor'}
+      title={isAdd ? 'Add an Advisor' : 'Remove an Advisor'}
       description={
         isAdd
           ? "Type the advisor's GUC email. Their name appears once the email is found."
@@ -116,9 +116,10 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
           onChange={(e) => setEmail(e.target.value)}
           autoFocus
           autoComplete="off"
+          error={check.state === 'error' && check.onField ? check.message : undefined}
         />
         {check.state === 'checking' && <Spinner label="Checking email…" size={16} />}
-        {check.state === 'error' && <Alert tone="danger">{check.message}</Alert>}
+        {check.state === 'error' && !check.onField && <Alert tone="danger">{check.message}</Alert>}
         {check.state === 'found' && (
           <Alert tone={isAdd ? 'success' : 'warning'} title={`${isAdd ? 'Found' : 'Remove'}: ${check.advisor.fullName}`}>
             {check.advisor.email}
@@ -133,6 +134,16 @@ export default function AdvisorEmailModal({ mode, open, onClose, onDone }) {
       </form>
     </Modal>
   );
+}
+
+/**
+ * Whether an error is about the typed email (unknown, deactivated, not an advisor, already added: shown under the
+ * email field) rather than the connection or the server (no answer / 5xx: shown in the red box).
+ */
+function isAboutTheEmail(err) {
+  const status = err?.response?.status;
+  if (!err?.response) return !err?.isAxiosError; // findAdvisorToRemove's own "No advisor … uses this GUC email"
+  return status >= 400 && status < 500;
 }
 
 /** Req 11: the backend says who owns the email (and refuses unknown / non-advisor / already-added emails). */

@@ -1,0 +1,11 @@
+/* Module 5, req 14: the advisor history timeline inside the Assign / Reassign advisor pop-up. Tokens only. */
+.m05-ahist { display: flex; flex-direction: column; gap: 8px; }
+.m05-ahist__label { font: 600 12px var(--font-sans); color: var(--muted); }
+.m05-ahist__list { position: relative; display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0 0 0 2px; list-style: none; max-height: 180px; overflow-y: auto; }
+.m05-ahist__list li { position: relative; display: flex; gap: 10px; }
+.m05-ahist__list li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 14px; bottom: -10px; width: 2px; background: var(--border); }
+.m05-ahist__dot { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; background: var(--primary); }
+.m05-ahist__list li:not(:first-child) .m05-ahist__dot { background: var(--border-strong); }
+.m05-ahist__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; font: 400 12px var(--font-sans); color: var(--muted); }
+.m05-ahist__text b { font: 600 13px var(--font-sans); color: var(--text); }
+.m05-ahist__reason { font-style: italic; color: var(--text); }

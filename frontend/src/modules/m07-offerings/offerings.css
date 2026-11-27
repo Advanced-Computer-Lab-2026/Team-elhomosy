@@ -1,0 +1,282 @@
+/* Module 7: Course offerings page (split view on the shared TriageLayout). Tokens only. */
+
+.m07-offerings {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 761px) {
+  .m07-offerings .ot-triage,
+  .m07-offerings .ot-skelsplit {
+    grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  }
+}
+
+/* ---------- left: head, list rows ---------- */
+.m07-offerings .ot-triage__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.m07-head-actions {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+}
+.m07-row__code {
+  font-weight: 700;
+}
+/* drafts: a small grey dot on the left; published rows show nothing extra */
+.m07-offerings .ot-tri-row__dot {
+  visibility: hidden;
+}
+.m07-offerings .ot-tri-row__dot.is-pending {
+  visibility: visible;
+  background: var(--muted);
+  border-color: var(--muted);
+}
+.m07-error {
+  display: inline;
+}
+.m07-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* ---------- right: facts row ---------- */
+.m07-facts {
+  list-style: none;
+  margin: calc(-1 * var(--space-2)) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+.m07-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m07-facts .m07-fact {
+  font-size: 14px;
+}
+.m07-fact svg {
+  flex: none;
+}
+.m07-fact__strong {
+  font-weight: 700;
+  color: var(--text);
+}
+.m07-fact--danger {
+  color: var(--danger);
+}
+.m07-clashes {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+/* draft checklist (only while something is missing) */
+.m07-ready {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+}
+.m07-ready__title {
+  font: 600 13px var(--font-sans);
+}
+.m07-ready__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.m07-ready__list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 400 13px var(--font-sans);
+}
+.m07-ready__list .is-ok svg {
+  color: var(--success);
+}
+.m07-ready__list .is-todo svg {
+  color: var(--warning);
+}
+.m07-ready__text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- tabs + "Add <type>" ---------- */
+.m07-tabbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.m07-tabbar .ot-tabs {
+  border-bottom: none;
+  flex-wrap: wrap;
+}
+.m07-tabbar > .ot-btn {
+  margin-bottom: var(--space-2);
+}
+.m07-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.m07-tab__count,
+.m07-tab__full {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  font: 600 11px/18px var(--font-sans);
+}
+.m07-tab__count {
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+.m07-tab__full {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* ---------- group rows: a list with 1px dividers ---------- */
+.m07-groups {
+  list-style: none;
+  margin: calc(-1 * var(--space-2)) 0 0;
+  padding: 0;
+}
+.m07-group {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.m07-group:last-child {
+  border-bottom: none;
+}
+.m07-group__tile {
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-radius: var(--radius-list);
+  background: var(--surface-alt);
+}
+.m07-group__day {
+  font: 700 13px var(--font-sans);
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+.m07-group__slot {
+  font: 500 11px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m07-group__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.m07-group__name {
+  font: 700 14px var(--font-sans);
+  color: var(--text);
+}
+.m07-group__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+.m07-group__seats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.m07-group__big {
+  font: 700 20px/1.2 var(--font-sans);
+  color: var(--text);
+}
+.m07-group__big--full {
+  color: var(--danger);
+}
+.m07-group__cap {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* ---------- bottom action bar ---------- */
+.m07-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m07-bar__right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.ot-btn.m07-bar__delete {
+  color: var(--danger);
+}
+.ot-btn.m07-bar__delete:hover {
+  background: var(--danger-bg);
+}
+
+/* ---------- phone ---------- */
+@media (max-width: 600px) {
+  .m07-group {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-3);
+  }
+  .m07-group__seats {
+    grid-column: 2;
+    grid-row: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    text-align: left;
+  }
+  .m07-group__big {
+    font-size: 16px;
+  }
+  .m07-group > .ot-iconbtn {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .m07-bar,
+  .m07-bar__right {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    width: 100%;
+  }
+  .m07-bar__right {
+    flex-direction: column-reverse;
+    margin-left: 0;
+  }
+}

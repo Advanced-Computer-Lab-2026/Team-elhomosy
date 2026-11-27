@@ -15,7 +15,7 @@ export const FACULTY_OPTIONS = ['MET'];
 export const SEMESTER_OPTIONS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 export { SEASON_OPTIONS };
 
-export const PAGE_SIZE = 20;
+export const ROW_HEIGHT = 56; // the Course catalogue's fixed row height (px); rows per page = what fits (useFitRows)
 
 export const typeLabel = (value) => COURSE_TYPE_OPTIONS.find((o) => o.value === value)?.label ?? value;
 

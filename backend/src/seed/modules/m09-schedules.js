@@ -1,10 +1,11 @@
 import { User } from '../../models/User.js';
 import { AcademicRecord } from '../../models/AcademicRecord.js';
 import { CourseOffering } from '../../models/CourseOffering.js';
-import { validateSchedule, SCHEDULE_STATUS, ISSUE_TYPES } from '../../services/m09-schedule-rules.js';
+import { validateSchedule, SCHEDULE_STATUS } from '../../services/m09-schedule-rules.js';
 import { StudentSchedule } from '../../models/StudentSchedule.js';
 import { MandatoryRemovalRequest } from '../../models/MandatoryRemovalRequest.js';
-import { ExtraHoursRequest } from '../../models/ExtraHoursRequest.js';
+import { ExtraHoursRequest, EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES } from '../../models/ExtraHoursRequest.js';
+import { extraHoursChecks } from '../extraHoursChecks.js';
 import { ScheduleActivity, SCHEDULE_ACTIONS } from '../../models/ScheduleActivity.js';
 import { ROLES, SLOT_TYPES } from '../../constants/enums.js';
 import { assignSlot } from '../../services/seats.js';
@@ -34,15 +35,10 @@ export default async function seedM09(ctx) {
  *    Valid (no prerequisites, none of his failed courses is offered, 10 h): reopen (82), then ready and process again.
  *  - Farida Mostafa: a complete, valid DRAFT (ELCT 301 with lecture, tutorial and lab): ready (80) -> process (81) -> reopen (82).
  *    Her failed CSEN 202 has no offering this term, so it is not a missing mandatory course.
- *  - Mostafa Gamal: a DRAFT with deliberate issues for req 79 (he has no advisor, so only the Coordinator acts on it):
- *      DMET 703       prerequisite DMET 603 not passed
- *      CSEN 503       offering not published, and no groups chosen (missing slots)
- *      MATH 501       its tutorial is chosen to clash with one of his other groups
- *      7 courses      33 credit hours, over his 30-hour allowance (semester 5, good standing)
- *    Missing mandatory courses and over-capacity groups have no seed case: no failed course has a published
- *    offering this term, and services/seats.js never lets a group go over capacity.
- * Module 7's seed adds the other cases: drafts with missing slots (Hamza, Rana) and ready-for-review schedules with
- * (Youssef, Ali) and without (Malak, Jana) pending slot-change requests.
+ *  - Mostafa Gamal: a complete, valid DRAFT (CSEN 501 and MATH 501, every group chosen, 10 of his 30 hours): ready (80).
+ *    Every seeded schedule passes validateSchedule with no issues (checked at the end of this file).
+ * Module 7's seed adds valid drafts (Hamza, Rana) and ready-for-review schedules with (Youssef, Ali) and without
+ * (Malak, Jana) pending slot-change requests.
  */
 const SCHEDULES = [
   {
@@ -60,17 +56,8 @@ const SCHEDULES = [
   {
     student: 'Mostafa Gamal',
     status: 'draft',
-    workflow: { status: 'Draft', blockingStep: null }, // null = keep "Coordinator must assign an advisor"
-    allowClashes: true,
-    courses: [
-      { code: 'CSEN 501' },
-      { code: 'CSEN 701' },
-      { code: 'CSEN 703' },
-      { code: 'ELCT 301' },
-      { code: 'DMET 703' },
-      { code: 'MATH 501', clash: 'tutorial' }, // this group is picked to overlap one he already has
-      { code: 'CSEN 503', slots: [] }, // unpublished, nothing chosen
-    ],
+    workflow: { status: 'Draft', blockingStep: 'Advisor must mark the schedule ready' }, // complete and valid: only "mark ready" is left
+    courses: [{ code: 'CSEN 501' }, { code: 'MATH 501' }],
   },
 ];
 
@@ -173,13 +160,11 @@ async function checkAdvisingSchedules(ctx, fail) {
   if (farida.schedule.status !== SCHEDULE_STATUS.DRAFT || farida.issues.length) fail(`Farida's draft should be complete and valid: ${list(farida)}`);
 
   const mostafa = await load('Mostafa Gamal');
-  const expected = [ISSUE_TYPES.MISSING_SLOT, ISSUE_TYPES.UNPUBLISHED, ISSUE_TYPES.CLASH, ISSUE_TYPES.PREREQUISITE, ISSUE_TYPES.CREDIT_HOURS];
-  const absent = expected.filter((t) => !mostafa.types.has(t));
-  if (mostafa.schedule.status !== SCHEDULE_STATUS.DRAFT || absent.length) fail(`Mostafa's draft should have these issues: ${absent.join(', ')}`);
+  if (mostafa.schedule.status !== SCHEDULE_STATUS.DRAFT || mostafa.issues.length) fail(`Mostafa's draft should be complete and valid: ${list(mostafa)}`);
 
   console.log(
-    `    Advising schedules: Seif processed (v1, 1 activity) · Farida valid draft (${farida.totals.creditHours}/${farida.totals.allowance} h) · ` +
-      `Mostafa draft with ${mostafa.issues.length} issues (${[...mostafa.types].join(', ')})`
+    `    Advising schedules: Seif processed (v1, 1 activity) · Farida valid draft (${farida.totals.creditHours}/${farida.totals.limit} h) · ` +
+      `Mostafa valid draft (${mostafa.totals.creditHours}/${mostafa.totals.limit} h)`
   );
 }
 
@@ -193,13 +178,24 @@ async function checkAdvisingSchedules(ctx, fail) {
 async function seedExtraHours(ctx) {
   const jana = await User.findOne({ role: ROLES.STUDENT, fullName: 'Jana Tamer' }).lean();
   if (!jana) throw new Error('Module 9 seed (extra hours): student "Jana Tamer" not found');
+  // A complete request like the API makes (req 84): courses, hours, itemized cost, Advisor, eligibility checks and the
+  // Coordinator's approval; the student has not chosen how to pay yet (req 90), which is what blocks processing.
+  const course = ctx.courseByCode['DMET 704'];
+  if (!course) throw new Error('Module 9 seed (extra hours): course DMET 704 not found');
+  const hours = 2; // Jana (semester 7, allowance 28) may add at most 3 hours in total; EH-0024 (Module 3) uses 1
+  await ExtraHoursRequest.deleteMany({ reference: 'EH-0013' });
   await ExtraHoursRequest.create({
     student: jana._id,
-    requestDetails: `4 extra credit hours in ${ctx.currentTerm.season} ${ctx.currentTerm.academicYear}`,
-    amount: 2400,
-    settlementOption: 'wallet',
+    advisor: jana.student?.assignedAdvisor ?? null,
+    term: ctx.currentTerm._id,
     reference: 'EH-0013',
+    requestDetails: `${hours} extra hours for DMET 704`,
+    courses: [{ course: course._id, creditHours: hours, kind: 'new', pricePerHour: EXTRA_HOUR_PRICES.new, subtotal: hours * EXTRA_HOUR_PRICES.new }],
+    amount: hours * EXTRA_HOUR_PRICES.new, // EGP 2,400
+    checks: extraHoursChecks(jana, hours),
     status: 'approved',
+    decision: { by: ctx.coordinator._id, at: new Date(), note: 'Approved: within the 3 hours above the standard allowance.' },
+    settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE,
   });
   const count = await ExtraHoursRequest.countDocuments({ student: jana._id, status: 'approved', reference: 'EH-0013' });
   if (count !== 1) throw new Error(`Module 9 seed (extra hours): expected 1 approved request for Jana, found ${count}`);
@@ -212,8 +208,8 @@ async function seedExtraHours(ctx) {
  * 11 requests: 9 in the current term (Winter 2026/2027) and 2 in the previous term (Spring 2025/2026), so the
  * Coordinator's list can prove it defaults to the current term.
  * Every course is a real mandatory candidate in Module 10's records (never passed, latest attempt failed or
- * unattended), and the advisor is the student's assigned advisor. Mostafa Gamal and Nada Essam have no advisor,
- * so they have no requests. No StudentSchedule is created or changed here.
+ * unattended), and the advisor is the student's assigned advisor. Mostafa Gamal and Nada Essam
+ * (no advisor) have no removal requests. No StudentSchedule is created or changed here.
  *
  * Reason types (sheet: "incorrect mandatory designation due to first- or second-makeup eligibility, or deferral when
  * the student completed more than 157 hours or would otherwise take restricted pairs of CS, Math or Physics courses
@@ -236,7 +232,7 @@ const REMOVAL_REQUESTS = [
   {
     student: 'Malak Hany', course: 'PHYS 202', reasonType: 'deferral_over_157_hours', status: 'Approved', term: CURRENT,
     submitted: [18, '09:30'], reviewed: [15, '11:00'],
-    reason: 'Malak has completed 180 credit hours, more than 157, so PHYS 202 can be deferred to a later term without delaying her graduation.',
+    reason: 'Malak has completed 175 credit hours, more than 157, so PHYS 202 can be deferred to a later term without delaying her graduation.',
     note: 'Approved: more than 157 hours completed. PHYS 202 is deferred.',
   },
   {

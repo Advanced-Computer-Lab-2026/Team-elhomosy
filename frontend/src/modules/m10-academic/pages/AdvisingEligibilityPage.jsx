@@ -93,13 +93,13 @@ export default function AdvisingEligibilityPanel({ studentId }) {
 
       <InfoCard label="Credit-hour allowance">
         <div style={{ fontSize: "16px", fontWeight: 700 }}>
-          {creditAllowance.hours} hrs
+          {creditAllowance.hours} credit hours
         </div>
         <div
           style={{ fontSize: "13px", color: "var(--muted)", marginTop: "4px" }}
         >
           {creditAllowance.onProbation
-            ? `Standard ${creditAllowance.standardHours} hrs, reduced by 25% for probation. No increase allowed.`
+            ? `Standard ${creditAllowance.standardHours} credit hours, reduced by 25% for probation. No increase allowed.`
             : "Standard allowance for this semester."}
         </div>
       </InfoCard>

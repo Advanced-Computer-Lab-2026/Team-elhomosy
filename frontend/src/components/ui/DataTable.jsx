@@ -23,8 +23,10 @@ export function NameCell({ name, sub }) {
  * onRowClick: whole row becomes clickable + keyboard focusable (Enter opens) and gets a chevron.
  * loading / empty: built-in states.
  * roomy: taller rows, only for short tables (Wallet).
+ * selectedKey: the key of the row whose details are open next to the table (highlighted, aria-selected).
+ * rowClassName: optional (row) => string | undefined, extra classes on a row's <tr> (e.g. a page's own row states).
  */
-export default function DataTable({ columns, rows = [], rowKey = "_id", onRowClick, loading = false, empty, roomy = false, caption }) {
+export default function DataTable({ columns, rows = [], rowKey = "_id", onRowClick, loading = false, empty, roomy = false, caption, selectedKey, rowClassName }) {
   const clickable = typeof onRowClick === "function";
   const colCount = columns.length + (clickable ? 1 : 0);
   const keyOf = (row, i) => (typeof rowKey === "function" ? rowKey(row) : row[rowKey] ?? i);
@@ -48,6 +50,8 @@ export default function DataTable({ columns, rows = [], rowKey = "_id", onRowCli
     body = rows.map((row, i) => (
       <tr
         key={keyOf(row, i)}
+        className={rowClassName?.(row) || undefined}
+        aria-selected={selectedKey !== undefined ? keyOf(row, i) === selectedKey : undefined}
         data-clickable={clickable || undefined}
         tabIndex={clickable ? 0 : undefined}
         onClick={clickable ? () => onRowClick(row) : undefined}

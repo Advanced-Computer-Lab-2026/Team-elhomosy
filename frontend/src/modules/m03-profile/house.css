@@ -1,0 +1,61 @@
+/* Module 3 house style, shared by My extra hours and User accounts (import it before the page's own CSS).
+   The same look as Academic history (M10) and Scheduling preferences (M8): title + one fact top-right, one white
+   canvas, plain text tabs with a soft teal fill, choices as a row of text options, hairline rows, status as coloured
+   text. Those modules' rules are copied here as m03-x-* so Module 3 doesn't depend on their stylesheets. Tokens only. */
+
+/* ---------- Header fact (right of the title) ---------- */
+.m03-x-fact { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-right: var(--space-2); }
+.m03-x-fact span { font: 400 13px var(--font-sans); color: var(--muted); }
+.m03-x-fact strong { font: 600 28px/1.1 var(--font-sans); letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.m03-x-fact strong.is-quiet { font-size: 18px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.m03-x-fact em { font: 600 12px var(--font-sans); font-style: normal; color: var(--muted); }
+.m03-x-fact.is-due span,
+.m03-x-fact.is-due em { color: var(--warning); }
+
+/* ---------- The sheet ---------- */
+.m03-x { display: flex; flex-direction: column; gap: 26px; padding: 34px 40px 40px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
+.m03-x--empty { display: block; padding: var(--space-8); }
+.m03-x-muted { margin: 0; font: 400 13px var(--font-sans); color: var(--muted); }
+.m03-x-muted.is-danger { color: var(--danger); }
+.m03-x-link { border: 0; background: none; padding: 0; font: 600 13px var(--font-sans); color: var(--primary); cursor: pointer; white-space: nowrap; }
+.m03-x-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.m03-x-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* status: coloured text, never a pill */
+.m03-x-status { font: 500 13px var(--font-sans); white-space: nowrap; }
+.m03-x-status.is-success { color: var(--success); }
+.m03-x-status.is-warning { color: var(--warning); }
+.m03-x-status.is-danger { color: var(--danger); }
+.m03-x-status.is-info { color: var(--info); }
+.m03-x-status.is-neutral { color: var(--neutral); }
+.m03-x-status.is-purple { color: var(--purple); }
+
+/* ---------- Tabs: plain text, soft teal fill on the active one (as Academic history) ---------- */
+.m03-x-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -14px; }
+.m03-x-tabs__tab { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 8px 14px; border-radius: var(--radius-sm); font: 400 15px var(--font-sans); color: var(--text); cursor: pointer; transition: background-color .15s; }
+.m03-x-tabs__tab:hover { background: var(--surface-alt); }
+.m03-x-tabs__tab[aria-selected="true"] { background: var(--accent-soft); color: var(--nav-active-text); font-weight: 600; }
+.m03-x-tabs__tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.m03-x-tabs__count { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.m03-x-tabs__tab[aria-selected="true"] .m03-x-tabs__count { color: inherit; }
+
+/* ---------- Choices as a row of text options: "Status · Any · Active · Deactivated" ---------- */
+.m03-x-options { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.m03-x-options__label { margin-right: 8px; font: 600 13px var(--font-sans); color: var(--primary); }
+.m03-x-options__sep { padding: 0 1px; color: var(--border-strong); }
+.m03-x-option { border: 0; background: transparent; padding: 6px 10px; border-radius: var(--radius-sm); font: 400 14px var(--font-sans); color: var(--text); cursor: pointer; transition: background-color .15s ease; }
+.m03-x-option:hover { background: var(--surface-alt); }
+.m03-x-option[aria-checked="true"] { background: var(--accent-soft); color: var(--nav-active-text); font-weight: 600; }
+.m03-x-option:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Hairline rows (a page sets its own grid on .m03-x-row) ---------- */
+.m03-x-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.m03-x-row { padding: 12px 8px; border-bottom: 1px solid var(--border); transition: background-color .15s ease; }
+.m03-x-rows--head { border-top: 0; }
+.m03-x-row--head { padding-top: 0; padding-bottom: 8px; font: 500 12px var(--font-sans); color: var(--muted); }
+
+/* ---------- Smaller screens ---------- */
+@media (max-width: 760px) {
+  .m03-x { padding: 24px 18px 28px; gap: 28px; }
+  .m03-x-fact strong { font-size: 20px; }
+}

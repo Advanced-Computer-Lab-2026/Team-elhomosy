@@ -1,0 +1,14 @@
+/* Module 3: User accounts (req 10). The page is built like the Students page (m04 styles, shared components); only these rules are its own. */
+
+/* the table inside <PageState>: the wrapper must not fill the fit area (a short list ends at its last row, its footer follows it) */
+.m03-ua-table > .ot-pstate,
+.m03-ua-table .ot-pstate__body { flex: 0 1 auto; }
+@media (min-width: 601px) {
+  .m03-ua-table .ot-pstate__body > .ot-tablewrap { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+}
+
+/* the account column: the switch with its label in the status colour; muted when deactivated */
+.m03-ua-account .ot-switch { font: 500 13px var(--font-sans); color: var(--success); }
+.m03-ua-account.is-off .ot-switch { color: var(--muted); }
+.m03-ua-me { font: 400 13px var(--font-sans); color: var(--muted); }
+.m03-ua-on { font-weight: 500; color: var(--success); }

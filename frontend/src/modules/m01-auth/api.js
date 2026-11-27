@@ -71,7 +71,7 @@ export async function fetchFinancialExportPreview(queryString) {
   return data;
 }
 
-/** Req 127: the filtered extra-hours financial records as a CSV file. */
+/** Req 127: the filtered extra hours financial records as a CSV file. */
 export function downloadFinancialRecords(queryString) {
   const p = new URLSearchParams(queryString);
   p.delete('page');

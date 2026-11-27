@@ -1,0 +1,406 @@
+/* Module 5: one advising student's schedule journey (ScheduleJourney + its 3 steps). Tokens only. */
+.m05-jr {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.m05-jr-sub {
+  font: 400 14px var(--font-sans);
+  color: var(--muted);
+}
+/* the step's one white card */
+.m05-jr-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+/* Choose courses keeps its own two-column card */
+.m05-jr .m06-cc-card {
+  margin: 0;
+}
+/* the sticky footer: Back on the left, the step's action on the right */
+/* A solid bar across the whole page width, down to the very bottom of the window: the page's own padding (20px
+   below, 24px at the sides) is covered, so nothing scrolls into view under or beside it. */
+.m05-jr-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-5));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-5));
+  padding: var(--space-3) var(--space-6) calc(var(--space-3) + var(--space-5));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+.m05-jr-foot__right {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.m05-jr-skel {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--border) 50%, var(--surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: m05-jr-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes m05-jr-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m05-jr-skel {
+    animation: none;
+  }
+}
+@media (max-width: 600px) {
+  .m05-jr-card {
+    padding: 16px;
+  }
+  /* phones: the page pads 16px all round */
+  .m05-jr-foot {
+    bottom: calc(-1 * var(--space-4));
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--space-4));
+  }
+  .m05-jr-head .ot-pagehead__actions {
+    flex-wrap: wrap;
+  }
+  .m05-jr-foot {
+    flex-direction: column; /* the status wraps above the buttons */
+    align-items: stretch;
+  }
+  .m05-jr-foot__status:empty {
+    display: none;
+  }
+  .m05-jr-foot__status {
+    flex: none;
+    min-height: 0;
+  }
+  .m05-jr-foot__right {
+    flex-direction: column-reverse;
+  }
+  .m05-jr-foot .ot-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* the locked notice: one row, buttons on the right (wraps under 600px) */
+.m05-jr-locked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--info-bg);
+  border-radius: var(--radius-list);
+  background: var(--info-bg);
+  font: 500 14px var(--font-sans);
+  color: var(--text);
+}
+.m05-jr-locked__text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.m05-jr-locked__text svg {
+  flex: none;
+  color: var(--info);
+}
+.m05-jr-locked__actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+@media (max-width: 600px) {
+  .m05-jr-locked {
+    flex-wrap: wrap;
+  }
+  .m05-jr-locked__text {
+    flex-basis: 100%;
+    align-items: flex-start;
+  }
+}
+
+/* coordinator editing an advisor's draft: one neutral line under the stepper */
+/* a footer action that is blocked: focusable (its tooltip says why), looks disabled, does nothing on click */
+.m05-jr-blockable[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.m05-jr-blockable.ot-btn--primary[aria-disabled="true"]:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.m05-jr-blockable.ot-btn--secondary[aria-disabled="true"]:hover {
+  background: var(--surface);
+}
+
+/* the footer's status, far left: small, muted, centred, never moves the buttons */
+.m05-jr-foot__status {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+.m05-jr-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m05-jr-saved__info {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--info);
+  cursor: pointer;
+}
+.m05-jr-saved__info:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+/* the step's card fills the page down to the footer (on every step) */
+.m05-jr {
+  flex: 1 0 auto;
+}
+.m05-jr > .m05-jr-card,
+.m05-jr > .m06-cc-card {
+  flex: 1 0 auto;
+  align-content: start;
+}
+
+/* ---------- embedded in Advising scheduling (the pane scrolls, not the page) ---------- */
+.m05-jr--embedded {
+  flex: 1;
+  min-height: 100%;
+}
+/* the step's card is the workspace card already: no second frame */
+.m05-jr--embedded .m06-cc-card,
+.m05-jr--embedded .m05-jr-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+/* the sticky footer spans the pane (it pads 24px left / right) */
+.m05-jr--embedded .m05-jr-foot {
+  bottom: 0;
+  margin: auto calc(-1 * var(--space-6)) 0;
+  padding: var(--space-3) var(--space-6);
+  background: var(--surface);
+}
+.m05-jr-ehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.m05-jr-ehead__who {
+  min-width: 0;
+}
+.m05-jr-ehead__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m05-jr-ehead__title h2 {
+  margin: 0;
+  font: 700 20px var(--font-sans);
+  color: var(--text);
+}
+/* the student's name is the link to their profile: a dotted underline always says so */
+.m05-jr-ehead__name {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+.m05-jr-ehead__name::before {
+  content: '';
+  position: absolute;
+  inset: -12px -4px; /* a 44px-tall target without making the header taller */
+}
+.m05-jr-ehead__nametext {
+  text-decoration: underline dotted 1px var(--border-strong);
+  text-underline-offset: 4px;
+}
+.m05-jr-ehead__name:hover,
+.m05-jr-ehead__name:focus-visible {
+  color: var(--primary);
+}
+.m05-jr-ehead__name:hover .m05-jr-ehead__nametext,
+.m05-jr-ehead__name:focus-visible .m05-jr-ehead__nametext {
+  text-decoration: underline solid 1px var(--primary);
+  text-underline-offset: 2px;
+}
+.m05-jr-ehead__name:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* its tooltip opens below the name, 6px away */
+.m05-jr-ehead__title .ot-tip--bottom .ot-tip__bubble {
+  top: calc(100% + 6px);
+}
+.m05-jr-ehead__pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  font: 600 12px var(--font-sans);
+  color: var(--danger);
+}
+.m05-jr-ehead__meta {
+  margin: 4px 0 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m05-jr-ehead__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+@media (max-width: 1023px) {
+  .m05-jr--embedded .m05-jr-foot {
+    margin: auto calc(-1 * var(--space-4)) 0;
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* ---------- small parts the steps share (JourneyParts: Chip, MiniBar) ---------- */
+.m05-jr-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font: 600 11px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m05-jr-chip.is-warning {
+  background: var(--warning-bg);
+  border-color: transparent;
+  color: var(--warning);
+}
+.m05-jr-chip.is-info {
+  background: var(--info-bg);
+  border-color: transparent;
+  color: var(--info);
+}
+.m05-jr-chip.is-success {
+  background: var(--success-bg);
+  border-color: transparent;
+  color: var(--success);
+}
+.m05-jr-chip.is-danger {
+  background: var(--danger-bg);
+  border-color: transparent;
+  color: var(--danger);
+}
+.m05-jr-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.m05-jr-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.m05-jr-bar.is-warning > span {
+  background: var(--warning);
+}
+.m05-jr-bar.is-danger > span {
+  background: var(--danger);
+}
+.m05-jr-bar.is-success > span {
+  background: var(--success);
+}
+
+/* the compact header: name + badges left (they wrap there), the two buttons always on the right of the same row */
+.m05-jr-ehead {
+  flex-wrap: nowrap;
+}
+.m05-jr-ehead__who {
+  flex: 1;
+}
+.m05-jr-ehead__actions {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .m05-jr-ehead {
+    flex-wrap: wrap;
+  }
+}
+
+/* advising deadline: one slim line under the stepper of an unfinished schedule */
+.m05-jr-deadline {
+  margin: 0;
+  font: 500 13px/1.4 var(--font-sans);
+  color: var(--warning);
+}
+
+/* the footer: the status (and, after the advising deadline, the reason a processed schedule can't be reopened) on the left, wrapping
+   within the left side only; the buttons stay on the right, in one row, where they always are */
+.m05-jr-foot__right {
+  flex: none;
+}
+.m05-jr-foot__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.m05-jr-foot__why {
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .m05-jr-foot__status {
+    flex: none; /* phones: the status (and the reason) sit above the buttons */
+  }
+}
+/* desktop: the status line and the buttons share the footer's top row; the reason (when there is one) sits under the status only */
+@media (min-width: 601px) {
+  .m05-jr-foot {
+    align-items: flex-start;
+  }
+  .m05-jr-foot__status {
+    align-items: flex-start;
+  }
+  .m05-jr-foot__stack > .m05-jr-saved {
+    min-height: 36px;
+  }
+}

@@ -22,6 +22,14 @@
   --sidebar-active-text: #FFFFFF; /* Text of the current sidebar item. */
   --sidebar-muted: #7FA39E; /* Role label and user role in the sidebar. */
   --sidebar-border: #1A4643; /* Sidebar outline, toggle and logout button borders. */
+  --nav-bg: #F7F8F8; /* The light sidebar (navigation) background. */
+  --nav-text: #3B4554; /* Sidebar links and icons. */
+  --nav-section: #7A8494; /* Sidebar section headings (OVERVIEW, PEOPLE...). */
+  --nav-hover: #EDF0F0; /* Sidebar item hover. */
+  --nav-active: #DDEFEB; /* Current sidebar item background. */
+  --nav-active-text: #0B4F49; /* Current sidebar item text. */
+  --nav-border: #E3E6E8; /* Sidebar edge, term card and user divider. */
+  --nav-badge: #E6E9EC; /* Count bubble next to a sidebar item. */
   --success: #15803D; /* Positive states: Processed, Schedule Assigned, Published, Active. */
   --success-bg: #DCFCE7; /* Background behind success text. */
   --info: #1D4ED8; /* Review states: Ready for Review, Ready to Process, Upcoming. */
@@ -34,16 +42,17 @@
   --purple-bg: #F3E8FF; /* Background behind purple text. */
   --neutral: #4B5563; /* Not-yet states: Draft, Not Started, Swap Withdrawn. */
   --neutral-bg: #EEF0F3; /* Background behind neutral text. */
-  --course-1-bg: #D5F0EC; /* Schedule block, 1st course. */
+  /* Course colours: greens and blues only (no rainbow). Neighbours alternate green / blue so they stay apart. */
+  --course-1-bg: #D5F0EC; /* Schedule block, 1st course: teal. */
   --course-1-fg: #0B4F49; /* Text on course-1-bg. */
-  --course-2-bg: #DBEAFE; /* Schedule block, 2nd course. */
+  --course-2-bg: #DBEAFE; /* Schedule block, 2nd course: blue. */
   --course-2-fg: #1E3A8A; /* Text on course-2-bg. */
-  --course-3-bg: #FEF3C7; /* Schedule block, 3rd course. */
-  --course-3-fg: #78350F; /* Text on course-3-bg. */
-  --course-4-bg: #F3E8FF; /* Schedule block, 4th course. */
-  --course-4-fg: #581C87; /* Text on course-4-bg. */
-  --course-5-bg: #FFE4E6; /* Schedule block, 5th course. */
-  --course-5-fg: #9F1239; /* Text on course-5-bg. */
+  --course-3-bg: #DCFCE7; /* Schedule block, 3rd course: green. */
+  --course-3-fg: #14532D; /* Text on course-3-bg. */
+  --course-4-bg: #E0F2FE; /* Schedule block, 4th course: sky blue. */
+  --course-4-fg: #0C4A6E; /* Text on course-4-bg. */
+  --course-5-bg: #E0E7FF; /* Schedule block, 5th course: indigo blue. */
+  --course-5-fg: #312E81; /* Text on course-5-bg. */
 
   /* Fonts */
   --font-sans: "DM Sans", "Segoe UI", system-ui, sans-serif;

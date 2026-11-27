@@ -1,4 +1,4 @@
-import { AcademicRecord, CourseOffering, MandatoryRemovalRequest, SlotChangeRequest, SLOT_CHANGE_STATUSES, ExtraHoursRequest } from '../models/index.js';
+import { AcademicRecord, CourseOffering, MandatoryRemovalRequest, SlotChangeRequest, SLOT_CHANGE_STATUSES, ExtraHoursRequest, SETTLEMENT_STATUSES } from '../models/index.js';
 import { RESULT_SEASONS, SLOT_TYPES } from '../constants/enums.js';
 import { sessionsOverlap } from './offeringRules.js';
 import { getCreditAllowance } from '../utils/advising.js';
@@ -35,7 +35,31 @@ export const ISSUE_TYPES = Object.freeze({
   PREREQUISITE: 'prerequisite',
   CREDIT_HOURS: 'credit_hours',
   MISSING_MANDATORY: 'missing_mandatory',
+  NO_COURSES: 'no_courses', // an empty draft: nothing to mark ready
 });
+
+// ---------------------------------------------------------------- a draft's blocking step (req 6: derived)
+
+/** The blocking steps of an advising DRAFT (workflow status stays 'Draft'). */
+export const DRAFT_STEPS = Object.freeze({
+  CHOOSE_COURSES: 'Advisor must choose the courses',
+  CHOOSE_GROUPS: 'Advisor must choose the groups',
+  MARK_READY: 'Advisor must mark the schedule ready',
+});
+
+/**
+ * A draft's blocking step, derived from the draft and its validateSchedule issues:
+ *   no courses                    -> "Advisor must choose the courses"
+ *   courses, a group missing      -> "Advisor must choose the groups"
+ *   all groups, other issues left -> "Advisor must fix <n> issue(s) before marking it ready"
+ *   all groups, no issues         -> "Advisor must mark the schedule ready"
+ */
+export function draftBlockingStep(schedule, issues = []) {
+  if (!schedule?.entries?.length) return DRAFT_STEPS.CHOOSE_COURSES;
+  if (issues.some((i) => i.type === ISSUE_TYPES.MISSING_SLOT)) return DRAFT_STEPS.CHOOSE_GROUPS;
+  if (issues.length) return `Advisor must fix ${issues.length} issue${issues.length === 1 ? '' : 's'} before marking it ready`;
+  return DRAFT_STEPS.MARK_READY;
+}
 
 // ---------------------------------------------------------------- mandatory courses (Module 10's rule)
 //
@@ -80,11 +104,13 @@ function orderAttempts(records) {
 
 /**
  * The rule applied to one course's records:
- * { isCandidate, result: 'failed' | 'unattended' | null, whenLabel, attempts, explanation }
+ * { isCandidate, result: 'failed' | 'unattended' | null, whenLabel, attempts, history, explanation }
+ * history: every attempt, oldest first, as [{ label: "Winter makeup (first) 2025/2026", status }] (the removal page draws it).
  */
 function statusFromRecords(records) {
   const attempts = orderAttempts(records);
-  const base = { isCandidate: false, result: null, whenLabel: null, attempts: attempts.length };
+  const history = attempts.map((a) => ({ label: a.label, status: a.status }));
+  const base = { isCandidate: false, result: null, whenLabel: null, attempts: attempts.length, history };
   if (!attempts.length) return { ...base, explanation: "No attempt of this course is on the student's academic record." };
 
   const passed = attempts.find((a) => a.status === 'passed');
@@ -100,6 +126,7 @@ function statusFromRecords(records) {
     result,
     whenLabel: latest.label,
     attempts: attempts.length,
+    history,
     explanation: `${result === 'unattended' ? 'Unattended' : 'Failed'} – ${latest.label}. Failed and unattended courses are mandatory unless an approved removal applies.`,
   };
 }
@@ -139,13 +166,14 @@ const sessionText = (s) => `${s.day} ${s.startTime}-${s.endTime}`;
  * Returns {
  *   issues: [{ type, courseCode?, message }]   (ISSUE_TYPES)
  *   notes:  [string]                           (information, never blocking)
- *   totals: { creditHours, allowance }
+ *   totals: { creditHours, allowance, extra, limit }
  *   offerings: Map offeringId -> offering (with course populated), so callers don't load them again
  * }
  */
 export async function validateSchedule(schedule, student, { session = null } = {}) {
   const issues = [];
   const add = (type, message, courseCode) => issues.push({ type, ...(courseCode && { courseCode }), message });
+  if (!schedule.entries?.length) add(ISSUE_TYPES.NO_COURSES, 'No courses selected');
 
   const offeringIds = schedule.entries.map((e) => e.offering?._id ?? e.offering);
   const [offeringList, passedCodes, candidates, approvedRemovals] = await Promise.all([
@@ -210,10 +238,27 @@ export async function validateSchedule(schedule, student, { session = null } = {
     }
   }
 
-  // Credit hours: the standard allowance only (approved extra hours aren't recorded with hours yet).
+  // Credit hours (req 79: "allowed or approved credit hours"): the standard allowance + the ACTIVATED extra hours of this term
+  // (approved / paid, activatedAt set, not cancelled or refunded; same rule as m06 loadExtraHours). Awaiting payment does not count.
   const allowance = getCreditAllowance(student.student?.currentSemester, student.student?.academicStanding);
-  if (creditHours > allowance) {
-    add(ISSUE_TYPES.CREDIT_HOURS, `${creditHours} credit hours, over the allowance of ${allowance} for this student`);
+  const extraRequests = await ExtraHoursRequest.find({
+    student: student._id,
+    $or: [{ term: schedule.term?._id ?? schedule.term }, { term: null }],
+    status: { $in: ['approved', 'paid'] },
+    activatedAt: { $ne: null },
+    settlementStatus: { $nin: [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED] },
+  })
+    .session(session)
+    .lean();
+  const extra = extraRequests.reduce((sum, r) => sum + (r.courses ?? []).reduce((s, c) => s + (c.creditHours ?? 0), 0), 0);
+  const limit = allowance + extra;
+  if (creditHours > limit) {
+    add(
+      ISSUE_TYPES.CREDIT_HOURS,
+      extra > 0
+        ? `${creditHours} credit hours; the limit is ${limit} (${allowance} allowance + ${extra} extra)`
+        : `${creditHours} credit hours, over the allowance of ${allowance} for this student`,
+    );
   }
 
   // Missing mandatory: a candidate with a PUBLISHED offering this term, not in the schedule, no approved removal this term.
@@ -234,8 +279,8 @@ export async function validateSchedule(schedule, student, { session = null } = {
 
   return {
     issues,
-    notes: ['Approved extra hours are not counted yet: the allowance is the standard one for the semester and academic standing.'],
-    totals: { creditHours, allowance },
+    notes: ['Only paid or deferred (activated) extra hours count toward the limit; extra hours still awaiting payment do not.'],
+    totals: { creditHours, allowance, extra, limit },
     offerings,
   };
 }
@@ -246,13 +291,24 @@ export async function validateSchedule(schedule, student, { session = null } = {
  * [{ type: 'slot_change' | 'extra_hours', message }]: reasons the schedule can't be processed yet, besides
  * validation issues.
  *  - any slot-change request of this schedule is still pending
- *  - the student has an extra-hours request that is pending, or approved but not paid yet
+ *  - the student has an extra-hours request for this term that is pending, or approved but not settled yet (still
+ *    awaiting the payment choice). A deferred, refunded or cancelled one no longer blocks, nor one from another term.
  */
 export async function processBlockers(schedule, { session = null } = {}) {
   const studentId = schedule.student?._id ?? schedule.student;
   const [pendingSlotChanges, extraHours] = await Promise.all([
     SlotChangeRequest.countDocuments({ schedule: schedule._id, status: SLOT_CHANGE_STATUSES.PENDING }).session(session),
-    ExtraHoursRequest.find({ student: studentId, status: { $in: ['pending', 'approved'] } }, 'reference status')
+    ExtraHoursRequest.find(
+      {
+        student: studentId,
+        ...(schedule.term && { $and: [{ $or: [{ term: schedule.term._id ?? schedule.term }, { term: null }] }] }),
+        $or: [
+          { status: 'pending' },
+          { status: 'approved', settlementStatus: { $in: [SETTLEMENT_STATUSES.AWAITING_CHOICE, null] } },
+        ],
+      },
+      'reference status'
+    )
       .session(session)
       .lean(),
   ]);

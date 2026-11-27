@@ -60,6 +60,7 @@ export const NOTIFICATION_TYPES = Object.freeze({
   GRADUATION_PLAN_SUBMITTED: 'graduation_plan_submitted',
   EXIT_EXAM_REQUESTED: 'exit_exam_requested',
   MANDATORY_REMOVAL_REQUESTED: 'mandatory_removal_requested',
+  MANDATORY_REMOVAL_DECIDED: 'mandatory_removal_decided',
   EXTRA_HOURS_REQUESTED: 'extra_hours_requested',
   FINANCIAL_REVERSAL_REQUESTED: 'financial_reversal_requested',
   ADVISING_DEADLINE_REMINDER: 'advising_deadline_reminder',

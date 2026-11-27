@@ -50,13 +50,13 @@ export const submitSwapRequest = (desiredGroups) => api.post('/templates/swap-re
 // Req 39
 export const withdrawSwapRequest = (id) => api.patch(`/templates/swap-requests/${id}/withdraw`).then((r) => r.data.request);
 
-// Req 36: open swap requests I can accept -> { term, items: [{ _id, fromGroup, desiredGroups, yourGroup, schedule, submittedAt, mutual }] }
+// Req 36: open swap requests that match mine both ways -> { term, items: [{ _id, fromGroup, desiredGroups, yourGroup, schedule, submittedAt }], needsOwnRequest }
 // (the requester's identity is never sent)
 export const fetchAvailableSwapRequests = () => api.get('/templates/swap-requests/available').then((r) => r.data);
 // Req 37: accept one; both students exchange groups -> { studyGroup, previousGroup }
 export const completeSwapRequest = (id) => api.post(`/templates/swap-requests/${id}/complete`).then((r) => r.data);
 
-// ---------------------------------------------------------------- extra-hours requests (reqs 83-87, 96)
+// ---------------------------------------------------------------- extra hours requests (reqs 83-87, 96)
 // Advisor: my advising students -> { items: [{ _id, fullName, studentId, semester, major }] }
 export const fetchExtraHoursStudents = () => api.get('/templates/extra-hours/students').then((r) => r.data.items);
 // Req 83: limits + courses for one student -> { student, term, limits, courses, prices, hasPending }

@@ -45,7 +45,7 @@ export default function EligibilityCards({ eligibility }) {
       </Card>
       <Card label="Credit-hour allowance">
         <div style={{ fontSize: "16px", fontWeight: 700 }}>
-          {creditAllowance} hrs
+          {creditAllowance} credit hours
         </div>
       </Card>
       <Card label="Bachelor project">

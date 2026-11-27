@@ -1,19 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  DataTable,
-  EmptyState,
-  FilterBar,
-  Modal,
-  NameCell,
-  PageHeader,
-  Pagination,
-  SearchBar,
-  StatusBadge,
-  TextField,
-  useToast,
-} from "../../../components/ui";
+import { Alert, Button, Calendar, DataTable, EmptyState, FilterBar, Modal, NameCell, PageHeader, Pagination, SearchBar, StatusBadge, TextField, useToast } from "../../../components/ui";
 import { errorMessage } from "../../../api/client";
 import { useAuth } from "../../../context/AuthContext";
 import useUrlFilters from "../../../hooks/useUrlFilters";
@@ -30,7 +16,7 @@ const dateLabel = (value) =>
         day: "numeric",
         month: "short",
         year: "numeric",
-      })
+      , timeZone: 'Africa/Cairo' })
     : "—";
 
 const STATUS_FILTER = {
@@ -83,7 +69,8 @@ export default function SubmittedGraduationPlans() {
   const [decisionFor, setDecisionFor] = useState(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-  const [decisionError, setDecisionError] = useState("");
+  const [decisionError, setDecisionError] = useState(""); // a refusal from the server: the red box
+  const [noteError, setNoteError] = useState(""); // the note is missing: under the note field
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -135,11 +122,12 @@ export default function SubmittedGraduationPlans() {
     setDecisionFor({ ...plan, decision });
     setNote("");
     setDecisionError("");
+    setNoteError("");
   };
 
   const submitDecision = async () => {
     if (!decisionFor || !note.trim()) {
-      setDecisionError("Enter a response note before submitting the decision.");
+      setNoteError("Enter a response note"); // shown under the note field, not in the red box
       return;
     }
     setSaving(true);
@@ -243,7 +231,8 @@ export default function SubmittedGraduationPlans() {
   return (
     <div className="ot-col">
       <PageHeader
-        title="Submitted graduation plans"
+        title="Submitted Graduation Plans"
+        showBell={false}
         subtitle={
           isCoordinator
             ? "Submitted plans across all advising students."
@@ -254,29 +243,32 @@ export default function SubmittedGraduationPlans() {
       {optionsError && <Alert tone="danger">{optionsError}</Alert>}
       {isCoordinator && (
         <>
-          <SearchBar
-            value={search}
-            onSearch={setSearch}
-            placeholder="Search by student ID or advisor name/email..."
-          />
-          <FilterBar
-            filters={filtersForCoordinator}
-            values={filters}
-            onChange={(next) =>
-              setFilters({ ...next, date: filters.date ?? [] })
-            }
-          />
-          <TextField
-            type="date"
-            label="Submission date"
-            value={filters.date?.[0] ?? ""}
-            onChange={(event) =>
-              setFilters({
-                ...filters,
-                date: event.target.value ? [event.target.value] : [],
-              })
-            }
-          />
+          {/* search and the Filters button on one row */}
+          <div className="ot-searchrow">
+            <SearchBar
+              value={search}
+              onSearch={setSearch}
+              placeholder="Search by ID, Advisor"
+              label="Search by student ID or advisor name or email"
+            />
+            <FilterBar
+              filters={filtersForCoordinator}
+              values={filters}
+              onChange={setFilters}
+              extra={[
+                {
+                  id: "date",
+                  label: "Submission date",
+                  summary: filters.date?.[0]
+                    ? new Date(`${filters.date[0]}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+                    : "",
+                  content: (
+                    <Calendar value={filters.date?.[0] ?? ""} onChange={(v) => setFilters({ ...filters, date: v ? [v] : [] })} />
+                  ),
+                },
+              ]}
+            />
+          </div>
         </>
       )}
       <DataTable
@@ -292,7 +284,7 @@ export default function SubmittedGraduationPlans() {
           />
         }
       />
-      {data.total > PAGE_SIZE && (
+      {(
         <Pagination
           page={page}
           total={data.total}
@@ -342,9 +334,13 @@ export default function SubmittedGraduationPlans() {
           <TextField
             label="Response note"
             value={note}
-            onChange={(event) => setNote(event.target.value)}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setNoteError("");
+            }}
             placeholder="Enter the Coordinator's response"
             required
+            error={noteError || undefined}
           />
         </div>
       </Modal>

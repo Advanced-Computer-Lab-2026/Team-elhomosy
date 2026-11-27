@@ -150,7 +150,8 @@ export const advisingStudents = [
     studyGroup: "5CS1",
     gpa: 3.3,
     reasons: ["transfer"],
-    advisorIndex: null,
+    // Dr. Ahmed Mansour. Nada Essam stays unassigned for the req 14 demo.
+    advisorIndex: 0,
   },
   {
     fullName: "Nada Essam",

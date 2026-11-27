@@ -28,7 +28,7 @@ export function InstructorsField({ value, onChange, draft, onDraftChange }) {
   };
 
   return (
-    <>
+    <div className="m07-block m07-block--instructors">
       <div className="ot-row" style={{ alignItems: 'flex-end' }}>
         <TextField
           label="Instructors"
@@ -42,7 +42,7 @@ export function InstructorsField({ value, onChange, draft, onDraftChange }) {
             }
           }}
         />
-        <Button icon="plus" onClick={add} disabled={!draft.trim()}>
+        <Button className="m07-add" icon="plus" onClick={add} disabled={!draft.trim()}>
           Add
         </Button>
       </div>
@@ -55,7 +55,7 @@ export function InstructorsField({ value, onChange, draft, onDraftChange }) {
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -78,42 +78,42 @@ export function EligibleGroupsField({ value, onChange, emptyHint = 'None yet.' }
   };
 
   return (
-    <>
-      <div className="ot-field">
-        <span>Eligible groups</span>
-        {value.length > 0 ? (
-          <div className="ot-row" style={{ flexWrap: 'wrap' }}>
-            {value.map((g) => (
-              <Tag key={`${g.major}-${g.semester}`} onRemove={() => onChange(value.filter((x) => !sameEligible(x, g)))}>
-                {eligibleLabel(g)}
-              </Tag>
-            ))}
+    <div className="m07-block">
+      <div className="m07-block__head">
+        <span className="m07-label">Eligible groups</span>
+        <div className="ot-row" style={{ alignItems: 'flex-start' }}>
+          <Select label="Major" options={MAJORS.map((m) => ({ value: m, label: MAJOR_LABEL[m] ?? m }))} value={major} onChange={setMajor} width={150} />
+          <TextField
+            label="Semester"
+            type="number"
+            min={1}
+            max={10}
+            placeholder="1 to 10"
+            value={semester}
+            onChange={(e) => {
+              setSemester(e.target.value);
+              setError('');
+            }}
+            error={error}
+          />
+          <div style={{ paddingTop: 22 }}>
+            <Button className="m07-add" icon="plus" onClick={add} disabled={!semester}>
+              Add
+            </Button>
           </div>
-        ) : (
-          <Note>{emptyHint}</Note>
-        )}
-      </div>
-      <div className="ot-row" style={{ alignItems: 'flex-start' }}>
-        <Select label="Major" options={MAJORS.map((m) => ({ value: m, label: MAJOR_LABEL[m] ?? m }))} value={major} onChange={setMajor} width={150} />
-        <TextField
-          label="Semester"
-          type="number"
-          min={1}
-          max={10}
-          placeholder="1 to 10"
-          value={semester}
-          onChange={(e) => {
-            setSemester(e.target.value);
-            setError('');
-          }}
-          error={error}
-        />
-        <div style={{ paddingTop: 22 }}>
-          <Button icon="plus" onClick={add} disabled={!semester}>
-            Add
-          </Button>
         </div>
       </div>
-    </>
+      {value.length > 0 ? (
+        <div className="ot-row" style={{ flexWrap: 'wrap' }}>
+          {value.map((g) => (
+            <Tag key={`${g.major}-${g.semester}`} onRemove={() => onChange(value.filter((x) => !sameEligible(x, g)))}>
+              {eligibleLabel(g)}
+            </Tag>
+          ))}
+        </div>
+      ) : (
+        <Note>{emptyHint}</Note>
+      )}
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button, TextField, Alert, Note, Spinner, Icon, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { fetchAvailableCourses, createOffering, validateNewOffering } from '../api';
@@ -7,10 +7,11 @@ import M7Modal from './M7Modal';
 import GroupWhen from './GroupWhen';
 import { InstructorsField, EligibleGroupsField, withDraft } from './OfferingFields';
 import GroupCardsEditor, { makeRow, validateRows, rowsToGroups, problemsToErrors } from './GroupCardsEditor';
+import '../new-offering.css';
 
 /**
  * MODULE 7, req 22: "New offering" as ONE guided pop-up, from nothing to a live offering.
- *   1 Course   the course (only courses with no offering in this term), instructors, who can take it
+ *   1 Course   the course (only courses offered in this term's season with no offering in it yet), instructors, who can take it
  *   2 Groups   one card per group type the course needs is ready to fill in; add more; problems show on their card
  *   3 Review   a "Ready to publish?" checklist and the groups in plain words, then Save as draft or Publish now
  * Moving from 2 to 3 asks the server to check everything (clashes, sessions, numbers) WITHOUT saving.
@@ -20,6 +21,99 @@ import GroupCardsEditor, { makeRow, validateRows, rowsToGroups, problemsToErrors
  */
 
 const STEPS = ['Course', 'Groups', 'Review & publish'];
+
+/**
+ * Step 1's course search: a field with a dropdown of the matching courses right under it (it opens over the pop-up,
+ * so the pop-up never changes size while typing). Keyboard: ↑ ↓ move, Enter picks, Esc closes.
+ */
+function CourseCombo({ courses, value, onChange, onPick, hint }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const listId = useId();
+  const listRef = useRef(null);
+  const q = value.trim().toLowerCase();
+  const matches = useMemo(() => (q ? courses.filter((c) => `${c.code} ${c.name}`.toLowerCase().includes(q)) : courses), [courses, q]);
+
+  useEffect(() => setActive(0), [q]);
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
+  const pick = (c) => {
+    setOpen(false);
+    onPick(c);
+  };
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setOpen(true);
+      if (matches.length) setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+    } else if (e.key === 'Enter' && open && matches[active]) {
+      e.preventDefault();
+      pick(matches[active]);
+    } else if (e.key === 'Escape' && open) {
+      e.stopPropagation(); // close the list, not the pop-up
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div className="m07-combo">
+      <label className="m07-combo__label" htmlFor={`${listId}-input`}>
+        Course
+      </label>
+      <div className="m07-combo__box">
+        <Icon name="search" size={16} />
+        <input
+          id={`${listId}-input`}
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && matches[active] ? `${listId}-${matches[active]._id}` : undefined}
+          placeholder="Type a course code or name, e.g. CSEN 6"
+          value={value}
+          autoComplete="off"
+          onChange={(e) => {
+            onChange(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={onKey}
+        />
+      </div>
+      <span className="m07-combo__hint">{hint}</span>
+      {open && (
+        <ul className="m07-combo__list" id={listId} ref={listRef} role="listbox" aria-label="Courses">
+          {matches.length === 0 ? (
+            <li className="m07-combo__none" role="presentation">
+              No course matches. Courses that already have an offering this term are not listed.
+            </li>
+          ) : (
+            matches.map((c, i) => (
+              <li
+                key={c._id}
+                id={`${listId}-${c._id}`}
+                role="option"
+                aria-selected={i === active}
+                className={`m07-combo__opt${i === active ? ' is-active' : ''}`}
+                onMouseDown={(e) => e.preventDefault()} // keep the focus in the field
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(c)}
+              >
+                <strong className="ot-mono">{c.code}</strong>
+                <span className="m07-combo__name">{c.name}</span>
+                {c.creditHours != null && <span className="m07-combo__h">{`${c.creditHours} h`}</span>}
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
 const PLURAL = { lecture: 'lectures', tutorial: 'tutorials', lab: 'labs' };
 
 function Stepper({ step }) {
@@ -64,6 +158,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
   const toast = useToast();
   const [step, setStep] = useState(1);
   const [courses, setCourses] = useState([]);
+  const [termSeason, setTermSeason] = useState('');
   const [termName, setTermName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -94,8 +189,11 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
     fetchAvailableCourses(termId)
       .then((res) => {
         if (cancelled) return;
-        setCourses(res.items);
+        // only the courses offered in this term's season (a course with no season recorded stays listed)
+        const season = res.term?.season;
+        setCourses(season ? res.items.filter((c) => !(c.offeringSeasons ?? []).length || c.offeringSeasons.includes(season)) : res.items);
         setTermName(res.term?.name ?? '');
+        setTermSeason(season ?? '');
       })
       .catch((err) => {
         if (!cancelled) setError(errorMessage(err));
@@ -152,8 +250,8 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       const res = await validateNewOffering(body());
       if (res.alreadyExists) setError(`${course.code} already has an offering in ${termName}. Close this and open it from the list instead.`);
       else if (res.problems.length) {
-        setRowErrors(problemsToErrors(res.problems, rows));
-        setError('Some groups need a change. Each problem is shown on its card.');
+        setRowErrors(problemsToErrors(res.problems, rows)); // shown on each card, under the field it is about: no red box
+        setError(res.problems.filter((p) => !Number.isInteger(p.index)).map((p) => p.message).join(' ')); // the rest, if any
       } else setStep(3);
     } catch (err) {
       setError(errorMessage(err));
@@ -175,7 +273,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       if (Array.isArray(problems) && problems.some((p) => Number.isInteger(p.index))) {
         setRowErrors(problemsToErrors(problems, rows)); // something changed meanwhile: back to the cards
         setStep(2);
-        setError('Some groups need a change. Each problem is shown on its card.');
+        setError(problems.filter((p) => !Number.isInteger(p.index)).map((p) => p.message).join(' ')); // the rest, if any
       } else setError(errorMessage(err));
     } finally {
       setBusy(null);
@@ -228,11 +326,13 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       open={open}
       onClose={onClose}
       width={880}
-      title={course && step > 1 ? `New offering · ${course.code}` : 'New offering'}
+      title={course && step > 1 ? `New Offering · ${course.code}` : 'New Offering'}
       description={termName ? `${termName} · It stays a draft until you publish it.` : undefined}
       footer={footer}
+      top={<Stepper step={step} />}
     >
-      <Stepper step={step} />
+      {/* the same height on every step, so the pop-up doesn't jump while typing or moving between steps */}
+      <div className="m07-nof-body">
       {error && <Alert tone="danger">{error}</Alert>}
       {loading && <Spinner />}
 
@@ -241,7 +341,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
           <div className="ot-col" style={{ gap: 8 }}>
             {course ? (
               <>
-                <strong>Course</strong>
+                <span className="m07-label">Course</span>
                 <div className="ot-row" style={{ gap: 12, padding: '14px 16px', border: '2px solid var(--primary)', borderRadius: 'var(--radius-list)', background: 'var(--surface-alt)' }}>
                   <span className="ot-col" style={{ gap: 2, flex: 1 }}>
                     <strong className="ot-mono">{course.code}</strong>
@@ -254,32 +354,17 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
               </>
             ) : (
               <>
-                <TextField
-                  label="Course"
-                  icon="search"
-                  placeholder="Type a course code or name, e.g. CSEN 6"
+                {!loading && courses.length === 0 && termSeason ? (
+                  <p className="ot-muted">{`No courses are offered in ${termSeason} terms yet.`}</p>
+                ) : (
+                <CourseCombo
+                  courses={courses}
                   value={courseSearch}
-                  onChange={(e) => changeSearch(e.target.value)}
+                  onChange={changeSearch}
+                  onPick={pickCourse}
                   hint={typed ? `${matches.length} of ${courses.length} courses match` : `${courses.length} courses have no offering in ${termName || 'this term'} yet`}
                 />
-                {typed &&
-                  (matches.length === 0 ? (
-                    <Note>No course matches. Courses that already have an offering this term are not listed.</Note>
-                  ) : (
-                    <ul className="ot-col" style={{ gap: 6, listStyle: 'none', margin: 0, padding: 0 }} aria-label="Matching courses">
-                      {matches.slice(0, 6).map((c) => (
-                        <li key={c._id}>
-                          <button type="button" className="ot-listitem ot-listitem--bordered" onClick={() => pickCourse(c)} style={{ width: '100%', textAlign: 'left', background: 'none', color: 'inherit', cursor: 'pointer' }}>
-                            <span className="ot-listitem__body">
-                              <span className="ot-listitem__title ot-mono">{c.code}</span>
-                              <span className="ot-listitem__sub">{c.name}</span>
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                      {matches.length > 6 && <Note>{`Showing 6 of ${matches.length}. Keep typing to narrow it down.`}</Note>}
-                    </ul>
-                  ))}
+                )}
               </>
             )}
           </div>
@@ -358,6 +443,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
           <Note>Publishing makes it available for building schedules. You can still edit it afterwards.</Note>
         </div>
       )}
+      </div>
     </M7Modal>
   );
 }

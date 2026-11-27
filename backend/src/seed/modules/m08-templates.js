@@ -1,5 +1,6 @@
-import { Course, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
+import { AcademicRecord, AdvisorAssignment, Course, ExitExamRequest, GraduationPlan, CourseOffering, ExtraHoursRequest, ScheduleTemplate, StudentSchedule, SchedulingPreference, SwapRequest, User } from '../../models/index.js';
 import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
+import { extraHoursChecks, passesChecks } from '../extraHoursChecks.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
 import { env } from '../../config/env.js';
 // Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
@@ -78,27 +79,30 @@ const PREFERENCES = {
 };
 
 // Whole-schedule swap requests (reqs 35-39), so "My swap requests" has data and reqs 36/37 have requests to act on.
-// Ziad's open request lists 7CS2, so 7CS2 students (e.g. Salma Adel) are the ones who can accept it (req 36).
-// Omar Khalil has none on purpose: he is the account to demo submitting one.
+// Only two-way matches are listed (req 36): a request shows to me when it wants MY group and comes from a group I asked
+// for in my own open request. Ziad (7CS1) wants 7CS2 and Salma Adel (7CS2) wants 7CS1, so each sees the other's request
+// and either can accept it (req 37). Omar Khalil (7CS1) has none on purpose: he is the account to demo submitting one;
+// once he asks for 7CS2 he sees Salma's request too.
 const SWAP_REQUESTS = [
   { student: 'Ziad Hisham', desired: ['7CS2', '7CS3'], status: 'Open', daysAgo: 2 },
+  { student: 'Salma Adel', desired: ['7CS1'], status: 'Open', daysAgo: 1 },
   { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Withdrawn', daysAgo: 9, withdrawnDaysAgo: 6 },
   { student: 'Habiba Walid', desired: ['7DMET2', '7DMET3'], status: 'Open', daysAgo: 1 },
 ];
 
 // Extra-hours requests (reqs 83-87, 96), on top of Module 3's EH-0021..EH-0026 (pending / approved / paid / deferred),
 // so the Coordinator's decision filter also has a Rejected and a Withdrawn one. Kinds: repeated EGP 1,000/h, new EGP 800/h.
+// Both are requests the API would accept (req 83: not on probation, at most 3 hours above the standard allowance):
+// `hours` = the extra hours asked for that course. Their eligibility checks are computed when seeding (req 84).
 const EXTRA_HOURS = [
   {
-    reference: 'EH-0027', student: 'Hamza Wael', status: 'rejected', daysAgo: 8,
-    courses: [{ code: 'CSEN 703', kind: 'new' }],
-    note: 'Hamza is on probation (GPA 3.95), so extra hours are not allowed.',
-    checks: { standardAllowance: 18, maxAllowed: 18, requestedHours: 0, onProbation: true, graduatingWithinYear: false },
+    reference: 'EH-0027', student: 'Rana Magdy', status: 'rejected', daysAgo: 8,
+    courses: [{ code: 'DMET 902', kind: 'new', hours: 2 }],
+    note: 'Rejected: DMET 902 needs DMET 703 first, which Rana has not passed yet. Choose another course.',
   },
   {
-    reference: 'EH-0028', student: 'Farida Mostafa', status: 'withdrawn', daysAgo: 5,
-    courses: [{ code: 'CSEN 301', kind: 'repeated' }],
-    checks: { standardAllowance: 34, maxAllowed: 34, requestedHours: 0, onProbation: false, graduatingWithinYear: false },
+    reference: 'EH-0028', student: 'Seif Abdelrahman', status: 'withdrawn', daysAgo: 5,
+    courses: [{ code: 'CSEN 503', kind: 'repeated', hours: 2 }],
   },
 ];
 
@@ -341,12 +345,12 @@ export default async function seed(ctx) {
       console.warn(`  ! Module 8 seed: skipped extra-hours request ${row.reference} (student or course missing)`);
       continue;
     }
-    const items = courses.map((c) => ({
+    const items = courses.map((c, i) => ({
       course: c.course._id,
-      creditHours: c.course.creditHours,
+      creditHours: row.courses[i].hours ?? c.course.creditHours,
       kind: c.kind,
       pricePerHour: EXTRA_HOUR_PRICES[c.kind],
-      subtotal: c.course.creditHours * EXTRA_HOUR_PRICES[c.kind],
+      subtotal: (row.courses[i].hours ?? c.course.creditHours) * EXTRA_HOUR_PRICES[c.kind], // the hours asked for, not the course's credit hours
     }));
     const at = new Date(Date.now() - row.daysAgo * DAY);
     const later = new Date(at.getTime() + DAY);
@@ -355,16 +359,19 @@ export default async function seed(ctx) {
       advisor: student.student.assignedAdvisor,
       term: term._id,
       reference: row.reference,
-      requestDetails: items.map((c, i) => `${c.creditHours} extra hours for ${row.courses[i].code}`).join(', '),
+      requestDetails: items.map((c, i) => `${c.creditHours} extra ${c.creditHours === 1 ? 'hour' : 'hours'} for ${row.courses[i].code}`).join(', '),
       courses: items,
       amount: items.reduce((sum, c) => sum + c.subtotal, 0),
       status: row.status,
-      checks: { ...row.checks, requestedHours: items.reduce((sum, c) => sum + c.creditHours, 0) },
+      checks: extraHoursChecks(student, items.reduce((sum, c) => sum + c.creditHours, 0)), // req 84, same rules as the API
       ...(row.status === 'rejected' && { decision: { by: ctx.coordinator._id, at: later, note: row.note } }),
       ...(row.status === 'withdrawn' && { withdrawnAt: later }),
       createdAt: at,
       updatedAt: later,
     });
+  }
+  for (const d of extraDocs) {
+    if (!passesChecks(d.checks)) console.warn(`  ! Module 8 seed: ${d.reference} breaks the req 83 limits`);
   }
   await ExtraHoursRequest.deleteMany({ reference: { $in: EXTRA_HOURS.map((r) => r.reference) } });
   await ExtraHoursRequest.insertMany(extraDocs, { timestamps: false });
@@ -397,4 +404,193 @@ export default async function seed(ctx) {
       },
     }))
   );
+
+  await seedExtraHoursDemoStudent(ctx);
+  await seedGraduationPlanDemoStudents(ctx);
+}
+
+/**
+ * Nour Hassan: CS semester 8, good standing (GPA 2.4), an advising student of Dr. Omar Sherif with no schedule yet
+ * ("Not Started": her advisor still has to create the draft). The curriculum has no semester-8 course and no published
+ * offering is open to her this term, so there is nothing valid to put in a draft: she has no schedule rather than an
+ * invalid one. Her extra-hours rule is the standard one (not graduating within a year: at most 3 h above the allowance).
+ */
+const EXTRA_HOURS_DEMO = { fullName: 'Nour Hassan', studentId: '55-27614', major: 'CS', currentSemester: 8, studyGroup: '8CS1', gpa: 2.4 };
+
+async function seedExtraHoursDemoStudent(ctx) {
+  const advisor = ctx.advisors.find((a) => a.fullName === 'Dr. Omar Sherif');
+  if (!advisor || (await User.exists({ 'student.studentId': EXTRA_HOURS_DEMO.studentId }))) return;
+
+  const student = await User.create({
+    fullName: EXTRA_HOURS_DEMO.fullName,
+    email: studentEmail(EXTRA_HOURS_DEMO.fullName),
+    role: 'student',
+    password: env.SEED_PASSWORD,
+    student: {
+      studentId: EXTRA_HOURS_DEMO.studentId,
+      studentType: STUDENT_TYPES.ADVISING,
+      major: EXTRA_HOURS_DEMO.major,
+      currentSemester: EXTRA_HOURS_DEMO.currentSemester,
+      studyGroup: EXTRA_HOURS_DEMO.studyGroup,
+      gpa: EXTRA_HOURS_DEMO.gpa,
+      academicStanding: 'good',
+      completedHours: 150,
+      enrollmentStatus: 'active',
+      advisingReasons: ['unattended_courses'],
+      assignedAdvisor: advisor._id,
+      walletBalance: 5000,
+      workflow: { status: 'Not Started', blockingStep: 'Advisor must create the draft schedule', pendingRequestTypes: [], updatedAt: new Date() },
+    },
+  });
+  await AdvisorAssignment.create({ student: student._id, advisor: advisor._id, action: 'assigned', performedBy: ctx.coordinator._id });
+}
+
+/**
+ * Semester-8 students to test the GRADUATION PLAN builder and EXIT EXAM requests (reqs 103-113). All are advising
+ * students with courses 1-7 on record, so what is left is the bachelor project, the semester 9 and 10 courses and the
+ * electives. Password = SEED_PASSWORD. Every student has electives in progress so what is left FITS the limit of the plan:
+ * the courses left are offered only in Winter or only in Spring and each term holds at most 24 h, so 48 h is the most that can
+ * be planned (and 22 h + 22 h is a plan that fits). No seeded plan goes over the limit.
+ *
+ *   Dr. Omar Sherif's students
+ *   Nour Hassan    CS    clean, 44 h left (1 elective in progress): build a plan from scratch, 22 h + 22 h fits
+ *   Mariam Fathy   CS    a SUBMITTED plan (valid, 22 h + 22 h): the Coordinator rejects it (P1-44); Omar sees only his own
+ *   Dr. Karim Adel's students
+ *   Tarek Nabil    CS    exactly ONE failed course left (PHYS 202), 2 electives in progress (45 h left), no request yet: ask
+ *                        for the exit exam (P1-39), the second ask is refused, the Coordinator approves it (P1-40)
+ *   Youmna Adel    CS    TWO failed courses (ELCT 301, PHYSp 301): the exit exam is refused (P1-39). 3 electives in progress.
+ *                        A complete DRAFT plan within the limit (22 h + 22 h): it can be submitted
+ *   Adam Samir     DMET  one failed course (DMET 704), 2 electives in progress, with a PENDING exit-exam request: the
+ *                        Coordinator rejects it (P1-40). An unfinished DRAFT plan, 8 h placed (P1-36, P1-37)
+ *   Salma Fouad    DMET  a SUBMITTED plan (valid, 22 h + 22 h): the Coordinator accepts it (P1-43)
+ * Plans are terms of ONE academic year (Winter, Spring, Summer 2027/2028), like the builder makes them.
+ */
+const PLAN_YEAR = '2027/2028';
+const PLAN_DEMO_STUDENTS = [
+  {
+    fullName: 'Mariam Fathy', studentId: '55-27705', major: 'CS', advisor: 'Dr. Omar Sherif', failed: [], inProgress: ['CSEN 1076'],
+    plan: {
+      status: 'Submitted',
+      winter: ['DMET 901', 'CSEN 901', 'CSEN 903', 'BACHELOR-PROJECT', 'ELECTIVE-9-II', 'ELECTIVE-10-I'],
+      spring: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'ELECTIVE-10-II'],
+    },
+  },
+  { fullName: 'Tarek Nabil', studentId: '55-27701', major: 'CS', advisor: 'Dr. Karim Adel', failed: ['PHYS 202'], inProgress: ['CSEN 1076', 'CSEN 1082'] },
+  {
+    fullName: 'Youmna Adel', studentId: '55-27703', major: 'CS', advisor: 'Dr. Karim Adel', failed: ['ELCT 301', 'PHYSp 301'], inProgress: ['CSEN 1095', 'CSEN 1113', 'CSEN 1130'],
+    plan: {
+      status: 'Draft', // complete and within the limit: ELCT 301 and PHYSp 301 are Winter courses, the semester 10 courses Spring
+      winter: ['DMET 901', 'CSEN 901', 'CSEN 903', 'BACHELOR-PROJECT', 'ELCT 301', 'PHYSp 301'], // 12 + 2 + 6 + 2 = 22 h
+      spring: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'ELECTIVE-10-II'], // 18 + 4 = 22 h
+    },
+  },
+  {
+    fullName: 'Adam Samir', studentId: '55-27704', major: 'DMET', advisor: 'Dr. Karim Adel', failed: ['DMET 704'], inProgress: ['DMET 1050', 'DMET 1072'],
+    plan: { status: 'Draft', winter: ['DMET 901', 'DMET 902'], spring: [] },
+    exam: { courseCode: 'DMET 704', reasonType: 'not_offered', reason: 'DMET 704 is not offered in any of the next three terms.' },
+  },
+  // a deactivated advising student (login blocked, history kept, req 10)
+  { fullName: 'Mazen Khaled', studentId: '55-27706', major: 'CS', advisor: 'Dr. Omar Sherif', failed: [], inactive: true },
+  {
+    fullName: 'Salma Fouad', studentId: '55-27702', major: 'DMET', advisor: 'Dr. Karim Adel', failed: [], inProgress: ['DMET 1061'],
+    plan: {
+      status: 'Submitted',
+      winter: ['DMET 901', 'DMET 902', 'DMET 904', 'BACHELOR-PROJECT', 'ELECTIVE-9-II', 'ELECTIVE-10-I'],
+      spring: ['HUMA 1001', 'SEMR 1001', 'DMET 1001', 'DMET 1002', 'DMET 1003', 'ELECTIVE-10-II'],
+    },
+  },
+];
+const PLAN_DEMO_GRADE = 'C+';
+const PLAN_DEMO_POINTS = 2.7;
+
+/** Courses 1-7 of the major, each passed with C+ (a failed one: F in its term and F again in the first makeup). */
+function planDemoRecords(ctx, student, major, failed = [], inProgress = []) {
+  const rows = [];
+  let points = 0;
+  let gpaHours = 0;
+  let passedHours = 0;
+  const curriculum = Object.values(ctx.courseByCode).filter(
+    (c) => c.courseType !== 'elective' && c.recommendedFor.some((r) => r.major === major && r.semester <= 7)
+  );
+  for (const c of curriculum) {
+    const sem = c.recommendedFor.find((r) => r.major === major).semester;
+    const academicYear = `${2022 + Math.floor((sem - 1) / 2)}/${2023 + Math.floor((sem - 1) / 2)}`;
+    const season = sem % 2 === 1 ? 'Winter' : 'Spring';
+    const base = { student, course: c._id, courseCode: c.code, creditHours: c.creditHours, academicYear };
+    gpaHours += c.creditHours;
+    if (failed.includes(c.code)) {
+      rows.push({ ...base, season, grade: 'F', status: 'failed' }, { ...base, season: 'First Makeup', grade: 'F', status: 'failed' });
+      points += 5 * c.creditHours;
+    } else {
+      rows.push({ ...base, season, grade: PLAN_DEMO_GRADE, status: 'passed' });
+      points += PLAN_DEMO_POINTS * c.creditHours;
+      passedHours += c.creditHours;
+    }
+  }
+  // courses the student is taking now (Winter 2026/2027): they leave the remaining list, and one elective less is left
+  for (const code of inProgress) {
+    const c = ctx.courseByCode[code];
+    if (c) rows.push({ student, course: c._id, courseCode: c.code, creditHours: c.creditHours, academicYear: '2026/2027', season: 'Winter', grade: null, status: 'in_progress' });
+  }
+  return { rows, gpa: Math.round((points / gpaHours) * 100) / 100, passedHours };
+}
+
+async function seedGraduationPlanDemoStudents(ctx) {
+  // Nour Hassan (extra-hours demo): the same clean record, so her builder has terms and courses to work with
+  const nour = await User.findOne({ 'student.studentId': EXTRA_HOURS_DEMO.studentId });
+  if (nour && !(await AcademicRecord.exists({ student: nour._id }))) {
+    const demo = planDemoRecords(ctx, nour._id, EXTRA_HOURS_DEMO.major, [], ['CSEN 1121']); // one elective in progress: 44 h left fit 22 h + 22 h
+    await AcademicRecord.insertMany(demo.rows);
+    // her GPA and completed hours are what her grades give (they were typed in by hand before and did not match)
+    await User.updateOne({ _id: nour._id }, { $set: { 'student.gpa': demo.gpa, 'student.completedHours': demo.passedHours } });
+  }
+
+  for (const d of PLAN_DEMO_STUDENTS) {
+    const advisor = ctx.advisors.find((a) => a.fullName === d.advisor);
+    if (!advisor || (await User.exists({ 'student.studentId': d.studentId }))) continue;
+    // the user needs an id before its records, so create it first and fix GPA / hours after
+    const user = await User.create({
+      fullName: d.fullName,
+      email: studentEmail(d.fullName),
+      role: 'student',
+      password: env.SEED_PASSWORD,
+      student: {
+        studentId: d.studentId,
+        studentType: STUDENT_TYPES.ADVISING,
+        major: d.major,
+        currentSemester: 8,
+        studyGroup: `8${d.major === 'CS' ? 'CS' : 'DMET'}1`,
+        gpa: 3,
+        academicStanding: 'good',
+        completedHours: 0,
+        enrollmentStatus: 'active',
+        advisingReasons: ['unattended_courses'],
+        assignedAdvisor: advisor._id,
+        walletBalance: 0,
+        // no schedule yet: the advisor still has to create the draft (the status follows the records, req 6)
+        workflow: { status: 'Not Started', blockingStep: 'Advisor must create the draft schedule', pendingRequestTypes: [], updatedAt: new Date() },
+        ...(d.inactive ? { enrollmentStatus: 'inactive' } : {}),
+      },
+      ...(d.inactive ? { isActive: false } : {}),
+    });
+    const { rows, gpa, passedHours } = planDemoRecords(ctx, user._id, d.major, d.failed, d.inProgress);
+    await AcademicRecord.insertMany(rows);
+    await User.updateOne({ _id: user._id }, { $set: { 'student.gpa': gpa, 'student.completedHours': passedHours } });
+    await AdvisorAssignment.create({ student: user._id, advisor: advisor._id, action: 'assigned', performedBy: ctx.coordinator._id });
+
+    if (d.plan) {
+      const terms = [
+        { season: 'Winter', year: PLAN_YEAR, plannedCourses: d.plan.winter },
+        { season: 'Spring', year: PLAN_YEAR, plannedCourses: d.plan.spring },
+      ].filter((x) => x.plannedCourses.length > 0);
+      await GraduationPlan.create({
+        student: user._id,
+        advisor: advisor._id,
+        status: d.plan.status,
+        submittedAt: d.plan.status === 'Submitted' ? new Date() : null,
+        terms,
+      });
+    }
+    if (d.exam) await ExitExamRequest.create({ student: user._id, advisor: advisor._id, ...d.exam });
+  }
 }

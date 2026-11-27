@@ -35,7 +35,10 @@ const transformSchedule = (schedule) => {
         slots.push({
           day: session.day,
           slot: mapTimeToSlot(session.startTime),
+          startTime: session.startTime, // My week shows the exact times (req 31)
+          endTime: session.endTime,
           type: group.type,
+          groupNumber: group.groupNumber, // "Lecture L1", "Tutorial T07"
           room: session.room,
           instructor: offering.instructors[0] || 'TBA'
         });
@@ -48,6 +51,7 @@ const transformSchedule = (schedule) => {
       courseName: offering.course?.name || 'Unknown Course',
       courseCode: offering.course?.code || 'N/A',
       credits: offering.course?.creditHours || 0,
+      instructors: offering.instructors ?? [], // course details panel (req 33)
       slots
     };
   }).filter(Boolean);
@@ -57,6 +61,7 @@ const transformSchedule = (schedule) => {
     studentId: schedule.student?._id || schedule.student,
     term: schedule.term,
     status: schedule.status,
+    processedAt: schedule.processedAt ?? null, // "processed 2 Oct 2026"
     courses: formattedCourses
   };
 };

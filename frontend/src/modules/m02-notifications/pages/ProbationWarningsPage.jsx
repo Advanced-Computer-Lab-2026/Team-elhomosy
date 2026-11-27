@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Badge,
   Button,
-  ConfirmDialog,
+  DecisionConfirm,
   DataTable,
   EmptyState,
   FilterBar,
   NameCell,
   PageHeader,
   Pagination,
+  useFitRows,
   SearchBar,
-  Stat,
   useToast,
 } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
@@ -46,13 +46,13 @@ const FILTERS = [
 ];
 
 const dateTime = (d) =>
-  d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' }) : '—';
 
 export default function ProbationWarningsPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
   const toast = useToast();
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(['warning']);
+  const { search, setSearch, filters, setFilters, page, setPage, queryString: urlQuery } = useUrlFilters(['warning']);
 
   const [data, setData] = useState({ items: [], total: 0, summary: null, term: null });
   const [loading, setLoading] = useState(true);
@@ -60,6 +60,14 @@ export default function ProbationWarningsPage() {
   const [running, setRunning] = useState(false);
   const [resend, setResend] = useState(null); // row waiting for confirmation
   const [sending, setSending] = useState(false);
+
+  // rows per page = the whole rows that fit in the space left on the screen (the server is asked for that many)
+  const fit = useFitRows({ rowHeight: 64, watch: loading, page, onPage: setPage });
+  const queryString = useMemo(() => {
+    const q = new URLSearchParams(urlQuery);
+    q.set('limit', String(fit.size));
+    return q.toString();
+  }, [urlQuery, fit.size]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,8 +82,8 @@ export default function ProbationWarningsPage() {
   }, [queryString]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (fit.ready) load(); // the page size is not known before the first measure
+  }, [load, fit.ready]);
 
   const runNow = async () => {
     setRunning(true);
@@ -110,13 +118,12 @@ export default function ProbationWarningsPage() {
   };
 
   const hasFilters = Boolean(search) || Object.keys(filters).length > 0;
-  const summary = data.summary;
   const canSend = (row) => isCoordinator && row.warning.status !== 'not_due';
 
   return (
     <>
       <PageHeader
-        title="Probation warnings"
+        title="Probation Warnings"
         subtitle="Advising students on probation get a warning email automatically after their second consecutive probation semester."
         actions={
           isCoordinator && (
@@ -127,23 +134,15 @@ export default function ProbationWarningsPage() {
         }
       />
 
-      {summary && (
-        <div className="ot-grid ot-grid--3">
-          <Stat label="Warning email sent" value={summary.sent} icon="checkCircle" hint={data.term ? `This term (${data.term})` : undefined} />
-          <Stat label="Due, not sent yet" value={summary.due} icon="clock" hint="2 or more consecutive semesters" />
-          <Stat label="On probation, not due yet" value={summary.notDue} icon="info" hint="First probation semester" />
-        </div>
-      )}
-
-      <div style={{ display: 'flex' }}>
-        <SearchBar value={search} onSearch={setSearch} placeholder="Search by student ID, full name or GUC email" />
+      {/* search and the Filters button on one row */}
+      <div className="ot-searchrow">
+        <SearchBar value={search} onSearch={setSearch} placeholder="Search by ID, Name, Email" label="Search by student ID, full name or GUC email" />
+        <FilterBar
+          filters={FILTERS}
+          values={filters}
+          onChange={setFilters}
+        />
       </div>
-      <FilterBar
-        filters={FILTERS}
-        values={filters}
-        onChange={setFilters}
-        resultLabel={loading ? 'Loading…' : `Showing ${data.items.length} of ${data.total}`}
-      />
 
       {error && (
         <Alert tone="danger" title="Could not load probation warnings">
@@ -151,6 +150,7 @@ export default function ProbationWarningsPage() {
         </Alert>
       )}
 
+      <div className="ot-fit" ref={fit.ref}>
       <DataTable
         caption="Advising students on probation"
         loading={loading}
@@ -170,7 +170,7 @@ export default function ProbationWarningsPage() {
             header: 'Warning email',
             render: (s) => {
               const w = WARNING[s.warning.status];
-              const sent = s.warning.sentAt && `${dateTime(s.warning.sentAt)}${s.warning.sendCount > 1 ? ` (${s.warning.sendCount}×)` : ''}`;
+              const sent = s.warning.sentAt && `${dateTime(s.warning.sentAt)}`;
               return (
                 <div className="ot-col" style={{ gap: 2, alignItems: 'flex-start' }} title={s.warning.error ?? undefined}>
                   <Badge tone={w.tone}>{w.label}</Badge>
@@ -216,20 +216,27 @@ export default function ProbationWarningsPage() {
           />
         }
       />
-      <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
+      </div>
+      <div className="ot-fit-foot">
+        <Pagination inline page={page} total={data.total} pageSize={fit.size} onChange={setPage} label="Probation warnings pages" />
+      </div>
 
-      <ConfirmDialog
+      <DecisionConfirm
         open={Boolean(resend)}
         onClose={() => setResend(null)}
         onConfirm={confirmSend}
         loading={sending}
-        tone="info"
-        title={resend?.warning.status === 'sent' ? 'Send the warning again?' : 'Send the warning now?'}
+        title={resend?.warning.status === 'sent' ? 'Send the warning again?' : 'Send the warning?'}
         confirmLabel="Send email"
       >
-        {resend &&
-          `${resend.fullName} will receive the probation warning at ${resend.email}: they have been on probation for ${resend.consecutiveProbationSemesters} consecutive semesters and may be exposed to termination if they do not leave probation next semester.`}
-      </ConfirmDialog>
+        {resend && (
+          <p style={{ margin: 0 }}>
+            To <b>{resend.fullName}</b>
+            <br />
+            <span style={{ color: 'var(--muted)' }}>{resend.email}</span>
+          </p>
+        )}
+      </DecisionConfirm>
     </>
   );
 }

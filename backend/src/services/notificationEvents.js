@@ -222,7 +222,7 @@ export function notifyGraduationPlanSubmitted(plan, actor) {
       message: `${senderOf(actor).replace(/ \(.*\)$/, '')} submitted a graduation plan for ${student.fullName} (${student.student?.studentId}).`,
       details: `The plan covers ${plan.terms?.length ?? 0} term(s). Accept it or reject it with a response note.`,
       sender: senderOf(actor),
-      link: `/students/${student._id}/academic-history`,
+      link: `/students/${student._id}/graduation-plan`,
     });
   });
 }
@@ -256,7 +256,7 @@ export function notifyGraduationPlanDecided(plan, actor) {
           message: `The plan for ${student?.fullName ?? 'your student'} was ${accepted ? 'accepted' : 'rejected and returned to you as a draft'}.`,
           details: `${accepted ? 'The plan is final.' : 'Update the plan and submit it again.'}${note}`,
           sender: senderOf(actor),
-          link: `/advising-students/${idOf(plan.student)}/academic-history`,
+          link: `/advising-students/${idOf(plan.student)}/graduation-plan`,
         })
       );
     }
@@ -275,7 +275,7 @@ export function notifyExitExamRequested(request, actor) {
       message: `Exit exam requested for ${student.fullName} (${student.student?.studentId}) in ${request.courseCode}.`,
       details: `Why the course cannot be placed in a next term: ${request.reason || '—'}\n\nApprove or reject it with a response note.`,
       sender: senderOf(actor),
-      link: `/students/${student._id}/academic-history`,
+      link: `/students/${student._id}/graduation-plan`,
     });
   });
 }
@@ -311,7 +311,7 @@ export function notifyExitExamDecided(request, actor) {
           message: `${student?.fullName ?? 'Your student'}'s exit exam for ${request.courseCode} was ${approved ? 'approved' : 'rejected'}.`,
           details: `${approved ? 'The graduation plan may leave this course unassigned.' : 'Place the course in a valid term of the graduation plan.'}${note}`,
           sender: senderOf(actor),
-          link: `/advising-students/${idOf(request.student)}/academic-history`,
+          link: `/advising-students/${idOf(request.student)}/graduation-plan`,
         })
       );
     }
@@ -335,6 +335,44 @@ export function notifyMandatoryRemovalRequested(request, actor) {
   });
 }
 
+/**
+ * Req 69: the Coordinator approved or rejected a mandatory-course removal. Tells the Advisor who asked for it and, when
+ * the student has been reassigned since, the student's CURRENT Advisor too (who now works on the schedule). Both see the
+ * request in their Removals page.
+ */
+export function notifyMandatoryRemovalDecided(request, actor) {
+  return safely('mandatory_removal_decided', async () => {
+    const approved = request.status === 'Approved';
+    const student = await studentOfType(request.student);
+    const who = student ? `${student.fullName} (${student.student?.studentId})` : 'your student';
+    const note = request.coordinatorNotes ? `
+
+Response from the Coordinator: ${request.coordinatorNotes}` : '';
+    const requester = request.advisor ? String(idOf(request.advisor)) : null;
+    const current = student?.student?.assignedAdvisor ? String(idOf(student.student.assignedAdvisor)) : null;
+    const result = approved ? 'approved' : 'rejected';
+
+    const send = (userId, link) =>
+      createNotification({
+        userId,
+        type: NOTIFICATION_TYPES.MANDATORY_REMOVAL_DECIDED,
+        title: `Course removal ${result}`,
+        message: `Removing ${request.courseCode} from ${student?.fullName ?? 'your student'}'s mandatory courses was ${result}.`,
+        details: approved
+          ? `The Coordinator approved removing ${request.courseCode} from the mandatory courses of ${who}. It no longer has to be in the schedule.${note}`
+          : `The Coordinator rejected removing ${request.courseCode} from the mandatory courses of ${who}. The course stays mandatory.${note}`,
+        sender: senderOf(actor),
+        link,
+      });
+
+    const jobs = [];
+    const link = `/removal-requests?open=${request._id}`;
+    if (requester) jobs.push(send(requester, link));
+    if (current && current !== requester) jobs.push(send(current, link));
+    await Promise.allSettled(jobs);
+  });
+}
+
 /** Req 120: a refund or a cancellation of a deferred charge needs the Coordinator's action. */
 export function notifyFinancialReversalNeeded({ student, message, details, actor }) {
   return notifyCoordinators({
@@ -343,6 +381,6 @@ export function notifyFinancialReversalNeeded({ student, message, details, actor
     message,
     details,
     sender: senderOf(actor),
-    link: `/extra-hours?search=${encodeURIComponent(student?.student?.studentId ?? '')}`,
+    link: `/financial-records?search=${encodeURIComponent(student?.student?.studentId ?? '')}`,
   });
 }

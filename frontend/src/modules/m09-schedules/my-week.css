@@ -1,0 +1,494 @@
+/* Module 9: the student's "My week" page (reqs 31-33, 49, 116). Tokens only. */
+
+/* the page fills the content area down to the bottom (it is a direct child of the shell's flex column) */
+.m09-myweek {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Loading, error, "No schedule assigned yet" / "not uploaded yet" / "advisor updating": like the normal state, ONE card
+   down to the bottom of the page (no grey gap underneath), its content centred vertically */
+.m09-fillcard.ot-card {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* ---------- ONE card, down to the bottom of the page (no grey gap underneath): the week | a faint vertical
+   hairline (as on Academic history / Preferences) | the side column (registered courses, the advising note) ---------- */
+.m09-weekcard.ot-card {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 0;
+  padding: var(--space-5);
+}
+.m09-weekcard__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-right: var(--space-5);
+}
+.m09-weekcard__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-left: var(--space-5);
+  border-left: 1px solid var(--border);
+}
+@media (max-width: 1100px) {
+  .m09-weekcard.ot-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m09-weekcard__main {
+    padding-right: 0;
+  }
+  .m09-weekcard__side {
+    margin-top: var(--space-5);
+    padding: var(--space-5) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+/* the term / group / review status, on the right */
+.m09-weekcard__head {
+  display: flex;
+  justify-content: flex-end;
+}
+.m09-weekcard__meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+/* This page only (the shared .ot-sched and WeekGrid are unchanged): a narrower day column, a little less padding
+   in the blocks, and (req 31) the course name on ONE line under the code, cut with an ellipsis; the full name is in
+   each block's tooltip and aria-label. !important beats the name's inline 2-line clamp. The same on the paper sheet. */
+.m09-weekcard .ot-sched,
+.m09-paper .ot-sched {
+  grid-template-columns: 64px repeat(5, minmax(0, 1fr));
+}
+.m09-weekcard .ot-sched__block,
+.m09-paper .ot-sched__block {
+  padding: 5px 7px;
+  min-width: 0;
+}
+.m09-weekcard .ot-sched__name,
+.m09-paper .ot-sched__name {
+  display: block !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* like the advisor's .m05-sd-grid: the grid scrolls inside the card on narrow screens, never the page */
+.m09-weekcard__grid {
+  overflow-x: auto;
+}
+@media (max-width: 760px) {
+  .m09-weekcard__grid .ot-sched {
+    min-width: 640px;
+  }
+}
+
+/* ---------- Req 49: the paper sheet for Print and Download PDF (built by MySchedulePage, appended to <body>):
+   a small header + a copy of the week grid, nothing else. Every block looks plain: no selected-course dashed
+   border, no hover ring, no "Change pending" line. ---------- */
+.m09-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+.m09-paper,
+.m09-paper * {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.m09-paper__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.m09-paper__who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m09-paper__name {
+  font: 700 16px var(--font-sans);
+}
+.m09-paper__title,
+.m09-paper__meta {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+}
+.m09-paper .ot-sched__block {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.m09-paper .ot-sched__note {
+  display: none !important;
+}
+/* the "Day off" stripes as a tiled gradient (html2canvas cannot draw repeating-linear-gradient); same look */
+.m09-paper .ot-sched__off {
+  background: linear-gradient(135deg, var(--surface) 25%, var(--surface-alt) 25%, var(--surface-alt) 50%, var(--surface) 50%, var(--surface) 75%, var(--surface-alt) 75%);
+  background-size: 22.6px 22.6px;
+}
+.m09-paper .ot-sched__cell,
+.m09-paper .ot-sched__block {
+  break-inside: avoid;
+}
+/* on screen the sheet only exists for a moment, for the PDF: A4-landscape wide, hidden, out of the way */
+@media screen {
+  body > .m09-paper {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1120px;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: -1;
+  }
+}
+/* printing: only the sheet, full page width, on ONE A4 landscape page (a named page, so other pages' prints are unchanged) */
+@page m09-sheet {
+  size: A4 landscape;
+  margin: 10mm;
+}
+@media print {
+  body.m09-printing {
+    background: var(--surface) !important;
+  }
+  body.m09-printing > *:not(.m09-paper) {
+    display: none !important;
+  }
+  body.m09-printing > .m09-paper {
+    page: m09-sheet;
+    width: 100%;
+    break-inside: avoid;
+  }
+}
+
+/* ---------- The side column: registered courses, then the advising Request-a-change / "Changes are closed" note ---------- */
+.m09-reqnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  background: var(--surface-alt);
+  font-size: 13px;
+  color: var(--muted);
+}
+.m09-reqnote__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--primary);
+}
+.m09-reqnote__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m09-reqnote__text b {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* ---------- Panels ---------- */
+.m09-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.m09-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+/* in the narrow side column: "Registered courses" on one line, "Total N credit hours" under it */
+.m09-panel__head--stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.m09-panel__head--stack .m09-panel__title {
+  white-space: nowrap;
+}
+.m09-panel__title {
+  margin: 0;
+  font: 700 18px var(--font-sans);
+  color: var(--text);
+}
+.m09-panel__note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m09-panel__eyebrow {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.m09-panel__course {
+  margin: 0;
+  font: 700 18px var(--font-sans);
+  color: var(--text);
+}
+
+/* Registered courses (beside the week) */
+/* "Total 9 credit hours" on the title's line */
+.m09-total {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m09-total__value {
+  font: 700 18px var(--font-sans);
+  color: var(--primary);
+}
+.m09-courses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.m09-courses__row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 14px 16px;
+  border: none;
+  border-radius: 14px;
+  background: var(--surface-alt);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+}
+.m09-courses__swatch {
+  align-self: flex-start;
+  width: 12px;
+  height: 36px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--m09-fg, var(--border-strong));
+}
+button.m09-courses__row {
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+button.m09-courses__row:hover {
+  background: var(--surface-alt);
+}
+.m09-courses__row.is-selected {
+  background: var(--m09-bg);
+  box-shadow: inset 0 0 0 1.5px var(--m09-fg);
+}
+.m09-courses__row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m09-courses__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m09-courses__code {
+  font: 700 15px var(--font-sans);
+}
+.m09-courses__name {
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m09-courses__hours {
+  font: 700 15px var(--font-sans);
+  white-space: nowrap;
+}
+/* the selected course's instructors, small, under its name */
+.m09-courses__people {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+/* Course details (under the week): header facts, then the sessions side by side */
+.m09-details {
+  border-top: 4px solid var(--m09-fg);
+}
+.m09-details__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+.m09-details__swatch {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-control);
+  background: var(--m09-bg);
+  box-shadow: inset 0 0 0 2px var(--m09-fg);
+}
+.m09-details__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.m09-details__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m09-details__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-alt);
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+}
+.m09-sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+.m09-session {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  background: var(--surface);
+}
+.m09-session__type {
+  font: 500 12px var(--font-sans);
+  color: var(--m09-fg);
+}
+.m09-session__when {
+  font: 700 14px var(--font-sans);
+  color: var(--text);
+}
+.m09-session__room {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Advising: the "Pending requests" / "Past requests" pop-ups (shared Modal + .m09-creqpop, 640px): one
+   two-line row per request between hairlines, 4 to a page, so they never need a scroll bar at 1440 x 900 ---------- */
+.m09-creq__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.m09-creq__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.m09-creq__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+/* line 1: "CSEN 701 Tutorial T01 · Mon 11:45" on the left, the status on the right */
+.m09-creq__line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: 14px;
+}
+.m09-creq__slot {
+  min-width: 0;
+  color: var(--text);
+}
+/* line 2: the note / the response and who · "Sent 26 Nov 2026" */
+.m09-creq__meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+/* status as coloured text (statusTones: Pending amber, Approved green, Rejected red, Withdrawn grey) */
+.m09-creq__status {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.m09-creq__status.is-warning { color: var(--warning); }
+.m09-creq__status.is-success { color: var(--success); }
+.m09-creq__status.is-danger { color: var(--danger); }
+.m09-creq__status.is-info { color: var(--info); }
+.m09-creq__status.is-neutral { color: var(--neutral); }
+/* Withdraw, or "Confirm withdraw" + "Cancel" in the same row (no second pop-up) */
+.m09-creq__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+.m09-creq__empty {
+  margin: 0;
+  padding: var(--space-4) 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+.m09-creqpop .ot-pager {
+  margin-top: var(--space-2);
+}
+@media (max-width: 600px) {
+  .m09-creq__row {
+    flex-wrap: wrap;
+  }
+}
+
+/* the status tag is its own column, centred on the row and right-aligned, so it lines up in both pop-ups and beside Withdraw */
+.m09-creq__tag { display: flex; flex: none; justify-content: flex-end; min-width: 96px; }
+.m09-creq__row { align-items: center; gap: var(--space-4); padding: 14px 2px; }
+.m09-creq__line { justify-content: flex-start; }

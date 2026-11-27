@@ -1,7 +1,8 @@
-import LoginPage from './pages/LoginPage';
-import ActivityHistoryPage from './pages/ActivityHistoryPage';
-import PendingWorkPage from './pages/PendingWorkPage';
-import FinancialRecordsExportPage from './pages/FinancialRecordsExportPage';
+import { lazy } from 'react';
+const LoginPage = lazy(() => import('./pages/LoginPage')); // loaded when the route is opened
+const ActivityHistoryPage = lazy(() => import('./pages/ActivityHistoryPage')); // loaded when the route is opened
+const PendingWorkPage = lazy(() => import('./pages/PendingWorkPage')); // loaded when the route is opened
+const FinancialRecordsExportPage = lazy(() => import('./pages/FinancialRecordsExportPage')); // loaded when the route is opened
 
 /**
  * Module 1 pages. Only the Module 1 owner edits this file.

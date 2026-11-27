@@ -5,15 +5,14 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { PageHeader } from "../../../components/ui";
+import { Alert, BackLink, PageHeader } from "../../../components/ui";
 import { useAuth } from "../../../context/AuthContext";
 import AcademicHistoryView from "../components/AcademicHistoryView";
-import EligibilityCards from "../components/EligibilityCards";
-import BachelorProjectControl from "../components/BachelorProjectControl";
 import { fetchEligibility } from "../api";
-import ExitExamCard from "../components/ExitExamCard";
+import "../academic-record.css";
 /**
- * MODULE 10 (reqs 54, 55, 56, 59, 60, 61, 103, 106): an advising student's academic history, for advisors and coordinators.
+ * MODULE 10 (reqs 54, 55, 56, 59, 61): an advising student's academic history, for advisors and coordinators.
+ * The graduation plan and the exit exam have their own pages (buttons on the student's page).
  *   /advising-students/:id/academic-history   (link from Module 5's student page; advisor, coordinator)
  *   /students/:id/academic-history            (link from Module 4's student page; coordinator)
  * The path decides the breadcrumb, so it leads back to the page the user came from (no browser back button
@@ -22,17 +21,8 @@ import ExitExamCard from "../components/ExitExamCard";
  * URL for coordinators. Advisors cannot open /students/..., so they are never redirected.
  */
 
-function backTrail(underStudents, id) {
-  return underStudents
-    ? {
-        list: { label: "Students", to: "/students" },
-        details: `/students/${id}`,
-      }
-    : {
-        list: { label: "Advising students", to: "/advising-students" },
-        details: `/advising-students/${id}`,
-      };
-}
+/** Level 2: the parent is the student's own page (/students/:id or /advising-students/:id). */
+const parentOf = (underStudents, id) => (underStudents ? `/students/${id}` : `/advising-students/${id}`);
 
 export default function StudentAcademicHistoryPage() {
   const { id } = useParams();
@@ -42,7 +32,6 @@ export default function StudentAcademicHistoryPage() {
   const [history, setHistory] = useState(null);
   const [eligibility, setEligibility] = useState(null);
   const [eligibilityError, setEligibilityError] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
 
   // Req 59: advising reason, credit-hour allowance, workflow status, bachelor-project eligibility.
   useEffect(() => {
@@ -60,9 +49,14 @@ export default function StudentAcademicHistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, reloadKey]);
+  }, [id]);
 
   const underStudents = pathname.startsWith("/students/");
+
+  // old links and notifications (…/academic-history?tab=plan | exit) go to the Graduation plan and exit exam page
+  if (["plan", "exit", "exit-exam"].includes(searchParams.get("tab"))) {
+    return <Navigate replace to={`${underStudents ? "/students" : "/advising-students"}/${id}/graduation-plan`} />;
+  }
 
   if (
     !underStudents &&
@@ -79,47 +73,33 @@ export default function StudentAcademicHistoryPage() {
   }
 
   const student = history?.student;
-  const trail = backTrail(underStudents, id);
+
+  const stats = eligibility && (
+    <div className="m10-s-stats">
+      <div className="m10-s-stat">
+        <span>Advising reason</span>
+        <strong>{eligibility.advisingReason ?? "—"}</strong>
+      </div>
+      <div className="m10-s-stat">
+        <span>Credit-hour allowance</span>
+        <strong>{eligibility.creditAllowance != null ? `${eligibility.creditAllowance} credit hours` : "—"}</strong>
+      </div>
+    </div>
+  );
 
   return (
-    <>
-      <PageHeader
-        title="Academic history"
-        subtitle={
-          student ? `${student.fullName} · ${student.studentId}` : undefined
-        }
-        breadcrumbs={[
-          trail.list,
-          { label: student?.fullName ?? "Student", to: trail.details },
-          { label: "Academic history" },
-        ]}
+    <div className="m10-s-sheet">
+      <div className="ot-backhead">
+        <BackLink to={parentOf(underStudents, id)} label={student?.fullName ?? "Student"} />
+        <PageHeader title="Academic History" actions={stats || undefined} />
+      </div>
+      {eligibilityError && <Alert tone="danger">{eligibilityError}</Alert>}
+
+      <AcademicHistoryView
+        studentId={id}
+        staff
+        onLoaded={setHistory}
       />
-      {eligibilityError && (
-        <div
-          className="ot-card"
-          style={{
-            padding: "16px",
-            color: "var(--danger)",
-            marginBottom: "16px",
-          }}
-        >
-          {eligibilityError}
-        </div>
-      )}
-      {eligibility && (
-        <div className="ot-col" style={{ marginBottom: "16px" }}>
-          <EligibilityCards eligibility={eligibility} />
-          <BachelorProjectControl
-            studentId={id}
-            eligibility={eligibility}
-            onChanged={() => setReloadKey((k) => k + 1)}
-          />
-
-          <ExitExamCard studentId={id} />
-        </div>
-      )}
-
-      <AcademicHistoryView studentId={id} staff onLoaded={setHistory} />
-    </>
+    </div>
   );
 }

@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../../../api/client';
 import { Drawer, DataTable, KeyValue, StatusBadge, Alert } from '../../../components/ui';
 import { ROLE_LABELS } from '../labels';
+import { formatMoney as money } from '../../../utils/format';
 
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
+
 const dateTime = (d) =>
-  d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' , timeZone: 'Africa/Cairo' }) : '—';
 
 const COLUMNS = [
   { key: 'at', header: 'Date', render: (e) => dateTime(e.at) },
@@ -15,9 +16,9 @@ const COLUMNS = [
 ];
 
 /**
- * Req 95: the status and decision history of one extra-hours request.
+ * Req 95: the status and decision history of one extra hours request.
  * Used by the advising student (My extra hours) and the Coordinator (Extra-Hours Records). Any page that shows an
- * extra-hours request to its Advisor can use it too:
+ * extra hours request to its Advisor can use it too:
  *   <ExtraHoursHistoryDrawer requestId={id} open={open} onClose={() => setOpen(false)} />
  */
 export default function ExtraHoursHistoryDrawer({ requestId, open, onClose }) {
@@ -39,7 +40,7 @@ export default function ExtraHoursHistoryDrawer({ requestId, open, onClose }) {
   const request = data?.request;
 
   return (
-    <Drawer open={open} onClose={onClose} title={`Extra-hours request ${request?.reference ?? ''}`} description="Status and decision history">
+    <Drawer open={open} onClose={onClose} title={`Extra Hours Request ${request?.reference ?? ''}`} description="Status and decision history">
       <div className="ot-col">
         {error && <Alert tone="danger">{error}</Alert>}
         {request && (

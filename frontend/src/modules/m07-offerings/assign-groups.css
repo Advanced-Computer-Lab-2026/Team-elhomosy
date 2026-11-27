@@ -1,0 +1,656 @@
+/* Module 7: Assign groups (split view on the shared TriageLayout). Tokens only. */
+
+.m07-assign {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+@media (min-width: 761px) {
+  .m07-assign .ot-triage {
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  }
+}
+.m07-assign .ot-triage__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* the list has no "waiting" dot: the right-hand text says what is left */
+.m07-assign .ot-tri-row__dot {
+  display: none;
+}
+.m07-ag-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--success);
+  font-weight: 600;
+}
+
+/* ---------- right: header ---------- */
+.m07-ag-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m07-ag-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+}
+.m07-ag-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 400 14px var(--font-sans);
+  color: var(--muted);
+}
+.m07-ag-fact svg {
+  flex: none;
+}
+.m07-ag-profile {
+  white-space: nowrap;
+  font: 600 14px var(--font-sans);
+  color: var(--primary);
+  text-decoration: none;
+}
+.m07-ag-profile:hover {
+  text-decoration: underline;
+}
+.m07-ag-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.m07-ag-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+
+/* ---------- progress line ---------- */
+.m07-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.m07-progress__bar {
+  display: block;
+  width: 260px;
+  max-width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  overflow: hidden;
+}
+.m07-progress__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+}
+
+/* ---------- course blocks ---------- */
+.m07-courses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.m07-course {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+}
+.m07-course.is-open {
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 2px solid var(--primary);
+}
+.m07-course__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.m07-course__title {
+  min-width: 0;
+  font: 400 14px var(--font-sans);
+  color: var(--text);
+}
+.m07-course__title .ot-mono {
+  font-weight: 700;
+}
+.m07-course__count {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+}
+.m07-course__needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+.m07-need {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: 500 13px var(--font-sans);
+}
+.m07-need.is-ok {
+  color: var(--success);
+}
+.m07-need.is-todo {
+  color: var(--warning);
+}
+.m07-need__ring {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: var(--radius-pill);
+}
+.m07-course__foot {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+/* chosen group: one light row */
+.m07-chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-list);
+  background: var(--surface-alt);
+}
+.m07-chosen__icon {
+  flex: none;
+  color: var(--success);
+}
+.m07-chosen__text {
+  flex: 1;
+  min-width: 0;
+  font: 500 13px var(--font-sans);
+}
+.m07-linkbtn {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+}
+.m07-linkbtn:hover {
+  text-decoration: underline;
+}
+.m07-linkbtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* options for one type */
+.m07-choose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.m07-choose__title {
+  font: 600 13px var(--font-sans);
+  color: var(--text);
+}
+.m07-opts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.m07-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  background: var(--surface);
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.m07-opt:hover:not([aria-disabled="true"]) {
+  border-color: var(--border-strong);
+}
+.m07-opt:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m07-opt.is-selected {
+  border: 2px solid var(--primary);
+  padding: calc(var(--space-3) - 1px);
+}
+.m07-opt[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.m07-opt.is-blocked {
+  background: var(--surface-alt);
+}
+.m07-opt.is-blocked strong,
+.m07-opt.is-blocked .m07-opt__when {
+  color: var(--muted);
+}
+.m07-opt__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+.m07-opt__check {
+  flex: none;
+  color: var(--primary);
+}
+.m07-opt__when {
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m07-opt__status {
+  font: 600 12px var(--font-sans);
+}
+.m07-opt__status.is-ok {
+  color: var(--success);
+}
+.m07-opt__status.is-full {
+  color: var(--danger);
+}
+.m07-opt__status.is-clash {
+  color: var(--warning);
+}
+
+/* ---------- bottom bar ---------- */
+.m07-assignbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.m07-assignbar__text {
+  flex: 1 1 260px;
+  min-width: 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+
+/* ---------- smaller screens ---------- */
+@media (max-width: 1100px) {
+  .m07-opts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .m07-opts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .m07-assignbar > .ot-btn,
+  .m07-course__foot > .ot-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* a schedule that is no longer a draft: the alert's two buttons */
+.m07-ag-lockactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* "Need courses first" rows: muted, with a link-looking "Choose courses ›" (the row itself goes there) */
+.m07-ag-muted {
+  color: var(--muted);
+}
+.m07-ag-tochoose {
+  font: 600 12px var(--font-sans);
+  color: var(--primary);
+  white-space: nowrap;
+}
+/* right pane with no draft ready for groups: the students who need courses first */
+.m07-ag-need {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  overflow-y: auto;
+}
+.m07-ag-needlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.m07-ag-needlist li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.m07-ag-needlist__who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+.m07-ag-needlist__who .ot-muted {
+  font-size: 12px;
+}
+/* the right pane while loading: the same shape as a draft */
+.m07-ag-skel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+}
+.m07-ag-skel span {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--border) 50%, var(--surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: m07-ag-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes m07-ag-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m07-ag-skel span {
+    animation: none;
+  }
+}
+/* the compact student steps at the top of the open draft */
+.m07-ag-body .m09-ss {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+/* req 78: removing a chosen group */
+.m07-linkbtn.is-danger {
+  color: var(--danger);
+}
+.m07-chosen__actions {
+  display: inline-flex;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+.m07-choose__remove {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+}
+
+/* ---------- step 2: the template editor's Groups layout (m08 template-editor.css), filling the pane ---------- */
+.m07-ag3 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+/* one white card down to the footer; each column scrolls on its own (the page doesn't) */
+@media (min-width: 1101px) {
+  .m05-jr--embedded:has(.m07-ag3) {
+    height: 100%;
+  }
+  .m05-jr--embedded .m07-ag3 {
+    flex: 1;
+    min-height: 0;
+  }
+  .m07-ag3 > .m08-ed-split {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .m07-ag3 .m08-ed-pick,
+  .m07-ag3 .m08-ed-week {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+/* under 1100px the week goes under the list (the template editor does it under 900px) */
+@media (max-width: 1100px) {
+  .m07-ag3 .m08-ed-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m07-ag3 .m08-ed-pick {
+    padding-right: 0;
+    padding-bottom: var(--space-4);
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .m07-ag3 .m08-ed-week {
+    padding-left: 0;
+    padding-top: var(--space-4);
+  }
+}
+/* a part's label with "Remove" on its right */
+.m07-ed-part__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+/* Assign groups: each group is a toggle button (click = select, click again = deselect); a group that is full or
+   would clash shows disabled with its reason. Selected = a filled check box + tint + outline (never colour alone). */
+.m07-ag-opt__btn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.m07-ag-opt__btn:hover:not([aria-disabled="true"]) {
+  background: var(--surface-alt);
+}
+.m07-ag-opt__btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.m07-ag-opt.is-selected .m07-ag-opt__btn {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.m07-ag-opt__box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--on-primary);
+}
+.m07-ag-opt.is-selected .m07-ag-opt__box {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.m07-ag-opt.is-off .m07-ag-opt__btn {
+  cursor: not-allowed;
+}
+.m07-ag-opt__swap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--primary);
+}
+.m07-ag-opt__link {
+  font-weight: 600;
+  color: var(--primary);
+}
+.m07-ag-opt.is-off .m07-ag-opt__box {
+  border-style: dashed;
+  background: var(--surface-alt);
+}
+.m07-ag-opt.is-off .m08-ed-radio__top strong {
+  color: var(--muted);
+}
+.m08-ed-part:disabled .m07-ag-opt__btn {
+  cursor: progress;
+}
+.m07-ed-radio__view {
+  padding: 8px 10px;
+}
+.m07-ed-error {
+  margin: 0;
+  font: 500 13px var(--font-sans);
+  color: var(--danger);
+}
+
+/* ---------- the hover / focus preview in the week (display only; WeekGrid's `ghosts`) ---------- */
+.ot-sched__ghost {
+  position: absolute;
+  inset: 3px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1.5px dashed var(--primary);
+  background: var(--accent-soft);
+  color: var(--primary);
+  opacity: 0.7;
+  font: 500 11px/1.3 var(--font-sans);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: m07-ag-ghost-in 0.12s ease-out;
+}
+.ot-sched__ghost.is-swap {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.ot-sched__ghost.is-blocked {
+  border-color: var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+/* the group a click would replace: dimmed with a dashed outline */
+.ot-sched__block.m07-ag-dim {
+  opacity: 0.45;
+  outline: 1.5px dashed var(--warning) !important;
+  outline-offset: -2px;
+}
+/* a selected group under the pointer: a subtle ring */
+.ot-sched__block.m07-ag-hl {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+@keyframes m07-ag-ghost-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.7;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ot-sched__ghost {
+    animation: none;
+  }
+}
+.ot-sched__ghost > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- two or more groups in one slot (WeekGrid `stackClashes`): stacked in equal parts, never overlapping ---------- */
+.ot-sched__clash {
+  position: absolute;
+  inset: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ot-sched__clashitem {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  border: 1.5px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+  overflow: hidden;
+}
+.ot-sched__clashitem.is-ghost {
+  border-style: dashed;
+}
+.ot-sched__clashitem .ot-sched__code,
+.ot-sched__clashsub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 11px/1.15 var(--font-sans);
+}
+.ot-sched__clashsub {
+  font-weight: 500;
+}
+.ot-sched__clashtop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ot-sched__clashflag {
+  flex: none;
+  font: 600 11px/1.15 var(--font-sans);
+  color: var(--danger);
+}
+.ot-sched__clashmore {
+  flex: none;
+  font: 600 11px/1 var(--font-sans);
+  color: var(--danger);
+}

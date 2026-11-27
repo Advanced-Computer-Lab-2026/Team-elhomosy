@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { User, Course, AcademicRecord, Term } from "../models/index.js";
+import { User, Course, AcademicRecord, Term, CourseOffering, ExtraHoursRequest, SETTLEMENT_STATUSES } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { paging } from "../utils/query.js";
@@ -82,12 +82,12 @@ const ELECTIVE_SLOTS = [
   { semester: 10, name: "Elective I" },
   { semester: 10, name: "Elective II" },
 ];
-const ELECTIVE_SLOT_HOURS = 4;
+export const ELECTIVE_SLOT_HOURS = 4;
 const ELECTIVE_SLOT_SEASONS = [SEASONS[0], SEASONS[1]]; // Winter, Spring (same as the elective catalogue courses)
 
 // Sprint 1 decision: the bachelor project is defined here only (not in the catalogue) and is ALWAYS remaining.
 // This may change once bachelor-project eligibility (reqs 59, 60) is built.
-const BACHELOR_PROJECT = {
+export const BACHELOR_PROJECT = {
   kind: "bachelor",
   semester: 8,
   courseCode: "—",
@@ -221,6 +221,51 @@ async function loadAttempts(studentId) {
   );
 }
 /** Remaining courses, elective slots and the bachelor project (shared by req 54 and req 103). */
+/**
+ * Req 27: which terms have a PUBLISHED offering of each course (read only, one query for all the courses and terms).
+ * Returns { knownTerms: ["Winter|2026/2027", ...] (every Term document), publishedBy: Map(courseCode -> Set of those keys) }.
+ * A term that has no Term document is a forecast term: nothing is known about its offerings.
+ */
+async function publishedOfferingMap(items) {
+  const codes = items.filter((i) => i.kind === "course").map((i) => i.courseCode);
+  const [terms, courses] = await Promise.all([
+    Term.find().select("season academicYear").lean(),
+    Course.find({ code: { $in: codes } }).select("code").lean(),
+  ]);
+  const keyOf = new Map(terms.map((t) => [String(t._id), `${t.season}|${t.academicYear}`]));
+  const codeOf = new Map(courses.map((c) => [String(c._id), c.code]));
+  const offerings = await CourseOffering.find({
+    isPublished: true,
+    course: { $in: courses.map((c) => c._id) },
+    term: { $in: terms.map((t) => t._id) },
+  })
+    .select("course term")
+    .lean();
+  const publishedBy = new Map();
+  for (const o of offerings) {
+    const code = codeOf.get(String(o.course));
+    if (!publishedBy.has(code)) publishedBy.set(code, new Set());
+    publishedBy.get(code).add(keyOf.get(String(o.term)));
+  }
+  return { knownTerms: [...keyOf.values()], publishedBy };
+}
+
+/** Req 103: the hours of a student's activated extra-hours requests of one term (season + academic year); 0 when no Term document exists. */
+async function activatedExtraHours(studentId, season, year) {
+  const term = await Term.findOne({ season, academicYear: year }).select("_id").lean();
+  if (!term) return 0;
+  const requests = await ExtraHoursRequest.find({
+    student: studentId,
+    term: term._id,
+    status: { $in: ["approved", "paid"] },
+    activatedAt: { $ne: null },
+    settlementStatus: { $nin: [SETTLEMENT_STATUSES.CANCELLED, SETTLEMENT_STATUSES.REFUNDED] },
+  })
+    .select("courses")
+    .lean();
+  return requests.reduce((sum, r) => sum + (r.courses ?? []).reduce((h, c) => h + (c.creditHours ?? 0), 0), 0);
+}
+
 async function loadRemaining(student, attempts) {
   const { major } = student.student;
   if (major === UNDECLARED_MAJOR) return { declared: false, items: [] };
@@ -274,6 +319,10 @@ async function loadRemaining(student, attempts) {
 
   items.push({ ...BACHELOR_PROJECT, planKey: "BACHELOR-PROJECT" });
 
+  // For every real course: the terms (that have a Term document) where it has a published offering
+  const { knownTerms, publishedBy } = await publishedOfferingMap(items);
+  for (const item of items) if (item.kind === "course") item.publishedIn = [...(publishedBy.get(item.courseCode) ?? [])];
+
   const kindRank = (i) => (i.kind === "elective" ? 1 : 0);
   items.sort(
     (a, b) =>
@@ -283,7 +332,7 @@ async function loadRemaining(student, attempts) {
         ? a.courseName.localeCompare(b.courseName)
         : a.courseCode.localeCompare(b.courseCode)),
   );
-  return { declared: true, items };
+  return { declared: true, items, knownTerms };
 }
 // ---------------------------------------------------------------- GET /api/academic/:studentId/history   (req 54)
 
@@ -485,12 +534,19 @@ export const getMandatoryCandidates = asyncHandler(async (req, res) => {
       a.courseCode.localeCompare(b.courseCode),
   );
 
+  // Req 64: only the student's own advisor may request a removal, so the page can grey the button out for anyone else
+  const assigned = student.student.assignedAdvisor;
+  const canRequestRemoval =
+    req.user.role === ROLES.ADVISOR && String(assigned?._id ?? assigned) === String(req.user._id);
+
   const { page, limit, skip } = paging(req.query, { defaultLimit: 100 });
   res.json({
     items: candidates.slice(skip, skip + limit),
     total: candidates.length,
     page,
     limit,
+    canRequestRemoval,
+    advisor: assigned?.fullName ? { fullName: assigned.fullName } : null,
   });
 });
 // ---------------------------------------------------------------- GET /api/academic/:studentId/eligibility   (req 59)
@@ -618,7 +674,7 @@ export const getAdvisingEligibility = asyncHandler(async (req, res) => {
 
   res.json({
     // The four fields the page reads (names and types must not change):
-    workflowStatus: student.student.workflowStatus || "Not Started",
+    workflowStatus: student.student.workflow?.status || "Not Started", // derived status (req 6)
     advisingReason: reasons.length ? reasons.join("; ") : "None",
     creditAllowance: getCreditAllowance(currentSemester, academicStanding), // NUMBER
     bachelorEligibility: bachelor.status,
@@ -670,6 +726,15 @@ function projectedSemester(semester, fromIdx, toIdx) {
  * Either way the plan is saved as a PRIVATE Draft (only this advisor can see it). Saving again updates that draft.
  * 201 created / 200 updated { plan, summary, warnings }
  */
+/**
+ * A graduation plan is made when the student is in semester 8: the three terms left are semesters 9 and 10 and an extra
+ * summer, so the plan shows that they can finish within one year (req 113). Earlier, more than three terms remain; from
+ * semester 9 on the plan already exists (the running Winter cannot be planned, and after it the terms are gone).
+ * Only STARTING a plan is limited: a draft that was begun in semester 8 can still be updated and submitted.
+ * (Exit-exam requests are not limited by semester: they only need exactly one failed course, req 108.)
+ */
+export const GRADUATION_PLAN_SEMESTER = 8;
+
 async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
   const student = await resolveStudent(req);
   if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
@@ -677,6 +742,15 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
       403,
       "You can only create a graduation plan for your own advising students",
     );
+  if (mode === "create" && student.student.currentSemester !== GRADUATION_PLAN_SEMESTER) {
+    const n = student.student.currentSemester;
+    throw new ApiError(
+      409,
+      n > GRADUATION_PLAN_SEMESTER
+        ? `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, so ${student.fullName} (semester ${n}) should already have one.`
+        : `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, when three terms are left. ${student.fullName} is in semester ${n}: more than three terms remain.`,
+    );
+  }
 
   const isDraft = req.body?.draft === true;
   const bodyTerms = req.body?.terms;
@@ -714,7 +788,8 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
   }
 
   const attempts = await loadAttempts(student._id);
-  const { declared, items } = await loadRemaining(student, attempts);
+  const { declared, items, knownTerms: knownTermList } = await loadRemaining(student, attempts);
+  const knownTerms = new Set(knownTermList ?? []);
   if (!declared)
     throw new ApiError(
       409,
@@ -790,17 +865,26 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
       hours += item.creditHours;
       if (!item.offeringSeasons.includes(t.season))
         errors.push(`${item.planKey} is not offered in ${t.season}.`);
+      // Req 27: a term that has a Term document needs a PUBLISHED offering of the course (forecast terms are not checked)
+      else if (knownTerms.has(`${t.season}|${t.year}`) && item.kind === "course" && !item.publishedIn.includes(`${t.season}|${t.year}`))
+        problems.push(`${item.courseCode} has no published offering in ${label}.`);
     }
 
     const standard = getCreditAllowance(
       projectedSemester(currentSemester, currentIdx ?? idx - 1, idx),
       academicStanding,
     );
-    const approvedLimit = null; // TODO: separately approved extra-hours limit once ExtraHoursRequest (Module 8) is merged
-    const limit = Math.max(standard, approvedLimit ?? 0);
+    // Req 103: standard allowance + the student's ACTIVATED extra hours of THIS term (approved / paid, activatedAt set, not
+    // cancelled or refunded). Matched through the Term document of that season and year: a forecast term has none, so no extra
+    // hours are assumed for it. Probation students get no extra hours.
+    const isProbation = String(academicStanding ?? "").toLowerCase() === "probation";
+    const extra = isProbation ? 0 : await activatedExtraHours(student._id, t.season, t.year);
+    const limit = standard + extra;
     if (hours > limit)
       problems.push(
-        `${label} has ${hours} credit hours; the limit is ${limit}.`,
+        extra > 0
+          ? `${label} has ${hours} credit hours; the limit is ${limit} (${standard} + ${extra} extra).`
+          : `${label} has ${hours} credit hours; the limit is ${limit}.`,
       );
 
     terms.push({
@@ -1063,20 +1147,28 @@ async function findExitExamCandidates(student, attempts) {
 
 /**
  *   GET /api/academic/<student _id>/exit-exam     (advisor: their own request; coordinator: any)
- * 200 { request, candidate, failedRemaining }. candidate = the one failed course an exit exam could cover, or null.
+ * 200 { request, requests, candidate, failedRemaining }. request = the newest one; requests = all of them, newest first,
+ * each with courseName and decidedBy { fullName, role } (the page lists them); candidate = the one failed course an
+ * exit exam could cover, or null.
  */
 export const getExitExam = asyncHandler(async (req, res) => {
   const student = await resolveStudent(req);
   const filter = { student: student._id };
   if (req.user.role === ROLES.ADVISOR) filter.advisor = req.user._id;
-  const request = await ExitExamRequest.findOne(filter)
+  const requests = await ExitExamRequest.find(filter)
     .sort({ createdAt: -1 })
+    .populate("decidedBy", "fullName role")
     .lean();
+  const request = requests[0] ?? null;
+  const names = new Map(
+    (await Course.find({ code: { $in: requests.map((r) => r.courseCode) } }, "code name").lean()).map((c) => [c.code, c.name]),
+  );
 
   const attempts = await loadAttempts(student._id);
   const candidates = await findExitExamCandidates(student, attempts);
   res.json({
     request: request ?? null,
+    requests: requests.map((r) => ({ ...r, courseName: names.get(r.courseCode) ?? null })),
     candidate:
       candidates.length === 1
         ? {
@@ -1196,6 +1288,7 @@ const REMOVAL_REASONS = [
   "wrong_designation_makeup",
   "deferral_over_157_hours",
   "deferral_restricted_pair",
+  "other",
 ];
 
 /** The problem with a removal reason, or null when it holds. The restricted-pair case cannot be verified. */
@@ -1216,7 +1309,7 @@ function removalReasonProblem(student, reasonType, entry, candidateCount) {
       ? null
       : "The student is not eligible for a first or second makeup in this course.";
   }
-  return null; // deferral_restricted_pair: the Coordinator judges it
+  return null; // deferral_restricted_pair and other: nothing to verify, the Coordinator judges it
 }
 
 /**
@@ -1236,6 +1329,8 @@ export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
   const reason = String(req.body?.reason ?? "").trim();
   if (!REMOVAL_REASONS.includes(reasonType))
     throw new ApiError(400, "Choose a valid reason for the removal");
+  if (reasonType === "other" && reason.length < 10)
+    throw new ApiError(400, "Explain why this course should be removed");
   if (reason.length < 10)
     throw new ApiError(
       400,

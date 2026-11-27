@@ -77,6 +77,8 @@ export async function seedModule10Requests(ctx) {
       student: gradStudent._id,
       advisor: advisor._id,
       status: "Accepted",
+      decidedBy: coordinator._id, // req 113: who accepted it and when
+      decidedAt: new Date(),
       terms: [
         {
           season: "Winter",

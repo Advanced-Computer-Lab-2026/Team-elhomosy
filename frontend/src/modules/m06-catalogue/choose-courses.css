@@ -1,0 +1,1305 @@
+/* Module 6: the "Choose courses" page (DraftSchedulePage), step 1 of an advising student's schedule. Tokens only. */
+.m06-cc-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 32px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+.m06-cc-card:has(> .ot-empty),
+.m06-cc-card.is-full {
+  display: block;
+}
+.m06-cc-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.m06-cc-muted {
+  color: var(--muted);
+}
+.m06-cc-small {
+  font: 400 13px var(--font-sans);
+}
+.m06-cc-skel {
+  height: 420px;
+  border-radius: var(--radius-card);
+  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--border) 50%, var(--surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: m06-cc-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes m06-cc-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m06-cc-skel {
+    animation: none;
+  }
+}
+.m06-cc-lockactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* credit hours */
+.m06-cc-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.m06-cc-hours__top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font: 400 16px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-hours__top strong {
+  font-weight: 700;
+}
+.m06-cc-hours__top .is-over {
+  color: var(--danger);
+  font-weight: 600;
+}
+.m06-cc-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+.m06-cc-bar span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+.m06-cc-bar.is-warning span {
+  background: var(--warning);
+}
+.m06-cc-bar.is-danger span {
+  background: var(--danger);
+}
+.m06-cc-tip {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* the course list */
+.m06-cc-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.m06-cc-h {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.m06-cc-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m06-cc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.m06-cc-row:last-child {
+  border-bottom: 0;
+}
+.m06-cc-code {
+  flex: none;
+  width: 84px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.m06-cc-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: 400 13px var(--font-sans);
+}
+.m06-cc-name strong {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m06-cc-name .m06-cc-muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m06-cc-hrs {
+  flex: none;
+  width: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+/* why a course can't be added, in the row (also the button's title) */
+.m06-cc-why {
+  font: 500 12px var(--font-sans);
+  color: var(--warning);
+  white-space: nowrap;
+}
+/* the same size on every row (an empty slot when read-only) */
+.m06-cc-action {
+  flex: none;
+  width: 96px;
+  display: flex;
+  justify-content: flex-end;
+}
+.m06-cc-action .ot-btn {
+  width: 100%;
+  justify-content: center;
+}
+.m06-cc-add.ot-btn {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.m06-cc-remove.ot-btn {
+  border: 1px solid var(--border);
+}
+.m06-cc-empty {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 14px;
+}
+.m06-cc-card.is-locked .m06-cc-row {
+  color: var(--muted);
+}
+
+/* the student's preferences */
+.m06-cc-prefs {
+  align-self: start;
+  padding-left: 24px;
+  border-left: 1px solid var(--border);
+}
+.m06-cc-prefs summary {
+  margin-bottom: var(--space-3);
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+  cursor: pointer;
+}
+.m06-cc-prefs summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m06-cc-prefs p {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* footer */
+.m06-cc-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 1000px) {
+  .m06-cc-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m06-cc-prefs {
+    padding: 20px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+@media (max-width: 600px) {
+  .m06-cc-card {
+    padding: 16px;
+  }
+  .m06-cc-row {
+    flex-wrap: wrap;
+    gap: 4px var(--space-3);
+  }
+  .m06-cc-code {
+    width: auto;
+  }
+  .m06-cc-name {
+    flex-basis: 100%;
+    order: 3;
+  }
+  .m06-cc-hrs {
+    margin-left: auto;
+  }
+  .m06-cc-action {
+    order: 4;
+    width: 100%;
+  }
+  .m06-cc-foot {
+    flex-direction: column-reverse;
+  }
+  .m06-cc-foot .ot-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* tags under the name */
+.m06-cc-tag.is-mandatory {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font: 600 12px var(--font-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m06-cc-count {
+  font: 400 14px var(--font-sans);
+  color: var(--muted);
+}
+/* a mandatory course that can't be in the draft this term */
+.m06-cc-warnrows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m06-cc-warnrows li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  font: 400 13px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-warnrows li + li {
+  margin-top: 6px;
+}
+.m06-cc-warnrows svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+/* "Only 3 credit hours left. ..." above the You can add list */
+.m06-cc-hourswarn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  font: 500 13px var(--font-sans);
+  color: var(--warning);
+}
+.m06-cc-hourswarn svg {
+  flex: none;
+  margin-top: 1px;
+}
+.m06-cc-hourswarn a {
+  color: var(--primary);
+  font-weight: 600;
+}
+.m06-cc-noprefs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* a mandatory course in the draft: no remove, a lock with the reason */
+.m06-cc-lock {
+  color: var(--muted);
+  justify-content: center;
+  cursor: help;
+}
+@media (max-width: 600px) {
+  .m06-cc-hrs {
+    width: auto;
+  }
+}
+
+/* the course list sits right under its heading (and the warning line, when there is one) */
+.m06-cc-group .m06-cc-rows {
+  margin-top: -4px;
+}
+.m06-cc-hourswarn span {
+  color: var(--text);
+}
+
+/* ---------- requests in context (reqs 64, 83, 96) ---------- */
+.m06-cc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.m06-cc-tag.is-waiting,
+.m06-cc-tag.is-rejected {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: var(--radius-xs);
+  font: 600 12px var(--font-sans);
+  white-space: nowrap;
+}
+.m06-cc-tag.is-waiting {
+  background: var(--info-bg);
+  color: var(--info);
+}
+.m06-cc-tag.is-rejected {
+  background: var(--danger-bg);
+  color: var(--danger);
+  cursor: help;
+}
+.m06-cc-textlink {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.m06-cc-textlink:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.m06-cc-textlink:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.m06-cc-textlink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.m06-cc-action .m06-cc-textlink {
+  margin-left: auto;
+}
+.m06-cc-warntext {
+  color: var(--warning);
+  font-weight: 500;
+}
+.m06-cc-ehblocked {
+  color: var(--danger);
+  font-weight: 500;
+}
+.m06-cc-hourswarn .m06-cc-textlink {
+  font-size: 13px;
+}
+.m06-cc-reqs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px var(--space-3);
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-reqs svg {
+  color: var(--muted);
+}
+.m06-cc-reqs a {
+  font-weight: 600;
+  color: var(--primary);
+}
+.m06-cc-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+.m06-cc-subh {
+  margin: 0;
+  font: 700 12px var(--font-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* the removal pop-up and the extra-hours drawer */
+.m06-rr,
+.m06-eh {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.m06-rr__reasons,
+.m06-eh__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.m06-rr__reasons legend,
+.m06-eh__list legend,
+.m06-rr__note span {
+  margin-bottom: 6px;
+  font: 600 13px var(--font-sans);
+  color: var(--text);
+}
+.m06-rr__opt,
+.m06-eh__opt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: 400 14px var(--font-sans);
+  cursor: pointer;
+}
+.m06-rr__opt.is-on,
+.m06-eh__opt.is-on {
+  border-color: var(--primary);
+  background: var(--surface-alt);
+}
+.m06-rr__opt input,
+.m06-eh__opt input {
+  margin: 0;
+  accent-color: var(--primary);
+}
+.m06-rr__note {
+  display: flex;
+  flex-direction: column;
+}
+.m06-rr__note textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font: 400 14px var(--font-sans);
+  color: var(--text);
+  resize: vertical;
+}
+.m06-rr__note textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.m06-rr__err,
+.m06-eh__err {
+  margin: 0;
+  font: 500 13px var(--font-sans);
+  color: var(--danger);
+}
+.m06-eh__limits {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  font: 600 14px var(--font-sans);
+}
+.m06-eh__total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: 400 15px var(--font-sans);
+}
+.m06-eh__total strong {
+  font-size: 18px;
+}
+
+/* ---------- one action column: the same secondary button, 150px, right-aligned, on every row ---------- */
+.m06-cc-action {
+  width: 150px;
+}
+.m06-cc-action .ot-btn {
+  width: 100%;
+  justify-content: center;
+}
+/* a disabled Add looks disabled: grey border and text on surface-alt */
+.m06-cc-action .ot-btn:disabled,
+.m06-cc-action .ot-btn[aria-disabled='true'] {
+  opacity: 1;
+  border-color: var(--border);
+  background: var(--surface-alt);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+/* "Removal requested": a muted tag the same width as a button */
+.m06-cc-pendingtag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 32px;
+  border-radius: var(--radius-button);
+  background: var(--surface-alt);
+  font: 600 13px var(--font-sans);
+  color: var(--muted);
+  cursor: help;
+}
+/* hours: a fixed, right-aligned column so "6 h" lines up */
+.m06-cc-hrs {
+  width: 120px;
+  align-items: flex-end;
+  text-align: right;
+}
+
+/* ---------- the hours banner: one row, text left, button right ---------- */
+.m06-cc-hoursbanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-hoursbanner.is-warning {
+  background: var(--warning-bg);
+}
+.m06-cc-hoursbanner.is-warning svg {
+  color: var(--warning);
+}
+.m06-cc-hoursbanner.is-info {
+  background: var(--info-bg);
+}
+.m06-cc-hoursbanner.is-info svg {
+  color: var(--info);
+}
+.m06-cc-hoursbanner__text {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.m06-cc-hoursbanner__text svg {
+  flex: none;
+  margin-top: 1px;
+}
+.m06-cc-hoursbanner .ot-btn {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .m06-cc-hoursbanner {
+    flex-wrap: wrap;
+  }
+  .m06-cc-hoursbanner .ot-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .m06-cc-action {
+    width: 100%;
+  }
+}
+
+/* ---------- sections and one row grid ---------- */
+.m06-cc-sec__h {
+  margin: 0 0 var(--space-1);
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-sec__h span {
+  font-weight: 500;
+  color: var(--muted);
+}
+.m06-cc-sec__note {
+  margin: 0;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m06-cc-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* code · name (+ muted line, + warning line) · hours · action */
+.m06-cc-r {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) 44px 156px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.m06-cc-r:last-child {
+  border-bottom: 0;
+}
+.m06-cc-r__code {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.m06-cc-r__name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m06-cc-r__name strong {
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m06-cc-r__sub {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m06-cc-r__sub b {
+  font-weight: 600;
+  color: var(--warning);
+}
+.m06-cc-r__warn {
+  font: 500 12px var(--font-sans);
+  color: var(--warning);
+}
+.m06-cc-r__hrs {
+  font: 600 14px var(--font-sans);
+  text-align: right;
+  color: var(--text);
+}
+.m06-cc-r__act {
+  display: flex;
+  justify-content: flex-end;
+}
+.m06-cc-card.is-locked .m06-cc-r__name strong,
+.m06-cc-card.is-locked .m06-cc-r__hrs {
+  color: var(--muted);
+}
+/* every action the same size: 156 × 34, never wrapping */
+.m06-cc-btn.ot-btn {
+  width: 156px;
+  height: 34px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.m06-cc-btn.is-add:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.m06-cc-btn.is-add:not(:disabled):hover {
+  background: var(--accent-soft);
+}
+.m06-cc-btn.is-add:disabled,
+.m06-cc-btn.is-add[aria-disabled='true'] {
+  opacity: 1;
+  border-color: var(--border);
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+.m06-cc-btntag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 156px;
+  height: 34px;
+  border-radius: var(--radius-button);
+  background: var(--warning-bg);
+  font: 600 12px var(--font-sans);
+  color: var(--warning);
+  white-space: nowrap;
+}
+.m06-cc-btntag.is-muted {
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+/* phones: the action goes under the name */
+@media (max-width: 600px) {
+  .m06-cc-r {
+    grid-template-columns: 72px minmax(0, 1fr) 40px;
+    row-gap: var(--space-2);
+  }
+  .m06-cc-r__act {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}
+/* the split layout: notices, then StepSplit, stacked */
+.m06-cc-card.is-full {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- the compact hours block (req 73) + the two request chips ---------- */
+.m06-cc-hb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.m06-cc-hb__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.m06-cc-hb__top p {
+  margin: 0;
+  font: 400 15px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-hb__top strong {
+  font-weight: 700;
+}
+.m06-cc-hb__top .is-over {
+  color: var(--danger);
+  font-weight: 600;
+}
+.m06-cc-hb__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m06-cc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.m06-cc-chip b {
+  font-weight: 700;
+  color: var(--text);
+}
+.m06-cc-chip:hover {
+  background: var(--surface-alt);
+}
+.m06-cc-chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m06-cc-chip.is-warning {
+  border-color: transparent;
+  background: var(--warning-bg);
+}
+.m06-cc-chip.is-warning b {
+  color: var(--warning);
+}
+.m06-cc-chip.is-success {
+  border-color: transparent;
+  background: var(--success-bg);
+}
+.m06-cc-chip.is-success b {
+  color: var(--success);
+}
+.m06-cc-chip.is-danger {
+  border-color: transparent;
+  background: var(--danger-bg);
+}
+.m06-cc-chip.is-danger b {
+  color: var(--danger);
+}
+.m06-cc-chip.is-muted b {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* a section's header row: title left, the fit note (+ Request extra hours) right */
+.m06-cc-sec__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  min-height: 32px;
+}
+.m06-cc-sec__row .m06-cc-sec__h {
+  margin: 0;
+}
+.m06-cc-fit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: 500 13px var(--font-sans);
+}
+.m06-cc-fit.is-muted {
+  color: var(--muted);
+}
+.m06-cc-fit.is-warning,
+.m06-cc-fit .is-warning {
+  color: var(--warning);
+}
+/* a rejected removal: a small tag after the course's muted line */
+.m06-cc-rtag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  font: 600 11px var(--font-sans);
+  color: var(--danger);
+}
+
+/* the chip's small list (Modal) */
+.m06-cc-reqlist {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m06-cc-reqlist li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.m06-cc-reqlist li:first-child {
+  padding-top: 0;
+}
+.m06-cc-reqlist li:last-child {
+  border-bottom: 0;
+}
+.m06-cc-reqlist__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-reqlist__sub {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+.m06-cc-reqlist__note {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
+  background: var(--surface-alt);
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-reqlist__act {
+  margin-top: var(--space-1);
+}
+
+/* ---------- each list is a box: a header bar (title + count, a muted note; the section's extra on the right) ---------- */
+.m06-cc-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.m06-cc-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+.m06-cc-box__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: 10px var(--space-4);
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+.m06-cc-box__head h2 {
+  margin: 0;
+  font: 600 14px var(--font-sans);
+  color: var(--text);
+}
+.m06-cc-box__head h2 span {
+  margin-left: 6px;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m06-cc-box__head p {
+  margin: 2px 0 0;
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+.m06-cc-box__empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m06-cc-box .m06-cc-list {
+  margin: 0;
+}
+/* rows: code chip · name + one muted line · hours pill · the action (right-aligned) */
+.m06-cc-box .m06-cc-r {
+  grid-template-columns: 86px minmax(0, 1fr) 150px 72px 104px; /* code · name · left action (often empty) · hours · right button */
+  min-height: 68px;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.m06-cc-box .m06-cc-r:last-child {
+  border-bottom: 0;
+}
+.m06-cc-box .m06-cc-r:hover {
+  background: var(--surface-alt);
+}
+.m06-cc-box .m06-cc-r__code {
+  justify-self: start;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-alt);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* the hours: a plain 72 × 44 rectangle next to the button (same height and radius as it); not a control */
+.m06-cc-box .m06-cc-r__hrs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: var(--radius-button);
+  background: var(--surface-alt);
+  font: 600 13px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m06-cc-box .m06-cc-r__warn {
+  font-size: 12px;
+}
+.m06-cc-box .m06-cc-r.is-muted .m06-cc-r__name strong {
+  color: var(--muted);
+}
+/* the right-slot button (Add / Remove): ONE size in every box, 104 × 44 */
+.m06-cc-btn.ot-btn {
+  width: 104px;
+  height: 44px;
+}
+.m06-cc-btn.is-wide.ot-btn {
+  width: auto;
+  min-width: 120px;
+}
+.m06-cc-btntag {
+  width: auto;
+  min-width: 120px;
+  height: 32px;
+  padding: 0 var(--space-3);
+}
+.m06-cc-btntag.is-neutral {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .m06-cc-box .m06-cc-r {
+    grid-template-columns: 76px minmax(0, 1fr) 48px;
+  }
+  .m06-cc-box .m06-cc-r__act {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* Not offered this term: a muted box (nothing to click) */
+.m06-cc-box.is-off .m06-cc-r__sub b {
+  color: var(--muted);
+}
+.m06-cc-r__off {
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+}
+.m06-cc-hb__top strong[title] {
+  cursor: help;
+}
+.m06-cc-hb__top strong:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* the Mandatory box's note (right of its header bar) */
+.m06-cc-box__note {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+  text-align: right;
+}
+/* Extra hours / Removal requests: normal secondary buttons, the same size as Preferences / Student profile */
+.m06-cc-hb__chips {
+  align-items: center;
+}
+.m06-cc-hb__wrap {
+  display: inline-flex;
+}
+.m06-cc-hb__wrap .ot-btn:disabled {
+  pointer-events: none; /* the wrapper's title shows the reason */
+}
+/* the Extra-hours pop-up: "Request extra hours" at the top */
+.m06-cc-popask {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  font-size: 12px;
+}
+
+/* The Mandatory box: two actions in fixed slots: code · name · hours · left (quiet) · right (solid) */
+.m06-cc-r__act2 {
+  display: flex;
+  justify-content: flex-end;
+}
+.m06-cc-quiet.ot-btn {
+  width: 150px;
+  height: 44px;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+  color: var(--warning);
+}
+.m06-cc-quiet.ot-btn:hover:not([aria-disabled='true']) {
+  background: var(--warning-bg);
+}
+.m06-cc-quiet.ot-btn[aria-disabled='true'] {
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .m06-cc-box .m06-cc-r__hrs {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .m06-cc-r__act2:empty {
+    display: none; /* phones stack the actions under the name; an empty slot takes no room */
+  }
+  .m06-cc-box .m06-cc-r__act2 {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* "You can add": the title and, beside it, the missing-mandatory reminder (plain text, no box) */
+.m06-cc-titlerow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) 12px;
+}
+.m06-cc-missbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12px var(--font-sans);
+  color: var(--warning);
+  white-space: nowrap;
+}
+.m06-cc-missbadge svg {
+  flex: none;
+}
+
+/* a course waiting on an extra-hours request: the status pill fits the last column (104 × 44, two short lines), no overlap */
+.m06-cc-box .m06-cc-r .m06-cc-btntag.m06-cc-wait {
+  box-sizing: border-box;
+  width: 104px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--space-2);
+  text-align: center;
+  white-space: normal;
+  line-height: 1.2;
+}
+.m06-cc-r__link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.m06-cc-r__link:hover {
+  text-decoration: underline;
+}
+.m06-cc-r__link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.m06-cc-r__hint {
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+}
+
+/* removal requested / rejected: ONE compact block (no button box), two tight lines; its column is a little wider for this row only */
+.m06-cc-box .m06-cc-r.is-state {
+  grid-template-columns: 86px minmax(0, 1fr) 190px 72px 104px;
+}
+.m06-cc-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+.m06-cc-state__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 13px/1.2 var(--font-sans);
+  color: var(--warning);
+  white-space: nowrap;
+}
+.m06-cc-state__sub {
+  font: 400 12px/1.2 var(--font-sans);
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.m06-cc-state__sub.is-oneline {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 600px) {
+  .m06-cc-state {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 600px) {
+  .m06-cc-box .m06-cc-r.is-state {
+    grid-template-columns: 76px minmax(0, 1fr) 48px;
+  }
+}
+
+/* ---------- the Extra-hours list pop-up: its footer (link left; Close + Request extra hours right) ---------- */
+.m06-cc-popfoot {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap; /* Close, then Request extra hours (the primary, last on the right), side by side */
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.m06-cc-nowrap {
+  white-space: nowrap;
+}
+.m06-cc-popreason {
+  margin: var(--space-3) 0 0;
+}
+/* phones: the footer may take two rows, the primary button on top and full width */
+@media (max-width: 600px) {
+  .m05-pop .ot-modal__foot:has(.m06-cc-popfoot) {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .m06-cc-popfoot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .m06-cc-popfoot .ot-btn {
+    width: 100%;
+  }
+}
+
+/* ---------- Request extra hours: a centered pop-up (Modal), 560px at most ---------- */
+.m06-eh--modal {
+  max-height: min(62vh, 560px); /* the body scrolls; the footer stays in view */
+  overflow-y: auto;
+  gap: var(--space-5);
+}
+.m06-eh__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.m06-eh__stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+.m06-eh__stats dt {
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+}
+.m06-eh__stats dd {
+  margin: 0;
+  font: 700 16px var(--font-sans);
+  color: var(--text);
+}
+.m06-eh--modal .m06-eh__opt {
+  min-height: 44px;
+  box-sizing: border-box;
+  width: 100%;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.m06-eh__what {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1;
+}
+.m06-eh__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m06-eh__meta {
+  flex: none;
+  font: 400 12px var(--font-sans);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m06-eh--modal .m06-eh__total {
+  align-items: flex-end;
+  text-align: right;
+}
+.m06-eh--modal .m06-eh__err {
+  text-align: right;
+}
+@media (max-width: 600px) {
+  .m06-eh--modal .m06-eh__opt {
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-3);
+  }
+  .m06-eh__meta {
+    white-space: normal;
+  }
+}

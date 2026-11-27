@@ -1,3 +1,5 @@
+import { Suspense, createElement } from 'react';
+import { SkeletonPage } from '../components/ui';
 import m01 from './m01-auth/routes';
 import m02 from './m02-notifications/routes';
 import m03 from './m03-profile/routes';
@@ -11,4 +13,10 @@ import m10 from './m10-academic/routes';
 
 // All module routes (pages + who may open them). Nobody needs to edit this file.
 // The sidebar is defined separately in src/config/navigation.js.
-export const moduleRoutes = [...m01, ...m02, ...m03, ...m04, ...m05, ...m06, ...m07, ...m08, ...m09, ...m10];
+// Every page is loaded when its route is first opened (React.lazy in each module's routes.jsx); until it arrives the page
+// area shows the shared skeleton inside the frame (the sidebar stays). Public pages (login ...) have no frame: nothing flashes.
+const withFallback = (route) => ({
+  ...route,
+  element: createElement(Suspense, { fallback: route.public ? null : createElement(SkeletonPage) }, route.element),
+});
+export const moduleRoutes = [...m01, ...m02, ...m03, ...m04, ...m05, ...m06, ...m07, ...m08, ...m09, ...m10].map(withFallback);

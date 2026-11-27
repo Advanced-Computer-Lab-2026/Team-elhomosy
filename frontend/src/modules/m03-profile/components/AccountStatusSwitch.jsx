@@ -45,12 +45,11 @@ export default function AccountStatusSwitch({ userId, name, isActive, onChange, 
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onConfirm={() => save(false)}
-        title={name ? `Deactivate ${name}'s account?` : 'Deactivate this account?'}
+        title={name ? `Deactivate ${name}'s Account?` : 'Deactivate this account?'}
         confirmLabel="Deactivate"
         loading={saving}
       >
-        The user will no longer be able to log in. All their academic, scheduling and audit history is kept, and the
-        account can be activated again at any time.
+        They can't log in until you reactivate it. Their history is kept.
       </ConfirmDialog>
     </div>
   );

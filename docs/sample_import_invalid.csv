@@ -1,0 +1,9 @@
+code,name,credit_hours,course_type,recommended_for,offering_seasons,lecture_hours,tutorial_hours,lab_hours,faculty,prerequisites
+CSEN 1150,Computer Vision Lab,4,elective,CS:9;DMET:9,Winter;Spring,0,0,4,MET,
+,Course With No Code,4,elective,CS:9,Winter,2,2,0,MET,
+CSEN 1151,Bad Credit Hours,four,elective,CS:9,Winter,2,2,0,MET,
+CSEN 1152,Bad Course Type,4,optional,CS:9,Winter,2,2,0,MET,
+CSEN 1153,Bad Season,4,elective,CS:9,Autumn,2,2,0,MET,
+CSEN 1154,Semester Out Of Range,4,elective,CS:11,Winter,2,2,0,MET,
+CSEN 1155,Unknown Prerequisite,4,elective,CS:9,Winter,2,2,0,MET,CSEN 999
+CSEN 1150,Duplicate Code In The File,4,elective,CS:9,Winter,2,2,0,MET,

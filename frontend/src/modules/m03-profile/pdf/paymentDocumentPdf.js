@@ -1,6 +1,5 @@
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { PAYMENT_METHOD_LABELS } from '../labels';
+import { formatMoney as money } from '../../../utils/format';
 
 /**
  * MODULE 3, req 94: a payment receipt or a deferred-payment confirmation as a PDF.
@@ -15,8 +14,8 @@ const MUTED = 95;
 const HEAD_FILL = 238;
 const KIND_LABELS = { repeated: 'Repeated course', new: 'New course' };
 
-const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
-const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+
+const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : '—');
 
 export const documentTitle = (d) => (d.type === 'receipt' ? 'Payment receipt' : 'Deferred-payment confirmation');
 
@@ -24,7 +23,7 @@ export const documentTitle = (d) => (d.type === 'receipt' ? 'Payment receipt' : 
 export function documentRows(d) {
   const common = [
     ['Student', `${d.student.fullName} (${d.student.studentId ?? '—'})`],
-    ['Extra-hours request', d.request.reference ?? '—'],
+    ['Extra hours request', d.request.reference ?? '—'],
   ];
   if (d.type === 'receipt') {
     return [
@@ -47,7 +46,9 @@ export function documentRows(d) {
 }
 
 /** Builds the PDF and starts the download, e.g. receipt-PAY-0025-2.pdf or deferred-confirmation-DEF-0024.pdf */
-export function downloadPaymentDocumentPdf(d) {
+export async function downloadPaymentDocumentPdf(d) {
+  // jsPDF is loaded only now, when a PDF is made (it is not part of the app's first download)
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -71,7 +72,7 @@ export function downloadPaymentDocumentPdf(d) {
     startY: 38,
     theme: 'plain',
     margin: { left: MARGIN, right: MARGIN },
-    styles: { fontSize: 10, cellPadding: 1.2, textColor: TEXT },
+    styles: { fontSize: 11, cellPadding: 1.2, textColor: TEXT },
     columnStyles: { 0: { textColor: MUTED, cellWidth: 50 } },
     body: documentRows(d),
   });
@@ -82,7 +83,7 @@ export function downloadPaymentDocumentPdf(d) {
       startY: doc.lastAutoTable.finalY + 8,
       theme: 'grid',
       margin: { left: MARGIN, right: MARGIN },
-      styles: { fontSize: 9.5, cellPadding: 1.8, textColor: TEXT, lineColor: 210, lineWidth: 0.2 },
+      styles: { fontSize: 11, cellPadding: 1.8, textColor: TEXT, lineColor: 210, lineWidth: 0.2 },
       headStyles: { fillColor: HEAD_FILL, textColor: TEXT, fontStyle: 'bold' },
       columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
       head: [['Course', 'Type', 'Credit hours', 'Price per hour', 'Subtotal']],

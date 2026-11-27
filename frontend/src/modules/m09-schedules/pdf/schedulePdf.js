@@ -21,7 +21,7 @@ export async function downloadSchedulePdf(schedule) {
   }
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const generatedOn = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const generatedOn = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 
   // ---- Title
   doc.setTextColor(TEXT);
@@ -35,7 +35,7 @@ export async function downloadSchedulePdf(schedule) {
     startY: 33,
     theme: 'plain',
     margin: { left: MARGIN, right: MARGIN },
-    styles: { fontSize: 9.5, cellPadding: 1, textColor: TEXT },
+    styles: { fontSize: 11, cellPadding: 1, textColor: TEXT },
     columnStyles: { 0: { textColor: MUTED, cellWidth: 32 }, 2: { textColor: MUTED, cellWidth: 32 } },
     body: [
       ['Full name', student.fullName || 'N/A', 'Student ID', student.studentId || 'N/A'],
@@ -68,7 +68,7 @@ export async function downloadSchedulePdf(schedule) {
     startY: y + 2,
     theme: 'grid',
     margin: { left: MARGIN, right: MARGIN },
-    styles: { fontSize: 8, cellPadding: 1, textColor: TEXT, lineColor: 210, lineWidth: 0.2 },
+    styles: { fontSize: 11, cellPadding: 1, textColor: TEXT, lineColor: 210, lineWidth: 0.2 },
     headStyles: { fillColor: HEAD_FILL, textColor: TEXT, fontStyle: 'bold' },
     head: [['Day', 'Sessions']],
     body: days.map(day => [

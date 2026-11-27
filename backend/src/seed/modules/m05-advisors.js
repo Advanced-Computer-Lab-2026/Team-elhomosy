@@ -11,7 +11,7 @@ import { User, AdvisorAssignment, AdvisorMembershipLog } from '../../models/inde
  *    (EARLIER_ADVISOR below) so the advisor-history table on the details page (req 53) shows a real example.
  *
  * Left untouched on purpose (live demo): Dr. Laila Samir and Dr. Tarek Nabil are NOT in the system (req 11),
- * Mostafa Gamal and Nada Essam have NO advisor (req 14).
+ * Nada Essam has NO advisor (req 14). (Mostafa Gamal has Dr. Ahmed Mansour.)
  */
 
 // Student full name -> the advisor they had BEFORE their current one (by advisor full name).

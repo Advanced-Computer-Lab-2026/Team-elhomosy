@@ -4,7 +4,7 @@ import { PageHeader, Card, EmptyState, Button } from '../components/ui';
 export default function Forbidden() {
   return (
     <>
-      <PageHeader title="No access" />
+      <PageHeader title="No Access" />
       <Card>
         <EmptyState
           icon="lock"

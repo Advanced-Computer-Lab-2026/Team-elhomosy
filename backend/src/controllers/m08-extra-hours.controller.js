@@ -4,6 +4,7 @@ import { EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES } from '../models/ExtraHoursRequ
 import { SETTLEMENT_OPTIONS } from '../models/FinancialRecord.js';
 import { ACADEMIC_STANDING, PROBATION_GPA, ROLES, STUDENT_TYPES } from '../constants/enums.js';
 import { ApiError } from '../utils/ApiError.js';
+import { syncAdvisingWorkflow } from '../services/advisingWorkflow.js'; // derives the advising workflow status (req 6)
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, toArray } from '../utils/query.js';
 import { getCreditAllowance } from '../utils/advising.js';
@@ -169,7 +170,16 @@ function present(r) {
   return {
     _id: r._id,
     reference: r.reference ?? null,
-    student: r.student ? { _id: r.student._id, fullName: r.student.fullName, studentId: r.student.student?.studentId ?? null, email: r.student.email } : null,
+    student: r.student
+      ? {
+          _id: r.student._id,
+          fullName: r.student.fullName,
+          studentId: r.student.student?.studentId ?? null,
+          email: r.student.email,
+          major: r.student.student?.major ?? null, // the triage's student card
+          currentSemester: r.student.student?.currentSemester ?? null,
+        }
+      : null,
     advisor: person(r.advisor),
     courses: (r.courses ?? []).map((c) => ({
       course: c.course ? { _id: c.course._id, code: c.course.code, name: c.course.name } : null,
@@ -195,7 +205,7 @@ function present(r) {
 
 const populateAll = (q) =>
   q
-    .populate('student', 'fullName email student.studentId')
+    .populate('student', 'fullName email student.studentId student.major student.currentSemester')
     .populate('advisor', 'fullName email')
     .populate('decision.by', 'fullName email')
     .populate('courses.course', 'code name creditHours');
@@ -334,7 +344,7 @@ export const createExtraHoursRequest = asyncHandler(async (req, res) => {
     advisor: req.user._id,
     term: term._id,
     reference: await nextReference(),
-    requestDetails: courses.map((c) => `${c.creditHours} extra hours for ${codes.get(String(c.course))}`).join(', '),
+    requestDetails: courses.map((c) => `${c.creditHours} extra ${c.creditHours === 1 ? 'hour' : 'hours'} for ${codes.get(String(c.course))}`).join(', '),
     courses,
     amount: courses.reduce((s, c) => s + c.subtotal, 0),
     status: 'pending',
@@ -363,6 +373,7 @@ export const createExtraHoursRequest = asyncHandler(async (req, res) => {
     )
   );
 
+  await syncAdvisingWorkflow(student._id);
   res.status(201).json({ request: present(await populateAll(ExtraHoursRequest.findById(created._id)).lean()) });
 });
 
@@ -377,6 +388,7 @@ export const withdrawExtraHoursRequest = asyncHandler(async (req, res) => {
   }
   const updated = await ExtraHoursRequest.findOneAndUpdate({ _id: request._id, status: 'pending' }, { $set: { status: 'withdrawn', withdrawnAt: new Date() } }, { new: true });
   if (!updated) throw new ApiError(409, 'This request was decided meanwhile, so it can no longer be withdrawn');
+  await syncAdvisingWorkflow(updated.student);
   res.json({ request: present(await populateAll(ExtraHoursRequest.findById(updated._id)).lean()) });
 });
 
@@ -384,7 +396,7 @@ export const withdrawExtraHoursRequest = asyncHandler(async (req, res) => {
 
 /**
  * GET /extra-hours?search=&advisor=&decision=&settlementOption=&settlementStatus=&page=&limit=
- * Coordinator: every request (84), search by student ID (85), filters (86). Advisor: only the requests they sent.
+ * Coordinator: every request (84), search by student ID (85; the name works too), filters (86). Advisor: only the requests they sent, with the same search.
  */
 export const listExtraHoursRequests = asyncHandler(async (req, res) => {
   const { page, limit, skip } = paging(req.query);
@@ -393,7 +405,9 @@ export const listExtraHoursRequests = asyncHandler(async (req, res) => {
 
   const search = String(req.query.search ?? '').trim();
   if (search) {
-    const students = await User.find({ role: ROLES.STUDENT, 'student.studentId': { $regex: escapeRegex(search), $options: 'i' } }).select('_id').lean();
+    // the student ID (req 85), or the name, so an Advisor can also find a student by name
+    const rx = { $regex: escapeRegex(search), $options: 'i' };
+    const students = await User.find({ role: ROLES.STUDENT, $or: [{ 'student.studentId': rx }, { fullName: rx }] }).select('_id').lean();
     filter.student = { $in: students.map((s) => s._id) };
   }
 
@@ -425,9 +439,60 @@ export const listExtraHoursRequests = asyncHandler(async (req, res) => {
 });
 
 /** GET /extra-hours/:id (req 84): one request with its eligibility checks, itemized cost, decision and settlement. */
+/**
+ * Req 87: the checks an approval re-runs NOW, against the student's current data (not the snapshot saved when the
+ * Advisor sent the request): probation, the hour limit counting the student's other active requests, the itemized
+ * cost, and whether the draft still needs these hours. decideExtraHoursRequest refuses an approval while any problem
+ * is listed, and the request page shows the same result to the Coordinator before they decide (req 84).
+ * Returns { at, onProbation, graduatingWithinYear, standardAllowance, maxAllowed, alreadyRequested, usedBy, available,
+ *           requestedHours, costOk, draftChanged, stillNeeded, problems: [message] }.
+ */
+async function approvalChecks(request) {
+  const student = await User.findById(request.student._id);
+  const term = request.term ? await Term.findById(request.term) : await currentTerm();
+  const limits = await limitsFor(student, term, request._id);
+  const hours = hoursOf(request);
+  // The itemized cost must still match the rules (EGP 1,000 repeated / 800 new per hour)
+  const costOk =
+    request.courses.every((c) => c.pricePerHour === EXTRA_HOUR_PRICES[c.kind] && c.subtotal === c.creditHours * c.pricePerHour) &&
+    request.amount === request.courses.reduce((s, c) => s + c.subtotal, 0);
+  // The draft may have changed since the Advisor asked: the hours must still be beyond the allowance
+  const draft = await draftOf(student, term);
+  const inDraft = new Set(draft.entries.map((x) => x.courseId));
+  const stillNeeded = neededFor(draft, limits, request.courses.map((c) => ({ inDraft: inDraft.has(String(c.course._id)), creditHours: c.course.creditHours ?? c.creditHours })));
+  const draftChanged = draft.exists && hours > stillNeeded;
+
+  const problems = [];
+  if (limits.onProbation) problems.push(limits.reason);
+  // most useful reason first: the hour limit, then the draft, then the cost
+  if (!limits.onProbation && hours > limits.available) {
+    problems.push(`${hours} hours requested but only ${limits.available} extra hours are allowed now (${limits.reason.toLowerCase()})`);
+  }
+  if (draftChanged) problems.push(`The draft changed: only ${Math.max(0, stillNeeded)} hours are beyond the allowance now`);
+  if (!costOk) problems.push("This request's itemized cost does not match the extra-hours prices");
+  return {
+    at: new Date(),
+    onProbation: limits.onProbation,
+    graduatingWithinYear: limits.graduatingWithinYear,
+    standardAllowance: limits.standardAllowance,
+    maxAllowed: limits.maxAllowed,
+    alreadyRequested: limits.alreadyRequested,
+    usedBy: limits.usedBy,
+    available: limits.available,
+    requestedHours: hours,
+    costOk,
+    draftChanged,
+    stillNeeded: Math.max(0, stillNeeded),
+    problems,
+  };
+}
+
 export const getExtraHoursRequest = asyncHandler(async (req, res) => {
   const request = await loadVisible(req.params.id, req.user);
-  res.json({ request: present(request) });
+  // A pending request also carries the live checks the approval would run now (req 87), so the Coordinator sees a
+  // problem before clicking Approve. Decided requests keep only the snapshot saved when they were sent.
+  const live = request.status === 'pending' ? await approvalChecks(request).catch(() => null) : null;
+  res.json({ request: { ...present(request), liveChecks: live } });
 });
 
 // ---------------------------------------------------------------- req 87 (Coordinator)
@@ -450,25 +515,9 @@ export const decideExtraHoursRequest = asyncHandler(async (req, res) => {
 
   const set = { 'decision.by': req.user._id, 'decision.at': new Date(), 'decision.note': note };
   if (decision === 'approve') {
-    const student = await User.findById(request.student._id);
-    const term = request.term ? await Term.findById(request.term) : await currentTerm();
-    const limits = await limitsFor(student, term, request._id);
-    if (limits.onProbation) throw new ApiError(409, `${limits.reason}. Reject this request instead`);
-    // The itemized cost must still match the rules (EGP 1,000 repeated / 800 new per hour)
-    const costOk = request.courses.every((c) => c.pricePerHour === EXTRA_HOUR_PRICES[c.kind] && c.subtotal === c.creditHours * c.pricePerHour) &&
-      request.amount === request.courses.reduce((s, c) => s + c.subtotal, 0);
-    if (!costOk) throw new ApiError(409, "This request's itemized cost does not match the extra-hours prices. Reject it");
-    const hours = hoursOf(request);
-    // The draft may have changed since the Advisor asked: the hours must still be beyond the allowance
-    const draft = await draftOf(student, term);
-    const inDraft = new Set(draft.entries.map((x) => x.courseId));
-    const stillNeeded = neededFor(draft, limits, request.courses.map((c) => ({ inDraft: inDraft.has(String(c.course._id)), creditHours: c.course.creditHours ?? c.creditHours })));
-    if (draft.exists && hours > stillNeeded) {
-      throw new ApiError(409, `The draft changed: only ${Math.max(0, stillNeeded)} hours are beyond the allowance now. Reject this request instead`);
-    }
-    if (hours > limits.available) {
-      throw new ApiError(409, `${hours} hours requested but only ${limits.available} extra hours are allowed now (${limits.reason.toLowerCase()}). Reject this request instead`);
-    }
+    // The same checks the request page shows live (approvalChecks): the first problem blocks the approval
+    const live = await approvalChecks(request);
+    if (live.problems.length) throw new ApiError(409, `${live.problems[0]}. Reject this request instead`);
     Object.assign(set, { status: 'approved', settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE });
   } else {
     Object.assign(set, { status: 'rejected' });
@@ -477,6 +526,7 @@ export const decideExtraHoursRequest = asyncHandler(async (req, res) => {
   const updated = await ExtraHoursRequest.findOneAndUpdate({ _id: request._id, status: 'pending' }, { $set: set }, { new: true });
   if (!updated) throw new ApiError(409, 'This request was withdrawn or decided meanwhile. Refresh the page');
 
+  await syncAdvisingWorkflow(updated.student);
   const approved = decision === 'approve';
   const message = `${request.reference ?? 'An extra-hours request'} for ${request.student.fullName} was ${approved ? 'approved' : 'rejected'}${note ? `: ${note}` : '.'}`;
   await Promise.allSettled([

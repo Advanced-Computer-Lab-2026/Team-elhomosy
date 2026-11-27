@@ -13,6 +13,7 @@ import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { notifyReversal, notifyPaymentCompleted } from '../services/notificationEvents.js'; // Module 2, req 117
+import { syncAdvisingWorkflow } from '../services/advisingWorkflow.js'; // derives the advising workflow status (req 6)
 import { createOrder, captureOrder, toGatewayAmount } from '../services/paypal.js';
 import { toArray } from '../utils/query.js';
 
@@ -147,6 +148,7 @@ export const completeGatewayPayment = asyncHandler(async (req, res) => {
       { $push: { history: { status: FINANCIAL_STATUSES.PAID, at: now, note: 'The request was already settled; refund this payment to the wallet' } } }
     );
   } else {
+    await syncAdvisingWorkflow(settled.student);
     await notifyPaymentCompleted(paid); // never throws
   }
 
@@ -245,13 +247,12 @@ const recordView = (r) => ({
   reversal: r.reversal,
 });
 
-/** A reason is required, so the reversal history explains what happened. */
+/** An optional reason (req 102 does not ask for one); when given, it is kept in the reversal history. */
 function reasonFrom(req) {
   const reason = String(req.body?.reason ?? '').trim();
-  if (!reason) throw new ApiError(400, 'Give a reason for this reversal');
   if (reason.length > 500) throw new ApiError(400, 'The reason can be at most 500 characters');
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(400, 'Invalid record id');
-  return reason;
+  return reason || undefined;
 }
 
 /**
@@ -328,6 +329,7 @@ export const refundPayment = asyncHandler(async (req, res) => {
     FinancialRecord.updateOne({ _id: record._id }, { $set: { 'reversal.walletTransaction': credit._id } }),
     revokeRequest(record.request, SETTLEMENT_STATUSES.REFUNDED),
   ]);
+  await syncAdvisingWorkflow(record.student);
   await notifyReversal(record, req.user); // never throws
 
   res.json({ record: { ...recordView(record), reversal: { ...record.reversal.toObject(), walletTransaction: credit._id } }, walletBalance: student.student.walletBalance });
@@ -347,6 +349,7 @@ export const cancelDeferredCharge = asyncHandler(async (req, res) => {
     at: new Date(),
   });
   await revokeRequest(record.request, SETTLEMENT_STATUSES.CANCELLED);
+  await syncAdvisingWorkflow(record.student);
   await notifyReversal(record, req.user); // never throws
 
   res.json({ record: recordView(record) });

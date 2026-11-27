@@ -9,7 +9,9 @@
     "start": "node src/server.js",
     "seed": "node src/seed/index.js",
     "token": "node scripts/devToken.js",
-    "seed:notifications": "node scripts/seedNotifications.js"
+    "seed:notifications": "node scripts/seedNotifications.js",
+    "seed:demo": "node scripts/seedDemo.js",
+    "seed:verify": "node scripts/seedVerify.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

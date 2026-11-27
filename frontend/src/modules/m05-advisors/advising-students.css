@@ -1,7 +1,326 @@
-/* Module 5: the advising-students table has many columns (ID, major, advisor, status, blocking step, assign button),
-   so its cells use slightly less side padding than the default 16px, so it fits a 1366px laptop without scrolling. */
-.m05-compact-table .ot-table th,
-.m05-compact-table .ot-table td {
-  padding-left: var(--space-3);
-  padding-right: var(--space-3);
+/* Module 5: the Advising students list (reqs 50-52). Tokens only. */
+
+/* ---------- search · Status · Filters (one row, wraps) ---------- */
+.m05-as-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m05-as-search {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.m05-as-toolbar .ot-search {
+  width: 100%;
+}
+.m05-as-toolbar .ot-fbtn {
+  height: 46px;
+  border-radius: var(--radius-pill);
+}
+.m05-as-tool.is-on {
+  background: var(--accent-soft);
+  border-color: var(--primary);
+}
+.m05-as-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+.m05-as-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.m05-as-clear {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+}
+.m05-as-clear:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m05-as-count {
+  margin-left: auto;
+  font: 500 13px var(--font-sans);
+  color: var(--muted);
+}
+
+/* ---------- table ---------- */
+.m05-as-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.m05-as-who .ot-avatar {
+  flex: none;
+}
+.m05-as-who__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.m05-as-who__name {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m05-as-who__id {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m05-as-table td:nth-child(1) {
+  max-width: 0;
+  width: 34%;
+}
+.m05-as-ellipsis {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* loading: skeleton rows */
+.m05-as-skel {
+  display: flex;
+  flex-direction: column;
+}
+.m05-as-skel__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 58px;
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.m05-as-skel__row:first-child {
+  border-top: 0;
+}
+.m05-as-skel__dot,
+.m05-as-skel__bar {
+  flex: none;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--border) 50%, var(--surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: m05-shimmer 1.4s ease-in-out infinite;
+}
+.m05-as-skel__dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.m05-as-skel__bar {
+  height: 12px;
+}
+@keyframes m05-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m05-as-skel__dot,
+  .m05-as-skel__bar {
+    animation: none;
+  }
+}
+
+/* ---------- the Filters panel: under the button, right-aligned, never past the window ---------- */
+.m05-as-toolbar .ot-fmenu {
+  left: auto;
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  max-height: min(520px, calc(100vh - 240px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* "Your next step": a primary text link, left-aligned in a fixed-width column, so every link starts on the same line
+   (the header too) and the chevrons line up */
+.m05-as-action {
+  display: inline-flex;
+  justify-content: flex-start;
+  width: 150px;
+}
+.m05-as-action .m05-as-next {
+  padding-left: 0;
+}
+.m05-as-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  font: 600 13px var(--font-sans);
+  color: var(--primary);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.m05-as-next:hover {
+  text-decoration: underline;
+}
+.m05-as-next:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m05-as-next:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.m05-as-status {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.m05-as-status__next {
+  display: none; /* phones only */
+}
+/* Advisor: one line ("You" bold, the name, or the Unassigned pill) */
+.m05-as-adv {
+  display: block;
+  max-width: 180px;
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+strong.m05-as-adv {
+  font-weight: 700;
+}
+.m05-as-adv--none {
+  color: var(--warning); /* same font and size as a name, in the warning orange */
+}
+.m05-as-who__adv {
+  display: none; /* phones only */
+  min-width: 0;
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 600px) {
+  .m05-as-search {
+    flex-basis: 100%;
+  }
+  /* the name keeps most of the row (it ellipsises); a long status pill wraps instead of squeezing it */
+  .m05-as-table td:nth-child(1) {
+    width: 58%;
+  }
+  .m05-as-status .ot-badge {
+    white-space: normal;
+  }
+  .m05-as-table td:nth-child(4) {
+    width: 112px;
+  }
+  .m05-as-who .ot-avatar {
+    display: none; /* the name needs the room more than the initials */
+  }
+  .m05-as-ellipsis {
+    max-width: 110px;
+  }
+  /* phones: Student (the advisor under it) · Status (the next step under it) · chevron */
+  .m05-as-table th:nth-child(2),
+  .m05-as-table td:nth-child(2),
+  .m05-as-table th:nth-child(3),
+  .m05-as-table td:nth-child(3),
+  .m05-as-table th:nth-child(5),
+  .m05-as-table td:nth-child(5) {
+    display: none;
+  }
+  .m05-as-who__adv {
+    display: flex;
+    margin-top: 3px;
+  }
+  .m05-as-status__next {
+    display: block;
+  }
+  .m05-as-status__next .m05-as-next {
+    padding-left: 0;
+  }
+  /* the Filters button is not at the right edge here: open the panel from the left of the screen */
+  .m05-as-toolbar .ot-fbtn-wrap {
+    position: static;
+  }
+  .m05-as-toolbar {
+    position: relative;
+  }
+  .m05-as-toolbar .ot-fmenu {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+}
+/* an unassigned student, for an advisor: the reason as text, not a disabled button */
+
+/* the email under the name, the ID in its own column */
+.m05-as-who__mail {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m05-as-id {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* a calmer table: more room around each row and column */
+.m05-as-table .ot-table th,
+.m05-as-table .ot-table td {
+  padding-left: var(--space-5);
+  padding-right: var(--space-5);
+}
+.m05-as-table .ot-table th {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.m05-as-table .ot-table--roomy td {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+.m05-as-who {
+  gap: var(--space-4);
+}
+.m05-as-who__text {
+  gap: 3px;
+}
+@media (max-width: 600px) {
+  .m05-as-table .ot-table th,
+  .m05-as-table .ot-table td {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+}
+
+/* "Your next step": a real button, the same width on every row */
+.m05-as-nextbtn.ot-btn {
+  width: 150px;
+}
+.m05-as-action {
+  width: auto;
+}
+/* the status column is left-aligned like the other text columns (its badge stack too: see .m05-as-status above) */
+
+/* a page with fewer rows than fit: the last row gets the same bottom line as the rows above it (same token, 1px) */
+.m05-as-table.is-short .ot-table tbody tr[data-clickable]:last-child td {
+  border-bottom: 1px solid var(--border);
 }

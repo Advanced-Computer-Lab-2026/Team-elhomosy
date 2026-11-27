@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import useControllable from "../../hooks/useControllable";
-import useDismiss from "../../hooks/useDismiss";
 import cx from "./cx";
-
-const normalize = (o) => (typeof o === "string" ? { value: o, label: o } : o);
+import Drawer from "./Drawer";
+import Button from "./Button";
+import { FilterSections, OptionList, activeFilterCount, nextValues, summaryOf } from "./FilterMenu";
+import useDismiss from "../../hooks/useDismiss";
 
 /** One filter chip. Unused: dashed "+ Label". Active: teal "Label: value" with an x. */
 export function FilterChip({ label, active, valueLabel, onClick, onClear, expanded }) {
@@ -41,118 +42,159 @@ export function FilterChip({ label, active, valueLabel, onClick, onClear, expand
   );
 }
 
+const NARROW_QUERY = "(max-width: 640px)";
+/** True on a phone-width screen (live), where fewer filters stay outside the Filters button. */
+function useNarrow() {
+  const get = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(NARROW_QUERY).matches);
+  const [narrow, setNarrow] = useState(get);
+  useEffect(() => {
+    const mq = window.matchMedia?.(NARROW_QUERY);
+    if (!mq) return undefined;
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
+/** One filter outside the drawer: a pill ("Status" / "Status: Paid") that opens its options right under it. */
+function InlineFilter({ row }) {
+  const [open, setOpen] = useState(false);
+  const [alignRight, setAlignRight] = useState(false);
+  const ref = useRef(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(ref, open, close);
+  // open under the pill from its left edge, or from its right edge when the menu would leave the screen
+  const toggle = () => {
+    if (!open && ref.current) {
+      const MENU = 316 + 16; // .ot-fpop width + the page gutter
+      setAlignRight(ref.current.getBoundingClientRect().left + MENU > document.documentElement.clientWidth);
+    }
+    setOpen((v) => !v);
+  };
+  return (
+    <span className="ot-fbtn-wrap" ref={ref}>
+      <button
+        type="button"
+        className={cx("ot-fbar ot-fpill", row.summary && "is-on")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <span className="ot-fpill__text">{row.summary ? `${row.label}: ${row.summary}` : row.label}</span>
+        <Icon name="chevDown" size={14} />
+      </button>
+      {open && (
+        <div className={cx("ot-fmenu ot-fpop", alignRight && "is-right")} role="dialog" aria-label={row.label}>
+          <div className="ot-fmenu__top">
+            <span className="ot-fmenu__title">{row.label}</span>
+          </div>
+          <div className="ot-fpop__body">{row.render(close)}</div>
+        </div>
+      )}
+    </span>
+  );
+}
+
 /**
- * THE way every list is filtered. See the Filtering guide in the design system.
+ * THE way every list is filtered (the request lists of the Decisions pages use FilterButton instead). How many
+ * filters stay outside depends on how many there are:
+ *  - 1 filter:     inline only, no side panel
+ *  - 2-3 filters:  all inline on a computer; on a phone the first stays out and the rest go in a "Filters" button
+ *  - 4+ filters:   the first 2 inline (put the main ones first) + a "Filters (N)" button whose side panel has
+ *                  every filter (the pinned ones too, for the full picture)
+ * An inline filter is a pill ("Status: Paid") that opens its options under it. The side panel shows every filter as
+ * a collapsible card row; changes apply at once, "Clear all" empties every filter and "Done" closes it.
  *
  * filters: [{ id: "major", label: "Major", options: ["CS", "DMET"], multiple: true }]
  * values:  { major: ["CS", "DMET"] }   (missing/empty = not filtering on it)
- * - different chips combine with AND, values inside one chip with OR (the backend does this)
- * - resultLabel: "Showing 8 of 412"
- * Pair with useUrlFilters: <FilterBar values={filters} onChange={setFilters} />
+ * extra:   more rows that are not option lists, e.g. dates:
+ *          [{ id, label, summary: "1 Nov – 15 Nov" (empty = not set), content: <date fields/> }]
+ *          Their keys live in `values` too, so Clear all (onChange({})) clears them.
+ * - different filters combine with AND, values inside one filter with OR (the backend does this)
+ * Pair with useUrlFilters: <FilterBar filters={defs} values={filters} onChange={setFilters} />
  */
-export default function FilterBar({ filters = [], values, defaultValues = {}, onChange, resultLabel }) {
+export default function FilterBar({ filters = [], values, defaultValues = {}, onChange, extra = [], title = "Filters" }) {
   const [current, setCurrent] = useControllable(values, defaultValues, onChange);
   const vals = current ?? {};
-  const [openId, setOpenId] = useState(null);
-  // Only the OPEN chip and its menu count as "inside": a click anywhere else (empty space in the filter row,
-  // the result count, the table, another chip...) closes the menu.
-  const openRef = useRef(null);
-  const close = useCallback(() => setOpenId(null), []);
-  useDismiss(openRef, openId !== null, close);
+  const [open, setOpen] = useState(false);
+  const narrow = useNarrow();
+  const active = activeFilterCount(filters, vals, extra);
 
-  const setFilter = (id, arr) => {
-    const next = { ...vals };
-    if (arr.length) next[id] = arr;
-    else delete next[id];
-    setCurrent(next);
-  };
-  const anyActive = filters.some((f) => (vals[f.id] ?? []).length > 0);
+  // every filter as one row, in the page's order (the first ones are the main ones)
+  const rows = [
+    ...filters.map((def) => ({
+      id: def.id,
+      label: def.label,
+      summary: summaryOf(def, vals),
+      clear: () => {
+        const next = { ...vals };
+        delete next[def.id];
+        setCurrent(next);
+      },
+      // a single-choice filter closes once chosen; a multiple-choice one stays open for more ticks
+      render: (close) => (
+        <OptionList
+          def={def}
+          values={vals}
+          onToggle={(d, v) => {
+            setCurrent(nextValues(vals, d, v));
+            if (!d.multiple) close();
+          }}
+        />
+      ),
+    })),
+    ...extra.map((x) => ({
+      id: x.id,
+      label: x.label,
+      summary: x.summary,
+      clear: () => {
+        if (x.onClear) return x.onClear();
+        const next = { ...vals };
+        delete next[x.id];
+        return setCurrent(next);
+      },
+      render: () => x.content,
+    })),
+  ];
+  const total = rows.length;
+  const pinnedCount = total <= 1 ? total : total <= 3 ? (narrow ? 1 : total) : 2;
+  const pinned = rows.slice(0, pinnedCount);
+  const needsPanel = pinnedCount < total;
 
   return (
     <div className="ot-filterbar">
-      <span className="ot-filterbar__label">
-        <Icon name="filter" size={14} />
-        Filters
-      </span>
+      {pinned.map((row) => (
+        <InlineFilter key={row.id} row={row} />
+      ))}
 
-      {filters.map((f) => {
-        const selected = vals[f.id] ?? [];
-        const opts = (f.options ?? []).map(normalize);
-        const labelOf = (v) => opts.find((o) => o.value === v)?.label ?? v;
-        const valueLabel = selected.length > 2 ? `${labelOf(selected[0])} +${selected.length - 1}` : selected.map(labelOf).join(", ");
-        const isOpen = openId === f.id;
-
-        const pick = (o) => {
-          const on = selected.includes(o.value);
-          if (f.multiple) setFilter(f.id, on ? selected.filter((x) => x !== o.value) : [...selected, o.value]);
-          else {
-            setFilter(f.id, on ? [] : [o.value]);
-            setOpenId(null);
-          }
-        };
-
-        return (
-          <div key={f.id} className="ot-chipwrap" ref={isOpen ? openRef : undefined}>
-            <FilterChip
-              label={f.label}
-              active={selected.length > 0}
-              valueLabel={valueLabel}
-              expanded={isOpen}
-              onClick={() => setOpenId(isOpen ? null : f.id)}
-              onClear={() => setFilter(f.id, [])}
-            />
-            {isOpen && (
-              <ul className="ot-menu" role="listbox" aria-label={f.label} aria-multiselectable={f.multiple || undefined}>
-                <li className="ot-menu__head" role="presentation">
-                  {f.label}
-                  {selected.length > 0 && (
-                    <button type="button" onClick={() => setFilter(f.id, [])}>
-                      Reset
-                    </button>
-                  )}
-                </li>
-                {opts.map((o) => {
-                  const on = selected.includes(o.value);
-                  return (
-                    <li
-                      key={o.value}
-                      role="option"
-                      aria-selected={on}
-                      tabIndex={0}
-                      className={cx("ot-menu__item")}
-                      onClick={() => pick(o)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          pick(o);
-                        }
-                      }}
-                    >
-                      {f.multiple && <input type="checkbox" checked={on} readOnly tabIndex={-1} style={{ accentColor: "var(--primary)" }} />}
-                      {o.label}
-                      {!f.multiple && on && (
-                        <span className="ot-menu__check">
-                          <Icon name="check" size={15} />
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        );
-      })}
-
-      {anyActive && (
-        <button type="button" className="ot-filterbar__clear" onClick={() => setCurrent({})}>
-          Clear all
+      {needsPanel && (
+        <button type="button" className={cx("ot-fbar", active > 0 && "is-on")} onClick={() => setOpen(true)} aria-haspopup="dialog">
+          <Icon name="filter" size={15} />
+          <span>{title}</span>
+          {active > 0 && <span className="ot-fbar__count">{active}</span>}
         </button>
       )}
-      {resultLabel && (
-        <span className="ot-filterbar__count" aria-live="polite">
-          {resultLabel}
-        </span>
+
+      {needsPanel && (
+        <Drawer
+          open={open}
+          onClose={() => setOpen(false)}
+          title={title}
+          description={active ? `${active} ${active === 1 ? "filter" : "filters"} on · the list updates as you choose` : "Choose what to show. The list updates as you choose."}
+          footer={
+            <div className="ot-fpanel__foot">
+              <Button variant="ghost" onClick={() => setCurrent({})} disabled={!active}>
+                Clear all
+              </Button>
+              <Button variant="primary" onClick={() => setOpen(false)}>
+                Done
+              </Button>
+            </div>
+          }
+        >
+          <FilterSections defs={filters} values={vals} onChange={setCurrent} extra={extra} />
+        </Drawer>
       )}
     </div>
   );

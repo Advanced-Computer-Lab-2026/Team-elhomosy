@@ -23,6 +23,8 @@ const grid = (min) => ({
 
 const groupLabel = { fontSize: 12, fontWeight: 600, marginBottom: 'var(--space-2)' };
 const errorText = { fontSize: 12, color: 'var(--danger)', marginTop: 'var(--space-2)' };
+// the fields that show their own error line; a server error about anything else goes in the red box
+const SHOWN_FIELDS = ['code', 'name', 'creditHours', 'courseType', 'recommendedFor', 'offeringSeasons'];
 
 /** One drawer for both creating (course = null, req 18) and editing (req 20) a course. */
 export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
@@ -68,9 +70,17 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
     clearError(name);
   };
 
+  // The four hours fields take whole numbers only: no e, E, +, - or . from the keyboard (Ctrl / Cmd shortcuts still work),
+  // and whatever gets in anyway (a paste of "1e3" or "-2") is cut down to its digits.
+  const hoursKeys = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
+  };
+  const digitsOnly = (v) => String(v).replace(/\D/g, '');
+
   // Changing an hours field recalculates credit hours, unless the admin typed credit hours themselves.
   const setHours = (name) => (e) => {
-    const value = e.target.value;
+    const value = digitsOnly(e.target.value);
     setForm((f) => {
       const next = { ...f, [name]: value };
       if (!creditTouched) next.creditHours = String(sumHours(next));
@@ -81,7 +91,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
 
   const setCredit = (e) => {
     setCreditTouched(true);
-    setForm((f) => ({ ...f, creditHours: e.target.value }));
+    setForm((f) => ({ ...f, creditHours: digitsOnly(e.target.value) }));
     clearError('creditHours');
   };
 
@@ -129,8 +139,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
     setFormError('');
     const found = validateCourseForm(form);
     if (Object.keys(found).length) {
-      setErrors(found);
-      setFormError('Please fix the highlighted fields.');
+      setErrors(found); // each message is shown under its own field, so no red box as well
       return;
     }
 
@@ -140,9 +149,12 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
       const saved = isEdit ? await updateCourse(course._id, payload) : await createCourse(payload);
       onSaved(saved, isEdit);
     } catch (err) {
-      setFormError(errorMessage(err));
-      // Validation errors from the backend come as { details: { field: message } }
-      setErrors(err?.response?.data?.details || {});
+      // Validation errors from the backend come as { details: { field: message } }: shown under those fields.
+      // The red box is only for an answer that names no field (e.g. the server is down).
+      const fieldErrors = err?.response?.data?.details || {};
+      setErrors(fieldErrors);
+      const onAField = Object.keys(fieldErrors).some((k) => SHOWN_FIELDS.includes(k));
+      setFormError(onAField ? '' : errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -152,7 +164,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
     <Drawer
       open={open}
       onClose={onClose}
-      title={isEdit ? `Edit ${course.code}` : 'New course'}
+      title={isEdit ? `Edit ${course.code}` : 'New Course'}
       description="Follow the MET and DMET curriculum sheet."
       req={isEdit ? '20' : '18'}
       footer={
@@ -187,9 +199,9 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
         </div>
 
         <div style={grid(120)}>
-          <TextField label="Lecture hours" type="number" min="0" value={form.lectureHours} onChange={setHours('lectureHours')} />
-          <TextField label="Tutorial hours" type="number" min="0" value={form.tutorialHours} onChange={setHours('tutorialHours')} />
-          <TextField label="Lab hours" type="number" min="0" value={form.labHours} onChange={setHours('labHours')} />
+          <TextField label="Lecture hours" type="number" min="0" value={form.lectureHours} onChange={setHours('lectureHours')} onKeyDown={hoursKeys} />
+          <TextField label="Tutorial hours" type="number" min="0" value={form.tutorialHours} onChange={setHours('tutorialHours')} onKeyDown={hoursKeys} />
+          <TextField label="Lab hours" type="number" min="0" value={form.labHours} onChange={setHours('labHours')} onKeyDown={hoursKeys} />
           <TextField
             label="Credit hours"
             type="number"
@@ -197,6 +209,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
             hint="Lecture + tutorial + lab"
             value={form.creditHours}
             onChange={setCredit}
+            onKeyDown={hoursKeys}
             error={errors.creditHours}
           />
         </div>

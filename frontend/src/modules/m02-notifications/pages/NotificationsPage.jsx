@@ -1,27 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  EmptyState,
-  Icon,
-  IconButton,
-  PageHeader,
-  Pagination,
-  SegmentedControl,
-  Spinner,
-  useToast,
-} from '../../../components/ui';
+import { Alert, Button, Icon, PageHeader, Pagination, Spinner, useToast } from '../../../components/ui';
 import { useUrlFilters } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from '../api';
 import NotificationModal from '../components/NotificationModal';
 import { NOTIFICATION_TYPES } from '../../../constants/enums';
+import '../notifications.css';
 
 /**
  * MODULE 2: My in-app notifications (req 5). Every role has this page.
- * All / Unread view, newest first. Opening a notification shows its full content in a large pop-up and marks it
- * as read (it never navigates away); the tick button marks it read; "Mark all as read" clears everything.
+ * House style (as Graduation plan and My extra hours): one white sheet, text tabs All / Unread with counts,
+ * hairline rows, newest first. Unread rows are clearly marked (soft teal row, teal bar,
+ * bold title). Req 5's "mark as read": opening a notification shows it in a pop-up and marks it read (it never
+ * navigates away by itself); "Mark all as read" clears everything.
  */
 const VIEWS = [
   { value: 'all', label: 'All' },
@@ -53,6 +44,7 @@ const TYPE_ICONS = {
   [T.EXIT_EXAM_REQUESTED]: 'file',
   [T.EXIT_EXAM_DECIDED]: 'file',
   [T.MANDATORY_REMOVAL_REQUESTED]: 'book',
+  [T.MANDATORY_REMOVAL_DECIDED]: 'book',
   [T.PROBATION_WARNING]: 'alert',
   [T.ADVISING_DEADLINE_REMINDER]: 'clock',
 };
@@ -143,28 +135,35 @@ export default function NotificationsPage() {
     }
   };
 
+  // The count next to each tab: Unread is always known; All only while the All tab is open (its total).
+  const counts = { all: view === 'all' ? data?.total : null, unread: unreadCount };
+
   return (
     <>
-      <PageHeader
-        title="Notifications"
-        req="5"
-        subtitle={data ? (unreadCount ? `${unreadCount} unread` : 'You are all caught up') : undefined}
-        unread={unreadCount}
-        actions={
-          <Button icon="check" onClick={markAll} loading={markingAll} disabled={!unreadCount}>
-            Mark all as read
-          </Button>
-        }
-      />
+      <PageHeader title="Notifications" unread={unreadCount} />
 
-      <Card style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-        <div>
-          <SegmentedControl
-            label="Show"
-            options={VIEWS}
-            value={view}
-            onChange={(v) => setFilters({ status: v === 'unread' ? ['unread'] : [] })}
-          />
+      <div className="m02-nt">
+        <div className="m02-nt-bar">
+          <div className="m02-nt-tabs" role="tablist" aria-label="Show">
+            {VIEWS.map((v) => (
+              <button
+                key={v.value}
+                type="button"
+                role="tab"
+                aria-selected={view === v.value}
+                className="m02-nt-tab"
+                onClick={() => setFilters({ status: v.value === 'unread' ? ['unread'] : [] })}
+              >
+                {v.label} {counts[v.value] != null && <span className="m02-nt-tab__count">({counts[v.value]})</span>}
+              </button>
+            ))}
+          </div>
+          {unreadCount > 0 && (
+            <button type="button" className="m02-nt-link" onClick={markAll} disabled={markingAll}>
+              <Icon name="check" size={15} />
+              {markingAll ? 'Marking…' : 'Mark all as read'}
+            </button>
+          )}
         </div>
 
         {error && (
@@ -179,63 +178,52 @@ export default function NotificationsPage() {
         {loading && !data && <Spinner label="Loading notifications…" />}
 
         {data && data.items.length === 0 && !error && (
-          <EmptyState
-            icon="bell"
-            title={view === 'unread' ? 'No unread notifications' : 'No notifications yet'}
-            description={
-              view === 'unread'
-                ? 'You have read everything.'
-                : 'Updates about your account, schedule and requests will appear here.'
-            }
-            action={
-              view === 'unread' ? (
-                <Button size="sm" onClick={() => setFilters({ status: [] })}>
-                  Show all notifications
-                </Button>
-              ) : undefined
-            }
-          />
+          <p className="m02-nt-muted">
+            {view === 'unread' ? (
+              <>
+                No unread notifications. You have read everything.{' '}
+                <button type="button" className="m02-nt-link" onClick={() => setFilters({ status: [] })}>
+                  Show all
+                </button>
+              </>
+            ) : (
+              'No notifications yet. Updates about your account, schedule and requests will appear here.'
+            )}
+          </p>
         )}
 
         {data && data.items.length > 0 && (
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', opacity: loading ? 0.6 : 1 }} aria-busy={loading}>
+          <ul className="m02-nt-rows" style={{ opacity: loading ? 0.6 : 1 }} aria-busy={loading}>
             {data.items.map((n) => (
-              <li key={n._id} className={`ot-listitem ot-listitem--bordered${n.isRead ? '' : ' ot-listitem--unread'}`}>
-                <span className="ot-listitem__icon" aria-hidden="true">
-                  <Icon name={TYPE_ICONS[n.type] ?? 'bell'} size={16} />
-                </span>
+              <li key={n._id} className={`m02-nt-row${n.isRead ? '' : ' is-unread'}`}>
                 <button
                   type="button"
-                  className="ot-listitem__body"
+                  className="m02-nt-row__main"
                   onClick={() => open(n)}
-                  style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}
                   aria-label={`${n.isRead ? '' : 'Unread: '}${n.title}. ${n.message}`}
                 >
-                  <span className="ot-listitem__title" style={{ fontWeight: n.isRead ? 500 : 700 }}>
-                    {n.title}
+                  <span className="m02-nt-dot" aria-hidden="true" />
+                  <span className="m02-nt-row__icon" aria-hidden="true">
+                    <Icon name={TYPE_ICONS[n.type] ?? 'bell'} size={17} />
                   </span>
-                  <span className="ot-listitem__sub">{n.message}</span>
+                  <span className="m02-nt-row__text">
+                    <span className="m02-nt-row__title">{n.title}</span>
+                    <span className="m02-nt-row__msg">{n.message}</span>
+                  </span>
                 </button>
-                <time className="ot-listitem__sub" dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString()} style={{ whiteSpace: 'nowrap' }}>
-                  {timeAgo(n.createdAt)}
-                </time>
-                {n.isRead ? (
-                  <span style={{ width: 30 }} aria-hidden="true" />
-                ) : (
-                  <>
-                    <span className="ot-unreaddot" aria-hidden="true" />
-                    <IconButton icon="check" label="Mark as read" onClick={() => markRead(n)} />
-                  </>
-                )}
+                {/* The same right column on every row, so all the times line up */}
+                <div className="m02-nt-row__side">
+                  <time className="m02-nt-row__time" dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString()}>
+                    {timeAgo(n.createdAt)}
+                  </time>
+                </div>
               </li>
             ))}
           </ul>
         )}
 
-        {data && data.total > pageSize && (
-          <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />
-        )}
-      </Card>
+        {data && <Pagination page={page} total={data.total} pageSize={pageSize} onChange={setPage} />}
+      </div>
 
       <NotificationModal
         notification={opened}

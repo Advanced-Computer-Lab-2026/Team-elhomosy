@@ -1,0 +1,66 @@
+/* Advising student Home, "Your schedule": the 5 steps as a stepper (STEPS_DESIGN = 'stepper' in
+   AdvisingStudentDashboard.jsx). Dots on a 3px rail, like the band's date timeline (.cd-tl). Tokens only.
+   The rail runs between the first and the last dot's centres (10% to 90% of the width: 5 equal columns);
+   --asd-lit (set on the list) is how much of it is teal, up to the current step. */
+
+.asd-stepper {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.asd-stepper::before,
+.asd-stepper::after {
+  content: "";
+  position: absolute;
+  top: 13px; /* the middle of a 28px dot, minus half the rail */
+  left: 10%;
+  height: 3px;
+  border-radius: 2px;
+}
+.asd-stepper::before { right: 10%; background: var(--border-strong); }
+.asd-stepper::after { width: var(--asd-lit, 0%); background: var(--primary); }
+
+.asd-stepper__pt {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.asd-stepper__dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  font: 700 12px var(--font-sans);
+  color: var(--muted);
+}
+.asd-stepper__pt.is-done .asd-stepper__dot { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.asd-stepper__pt.is-now .asd-stepper__dot { border-color: var(--primary); color: var(--primary); box-shadow: 0 0 0 5px var(--accent-soft); }
+
+.asd-stepper__name { font: 500 12px/1.3 var(--font-sans); color: var(--muted); }
+.asd-stepper__pt.is-now .asd-stepper__name { font-weight: 700; color: var(--text); }
+
+.asd-stepper__when { margin-top: -3px; font: 400 12px var(--font-sans); color: var(--muted); }
+.asd-stepper__pt.is-now .asd-stepper__when { font-weight: 600; color: var(--primary); }
+
+/* narrow screens: the same steps as a vertical list (dot, name, state on one row; the rail runs down the dots) */
+@media (max-width: 640px) {
+  .asd-stepper { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .asd-stepper::before,
+  .asd-stepper::after { display: none; }
+  .asd-stepper__pt { flex-direction: row; gap: 10px; padding: 0; text-align: left; }
+  .asd-stepper__when { margin: 0 0 0 auto; }
+}

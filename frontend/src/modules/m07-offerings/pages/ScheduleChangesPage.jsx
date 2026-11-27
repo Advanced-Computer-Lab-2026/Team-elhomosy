@@ -17,7 +17,7 @@ const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Reje
 const ROLE_LABEL = { advisor: 'Advisor', coordinator: 'Coordinator' };
 const TYPES = ['lecture', 'tutorial', 'lab'];
 
-const dateText = (date) => new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const dateText = (date) => new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
 
 const box = { padding: '14px 16px', border: '1px solid var(--border)', borderRadius: 'var(--radius-list)' };
 
@@ -71,7 +71,7 @@ export default function ScheduleChangesPage() {
 
   return (
     <>
-      <PageHeader title="Schedule changes" subtitle="Ask for a different lecture, tutorial or lab group. You ask, and your advisor decides." />
+      <PageHeader title="Schedule Changes" subtitle="Ask for a different lecture, tutorial or lab group. You ask, and your advisor decides." />
       {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
@@ -185,10 +185,10 @@ export default function ScheduleChangesPage() {
         onConfirm={withdraw}
         loading={busy}
         tone="info"
-        title="Withdraw this request?"
+        title="Withdraw This Request?"
         confirmLabel="Withdraw request"
       >
-        {withdrawing && `Your request to change your ${withdrawing.course.code} ${withdrawing.slotType} will be cancelled. You can send a new one later if you change your mind.`}
+        {withdrawing && `Your ${withdrawing.course.code} ${withdrawing.slotType} stays as it is. You can send a new request later.`}
       </ConfirmDialog>
     </>
   );

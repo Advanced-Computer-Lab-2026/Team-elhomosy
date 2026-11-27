@@ -135,6 +135,7 @@ export const NOTIFICATION_TYPES = Object.freeze({
   GRADUATION_PLAN_DECIDED: 'graduation_plan_decided', // req 113 (M4)  accepted or rejected
   EXIT_EXAM_DECIDED: 'exit_exam_decided', // req 109 (M10) approved or rejected
   PROBATION_WARNING: 'probation_warning', // req 118 (M2)  2 consecutive probation semesters (email too)
+  MANDATORY_REMOVAL_DECIDED: 'mandatory_removal_decided', // req 69 (M9)  approved or rejected: tells the Advisor who asked
 
   // Coordinator (req 120)
   GRADUATION_PLAN_SUBMITTED: 'graduation_plan_submitted', // req 107 (M10)

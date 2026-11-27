@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import api from '../api/client';
+import { invalidateShared } from '../api/sharedRead';
 
 /**
  * Owned by Module 1. Gives every component the logged-in user:
@@ -31,6 +32,7 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
+    invalidateShared(); // counts and cached reads of any earlier account
     setUser(data.user ?? data);
     return data;
   };
@@ -40,6 +42,7 @@ export function AuthProvider({ children }) {
       await api.post('/auth/logout');
     } finally {
       localStorage.removeItem('devToken');
+      invalidateShared();
       setUser(null);
     }
   };

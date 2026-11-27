@@ -7,10 +7,11 @@ import GroupCardsEditor, { makeRow, validateRows, rowsToGroups, problemsToErrors
 
 /**
  * MODULE 7, req 22: add SEVERAL groups to an existing offering in one save (all or nothing on the server).
- *   <AddGroupsModal open offering={offering} onClose={close} onSaved={(updatedOffering) => ...} />
+ *   <AddGroupsModal open offering={offering} type="tutorial" onClose={close} onSaved={(updatedOffering) => ...} />
+ *   type (optional): the first card's group type (e.g. the tab the admin is on)
  * A problem found by the server (e.g. a room clash) is shown on the card it belongs to.
  */
-export default function AddGroupsModal({ open, onClose, offering, onSaved }) {
+export default function AddGroupsModal({ open, onClose, offering, onSaved, type = null }) {
   const toast = useToast();
   const [rows, setRows] = useState([]);
   const [errors, setErrors] = useState({});
@@ -22,9 +23,9 @@ export default function AddGroupsModal({ open, onClose, offering, onSaved }) {
     if (!open) return;
     setErrors({});
     setError('');
-    const first = (offering?.groups ?? []).some((g) => g.type === 'lecture') ? 'tutorial' : 'lecture';
+    const first = type ?? ((offering?.groups ?? []).some((g) => g.type === 'lecture') ? 'tutorial' : 'lecture');
     setRows([makeRow(offering, first, [])]);
-  }, [open, offering]);
+  }, [open, offering, type]);
 
   const save = async () => {
     const found = validateRows(rows, offering);
@@ -40,8 +41,8 @@ export default function AddGroupsModal({ open, onClose, offering, onSaved }) {
     } catch (err) {
       const problems = err?.response?.data?.details;
       if (Array.isArray(problems) && problems.some((p) => Number.isInteger(p.index))) {
-        setErrors(problemsToErrors(problems, rows)); // shown on each card
-        setError('Some groups need a change before they can be added.');
+        setErrors(problemsToErrors(problems, rows)); // shown on each card, under the field it is about: no red box
+        setError(problems.filter((p) => !Number.isInteger(p.index)).map((p) => p.message).join(' ')); // the rest, if any
       } else setError(errorMessage(err));
     } finally {
       setSaving(false);
@@ -53,7 +54,7 @@ export default function AddGroupsModal({ open, onClose, offering, onSaved }) {
       open={open}
       onClose={onClose}
       width={860}
-      title={`Add groups · ${offering?.course.code ?? ''}`}
+      title={`Add Groups · ${offering?.course.code ?? ''}`}
       description={offering ? `${offering.course.name}. Add as many lectures, tutorials and labs as you need, then save once.` : undefined}
       footer={
         <>

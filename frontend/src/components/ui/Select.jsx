@@ -1,7 +1,7 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Icon from "./Icon";
 import useControllable from "../../hooks/useControllable";
-import useDismiss from "../../hooks/useDismiss";
 
 const normalize = (o) => (typeof o === "string" ? { value: o, label: o } : o);
 
@@ -12,8 +12,11 @@ const normalize = (o) => (typeof o === "string" ? { value: o, label: o } : o);
  * <Select label="Season" options={["Winter", "Spring", "Summer"]} value={season} onChange={setSeason} />
  * options: strings or { value, label }.
  * Keyboard: Enter/Space/ArrowDown opens, arrows move, Enter picks, Escape closes.
+ * The list is drawn in a portal over the page (position: fixed, flips above when there is no room below), so a Select
+ * inside a pop-up or a scrolling panel is never clipped by it.
+ * error: red border + the message under the field (same as TextField).
  */
-export default function Select({ label, options = [], value, defaultValue, onChange, placeholder = "Select…", icon, width, disabled, name, id }) {
+export default function Select({ label, options = [], value, defaultValue, onChange, placeholder = "Select…", icon, width, disabled, name, id, error }) {
   const opts = options.map(normalize);
   const [current, setCurrent] = useControllable(value, defaultValue, onChange);
   const [open, setOpen] = useState(false);
@@ -24,8 +27,43 @@ export default function Select({ label, options = [], value, defaultValue, onCha
   const triggerId = id ?? autoId;
   const listId = `${triggerId}-list`;
 
+  const menuRef = useRef(null);
+  const [pos, setPos] = useState(null); // { left, width, top } or { left, width, bottom }, in viewport pixels
+
   const close = useCallback(() => setOpen(false), []);
-  useDismiss(rootRef, open, close);
+  // closes on a click outside the field AND its list (the list lives in a portal), and on Escape
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (!rootRef.current?.contains(e.target) && !menuRef.current?.contains(e.target)) close();
+    };
+    const onKey = (e) => e.key === "Escape" && close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, close]);
+
+  // place the list under the field (above it when the room below is too small); follow scrolling and resizing
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const r = triggerRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom;
+      const flip = below < 220 && r.top > below;
+      setPos(flip ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.min(260, r.top - 12) } : { left: r.left, width: r.width, top: r.bottom + 6, maxHeight: Math.min(260, below - 12) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   const selected = opts.find((o) => o.value === current);
 
@@ -53,7 +91,7 @@ export default function Select({ label, options = [], value, defaultValue, onCha
   };
 
   return (
-    <div className="ot-field" style={width ? { width, flex: "none" } : undefined} ref={rootRef}>
+    <div className={error ? "ot-field ot-field--error" : "ot-field"} style={width ? { width, flex: "none" } : undefined} ref={rootRef}>
       {label && <label htmlFor={triggerId}>{label}</label>}
       <div className="ot-select">
         <button
@@ -65,6 +103,8 @@ export default function Select({ label, options = [], value, defaultValue, onCha
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open && opts[active] ? `${listId}-${active}` : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${triggerId}-msg` : undefined}
           disabled={disabled}
           onClick={() => (open ? setOpen(false) : openMenu())}
           onKeyDown={onKeyDown}
@@ -76,8 +116,15 @@ export default function Select({ label, options = [], value, defaultValue, onCha
           <Icon name="chevDown" color="var(--muted)" />
         </button>
         {name && <input type="hidden" name={name} value={current ?? ""} />}
-        {open && (
-          <ul className="ot-menu" role="listbox" id={listId} aria-label={label || placeholder}>
+        {open && pos && createPortal(
+          <ul
+            ref={menuRef}
+            className="ot-menu ot-menu--float"
+            role="listbox"
+            id={listId}
+            aria-label={label || placeholder}
+            style={{ left: pos.left, minWidth: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}
+          >
             {opts.map((o, i) => {
               const isSelected = o.value === current;
               return (
@@ -101,9 +148,15 @@ export default function Select({ label, options = [], value, defaultValue, onCha
                 </li>
               );
             })}
-          </ul>
+          </ul>,
+          document.body
         )}
       </div>
+      {error && (
+        <span id={`${triggerId}-msg`} className="ot-field__hint" role="alert">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

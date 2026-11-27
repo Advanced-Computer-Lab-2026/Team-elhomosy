@@ -9,39 +9,52 @@ const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STAFF_DOMAIN = '@guc.edu.eg';
 const STUDENT_DOMAIN = '@student.guc.edu.eg';
 
+/** How many single-letter edits (add, remove, change) turn a into b. */
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j += 1) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * A wrong ending that is a typo of a GUC one ("@studunt.guc.edu.eg", "@guc.edu", 3 letters or fewer off) is an
+ * "Incorrect email format"; anything else (e.g. "@gmail.com") is not a GUC email at all: "Use your GUC email".
+ */
+function domainProblem(email) {
+  const typed = email.slice(email.lastIndexOf('@'));
+  const nearest = Math.min(editDistance(typed, STUDENT_DOMAIN), editDistance(typed, STAFF_DOMAIN));
+  return nearest <= 3 ? 'Incorrect email format' : 'Use your GUC email';
+}
+
 /**
  * Checks done in the browser before calling the server (instant feedback).
- * Returns { field, title, hint } for the first problem, or null when the form can be sent.
+ * Returns { field, title } for the first problem (one short line), or null when the form can be sent.
  */
 function validate(email, password) {
-  if (!email) return { field: 'email', title: 'Enter your GUC email.' };
-  if (!EMAIL_FORMAT.test(email)) {
-    return { field: 'email', title: "That doesn't look like an email address.", hint: 'Use the format name@guc.edu.eg.' };
-  }
-  if (!email.endsWith(STAFF_DOMAIN) && !email.endsWith(STUDENT_DOMAIN)) {
-    return {
-      field: 'email',
-      title: 'Use your GUC email.',
-      hint: `Staff emails end with ${STAFF_DOMAIN} and student emails with ${STUDENT_DOMAIN}.`,
-    };
-  }
-  if (!password) return { field: 'password', title: 'Enter your password.' };
+  if (!email) return { field: 'email', title: 'Enter your GUC email' };
+  if (!EMAIL_FORMAT.test(email)) return { field: 'email', title: 'Incorrect email format' };
+  if (!email.endsWith(STAFF_DOMAIN) && !email.endsWith(STUDENT_DOMAIN)) return { field: 'email', title: domainProblem(email) };
+  if (!password) return { field: 'password', title: 'Enter your password' };
   return null;
 }
 
-/** Turns a failed login request into { field, title, hint } (the backend sends field + hint in details). */
+/** Turns a failed login request into { field, title } (the backend sends the field in details). */
 function fromServer(err) {
   const { status, data } = err?.response ?? {};
   // No response at all, a gateway error, or a 5xx without our JSON body = the request never reached our API
   // (e.g. the backend is not running: the dev proxy answers 500 with an empty body).
   const unreachable = !err?.response || [502, 503, 504].includes(status) || (status >= 500 && !data?.message);
   if (unreachable) {
-    return { field: null, title: "Can't reach the server.", hint: 'Check your internet connection and try again.' };
+    return { field: null, title: "Can't reach the server. Try again." };
   }
   if (status >= 500) {
-    return { field: null, title: 'Something went wrong on our side.', hint: 'Please try again in a moment.' };
+    return { field: null, title: 'Something went wrong. Try again.' };
   }
-  return { field: data?.details?.field ?? null, title: data?.message ?? 'Could not sign in.', hint: data?.details?.hint };
+  return { field: data?.details?.field ?? null, title: data?.message ?? 'Could not sign in' };
 }
 
 /**
@@ -57,7 +70,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null); // { field: 'email' | 'password' | null, title, hint? }
+  const [error, setError] = useState(null); // { field: 'email' | 'password' | null, title }
   const [capsLock, setCapsLock] = useState(false);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
@@ -107,10 +120,8 @@ export default function LoginPage() {
     <div className="m01-login">
       <aside className="m01-login__brand">
         <div className="m01-login__logo">
-          <span className="m01-login__logo-tile">
-            <Icon name="calendar" size={18} strokeWidth={2.2} />
-          </span>
-          GUC Scheduling
+          <img className="m01-login__logo-img" src="/slotify-icon-light.svg" alt="" width="34" height="34" />
+          <span className="ot-wordmark ot-wordmark--on-dark">Slot<span>ify</span></span>
         </div>
 
         <div className="m01-login__brand-body">
@@ -150,8 +161,7 @@ export default function LoginPage() {
             value={email}
             onChange={onEdit('email', setEmail)}
             placeholder="name.surname@student.guc.edu.eg"
-            className={error?.field === 'email' ? 'ot-field--error' : undefined}
-            aria-invalid={error?.field === 'email' || undefined}
+            error={error?.field === 'email' ? error.title : undefined}
             autoFocus
           />
 
@@ -164,8 +174,7 @@ export default function LoginPage() {
             onKeyUp={trackCapsLock}
             onBlur={() => setCapsLock(false)}
             placeholder="Enter your password"
-            className={error?.field === 'password' ? 'ot-field--error' : undefined}
-            aria-invalid={error?.field === 'password' || undefined}
+            error={error?.field === 'password' ? error.title : undefined}
             hint={capsLock ? 'Caps Lock is on.' : undefined}
           />
 
@@ -173,11 +182,8 @@ export default function LoginPage() {
             Forgot password?
           </Link>
 
-          {error && (
-            <Alert tone="danger" title={error.title}>
-              {error.hint}
-            </Alert>
-          )}
+          {/* an error about a field is shown under that field; the box is only for the rest (deactivated, server down) */}
+          {error && !error.field && <Alert tone="danger" title={error.title} />}
 
           <Button type="submit" variant="primary" block iconRight="arrowRight" loading={loading}>
             {loading ? 'Signing in…' : 'Sign in'}

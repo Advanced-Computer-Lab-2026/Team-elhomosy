@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, DataTable, EmptyState, IconButton, Modal, NameCell, Select, Spinner, TextField } from '../../../components/ui';
+import { Alert, Badge, Button, EmptyState, IconButton, Modal, Select, Spinner, TextField } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { createExtraHoursRequest, fetchExtraHoursOptions, fetchExtraHoursStudents } from '../api';
 import { KIND_LABEL, money } from '../extraHours';
+import './extra-hours.css';
 
-/** One line of the hours breakdown: label on the left, hours and a short note on the right. */
-function Line({ label, hours, note, strong = false }) {
-  return (
-    <div className="ot-row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap', gap: 'var(--space-3)', fontSize: 14, fontWeight: strong ? 600 : 400 }}>
-      <span>{label}</span>
-      <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-        {hours} h{note && <span className="ot-muted" style={{ fontWeight: 400, fontSize: 13 }}> · {note}</span>}
-      </span>
-    </div>
-  );
+/**
+ * Can an extra hours request be valid for this student right now? Only for a course that does not fit in the hours
+ * still free in the draft (req 63). If the biggest available course still fits, the advisor just adds it to the draft.
+ */
+function needsExtra(options) {
+  const { draft, courses = [] } = options;
+  const free = draft.covered - draft.draftHours;
+  if (free <= 0) return true; // the draft is full (or over): any further course goes beyond the allowance
+  const biggest = Math.max(0, ...courses.map((c) => c.creditHours || 0));
+  return biggest > free;
 }
 
 /**
@@ -60,14 +61,22 @@ function HoursSummary({ options }) {
       title = 'The draft is too full';
       text = `${first}'s draft has ${draft.draftHours} h, ${over} h more than allowed, but only ${limits.available} extra hours can be granted. Remove ${over - limits.available} h from the draft first.`;
     } else {
-      text = `${first}'s draft has ${draft.draftHours} h, ${over} h more than the ${draft.covered} h allowed. You can ask for up to ${over} extra ${over === 1 ? 'hour' : 'hours'}.`;
+      text = `${first}'s draft is ${over} h beyond what is covered. You can ask for up to ${over} extra ${over === 1 ? 'hour' : 'hours'}.`;
     }
   } else {
     const free = draft.covered - draft.draftHours;
-    text = `${first}'s draft has ${draft.draftHours} h of the ${draft.covered} h allowed, so ${free} h are still free. Add courses that fit to the draft directly; extra hours are only for a course that doesn't fit.`;
+    if (!needsExtra(options)) {
+      // nothing could need extra hours yet: say so instead of offering a form that can only fail
+      tone = 'info';
+      title = 'Extra hours are not needed yet';
+      text = `${first}'s draft has ${draft.draftHours} h of the ${draft.covered} h allowed, so ${free} h are still free. Add courses to the draft directly; extra hours are only for a course that no longer fits.`;
+    } else {
+      text = `${first}'s draft has ${draft.draftHours} h of the ${draft.covered} h allowed, so ${free} h are still free. Add courses that fit to the draft directly; extra hours are only for a course that doesn't fit.`;
+    }
   }
 
-  const showBreakdown = !limits.onProbation && draft.exists;
+  // The bar is only for a student who can still be asked for hours; every blocked case is explained by its message alone
+  const showBreakdown = !tone;
   return (
     <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
       {tone ? (
@@ -75,20 +84,37 @@ function HoursSummary({ options }) {
           {text}
         </Alert>
       ) : (
-        <p style={{ margin: 0, fontSize: 15, fontWeight: 600, lineHeight: 1.45 }}>{text}</p>
+        <p className="m08-eh-lead">{text}</p>
       )}
       {showBreakdown && (
-        <div className="ot-col" style={{ gap: 6, padding: 'var(--space-3) var(--space-4)', border: '1px solid var(--border)', borderRadius: 'var(--radius-control)' }}>
-          <Line label={`Allowance (semester ${student.semester})`} hours={limits.standardAllowance} />
-          {limits.alreadyRequested > 0 && <Line label="Extra hours already this term" hours={`+ ${limits.alreadyRequested}`} note={refs} />}
-          <div style={{ borderTop: '1px solid var(--border)' }} />
-          <Line
-            label="Most allowed"
-            hours={limits.maxAllowed}
-            note={limits.graduatingWithinYear ? 'graduating within one year: up to 34 h' : 'not graduating within one year: allowance + 3 h'}
-            strong
-          />
-          <Line label="Draft schedule" hours={draft.draftHours} note={`${draft.mandatoryHours} h mandatory`} strong />
+        <div className="m08-eh-meter">
+          <div className="m08-eh-bar" role="img" aria-label={`${limits.standardAllowance} hours allowance, ${limits.alreadyRequested} already granted, ${limits.available} still available, ${draft.draftHours} in the draft`}>
+            <span className="is-base" style={{ flexGrow: limits.standardAllowance }} />
+            {limits.alreadyRequested > 0 && <span className="is-granted" style={{ flexGrow: limits.alreadyRequested }} />}
+            {limits.available > 0 && <span className="is-room" style={{ flexGrow: limits.available }} />}
+            <i className="m08-eh-bar__draft" style={{ left: `${(draft.draftHours / Math.max(limits.maxAllowed, draft.draftHours)) * 100}%` }} />
+          </div>
+          <div className="m08-eh-legend">
+            <span className="is-base">
+              <i /> <b>{limits.standardAllowance} h</b> allowance
+            </span>
+            {limits.alreadyRequested > 0 && (
+              <span className="is-granted">
+                <i /> <b>+{limits.alreadyRequested} h</b> already granted
+              </span>
+            )}
+            {limits.available > 0 && (
+              <span className="is-room">
+                <i /> <b>+{limits.available} h</b> you can still request
+              </span>
+            )}
+            <span className="is-draft">
+              <i /> <b>{draft.draftHours} h</b> in the draft{draft.mandatoryHours ? ` (${draft.mandatoryHours} h mandatory)` : ''}
+            </span>
+          </div>
+          <p className="m08-eh-rule">
+            {limits.graduatingWithinYear ? 'Graduating within one year: up to 34 h in total.' : `Not graduating within one year: at most 3 h above the allowance, so ${limits.maxAllowed} h in total.`}
+          </p>
         </div>
       )}
     </div>
@@ -196,9 +222,9 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
       open={open}
       onClose={onClose}
       icon="plus"
-      title="Request extra hours"
+      title="Request Extra Hours"
       description="For one of your advising students, this term."
-      width={820}
+      width={studentId ? 820 : 520}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -210,6 +236,7 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
         </>
       }
     >
+      {/* Before a student is chosen the pop-up is small: just the one field. Its list opens over the page (Select draws it in a portal). */}
       <div className="ot-col" style={{ gap: 'var(--space-4)' }}>
         {!students && !error && <Spinner />}
         {students && students.length === 0 && <EmptyState icon="users" title="No advising students" description="You have no advising students assigned to you." />}
@@ -227,49 +254,61 @@ export default function NewExtraHoursModal({ open, onClose, onCreated }) {
         {limits && (
           <>
             <HoursSummary options={options} />
-            {!blocked && draft?.editable && limits.available > 0 && (
+            {!blocked && draft?.editable && limits.available > 0 && needsExtra(options) && (
               <>
                 <Select label="Add a course" placeholder="Choose a course…" value={pick} onChange={add} options={choices} />
-                <DataTable
-                  caption="Requested courses"
-                  rows={rows}
-                  empty={<EmptyState icon="book" title="No courses yet" description="Add the courses the extra hours are for." />}
-                  columns={[
-                    { key: 'course', header: 'Course', render: (c) => <NameCell name={c.code} sub={c.name} /> },
-                    {
-                      key: 'where',
-                      header: 'Draft',
-                      render: (c) => <Badge tone={c.inDraft ? 'neutral' : 'purple'}>{c.inDraft ? (c.isMandatory ? 'In draft · mandatory' : 'In draft') : 'To add'}</Badge>,
-                    },
-                    { key: 'kind', header: 'Type', render: (c) => <Badge tone={c.kind === 'repeated' ? 'warning' : 'info'}>{KIND_LABEL[c.kind]}</Badge> },
-                    {
-                      key: 'hours',
-                      header: 'Hours',
-                      align: 'right',
-                      render: (c) => (
-                        <TextField
-                          type="number"
-                          min={1}
-                          max={c.creditHours}
-                          step={1}
-                          width={92}
-                          aria-label={`Hours of ${c.code}`}
-                          value={c.hours}
-                          error={c.hours !== '' && (c.hours < 1 || c.hours > c.creditHours) ? `1–${c.creditHours}` : undefined}
-                          onChange={(e) => setHours(c._id, e.target.value)}
-                        />
-                      ),
-                    },
-                    { key: 'price', header: 'Price / hour', align: 'right', render: (c) => money(c.pricePerHour) },
-                    { key: 'subtotal', header: 'Subtotal', align: 'right', render: (c) => money((c.hours || 0) * c.pricePerHour) },
-                    { key: 'x', header: '', align: 'right', render: (c) => <IconButton icon="trash" label={`Remove ${c.code}`} tone="danger" onClick={() => setChosen((cur) => cur.filter((ch) => ch.id !== c._id))} /> },
-                  ]}
-                />
-                <div className="ot-row" style={{ justifyContent: 'space-between' }}>
-                  <span className={over || problem ? '' : 'ot-muted'} style={{ fontSize: 13, color: over || problem ? 'var(--danger)' : undefined }}>
-                    {over ? `${hours} h is more than the ${limits.available} h left` : problem || `${hours} extra ${hours === 1 ? 'hour' : 'hours'} (${needed} needed beyond the allowance)`}
+                {rows.length === 0 ? (
+                  <EmptyState icon="book" title="No courses yet" description="Add the courses the extra hours are for." />
+                ) : (
+                  <div className="m08-eh-lines" role="table" aria-label="Requested courses">
+                    <div className="m08-eh-line is-head" role="row">
+                      <span>Course</span>
+                      <span />
+                      <span>Hours</span>
+                      <span className="is-num">Per hour</span>
+                      <span className="is-num">Subtotal</span>
+                      <span />
+                    </div>
+                    {rows.map((c) => (
+                      <div className="m08-eh-line" role="row" key={c._id}>
+                        <span className="m08-eh-course">
+                          <b>{c.code}</b>
+                          <small>{c.name}</small>
+                        </span>
+                        <span className="m08-eh-tags">
+                          <Badge tone={c.inDraft ? 'neutral' : 'purple'}>{c.inDraft ? (c.isMandatory ? 'In draft · mandatory' : 'In draft') : 'To add'}</Badge>
+                          <Badge tone={c.kind === 'repeated' ? 'warning' : 'info'}>{KIND_LABEL[c.kind]}</Badge>
+                        </span>
+                        <span>
+                          <TextField
+                            type="number"
+                            min={1}
+                            max={c.creditHours}
+                            step={1}
+                            width={76}
+                            aria-label={`Hours of ${c.code}`}
+                            value={c.hours}
+                            error={c.hours !== '' && (c.hours < 1 || c.hours > c.creditHours) ? `1–${c.creditHours}` : undefined}
+                            onChange={(e) => setHours(c._id, e.target.value)}
+                          />
+                        </span>
+                        <span className="is-num m08-eh-muted">{money(c.pricePerHour)}</span>
+                        <span className="is-num m08-eh-sub">{money((c.hours || 0) * c.pricePerHour)}</span>
+                        <span className="is-num">
+                          <IconButton icon="trash" label={`Remove ${c.code}`} tone="danger" onClick={() => setChosen((cur) => cur.filter((ch) => ch.id !== c._id))} />
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="m08-eh-total">
+                  <span className={over || problem ? 'is-bad' : 'm08-eh-muted'}>
+                    {over ? `${hours} h is more than the ${limits.available} h left` : problem || (rows.length ? `${hours} extra ${hours === 1 ? 'hour' : 'hours'} (${needed} needed beyond the allowance)` : '')}
                   </span>
-                  <strong style={{ fontSize: 15 }}>Total {money(total)}</strong>
+                  <span className="m08-eh-total__sum">
+                    <small>Total</small>
+                    <b>{money(total)}</b>
+                  </span>
                 </div>
               </>
             )}

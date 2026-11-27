@@ -13,6 +13,7 @@ import {
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { notifyDeferredChargeAdded, notifyPaymentCompleted } from '../services/notificationEvents.js'; // Module 2, req 117
+import { syncAdvisingWorkflow } from '../services/advisingWorkflow.js'; // derives the advising workflow status (req 6)
 import { paging, studentSearch, toArray } from '../utils/query.js';
 import { ROLES, ROLE_VALUES, STUDENT_TYPES } from '../constants/enums.js';
 
@@ -318,6 +319,7 @@ export const confirmNextInstallment = asyncHandler(async (req, res) => {
     throw err;
   }
 
+  await syncAdvisingWorkflow(req.user._id);
   await notifyDeferredChargeAdded(charge); // never throws
   res.status(201).json({
     request: { _id: request._id, settlementStatus: request.settlementStatus, activatedAt: request.activatedAt },
@@ -416,6 +418,7 @@ export const payByWallet = asyncHandler(async (req, res) => {
     throw err;
   }
 
+  await syncAdvisingWorkflow(req.user._id);
   await notifyPaymentCompleted(payment); // never throws
 
   res.status(201).json({

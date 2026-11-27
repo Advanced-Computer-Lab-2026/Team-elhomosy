@@ -3,10 +3,47 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GUC Scheduling</title>
+    <title>Slotify</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#0f766e" />
+    <!-- First paint: the app's frame (sidebar + page area) in plain HTML and CSS, shown until the bundle arrives. React replaces
+         it when it mounts. Colours are the design tokens (the fallbacks are the same values, for before tokens.css loads). -->
+    <style>
+      html, body { margin: 0; }
+      body { background: var(--bg, #EEF4F3); }
+      .boot { display: flex; height: 100vh; overflow: hidden; background: var(--bg, #EEF4F3); }
+      .boot-side { flex: none; width: 256px; box-sizing: border-box; padding: 16px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--nav-bg, #F7F8F8); border-right: 1px solid var(--nav-border, #E3E6E8); }
+      .boot-main { flex: 1; min-width: 0; box-sizing: border-box; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+      .boot-b { display: block; max-width: 100%; border-radius: 10px; background: var(--border-strong, #CDD2DA); opacity: .6; animation: boot-pulse 1.2s ease-in-out infinite alternate; }
+      .boot-row { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 12px; }
+      @keyframes boot-pulse { from { opacity: .7; } to { opacity: .35; } }
+      @media (max-width: 600px) { .boot-main { padding: 16px; } }
+      @media (prefers-reduced-motion: reduce) { .boot-b { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" aria-hidden="true">
+        <div class="boot-side">
+          <div class="boot-row" style="margin-bottom: 4px; padding: 0"><span class="boot-b" style="width: 34px; height: 34px"></span><span class="boot-b" style="width: 110px; height: 14px"></span></div>
+          <div class="boot-row"><span class="boot-b" style="width: 17px; height: 17px; border-radius: 6px"></span><span class="boot-b" style="width: 72%; height: 12px"></span></div>
+          <div class="boot-row"><span class="boot-b" style="width: 17px; height: 17px; border-radius: 6px"></span><span class="boot-b" style="width: 60%; height: 12px"></span></div>
+          <div class="boot-row"><span class="boot-b" style="width: 17px; height: 17px; border-radius: 6px"></span><span class="boot-b" style="width: 66%; height: 12px"></span></div>
+          <div class="boot-row"><span class="boot-b" style="width: 17px; height: 17px; border-radius: 6px"></span><span class="boot-b" style="width: 52%; height: 12px"></span></div>
+          <div class="boot-row"><span class="boot-b" style="width: 17px; height: 17px; border-radius: 6px"></span><span class="boot-b" style="width: 70%; height: 12px"></span></div>
+          <div class="boot-row"><span class="boot-b" style="width: 17px; height: 17px; border-radius: 6px"></span><span class="boot-b" style="width: 58%; height: 12px"></span></div>
+        </div>
+        <div class="boot-main">
+          <div style="display: flex; align-items: center; justify-content: space-between">
+            <span class="boot-b" style="width: 220px; height: 26px"></span>
+            <span class="boot-b" style="width: 36px; height: 36px; border-radius: 50%"></span>
+          </div>
+          <span class="boot-b" style="width: 340px; height: 12px"></span>
+          <span class="boot-b" style="width: 100%; height: 180px"></span>
+          <span class="boot-b" style="width: 100%; height: 120px"></span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
