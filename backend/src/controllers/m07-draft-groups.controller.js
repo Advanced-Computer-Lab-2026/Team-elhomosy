@@ -6,6 +6,7 @@ import { escapeRegex, paging } from '../utils/query.js';
 import { ROLES, SLOT_TYPES } from '../constants/enums.js';
 import { sessionsOverlap } from '../services/offeringRules.js';
 import { assignSlot, releaseSlot, moveSlot } from '../services/seats.js';
+import { linkedRequests, staffEntryInfo } from '../services/extraHoursEntries.js'; // extra-hours courses, marked for staff
 
 /**
  * MODULE 7, Sprint 2: choosing the lecture, tutorial and lab group of each course in an advising student's
@@ -66,11 +67,12 @@ const clashesOf = (group, sessions) =>
   group.sessions.flatMap((s) => sessions.filter((t) => sessionsOverlap(s, t)).map((t) => `${sessionText(s)} clashes with ${t.label} (${sessionText(t)})`));
 
 /** One course row of the draft: which group of each type is chosen, and whether anything is missing. */
-function shapeEntry(entry, offering) {
+function shapeEntry(entry, offering, linked = new Map()) {
   const row = {
     course: offering ? { _id: offering.course._id, code: offering.course.code, name: offering.course.name, creditHours: offering.course.creditHours } : { _id: entry.course },
     offering: offering ? { _id: offering._id, isPublished: offering.isPublished } : null,
     isMandatory: Boolean(entry.isMandatory),
+    extraHours: staffEntryInfo(entry, linked), // "Pending extra hours · EH-0056 · <status>" (null for a normal course)
     needs: {},
     complete: true,
   };
@@ -84,9 +86,9 @@ function shapeEntry(entry, offering) {
   return row;
 }
 
-function shapeSchedule(schedule, offerings) {
+function shapeSchedule(schedule, offerings, linked) {
   const s = schedule.student;
-  const entries = schedule.entries.map((e) => shapeEntry(e, offerings.get(String(e.offering))));
+  const entries = schedule.entries.map((e) => shapeEntry(e, offerings.get(String(e.offering)), linked));
   return {
     _id: schedule._id,
     status: schedule.status,
@@ -133,7 +135,7 @@ export const listDrafts = asyncHandler(async (req, res) => {
 /** One draft: the student and every course with its chosen lecture / tutorial / lab group. */
 export const getDraft = asyncHandler(async (req, res) => {
   const schedule = await loadSchedule(req.params.scheduleId, req.user);
-  res.json({ schedule: shapeSchedule(schedule, await loadOfferings(schedule)) });
+  res.json({ schedule: shapeSchedule(schedule, await loadOfferings(schedule), await linkedRequests(schedule.entries)) });
 });
 
 // ---------------------------------------------------------------- GET .../courses/:courseId/groups   (req 75)
@@ -260,5 +262,5 @@ export const setCourseGroups = asyncHandler(async (req, res) => {
   }
 
   const fresh = await loadSchedule(req.params.scheduleId, req.user);
-  res.json({ schedule: shapeSchedule(fresh, await loadOfferings(fresh)) });
+  res.json({ schedule: shapeSchedule(fresh, await loadOfferings(fresh), await linkedRequests(fresh.entries)) });
 });

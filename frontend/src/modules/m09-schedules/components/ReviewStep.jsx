@@ -13,6 +13,7 @@ import {
 import { ReviewList, reviewCounts, weekSessions } from './ScheduleReview';
 import { BackToDraftDialog, JourneyFooter, SavedStatus } from '../../m05-advisors/journey/JourneyParts';
 import '../advising-schedules.css';
+import ExtraHoursTag from './ExtraHoursTag';
 
 /**
  * MODULE 9 (reqs 79-82): step 3 "Review & process" of an advising student's schedule
@@ -153,7 +154,7 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
       .filter(Boolean)
       .join(' · ') || v.processReason || 'see the list under the schedule'
   }`;
-  const over = s.totals.creditHours > s.totals.allowance;
+  const over = s.totals.creditHours > (s.totals.limit ?? s.totals.allowance); // the limit counts extra hours (pending ones cover their own course)
 
   // The one action for the current status (reqs 80, 81, 82). A blocked action stays visible, disabled, with the reason.
   let actions = null;
@@ -318,9 +319,21 @@ export default function ReviewStep({ scheduleId: id, reload, links, isCoordinato
             </h2>
             <span className="m09-sd-muted">
               {`${s.entries.length} course${s.entries.length === 1 ? '' : 's'} · `}
-              <span className={over ? 'm09-sd-over' : undefined}>{`${s.totals.creditHours} of ${s.totals.allowance} h`}</span>
+              <span className={over ? 'm09-sd-over' : undefined}>{`${s.totals.creditHours} of ${s.totals.limit ?? s.totals.allowance} h`}</span>
             </span>
           </div>
+          {/* courses added with extra hours: their request and status (they block processing until settled, req 81) */}
+          {s.entries.some((e) => e.extraHours) && (
+            <p className="m09-sd-muted m09-sd-ehlist">
+              {s.entries
+                .filter((e) => e.extraHours)
+                .map((e) => (
+                  <span key={e.course._id}>
+                    <strong>{e.course.code}</strong> <ExtraHoursTag extraHours={e.extraHours} />
+                  </span>
+                ))}
+            </p>
+          )}
           {sessions.length === 0 ? (
             <p className="m09-sd-muted">{s.entries.length ? 'No groups are chosen yet, so there is nothing to draw.' : 'No courses in this schedule yet.'}</p>
           ) : (

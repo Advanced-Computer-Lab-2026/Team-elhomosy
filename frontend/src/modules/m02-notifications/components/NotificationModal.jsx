@@ -43,6 +43,7 @@ const CATEGORY = {
   [T.SCHEDULE_PROCESSED]: 'Schedule',
   [T.SCHEDULE_REOPENED]: 'Schedule',
   [T.EXTRA_HOURS_DECIDED]: 'Extra hours',
+  [T.EXTRA_HOURS_COURSE_REMOVED]: 'Extra hours',
   [T.EXTRA_HOURS_REQUESTED]: 'Extra hours',
   [T.PAYMENT_COMPLETED]: 'Payment',
   [T.DEFERRED_CHARGE_ADDED]: 'Payment',

@@ -16,6 +16,7 @@ import { notifyReversal, notifyPaymentCompleted } from '../services/notification
 import { syncAdvisingWorkflow } from '../services/advisingWorkflow.js'; // derives the advising workflow status (req 6)
 import { createOrder, captureOrder, toGatewayAmount } from '../services/paypal.js';
 import { toArray } from '../utils/query.js';
+import { removeExtraHoursEntries } from '../services/extraHoursEntries.js'; // req 102: the course leaves the schedule
 
 /**
  * MODULE 3: extra-hours payment documents (and later the other payment handlers).
@@ -329,6 +330,9 @@ export const refundPayment = asyncHandler(async (req, res) => {
     FinancialRecord.updateOne({ _id: record._id }, { $set: { 'reversal.walletTransaction': credit._id } }),
     revokeRequest(record.request, SETTLEMENT_STATUSES.REFUNDED),
   ]);
+  // req 102: "revoke the related extra hours and unapplied schedule additions": the course leaves a draft / ready schedule;
+  // a processed one is left as it is and the advisor and Coordinator are told to reopen it (req 82)
+  await removeExtraHoursEntries(record.request, { why: 'refunded', actor: req.user });
   await syncAdvisingWorkflow(record.student);
   await notifyReversal(record, req.user); // never throws
 
@@ -349,6 +353,7 @@ export const cancelDeferredCharge = asyncHandler(async (req, res) => {
     at: new Date(),
   });
   await revokeRequest(record.request, SETTLEMENT_STATUSES.CANCELLED);
+  await removeExtraHoursEntries(record.request, { why: 'cancelled', actor: req.user }); // req 102, as for a refund
   await syncAdvisingWorkflow(record.student);
   await notifyReversal(record, req.user); // never throws
 

@@ -7,6 +7,7 @@ import { createNotification } from '../utils/notify.js';
 import { NOTIFICATION_TYPES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js';
 import { findCurrentTerm, isDeadlinePassed } from '../services/termDeadlines.js';
 import { syncSlotChangeWorkflow } from '../services/slotChangeWorkflow.js';
+import { studentEntries } from '../services/extraHoursEntries.js'; // hide unsettled extra-hours courses from the student
 
 /**
  * MODULE 7, Sprint 2: an advising student's slot-change requests (reqs 40, 41, 42).
@@ -135,7 +136,9 @@ export const getMySlotChanges = asyncHandler(async (req, res) => {
       requestRows.filter((r) => r.status === SLOT_CHANGE_STATUSES.PENDING && sameId(r.schedule, schedule._id)).map((r) => [`${r.course._id}|${r.slotType}`, r._id])
     );
 
-    for (const entry of schedule.entries) {
+    // only the courses the student can see: an extra-hours course appears once its request is settled (reqs 87, 91, 92)
+    const { entries: visibleEntries } = await studentEntries(schedule);
+    for (const entry of visibleEntries) {
       const offering = byId.get(String(entry.offering));
       if (!offering) continue;
       for (const slotType of SLOT_TYPES) {
@@ -175,7 +178,8 @@ export const createSlotChangeRequest = asyncHandler(async (req, res) => {
   if (!SLOT_TYPES.includes(slotType)) throw new ApiError(400, 'Choose what you want to change: the lecture, the tutorial or the lab.');
   if (!mongoose.isValidObjectId(courseId)) throw new ApiError(400, 'That course is not valid.');
 
-  const entry = schedule.entries.find((e) => sameId(e.course, courseId));
+  const { entries: visibleEntries } = await studentEntries(schedule); // a hidden extra-hours course can't be changed yet
+  const entry = visibleEntries.find((e) => sameId(e.course, courseId));
   if (!entry) throw new ApiError(404, 'That course is not in your schedule.');
   const offering = await CourseOffering.findById(entry.offering).populate('course', 'code name').lean();
   const currentGroup = offering?.groups.find((g) => sameId(g._id, entry[FIELD[slotType]]));

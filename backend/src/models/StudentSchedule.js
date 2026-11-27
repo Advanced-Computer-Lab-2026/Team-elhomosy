@@ -20,6 +20,10 @@ const scheduleEntrySchema = new Schema(
     tutorialGroup: { type: Schema.Types.ObjectId, default: null },
     labGroup: { type: Schema.Types.ObjectId, default: null },
     isMandatory: { type: Boolean, default: false }, // Sprint 2 (req 63)
+    // Reqs 83, 87, 91, 92: a course beyond the allowance is added to the draft WITH its extra-hours request. Its state
+    // is always read from that request (services/extraHoursEntries.js): the student sees the course only once the request
+    // is settled (paid or deferred); a rejected, withdrawn, refunded or cancelled request removes it. null = a normal course.
+    extraHoursRequest: { type: Schema.Types.ObjectId, ref: "ExtraHoursRequest", default: null },
   },
   { _id: false },
 );

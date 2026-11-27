@@ -7,6 +7,7 @@ import { MAJORS, ROLES, SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js'
 import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES, WORKFLOW, draftBlockingStep, validateSchedule, processBlockers } from '../services/m09-schedule-rules.js';
 import { SCHEDULE_ACTIONS } from '../models/ScheduleActivity.js';
 import { logActivity } from '../utils/activity.js';
+import { linkedRequests, staffEntryInfo } from '../services/extraHoursEntries.js';
 import { syncAdvisingWorkflow } from '../services/advisingWorkflow.js'; // derives the advising workflow status (req 6)
 import { isDeadlinePassed, advisingState } from '../services/termDeadlines.js';
 import { notifyScheduleReady, notifyScheduleProcessed, notifyScheduleReopened } from '../services/notificationEvents.js'; // Module 2, req 117
@@ -147,6 +148,7 @@ export async function scheduleDetails(schedule, { session = null } = {}) {
     student?.student?.assignedAdvisor ? User.findById(student.student.assignedAdvisor, 'fullName email').session(session).lean() : null,
   ]);
 
+  const linked = await linkedRequests(schedule.entries, { session }); // extra-hours courses, marked for staff
   const entries = schedule.entries.map((e) => {
     const o = validation.offerings.get(String(e.offering?._id ?? e.offering));
     const slots = SLOT_TYPES.filter((t) => o?.groups.some((g) => g.type === t) || e[FIELD[t]]).map((type) => {
@@ -168,6 +170,7 @@ export async function scheduleDetails(schedule, { session = null } = {}) {
       course: o ? { _id: o.course._id, code: o.course.code, name: o.course.name, creditHours: o.course.creditHours } : { _id: e.course },
       offering: o ? { _id: o._id, isPublished: o.isPublished, instructors: o.instructors ?? [] } : null,
       isMandatory: Boolean(e.isMandatory),
+      extraHours: staffEntryInfo(e, linked), // "Pending extra hours · EH-0056 · <status>" (null for a normal course)
       slots,
     };
   });

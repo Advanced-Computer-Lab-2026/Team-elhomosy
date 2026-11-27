@@ -15,6 +15,17 @@ import '../choose-courses.css';
 
 // Database value -> label used by StatusBadge (its colours live in config/statusTones.js)
 const STATUS_LABELS = { draft: 'Draft', ready_for_review: 'Ready for Student Review', processed: 'Processed' };
+/** An extra-hours course's request, in words: Waiting for approval / Awaiting payment / Payment failed / Paid / Deferred / Revoked. */
+const ehStateLabel = (eh) =>
+  eh.state === 'gone'
+    ? 'Revoked'
+    : eh.state === 'active'
+      ? eh.settlementStatus === 'Deferred to Next Installment' ? 'Deferred' : 'Paid'
+      : eh.status === 'pending'
+        ? 'Waiting for approval'
+        : eh.settlementStatus === 'Failed'
+          ? 'Payment failed'
+          : 'Awaiting payment';
 const TYPE_LABELS = { core: 'Core', elective: 'Elective', huma: 'Humanities' };
 const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' }) : '');
 
@@ -645,7 +656,37 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
               <p className="m06-cc-box__empty">None yet. Add them from the list below.</p>
             ) : (
               <ul className="m06-cc-list">
-                {otherRows.map((r) => row(r, { unpublished: unpublishedInDraft.has(r.code), node: action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => removeEntry(r.entry) }) }))}
+                {otherRows.map((r) => {
+                  // a course added WITH its extra-hours request: "Pending extra hours · EH-0056 · Waiting for approval".
+                  // It leaves the draft only by withdrawing the request (while pending) or through a cancellation / refund.
+                  const eh = data.extraHoursStatus?.[r.code];
+                  if (!eh) return row(r, { unpublished: unpublishedInDraft.has(r.code), node: action('remove', { id: r.id, label: `Remove ${r.code}`, onClick: () => removeEntry(r.entry) }) });
+                  const label = ehStateLabel(eh);
+                  const link = eh._id ? (
+                    <Link className="m06-cc-r__link" to={`/extra-hours-requests?search=${encodeURIComponent(sid ?? '')}&open=${eh._id}`}>
+                      {eh.reference ?? 'the request'}
+                    </Link>
+                  ) : (
+                    eh.reference
+                  );
+                  return row(r, {
+                    unpublished: unpublishedInDraft.has(r.code),
+                    hint: (
+                      <>
+                        {eh.state === 'active' ? 'Extra hours' : 'Pending extra hours'} · {link} · {label}
+                        {eh.state === 'pending' && ` · hidden from ${firstNameOf} until it is settled`}
+                      </>
+                    ),
+                    node:
+                      isDraft && eh.status === 'pending' && !isCoordinator ? (
+                        <Button size="sm" variant="secondary" className="m06-cc-btn" onClick={() => setToWithdraw({ _id: eh._id, reference: eh.reference })}>
+                          Withdraw request
+                        </Button>
+                      ) : (
+                        <span className={`m06-cc-btntag${eh.state === 'pending' ? ' m06-cc-wait' : ''}`}>{label}</span>
+                      ),
+                  });
+                })}
                 {waitingRows.map((w) => {
                   // by the request's status: pending = waiting for the Coordinator (can be withdrawn); approved = waiting for the student to
                   // pay or defer it (the request can no longer be withdrawn); once settled the course is a normal row of the draft
@@ -794,6 +835,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         onSent={() => {
           setEhOpen(null);
           loadRequests();
+          load(); // the course was added to the draft with the request
         }}
       />
       <ConfirmDialog
@@ -806,6 +848,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
             await withdrawExtraHoursRequest(r._id);
             toast('Extra hours request withdrawn');
             loadRequests();
+            load(); // its course left the draft and its seats were released
           } catch (err) {
             toast(errorMessage(err), { tone: 'danger' });
           }

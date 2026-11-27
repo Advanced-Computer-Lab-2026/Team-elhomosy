@@ -4,7 +4,9 @@ import { ROLE_VALUES } from '../constants/enums.js';
 const { Schema } = mongoose;
 
 /** The actions the history records (req 123; back_to_draft: a Ready schedule taken back to a draft). Use these, never raw strings. */
-export const SCHEDULE_ACTIONS = Object.freeze({ PROCESSED: 'processed', REOPENED: 'reopened', BACK_TO_DRAFT: 'back_to_draft' });
+// extra_hours_removed: a course linked to an extra-hours request was taken out because the request was rejected,
+// withdrawn, refunded or cancelled (reqs 87, 96, 102); the reason names the request and the course
+export const SCHEDULE_ACTIONS = Object.freeze({ PROCESSED: 'processed', REOPENED: 'reopened', BACK_TO_DRAFT: 'back_to_draft', EXTRA_HOURS_REMOVED: 'extra_hours_removed' });
 export const SCHEDULE_ACTION_VALUES = Object.values(SCHEDULE_ACTIONS);
 
 /**

@@ -21,7 +21,7 @@ import { ApiError } from './ApiError.js';
  */
 export async function logActivity({ student, action, scheduleVersion, performedBy, reason, session } = {}) {
   if (!Object.values(SCHEDULE_ACTIONS).includes(action)) throw new ApiError(400, `Unknown activity action: ${action}`);
-  if ((action === SCHEDULE_ACTIONS.REOPENED || action === SCHEDULE_ACTIONS.BACK_TO_DRAFT) && !reason?.trim()) throw new ApiError(400, 'A reason is required');
+  if ((action === SCHEDULE_ACTIONS.REOPENED || action === SCHEDULE_ACTIONS.BACK_TO_DRAFT || action === SCHEDULE_ACTIONS.EXTRA_HOURS_REMOVED) && !reason?.trim()) throw new ApiError(400, 'A reason is required');
   if (!Number.isInteger(scheduleVersion) || scheduleVersion < 1) throw new ApiError(400, 'scheduleVersion must be a positive whole number');
 
   const [studentDoc, staffDoc] = await Promise.all([asUser(student, 'fullName student.studentId'), asUser(performedBy, 'fullName email role')]);

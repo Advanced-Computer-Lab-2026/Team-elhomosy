@@ -60,7 +60,7 @@ export default function ExtraHoursModal({ open, onClose, studentId, studentName,
     setError('');
     try {
       await createExtraHoursRequest(studentId, rows.filter((r) => r.hours > 0).map((r) => ({ course: r._id, hours: r.hours })));
-      toast(`Extra hours requested for ${chosen.map((c) => c.code).join(', ')} · waiting for the coordinator`);
+      toast(`${chosen.map((c) => c.code).join(', ')} added to the draft with an extra-hours request · assign its groups next`);
       onSent?.();
     } catch (err) {
       setError(errorMessage(err));
@@ -75,7 +75,7 @@ export default function ExtraHoursModal({ open, onClose, studentId, studentName,
       onClose={() => !busy && onClose()}
       icon="plus"
       title={`Request Extra Hours for ${studentName}`}
-      description="The coordinator decides; the hours count once the student pays or defers them."
+      description="The course is added to the draft now: assign its groups as usual. The coordinator decides, and the student sees it only after paying or deferring it."
       width={560}
       footer={
         <>

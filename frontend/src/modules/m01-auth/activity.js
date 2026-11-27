@@ -1,5 +1,5 @@
 /** Stored action -> label. 'Processed' and 'Reopened' already have colours in config/statusTones.js. */
-export const ACTION_LABELS = { processed: 'Processed', reopened: 'Reopened', back_to_draft: 'Back to draft' };
+export const ACTION_LABELS = { processed: 'Processed', reopened: 'Reopened', back_to_draft: 'Back to draft', extra_hours_removed: 'Extra hours removed' };
 
 /** Database role -> label shown in the history. */
 export const ROLE_LABELS = { student: 'Student', advisor: 'Advisor', coordinator: 'Coordinator', admin: 'Administrator' };

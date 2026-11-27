@@ -4,6 +4,7 @@ import { AcademicRecord } from '../models/AcademicRecord.js';
 import { GUC_SLOTS } from '../constants/enums.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
+import { linkedRequests, staffEntryInfo, studentEntries } from '../services/extraHoursEntries.js'; // extra-hours courses (reqs 87, 91, 92)
 
 /**
  * Helper to map a startTime (e.g., "08:15") to a GUC slot index (1-5).
@@ -18,6 +19,7 @@ const mapTimeToSlot = (time) => {
  * format ready for the frontend Weekly Grid.
  */
 const transformSchedule = (schedule) => {
+  const linked = schedule.$locals?.linked; // staff only: each course's extra-hours request
   const formattedCourses = schedule.entries.map(entry => {
     const offering = entry.offering;
     if (!offering) return null;
@@ -52,7 +54,9 @@ const transformSchedule = (schedule) => {
       courseCode: offering.course?.code || 'N/A',
       credits: offering.course?.creditHours || 0,
       instructors: offering.instructors ?? [], // course details panel (req 33)
-      slots
+      slots,
+      // staff: { reference, status, settlementStatus, state } when the course was added with extra hours ("Pending extra hours · EH-0056")
+      ...(linked && { extraHours: staffEntryInfo(entry, linked) }),
     };
   }).filter(Boolean);
 
@@ -62,7 +66,10 @@ const transformSchedule = (schedule) => {
     term: schedule.term,
     status: schedule.status,
     processedAt: schedule.processedAt ?? null, // "processed 2 Oct 2026"
-    courses: formattedCourses
+    courses: formattedCourses,
+    // student: extra-hours courses that are approved but not settled yet (hidden until then): "1 extra-hours course will
+    // appear here after you settle it in Extra hours"
+    unsettledExtraHours: schedule.$locals?.unsettledExtraHours ?? 0,
   };
 };
 
@@ -76,13 +83,16 @@ const getVisibleSchedule = async (studentId, user) => {
   // Staff (Advisor/Coordinator/Admin) can see any schedule, including drafts.
   const isStaff = ['advisor', 'coordinator', 'admin'].includes(user.role);
   if (isStaff) {
-    return await StudentSchedule.findOne({ student: studentId, term: currentTerm._id })
+    const staffSchedule = await StudentSchedule.findOne({ student: studentId, term: currentTerm._id })
       .populate('term')
       .populate('student')
       .populate({
         path: 'entries.offering',
         populate: { path: 'course' }
       });
+    // staff see every course, an extra-hours one marked with its request (req 8 of the extra-hours flow)
+    if (staffSchedule) staffSchedule.$locals.linked = await linkedRequests(staffSchedule.entries);
+    return staffSchedule;
   }
 
   // Student visibility rules
@@ -97,19 +107,26 @@ const getVisibleSchedule = async (studentId, user) => {
   if (!schedule) return null;
 
   const studentType = user.student?.studentType;
+  let visible = null;
   if (studentType === 'normal') {
     // Normal students see only processed standard schedules
-    if (schedule.kind === 'standard' && schedule.status === 'processed') {
-      return schedule;
-    }
+    if (schedule.kind === 'standard' && schedule.status === 'processed') visible = schedule;
   } else if (studentType === 'advising') {
     // Advising students see only ready_for_review or processed advising schedules
-    if (schedule.kind === 'advising' && ['ready_for_review', 'processed'].includes(schedule.status)) {
-      return schedule;
-    }
+    if (schedule.kind === 'advising' && ['ready_for_review', 'processed'].includes(schedule.status)) visible = schedule;
   }
+  if (!visible) return null;
 
-  return null;
+  // Reqs 87, 91, 92: a course added with extra hours reaches the student only once its request is settled (paid or
+  // deferred). Hidden here, on the server, so the grid, Registered courses, the totals, course details, Print / PDF and the
+  // Home page never see it. (Calendar sync and the slot-change list use the same rule.) This copy is never saved.
+  const { entries, unsettledCourses } = await studentEntries(visible);
+  // a plain copy (ObjectIds and the populated offerings stay as they are), so the hidden courses are simply not in it
+  const copy = visible.toObject();
+  const keep = new Set(entries.map((e) => String(e.course?._id ?? e.course)));
+  copy.entries = copy.entries.filter((e) => keep.has(String(e.course?._id ?? e.course)));
+  copy.$locals = { unsettledExtraHours: unsettledCourses };
+  return copy;
 };
 
 /**

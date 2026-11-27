@@ -9,6 +9,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, toArray } from '../utils/query.js';
 import { getCreditAllowance } from '../utils/advising.js';
 import { createNotification, NOTIFICATION_TYPES } from '../utils/notify.js';
+import { removeExtraHoursEntries } from '../services/extraHoursEntries.js'; // its courses leave the draft (reqs 87, 96)
 
 /**
  * MODULE 8, Sprint 2: extra-hours requests (reqs 83, 84, 85, 86, 87, 96). Mounted under /api/templates/extra-hours.
@@ -100,10 +101,14 @@ async function draftOf(student, term) {
   if (!schedule) return { exists: false, editable: false, status: null, draftHours: 0, mandatoryHours: 0, entries: [] };
   const entries = schedule.entries
     .filter((e) => e.course)
-    .map((e) => ({ courseId: String(e.course._id), code: e.course.code, hours: e.course.creditHours ?? 0, isMandatory: Boolean(e.isMandatory) }));
+    .map((e) => ({ courseId: String(e.course._id), code: e.course.code, hours: e.course.creditHours ?? 0, isMandatory: Boolean(e.isMandatory), extraHoursRequest: e.extraHoursRequest ?? null }));
   return {
     exists: true,
-    editable: ['draft', 'ready_for_review'].includes(schedule.status),
+    _id: schedule._id,
+    version: schedule.version,
+    // Extra hours are requested from the advising schedule builder only, while the schedule is a DRAFT: the course is
+    // added to the draft with the request (services/extraHoursEntries.js)
+    editable: schedule.status === 'draft',
     status: schedule.status,
     draftHours: entries.reduce((n, x) => n + x.hours, 0),
     mandatoryHours: entries.filter((x) => x.isMandatory).reduce((n, x) => n + x.hours, 0),
@@ -142,10 +147,13 @@ async function courseOptions(student, term, draft, allowance) {
   const draftCourses = await Course.find({ _id: { $in: [...inDraft.keys()] } }).select('code name creditHours').lean();
   for (const c of draftCourses) {
     const x = inDraft.get(String(c._id));
+    if (x.extraHoursRequest) continue; // already covered by its own extra-hours request
     if (!x.isMandatory || mandatoryOver) push(c, { inDraft: true, isMandatory: x.isMandatory });
   }
-  // Eligible courses to add
-  for (const o of offerings) if (o.course && !passed.has(String(o.course._id)) && !inDraft.has(String(o.course._id))) push(o.course, { inDraft: false, isMandatory: false });
+  // Eligible courses to add (with their published offering: the request adds them to the draft)
+  for (const o of offerings) {
+    if (o.course && !passed.has(String(o.course._id)) && !inDraft.has(String(o.course._id))) push(o.course, { inDraft: false, isMandatory: false, offeringId: o._id });
+  }
   return out.sort((a, b) => Number(b.inDraft) - Number(a.inDraft) || a.code.localeCompare(b.code, undefined, { numeric: true }));
 }
 
@@ -260,6 +268,8 @@ export const getExtraHoursOptions = asyncHandler(async (req, res) => {
  * credit hours (the Advisor specifies the courses and the requested hours); a plain course id asks for all of them.
  * Every rule is checked here, and the price of each course, the subtotals and the total are calculated here: nothing
  * about hours or money is taken from the browser. One pending request per student per term.
+ * Only from the advising schedule builder, while the schedule is a DRAFT: the courses are added to (or linked in) the
+ * draft with the request, in one transaction; the student sees them only once the request is settled.
  */
 export const createExtraHoursRequest = asyncHandler(async (req, res) => {
   const student = await loadAdvisingStudent(req.body?.studentId);
@@ -280,8 +290,10 @@ export const createExtraHoursRequest = asyncHandler(async (req, res) => {
   }
 
   const draft = await draftOf(student, term);
-  if (!draft.exists) throw new ApiError(400, `Create ${student.fullName}'s draft schedule first: extra hours are for courses beyond the standard allowance`);
-  if (!draft.editable) throw new ApiError(400, `${student.fullName}'s schedule is processed. Reopen it before asking for extra hours`);
+  if (!draft.exists) throw new ApiError(400, `Create ${student.fullName}'s draft schedule first: extra hours are requested from the schedule builder`);
+  if (!draft.editable) {
+    throw new ApiError(409, `${student.fullName}'s schedule is not a draft. Take it back to draft (or reopen it) to add a course with extra hours`);
+  }
 
   const options = new Map((await courseOptions(student, term, draft, limits.standardAllowance)).map((c) => [String(c._id), c]));
   const notAllowed = ids.filter((id) => !options.has(id));
@@ -339,24 +351,50 @@ export const createExtraHoursRequest = asyncHandler(async (req, res) => {
   }
 
   const codes = new Map(courses.map((c) => [String(c.course), options.get(String(c.course)).code]));
-  const created = await ExtraHoursRequest.create({
-    student: student._id,
-    advisor: req.user._id,
-    term: term._id,
-    reference: await nextReference(),
-    requestDetails: courses.map((c) => `${c.creditHours} extra ${c.creditHours === 1 ? 'hour' : 'hours'} for ${codes.get(String(c.course))}`).join(', '),
-    courses,
-    amount: courses.reduce((s, c) => s + c.subtotal, 0),
-    status: 'pending',
-    settlementStatus: null,
-    checks: {
-      standardAllowance: limits.standardAllowance,
-      maxAllowed: limits.maxAllowed,
-      requestedHours,
-      onProbation: limits.onProbation,
-      graduatingWithinYear: limits.graduatingWithinYear,
-    },
-  });
+  // One transaction: the request, then its courses in the draft (a course already in the draft gets the link, a new one
+  // is added with its published offering; its groups are assigned in Assign groups like any other course, req 80).
+  // The draft update is conditional on its version and status, so a concurrent edit or a Ready draft can't be overwritten.
+  const session = await mongoose.startSession();
+  let created;
+  try {
+    await session.withTransaction(async () => {
+      [created] = await ExtraHoursRequest.create(
+        [
+          {
+            student: student._id,
+            advisor: req.user._id,
+            term: term._id,
+            reference: await nextReference(),
+            requestDetails: courses.map((c) => `${c.creditHours} extra ${c.creditHours === 1 ? 'hour' : 'hours'} for ${codes.get(String(c.course))}`).join(', '),
+            courses,
+            amount: courses.reduce((s, c) => s + c.subtotal, 0),
+            status: 'pending',
+            settlementStatus: null,
+            checks: {
+              standardAllowance: limits.standardAllowance,
+              maxAllowed: limits.maxAllowed,
+              requestedHours,
+              onProbation: limits.onProbation,
+              graduatingWithinYear: limits.graduatingWithinYear,
+            },
+          },
+        ],
+        { session }
+      );
+      const schedule = await StudentSchedule.findOne({ _id: draft._id, version: draft.version, status: 'draft' }).session(session);
+      if (!schedule) throw new ApiError(409, `${student.fullName}'s draft changed at the same moment. Refresh and try again`);
+      for (const c of courses) {
+        const opt = options.get(String(c.course));
+        const entry = schedule.entries.find((e) => String(e.course) === String(c.course));
+        if (entry) entry.extraHoursRequest = created._id;
+        else schedule.entries.push({ offering: opt.offeringId, course: c.course, isMandatory: false, extraHoursRequest: created._id });
+      }
+      schedule.version += 1;
+      await schedule.save({ session });
+    });
+  } finally {
+    await session.endSession();
+  }
 
   // Tell every Coordinator a request needs action (Module 2's type). Never undo the request if this fails.
   const coordinators = await User.find({ role: ROLES.COORDINATOR, isActive: true }).select('_id').lean();
@@ -388,6 +426,8 @@ export const withdrawExtraHoursRequest = asyncHandler(async (req, res) => {
   }
   const updated = await ExtraHoursRequest.findOneAndUpdate({ _id: request._id, status: 'pending' }, { $set: { status: 'withdrawn', withdrawnAt: new Date() } }, { new: true });
   if (!updated) throw new ApiError(409, 'This request was decided meanwhile, so it can no longer be withdrawn');
+  // its courses leave the draft (seats released, history row, advisor notified)
+  await removeExtraHoursEntries(updated, { why: 'withdrawn', actor: req.user });
   await syncAdvisingWorkflow(updated.student);
   res.json({ request: present(await populateAll(ExtraHoursRequest.findById(updated._id)).lean()) });
 });
@@ -501,7 +541,8 @@ export const getExtraHoursRequest = asyncHandler(async (req, res) => {
  * PATCH /extra-hours/:id/decision { decision: 'approve' | 'reject', note } (req 87).
  * Only a pending request can be decided. Approval re-checks the eligibility rules and the itemized cost first, then
  * makes the request payable for the student (status 'approved', settlement 'Awaiting Payment Choice'). It does NOT
- * activate the hours or add the courses: that happens only after settlement (Module 3, reqs 91, 92).
+ * activate the hours: the courses are already in the draft (added with the request) but stay hidden from the student
+ * until settlement (Module 3, reqs 91, 92). A rejection removes them from the schedule.
  */
 export const decideExtraHoursRequest = asyncHandler(async (req, res) => {
   const decision = req.body?.decision;
@@ -525,6 +566,8 @@ export const decideExtraHoursRequest = asyncHandler(async (req, res) => {
 
   const updated = await ExtraHoursRequest.findOneAndUpdate({ _id: request._id, status: 'pending' }, { $set: set }, { new: true });
   if (!updated) throw new ApiError(409, 'This request was withdrawn or decided meanwhile. Refresh the page');
+  // rejected: its courses leave the draft / ready schedule (seats released, history row, advisor notified)
+  if (decision === 'reject') await removeExtraHoursEntries(updated, { why: 'rejected', actor: req.user });
 
   await syncAdvisingWorkflow(updated.student);
   const approved = decision === 'approve';
