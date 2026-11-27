@@ -28,7 +28,7 @@ export const groupOf = (slotData, session) =>
 
 /**
  * Reqs 40, 81: a small note in the side column under Registered courses: "Request a change" (click a class in your
- * week, until the deadline) while changes are open, or "Changes are closed" with the reason.
+ * week) while changes are open, or "Changes are closed" with the reason.
  */
 export function RequestChangeNote({ slotData }) {
   const schedule = slotData?.schedule;
@@ -42,10 +42,7 @@ export function RequestChangeNote({ slotData }) {
         {schedule?.canRequest ? (
           <>
             <b>Request a change</b>
-            <span>
-              Click a class in your week to ask your advisor for a different group
-              {schedule.term?.advisingDeadline ? `, until ${date(schedule.term.advisingDeadline)}` : ''}.
-            </span>
+            <span>Click a class in your week to ask your advisor for a different group.</span>
           </>
         ) : (
           <>
