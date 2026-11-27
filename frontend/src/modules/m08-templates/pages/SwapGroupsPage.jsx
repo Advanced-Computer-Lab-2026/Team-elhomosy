@@ -655,27 +655,22 @@ export default function SwapGroupsPage() {
         <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
           {/* req 35: the current group is filled in automatically and can't be changed */}
           <span>
-            From <strong>{current?.studyGroup}</strong> <span className="m08-x-muted">(your current group, can't be changed)</span>{' '}
-            <span aria-hidden="true">→</span> to <strong>{groupsText(chosenGroups)}</strong>
+            You'll move from <strong>{current?.studyGroup}</strong> to <strong>{groupsText(chosenGroups)}</strong>. Any student in{' '}
+            {chosenGroups.length > 1 ? 'those groups' : groupsText(chosenGroups)} who wants your group can accept it.
           </span>
-          <span className="m08-x-muted">Anyone in those groups who wants yours can complete the swap.</span>
           {actionError && <Alert tone="danger">{actionError}</Alert>}
         </div>
       </ConfirmDialog>
 
       <ConfirmDialog open={Boolean(toAccept)} onClose={closeDialogs} onConfirm={accept} loading={busy} tone="primary" title="Take this group?" confirmLabel={`Take group ${toAccept?.fromGroup.studyGroup ?? ''}`}>
         <span>
-          You move from <strong>{current?.studyGroup}</strong> to <strong>{toAccept?.fromGroup.studyGroup}</strong>, with every slot of that
-          group. The other student moves into {current?.studyGroup}.
+          You'll move to <strong>{toAccept?.fromGroup.studyGroup}</strong> with all its slots, and the other student moves to {current?.studyGroup}.
         </span>
       </ConfirmDialog>
 
       <ConfirmDialog open={Boolean(toWithdraw)} onClose={closeDialogs} onConfirm={withdraw} loading={busy} title="Withdraw swap request?" confirmLabel="Withdraw">
         <div className="ot-col" style={{ gap: 'var(--space-2)' }}>
-          <span>
-            This cancels your whole request to move to <strong>{toWithdraw && groupsText(toWithdraw.desiredGroups, ' or ')}</strong>
-            {toWithdraw?.desiredGroups.length > 1 ? ', for every group it names' : ''}. You can then choose groups again.
-          </span>
+          <span>You can choose groups and send a new request later.</span>
           {actionError && <Alert tone="danger">{actionError}</Alert>}
         </div>
       </ConfirmDialog>

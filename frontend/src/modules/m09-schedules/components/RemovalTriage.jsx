@@ -112,7 +112,8 @@ export default function RemovalTriage({ id, onDecided }) {
   const [note, setNote] = useState('');
   const [confirm, setConfirm] = useState(null); // 'Approved' | 'Rejected'
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState(''); // the server refused: the red box
+  const [noteError, setNoteError] = useState(''); // the reply is missing: under the reply field
 
   if (!q.ready || q.error) return <TriageMessage error={q.error} onRetry={q.retry} />;
 
@@ -154,11 +155,12 @@ export default function RemovalTriage({ id, onDecided }) {
   const sentence = [`${course.code} is mandatory: ${firstName}`, lowerFirst(summary)].filter(Boolean).join(' ') + (check ? `, and ${check.text}.` : '.');
 
   const ask = (decision) => {
+    setActionError('');
     if (!note.trim()) {
-      setActionError('Please write a reply to the advisor before you decide.');
+      setNoteError('Write a reply to the advisor');
       return;
     }
-    setActionError('');
+    setNoteError('');
     setConfirm(decision);
   };
 
@@ -193,11 +195,13 @@ export default function RemovalTriage({ id, onDecided }) {
         onNote={(v) => {
           setNote(v);
           if (actionError) setActionError('');
+          if (noteError) setNoteError('');
         }}
         required
         maxLength={DECISION_NOTE_MAX}
         placeholder={`Explain your decision so the advisor can tell ${firstName}`}
         error={actionError}
+        noteError={noteError}
       >
         <Button variant="ghost" className="m09-rm-reject" onClick={() => ask('Rejected')}>
           Reject
@@ -293,7 +297,7 @@ export default function RemovalTriage({ id, onDecided }) {
       >
         <p style={{ margin: 0 }}>
           {confirm === 'Approved'
-            ? `${course.code} stops being mandatory for ${s?.fullName ?? 'the student'} this term and is taken out of their draft or ready-for-review schedule, if it is there.`
+            ? `It's no longer mandatory for ${s?.fullName ?? 'the student'} this term and is removed from their schedule.`
             : `${course.code} stays mandatory for ${s?.fullName ?? 'the student'}.`}
         </p>
         <p style={{ margin: 0 }} className="ot-muted">

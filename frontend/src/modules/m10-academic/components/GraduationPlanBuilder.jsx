@@ -763,11 +763,11 @@ export default function GraduationPlanBuilder({ history, studentId, canStart = t
       {items.length === 0 && <EmptyState icon="checkCircle" title="No remaining courses" />}
 
       <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={removeDraft} title="Delete this draft?" confirmLabel="Delete draft" loading={deleting}>
-        The draft graduation plan will be removed. This cannot be undone.
+        This can't be undone.
       </ConfirmDialog>
 
       <ConfirmDialog open={submitOpen} onClose={() => setSubmitOpen(false)} onConfirm={submitPlan} title="Submit this graduation plan?" confirmLabel="Submit plan" tone="primary" loading={submitting}>
-        Every rule is checked again. Once submitted, the plan becomes read-only while it waits for the Coordinator's decision, so you can no longer update or delete it.
+        You can't edit or delete it until the coordinator decides.
       </ConfirmDialog>
     </div>
   );

@@ -56,7 +56,8 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
   const [note, setNote] = useState("");
   const [confirm, setConfirm] = useState(null); // 'Accepted' | 'Rejected'
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
+  const [actionError, setActionError] = useState(""); // the server refused: the red box
+  const [noteError, setNoteError] = useState(""); // the reply is missing: under the reply field
 
   if (!p) return <TriageMessage error="This plan is not in the list on the left. Clear the search or filters to find it." title="Plan not found" />;
 
@@ -68,11 +69,12 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
   const profileLink = s?._id ? (isCoordinator ? `/students/${s._id}` : `/advising-students/${s._id}`) : null;
 
   const ask = (decision) => {
+    setActionError("");
     if (!note.trim()) {
-      setActionError("Please write a reply to the advisor before you decide.");
+      setNoteError("Write a reply to the advisor");
       return;
     }
-    setActionError("");
+    setNoteError("");
     setConfirm(decision);
   };
 
@@ -99,10 +101,12 @@ export default function GraduationPlanTriage({ plan: p, isCoordinator, onDecided
         onNote={(v) => {
           setNote(v);
           if (actionError) setActionError("");
+          if (noteError) setNoteError("");
         }}
         required
         placeholder={`Reply to ${advisorName} (required)`}
         error={actionError}
+        noteError={noteError}
       >
         <Button onClick={() => ask("Rejected")}>Reject</Button>
         <Button variant="primary" data-triage-approve onClick={() => ask("Accepted")}>

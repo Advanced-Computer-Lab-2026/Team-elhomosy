@@ -163,8 +163,7 @@ export default function LoginPage() {
             value={email}
             onChange={onEdit('email', setEmail)}
             placeholder="name.surname@student.guc.edu.eg"
-            className={error?.field === 'email' ? 'ot-field--error' : undefined}
-            aria-invalid={error?.field === 'email' || undefined}
+            error={error?.field === 'email' ? error.title : undefined}
             autoFocus
           />
 
@@ -177,8 +176,7 @@ export default function LoginPage() {
             onKeyUp={trackCapsLock}
             onBlur={() => setCapsLock(false)}
             placeholder="Enter your password"
-            className={error?.field === 'password' ? 'ot-field--error' : undefined}
-            aria-invalid={error?.field === 'password' || undefined}
+            error={error?.field === 'password' ? error.title : undefined}
             hint={capsLock ? 'Caps Lock is on.' : undefined}
           />
 
@@ -186,7 +184,8 @@ export default function LoginPage() {
             Forgot password?
           </Link>
 
-          {error && <Alert tone="danger" title={error.title} />}
+          {/* an error about a field is shown under that field; the box is only for the rest (deactivated, server down) */}
+          {error && !error.field && <Alert tone="danger" title={error.title} />}
 
           <Button type="submit" variant="primary" block iconRight="arrowRight" loading={loading}>
             {loading ? 'Signing in…' : 'Sign in'}

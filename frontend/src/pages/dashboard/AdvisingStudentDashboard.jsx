@@ -1,15 +1,17 @@
-import { PageState } from '../../components/ui';
+import { Icon, PageState } from '../../components/ui';
 import { parallel, useApi } from '../../hooks';
 import { HomeSkeleton, dayMonth, plural } from './HomeParts';
 import { get, readCurrentTerm, soft } from './homeData';
 import { Age, Attention, Bar, Chip, Due, HomeGroup, HomeRow, IconTile, Legend, Stand, StandLine, StudentBand } from './StudentHomeParts';
 import { NextClasses } from './NormalStudentDashboard';
 import { buildWeek } from '../../modules/m09-schedules/myWeek';
+import './schedule-stepper.css';
 
 /**
  * Advising student Home, in the Coordinator Home's style (StudentHomeParts):
  *  1. the teal band: welcome, the term and the advisor, the bell, the dates (advising deadline, teaching ends, term ends)
- *  2. where things stand: the schedule's 5 steps as one bar (from the workflow status) and the GPA on the GUC scale
+ *  2. where things stand: the schedule's 5 steps as a stepper (from the workflow status; STEPS_DESIGN switches back to
+ *     the previous one-bar design) and the GPA on the GUC scale
  *  3. Needs your attention: Your schedule (the next step, slot changes waiting for the advisor) on the left;
  *     Payments (extra hours to pay or waiting for the Coordinator) and unread notifications on the right
  */
@@ -18,6 +20,13 @@ const PROBATION_GPA = 3.7; // GUC scale: 0.7 best, 5.0 worst; 3.70 or above = pr
 const GPA_BEST = 0.7;
 const GPA_WORST = 5.0;
 const STEPS = ['Preferences sent', 'Advisor built draft', 'You review', 'Changes resolved', 'Processed'];
+/**
+ * How "Your schedule" shows the 5 steps under "Step x of 5":
+ *  'stepper'  numbered dots on a rail (done = teal check, now = ringed number, next = grey), like the band's date timeline
+ *  'bar'      the previous design: one bar of 5 teal shades + a legend
+ * To go back to the previous design, set this to 'bar'. Nothing else changes.
+ */
+const STEPS_DESIGN = 'stepper';
 const money = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
 const slotLabel = { lecture: 'lecture', tutorial: 'tutorial', lab: 'lab' };
 const link = (next) => next.actions.find((x) => x.primary)?.to ?? next.actions[0]?.to ?? '/my-schedule';
@@ -91,6 +100,35 @@ function nextStep(status, { prefsOpen, prefsSent, advisorName, blockingStep }) {
             actions: prefsOpen ? [{ to: '/preferences', label: 'Send preferences', primary: true }] : [],
           };
   }
+}
+
+/**
+ * The 5 schedule steps as a stepper: one dot per step on a rail; the rail is teal up to the current step.
+ * step: 0-4 = the current step, 5 = all done.
+ */
+function ScheduleStepper({ step }) {
+  const last = STEPS.length - 1;
+  const reached = Math.min(step, last); // the dot the teal part of the rail runs to
+  return (
+    <ol
+      className="asd-stepper"
+      style={{ '--asd-lit': `${(reached / last) * 80}%` }}
+      aria-label={step > last ? 'All 5 steps done' : `Step ${step + 1} of 5: ${STEPS[step]}`}
+    >
+      {STEPS.map((label, i) => {
+        const state = i < step ? 'done' : i === step ? 'now' : 'next';
+        return (
+          <li key={label} className={`asd-stepper__pt is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
+            <span className="asd-stepper__dot" aria-hidden="true">
+              {state === 'done' ? <Icon name="check" size={14} strokeWidth={3} /> : i + 1}
+            </span>
+            <span className="asd-stepper__name">{label}</span>
+            <span className="asd-stepper__when">{state === 'done' ? 'Done' : state === 'now' ? 'Now' : 'Next'}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 /** Seven requests, all at once: the term, the profile, the preferences (these three the Home needs) and the four optional ones. */
@@ -284,8 +322,15 @@ function AdvisingStudentHome({ user, data }) {
           node: (
             <>
               <StandLine big={step >= 5 ? 'Processed' : `Step ${step + 1} of 5`} rest={step >= 5 ? '· your schedule is final' : `· ${STEPS[step].toLowerCase()}`} />
-              <Bar label={step >= 5 ? 'All 5 steps done' : `Step ${step + 1} of 5: ${STEPS[step]}`} parts={STEPS.map((label, i) => ({ key: label, n: 1, tone: stepTone(i) }))} />
-              <Legend items={STEPS.map((label, i) => ({ key: label, label, tone: stepTone(i) }))} />
+              {STEPS_DESIGN === 'stepper' ? (
+                <ScheduleStepper step={step} />
+              ) : (
+                <>
+                  {/* the previous design (STEPS_DESIGN = 'bar') */}
+                  <Bar label={step >= 5 ? 'All 5 steps done' : `Step ${step + 1} of 5: ${STEPS[step]}`} parts={STEPS.map((label, i) => ({ key: label, n: 1, tone: stepTone(i) }))} />
+                  <Legend items={STEPS.map((label, i) => ({ key: label, label, tone: stepTone(i) }))} />
+                </>
+              )}
             </>
           ),
         }}

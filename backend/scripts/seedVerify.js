@@ -19,7 +19,7 @@ import {
 import { STUDENT_ID_REGEX, PROBATION_GPA, ADVISING_WORKFLOW_STATUSES, NORMAL_WORKFLOW_STATUSES } from '../src/constants/enums.js';
 import { getCreditAllowance } from '../src/utils/advising.js';
 import { sessionsOverlap } from '../src/services/offeringRules.js';
-import { validateSchedule } from '../src/services/m09-schedule-rules.js';
+import { validateSchedule, mandatoryCandidates } from '../src/services/m09-schedule-rules.js';
 
 const results = [];
 function check(name, offenders, note = '') {
@@ -260,6 +260,61 @@ check('Student notifications only carry events relevant to their student type',
   notes.filter((n) => { const u = byId.get(id(n.user)); const t = u?.student?.studentType; return (t === 'normal' && /^(slot_change|schedule_ready_for_review|extra_hours|payment|deferred|refund|graduation|exit_exam)/.test(n.type)) || (t === 'advising' && /^swap_/.test(n.type)); }).map((n) => `${byId.get(id(n.user))?.fullName}: ${n.type}`));
 const prefs = await SchedulingPreference.find().lean();
 check('Preferences belong to advising students', prefs.filter((p) => byId.get(id(p.student))?.student?.studentType !== 'advising').map((p) => id(p.student)));
+
+
+// ------------------------------------------------------------------ mandatory courses, templates, request variety
+const curTerm = terms.find((x) => x.isCurrent);
+const removalsAll = await MandatoryRemovalRequest.find().lean();
+const approvedNow = new Set(removalsAll.filter((r) => r.status === 'Approved' && id(r.term) === id(curTerm?._id)).map((r) => `${id(r.student)}|${r.courseCode}`));
+const publishedNow = new Set(offerings.filter((o) => id(o.term) === id(curTerm?._id) && o.isPublished).map((o) => courseById.get(id(o.course))?.code));
+const mandatoryBad = [];
+const missingInSchedule = [];
+for (const u of advising) {
+  const cand = (await mandatoryCandidates(u._id)).map((c) => c.courseCode).filter((c) => !approvedNow.has(`${id(u)}|${c}`));
+  for (const code of cand) if (!publishedNow.has(code)) mandatoryBad.push(`${u.fullName}: ${code} has no published offering this term`);
+  const sc = schedules.find((x) => x.kind === 'advising' && id(x.student) === id(u) && id(x.term) === id(curTerm?._id));
+  if (sc) {
+    const inIt = new Set(sc.entries.map((e) => courseById.get(id(e.course))?.code));
+    for (const code of cand) if (publishedNow.has(code) && !inIt.has(code)) missingInSchedule.push(`${u.fullName}: ${code} (${sc.status})`);
+  }
+}
+check('Every mandatory course of an advising student has a published offering this term (unless a removal was approved)', mandatoryBad);
+check('Every mandatory course with an offering is in the student\'s schedule (draft, review-ready or processed)', missingInSchedule);
+const draftBad = [];
+for (const s of schedules.filter((x) => x.kind === 'advising' && x.status === 'draft')) {
+  const u = byId.get(id(s.student));
+  if (!/mark the schedule ready/i.test(u?.student?.workflow?.blockingStep ?? '')) continue;
+  const v = await validateSchedule(s, u);
+  for (const i of v.issues.slice(0, 2)) draftBad.push(`${u.fullName}: ${i.message}`);
+}
+check('A draft whose next step is "mark the schedule ready" has no validation issue', draftBad);
+const tplCodes = (tp) => [...new Set(tp.entries.map((e) => courseById.get(id(e.course))?.code))].sort();
+check('Every published standard template has at least 4 subjects', templates.filter((tp) => tp.isPublished && tplCodes(tp).length < 4).map((tp) => `${tp.studyGroup}: ${tplCodes(tp).join(', ')}`));
+const poolBad = [];
+for (const [pool, list] of Object.entries(group(templates.filter((tp) => id(tp.term) === id(curTerm?._id)), (tp) => `${tp.major === 'DMET' && tp.semester === 3 ? 'CS' : tp.major}${tp.semester}`))) {
+  if (new Set(list.map((tp) => tplCodes(tp).join())).size > 1) poolBad.push(`${pool}: ${list.map((tp) => `${tp.studyGroup}=${tplCodes(tp).length}`).join(' ')}`);
+}
+check('Groups of one major / semester teach the same subjects (swaps need the exact same set)', poolBad);
+check('A standard schedule holds exactly its template\'s courses', schedules.filter((x) => x.kind === 'standard' && x.template).filter((x) => {
+  const tp = templates.find((y) => id(y) === id(x.template));
+  return !tp || [...new Set(x.entries.map((e) => courseById.get(id(e.course))?.code))].sort().join() !== tplCodes(tp).join();
+}).map((x) => byId.get(id(x.student))?.fullName));
+check('A swap request lists the course set of the group it asks from', swaps.filter((r) => { const tp = templates.find((y) => id(y) === id(r.currentGroup?.template)); return tp && tplCodes(tp).join() !== [...(r.courseCodes ?? [])].sort().join(); }).map((r) => byId.get(id(r.student))?.fullName));
+const have = (list, f) => list.some(f);
+check('Removal requests cover every reason (wrong designation / over 157 h / restricted pair / other) with every decision', [
+  ...['wrong_designation_makeup', 'deferral_over_157_hours', 'deferral_restricted_pair', 'other'].flatMap((rt) => ['Pending', 'Approved', 'Rejected'].filter((st) => !have(removalsAll, (r) => r.reasonType === rt && r.status === st)).map((st) => `${rt} / ${st}`)),
+]);
+check('Slot-change requests cover every component with pending, approved and rejected, and a withdrawn one', [
+  ...['lecture', 'tutorial', 'lab'].flatMap((ty) => ['pending', 'approved', 'rejected'].filter((st) => !have(slotReqs, (r) => r.slotType === ty && r.status === st)).map((st) => `${ty} / ${st}`)),
+  ...(have(slotReqs, (r) => r.status === 'withdrawn') ? [] : ['withdrawn']),
+]);
+check('Extra-hours requests cover new, repeated and mixed courses, and a withdrawn one', [
+  ...(have(extra, (r) => r.status === 'pending' && r.courses.every((c) => c.kind === 'repeated')) ? [] : ['pending repeated']),
+  ...(have(extra, (r) => r.status === 'pending' && r.courses.every((c) => c.kind === 'new')) ? [] : ['pending new']),
+  ...(have(extra, (r) => r.courses.some((c) => c.kind === 'new') && r.courses.some((c) => c.kind === 'repeated')) ? [] : ['a request mixing new and repeated']),
+  ...(have(extra, (r) => r.status === 'withdrawn') ? [] : ['withdrawn']),
+]);
+check('A plan the Coordinator sent back (a private draft with feedback) exists', plans.some((p) => p.status === 'Draft' && p.coordinatorNotes) ? [] : ['none']);
 
 // ------------------------------------------------------------------ coverage counts (informational but required by the evaluation)
 const has = (name, n, min) => (n >= min ? [] : [`${n} < ${min}`]);

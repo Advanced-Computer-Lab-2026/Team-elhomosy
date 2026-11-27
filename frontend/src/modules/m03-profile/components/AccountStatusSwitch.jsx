@@ -49,8 +49,7 @@ export default function AccountStatusSwitch({ userId, name, isActive, onChange, 
         confirmLabel="Deactivate"
         loading={saving}
       >
-        The user will no longer be able to log in. All their academic, scheduling and audit history is kept, and the
-        account can be activated again at any time.
+        They can't log in until you reactivate it. Their history is kept.
       </ConfirmDialog>
     </div>
   );

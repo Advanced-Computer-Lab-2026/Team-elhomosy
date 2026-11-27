@@ -157,7 +157,8 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
   const [note, setNote] = useState('');
   const [confirm, setConfirm] = useState(null); // 'approve' | 'reject' | 'withdraw'
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState(''); // the server refused: the red box
+  const [noteError, setNoteError] = useState(''); // the reply is missing: under the reply field
   const backLink = useBackLink('Extra hours'); // the student page's breadcrumb returns to this request
 
   if (!q.ready || q.error) return <TriageMessage error={q.error} onRetry={q.retry} />;
@@ -173,11 +174,12 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
   const decidedByMe = Boolean(r.decidedBy) && String(r.decidedBy._id) === String(user?._id);
 
   const ask = (kind) => {
+    setActionError('');
     if (kind !== 'withdraw' && !note.trim()) {
-      setActionError('Please write a reply to the advisor before you decide.');
+      setNoteError('Write a reply to the advisor');
       return;
     }
-    setActionError('');
+    setNoteError('');
     setConfirm(kind);
   };
 
@@ -245,6 +247,7 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
         onNote={(v) => {
           setNote(v);
           if (actionError) setActionError('');
+          if (noteError) setNoteError('');
         }}
         required
         hint={
@@ -262,6 +265,7 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
         }
         placeholder={`Explain your decision so the advisor can tell ${studentFirst}`}
         error={actionError}
+        noteError={noteError}
       >
         <Button onClick={() => ask('reject')}>Reject</Button>
         <Button
@@ -425,7 +429,7 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
             ? `${r.student?.fullName ?? 'The student'} gets ${r.totalHours} extra ${r.totalHours === 1 ? 'hour' : 'hours'} and is asked to settle ${money(r.amount)}.`
             : confirm === 'reject'
               ? `${r.student?.fullName ?? 'The student'} does not get the extra hours.`
-              : 'The Coordinator will no longer see this request as waiting.'}
+              : 'You can send a new one later.'}
         </p>
         {confirm !== 'withdraw' && (
           <p style={{ margin: 0 }} className="ot-muted">

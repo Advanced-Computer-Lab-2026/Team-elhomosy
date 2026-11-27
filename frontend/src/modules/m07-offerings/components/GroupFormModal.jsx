@@ -150,7 +150,7 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
   if (editing && group.assignedCount > 0)
     blocked = `${group.assignedCount} student${group.assignedCount === 1 ? ' is' : 's are'} assigned to it. Move or remove them first.`;
   else if (editing && group.usedBy?.length > 0)
-    blocked = `It is used by the schedule template${group.usedBy.length === 1 ? '' : 's'} ${group.usedBy.join(', ')}. Remove it from ${group.usedBy.length === 1 ? 'that template' : 'those templates'} first.`;
+    blocked = `It's used by the template${group.usedBy.length === 1 ? '' : 's'} ${group.usedBy.join(', ')}. Remove it from ${group.usedBy.length === 1 ? 'it' : 'them'} first.`;
 
   const removeGroup = async () => {
     setDeleting(true);
@@ -262,7 +262,7 @@ export default function GroupFormModal({ open, onClose, offering, group, onSaved
           onClose={() => !deleting && setConfirmDelete(false)}
           onConfirm={blocked ? () => setConfirmDelete(false) : removeGroup}
         >
-          {blocked ?? `${offering?.course.code} ${groupLabel} and its sessions will be removed. This can't be undone.`}
+          {blocked ?? "Its sessions are deleted too. This can't be undone."}
         </ConfirmDialog>
       )}
     </M7Modal>

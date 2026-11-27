@@ -25,6 +25,8 @@ export function errorHandler(err, _req, res, _next) {
     status = 409;
     const field = Object.keys(err.keyValue || {})[0];
     message = `${field} "${err.keyValue?.[field]}" already exists`;
+    // { code: message }, like a ValidationError, so a form can show it under that field
+    if (field && !details) details = { [field]: message };
   }
 
   if (status >= 500) console.error(err);

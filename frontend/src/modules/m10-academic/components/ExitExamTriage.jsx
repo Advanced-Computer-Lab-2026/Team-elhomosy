@@ -64,7 +64,8 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
   const [note, setNote] = useState("");
   const [confirm, setConfirm] = useState(null); // 'Approved' | 'Rejected'
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
+  const [actionError, setActionError] = useState(""); // the server refused: the red box
+  const [noteError, setNoteError] = useState(""); // the reply is missing: under the reply field
 
   const studentId = r?.student?._id;
   const studentCode = r?.student?.student?.studentId;
@@ -86,11 +87,12 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
   const decidedByMe = Boolean(r.decidedBy) && String(r.decidedBy._id) === String(user?._id);
 
   const ask = (decision) => {
+    setActionError("");
     if (!note.trim()) {
-      setActionError("Please write a reply to the advisor before you decide.");
+      setNoteError("Write a reply to the advisor");
       return;
     }
-    setActionError("");
+    setNoteError("");
     setConfirm(decision);
   };
 
@@ -118,10 +120,12 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
         onNote={(v) => {
           setNote(v);
           if (actionError) setActionError("");
+          if (noteError) setNoteError("");
         }}
         required
         placeholder={`Reply to ${r.advisor?.fullName ?? "the Advisor"} (required)`}
         error={actionError}
+        noteError={noteError}
       >
         <Button onClick={() => ask("Rejected")}>Reject</Button>
         <Button variant="primary" data-triage-approve onClick={() => ask("Approved")}>
@@ -153,7 +157,7 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
         />
 
         {/* req 108: the course, and why it can't be placed in the next Winter, Spring or Summer term */}
-        <TriageSection title={<span className="m10-ee-title">Request</span>}>
+        <TriageSection>
           <dl className="m10-ee">
             <div className="m10-ee__row">
               <dt>Course</dt>

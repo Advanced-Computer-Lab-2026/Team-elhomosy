@@ -312,11 +312,11 @@ export default function CoursesPage() {
         open={Boolean(toDelete)}
         onClose={() => !deleting && setToDelete(null)}
         onConfirm={confirmDelete}
-        title="Delete course"
+        title={toDelete ? `Delete ${toDelete.code}?` : 'Delete course?'}
         confirmLabel="Delete course"
         loading={deleting}
       >
-        {toDelete ? `Delete ${toDelete.code} · ${toDelete.name}? This cannot be undone.` : null}
+        This can't be undone.
       </ConfirmDialog>
     </>
   );

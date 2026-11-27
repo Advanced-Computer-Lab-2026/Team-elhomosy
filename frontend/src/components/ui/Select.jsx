@@ -14,8 +14,9 @@ const normalize = (o) => (typeof o === "string" ? { value: o, label: o } : o);
  * Keyboard: Enter/Space/ArrowDown opens, arrows move, Enter picks, Escape closes.
  * The list is drawn in a portal over the page (position: fixed, flips above when there is no room below), so a Select
  * inside a pop-up or a scrolling panel is never clipped by it.
+ * error: red border + the message under the field (same as TextField).
  */
-export default function Select({ label, options = [], value, defaultValue, onChange, placeholder = "Select…", icon, width, disabled, name, id }) {
+export default function Select({ label, options = [], value, defaultValue, onChange, placeholder = "Select…", icon, width, disabled, name, id, error }) {
   const opts = options.map(normalize);
   const [current, setCurrent] = useControllable(value, defaultValue, onChange);
   const [open, setOpen] = useState(false);
@@ -90,7 +91,7 @@ export default function Select({ label, options = [], value, defaultValue, onCha
   };
 
   return (
-    <div className="ot-field" style={width ? { width, flex: "none" } : undefined} ref={rootRef}>
+    <div className={error ? "ot-field ot-field--error" : "ot-field"} style={width ? { width, flex: "none" } : undefined} ref={rootRef}>
       {label && <label htmlFor={triggerId}>{label}</label>}
       <div className="ot-select">
         <button
@@ -102,6 +103,8 @@ export default function Select({ label, options = [], value, defaultValue, onCha
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open && opts[active] ? `${listId}-${active}` : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${triggerId}-msg` : undefined}
           disabled={disabled}
           onClick={() => (open ? setOpen(false) : openMenu())}
           onKeyDown={onKeyDown}
@@ -149,6 +152,11 @@ export default function Select({ label, options = [], value, defaultValue, onCha
           document.body
         )}
       </div>
+      {error && (
+        <span id={`${triggerId}-msg`} className="ot-field__hint" role="alert">
+          {error}
+        </span>
+      )}
     </div>
   );
 }
