@@ -429,7 +429,7 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
             ? `${r.student?.fullName ?? 'The student'} gets ${r.totalHours} extra ${r.totalHours === 1 ? 'hour' : 'hours'} and is asked to settle ${money(r.amount)}.`
             : confirm === 'reject'
               ? `${r.student?.fullName ?? 'The student'} does not get the extra hours.`
-              : 'The Coordinator will no longer see this request as waiting.'}
+              : 'You can send a new one later.'}
         </p>
         {confirm !== 'withdraw' && (
           <p style={{ margin: 0 }} className="ot-muted">

@@ -297,7 +297,7 @@ export default function RemovalTriage({ id, onDecided }) {
       >
         <p style={{ margin: 0 }}>
           {confirm === 'Approved'
-            ? `${course.code} stops being mandatory for ${s?.fullName ?? 'the student'} this term and is taken out of their draft or ready-for-review schedule, if it is there.`
+            ? `It's no longer mandatory for ${s?.fullName ?? 'the student'} this term and is removed from their schedule.`
             : `${course.code} stays mandatory for ${s?.fullName ?? 'the student'}.`}
         </p>
         <p style={{ margin: 0 }} className="ot-muted">

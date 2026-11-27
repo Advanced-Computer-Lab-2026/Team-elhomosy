@@ -366,12 +366,12 @@ export default function SlotChangeTriage({ id, pendingHint = true, onDecided }) 
       >
         {confirm === 'approve' && selected ? (
           <p style={{ margin: 0 }}>
-            {s?.fullName ?? 'The student'}'s {r.course.code} {typeLower} moves from {short(current)} <Icon name="arrowRight" size={13} /> {short(selected)}. The seat
-            moves with it and the student is notified{note.trim() ? ' with your reply' : ''}.
+            {s?.fullName ?? 'The student'}'s {r.course.code} {typeLower} moves from {short(current)} to {short(selected)}.{' '}
+            {note.trim() ? `${s?.fullName?.split(' ')[0] ?? 'The student'} gets your reply.` : `${s?.fullName?.split(' ')[0] ?? 'The student'} is notified.`}
           </p>
         ) : (
           <p style={{ margin: 0 }}>
-            {s?.fullName ?? 'The student'} stays in {r.course?.code} {short(current)} and is notified{note.trim() ? ' with your reply' : ''}.
+            {s?.fullName ?? 'The student'} stays in {r.course?.code} {short(current)} and {note.trim() ? 'gets your reply' : 'is notified'}.
           </p>
         )}
       </DecisionConfirm>

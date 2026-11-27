@@ -202,7 +202,6 @@ export default function TermsPage() {
       setSettingCurrent(false);
     }
   };
-  const currentTerm = terms.find((t) => t.isCurrent);
 
   const save = async () => {
     setFormError('');
@@ -398,9 +397,7 @@ export default function TermsPage() {
         onClose={() => !settingCurrent && setConfirmCurrent(false)}
         onConfirm={setAsCurrent}
       >
-        {currentTerm && currentTerm._id !== selectedTerm?._id
-          ? `${currentTerm.name} stops being the current term. Schedules, requests and deadlines will use ${selectedTerm?.name}.`
-          : `Schedules, requests and deadlines will use ${selectedTerm?.name}.`}
+        Schedules, requests and deadlines switch to it.
       </ConfirmDialog>
     </>
   );

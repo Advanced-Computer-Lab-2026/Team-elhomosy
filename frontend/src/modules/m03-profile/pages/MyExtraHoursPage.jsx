@@ -51,13 +51,13 @@ const CONFIRMATIONS = {
   installment: {
     url: (id) => `/profile/my-extra-hours/${id}/confirm-installment`,
     title: (amount) => `Add ${money(amount)} to your next installment?`,
-    body: 'The approved hours become active immediately. Your wallet is not charged and no payment is taken now.',
+    body: 'Your extra hours become active now. Nothing is charged today.',
     done: 'Added to your next installment',
   },
   wallet: {
     url: (id) => `/profile/my-extra-hours/${id}/pay-wallet`,
     title: (amount) => `Pay ${money(amount)} from your wallet?`,
-    body: 'The whole amount is taken from your wallet balance. The approved hours become active once the payment succeeds.',
+    body: "Your extra hours become active once it's paid.",
     done: 'Paid from your wallet',
   },
 };

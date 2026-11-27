@@ -816,7 +816,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         title={toWithdraw ? `Withdraw ${toWithdraw.reference ?? 'this request'}?` : ''}
         confirmLabel="Withdraw"
       >
-        The coordinator won't see it any more. You can send a new one later.
+        You can send a new one later.
       </ConfirmDialog>
     </>
   );
