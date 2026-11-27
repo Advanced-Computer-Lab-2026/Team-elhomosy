@@ -19,6 +19,7 @@ import { continueAction } from '../journey/continueAction';
 import { invalidateAdvisingData } from '../journey/queue';
 import { ASSIGNMENT_ACTION_LABELS, formatDate, majorLabel, reasonLabel } from '../utils';
 import AssignAdvisorModal from './AssignAdvisorModal';
+import { bachelorSummary } from '../bachelorSummary';
 import StudentActivityHistory from '../../m01-auth/components/StudentActivityHistory';
 import '../advising-student.css';
 
@@ -358,7 +359,13 @@ export default function AdvisingStudentView({ id }) {
       ? null
       : eligibility.bachelorEligible
         ? { value: 'Eligible', tone: 'success', rest: /^Eligible \((.+)\)$/.exec(eligibility.bachelorEligibility ?? '')?.[1] }
-        : { value: 'Not yet', rest: eligibility.bachelorReasons?.[0] };
+        : (() => {
+            // req 59, not eligible: one short line, "Not yet · N courses left from semesters 1–6" (bachelorSummary.js)
+            const summary = bachelorSummary(eligibility.bachelorReasons ?? []);
+            if (summary.undeclared) return { value: 'Not yet', rest: 'Major not declared' };
+            const n = summary.semester.length;
+            return { value: 'Not yet', rest: n ? `${n} course${n === 1 ? '' : 's'} left from semesters 1–6` : null };
+          })();
   const reduced = eligibility?.onProbation && eligibility?.standardAllowance != null && eligibility.standardAllowance !== eligibility.creditAllowance;
 
   return (
