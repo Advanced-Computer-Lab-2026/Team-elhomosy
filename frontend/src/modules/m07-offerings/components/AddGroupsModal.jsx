@@ -41,8 +41,8 @@ export default function AddGroupsModal({ open, onClose, offering, onSaved, type 
     } catch (err) {
       const problems = err?.response?.data?.details;
       if (Array.isArray(problems) && problems.some((p) => Number.isInteger(p.index))) {
-        setErrors(problemsToErrors(problems, rows)); // shown on each card
-        setError('Some groups need a change before they can be added.');
+        setErrors(problemsToErrors(problems, rows)); // shown on each card, under the field it is about: no red box
+        setError(problems.filter((p) => !Number.isInteger(p.index)).map((p) => p.message).join(' ')); // the rest, if any
       } else setError(errorMessage(err));
     } finally {
       setSaving(false);

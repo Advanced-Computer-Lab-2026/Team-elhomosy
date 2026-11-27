@@ -58,6 +58,12 @@
 .ot-field__hint { font-weight: 500; }
 .ot-field--error .ot-field__box { border-color: var(--danger); }
 .ot-field--error .ot-field__hint { color: var(--danger); }
+/* the same red border on the other kinds of field: a dropdown and a plain textarea / input inside .ot-field */
+.ot-field--error .ot-select__trigger,
+.ot-field--error > textarea,
+.ot-field--error > input { border-color: var(--danger); }
+/* a field-level error line written by hand (under a textarea, a group of checkboxes…): same look as .ot-field__hint */
+.ot-field-error { margin: 4px 0 0; font: 500 12px/1.3 var(--font-sans); color: var(--danger); }
 
 /* Select (dropdown) */
 .ot-select { position: relative; }

@@ -504,8 +504,10 @@ export function TriageMessage({ error, title = "Could not open this request", on
 /**
  * The pinned decision bar: a one-line reply to the requester and the decision buttons (children).
  * Mark the approve button with data-triage-approve so the A key presses it.
+ * noteError: a problem with the reply itself (e.g. it is required and empty): red border + one line under the reply.
+ * error: anything else (the server refused the decision): the red box.
  */
-export function DecisionBar({ note, onNote, label = "Reply", placeholder, required = false, maxLength = 1000, error, hint, children }) {
+export function DecisionBar({ note, onNote, label = "Reply", placeholder, required = false, maxLength = 1000, error, noteError, hint, children }) {
   return (
     <div className="ot-col" style={{ gap: "var(--space-2)" }}>
       {hint && <div className="ot-tri-decide__hint">{hint}</div>}
@@ -514,14 +516,21 @@ export function DecisionBar({ note, onNote, label = "Reply", placeholder, requir
           <input
             className="ot-tri-reply"
             aria-label={required ? `${label} (required)` : `${label} (optional)`}
+            aria-invalid={noteError ? true : undefined}
             placeholder={placeholder}
             value={note}
             maxLength={maxLength}
             onChange={(event) => onNote(event.target.value)}
+            style={noteError ? { borderColor: "var(--danger)" } : undefined}
           />
         )}
         <div className="ot-tri-decide__actions">{children}</div>
       </div>
+      {noteError && (
+        <p className="ot-field-error" role="alert" style={{ margin: 0 }}>
+          {noteError}
+        </p>
+      )}
       {error && <Alert tone="danger">{error}</Alert>}
     </div>
   );

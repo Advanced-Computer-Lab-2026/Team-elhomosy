@@ -210,8 +210,7 @@ export default function TermsPage() {
 
     const missing = Object.keys(emptyForm).filter((k) => k !== 'isCurrent' && !form[k]);
     if (missing.length) {
-      setFieldErrors(Object.fromEntries(missing.map((k) => [k, 'Required'])));
-      setFormError('Please fill in every field.');
+      setFieldErrors(Object.fromEntries(missing.map((k) => [k, 'Required']))); // shown under each field, no red box
       return;
     }
 
@@ -223,8 +222,7 @@ export default function TermsPage() {
     if (outside(form.advisingDeadline)) bad.advisingDeadline = 'The advising deadline must be inside the term';
     if (outside(form.swapDeadline)) bad.swapDeadline = 'The swap deadline must be inside the term';
     if (Object.keys(bad).length) {
-      setFieldErrors(bad);
-      setFormError('Fix the highlighted dates.');
+      setFieldErrors(bad); // shown under each date, no red box
       return;
     }
 
@@ -234,9 +232,11 @@ export default function TermsPage() {
       toast('Term saved');
       await load(saved._id);
     } catch (err) {
-      setFormError(errorMessage(err));
-      // The backend returns { message, details: { field: message } } for validation errors
-      setFieldErrors(err?.response?.data?.details || {});
+      // The backend returns { message, details: { field: message } } for validation errors: shown under those fields.
+      // The red box is only for an answer about no field of this form.
+      const details = err?.response?.data?.details || {};
+      setFieldErrors(details);
+      setFormError(Object.keys(details).some((k) => k in emptyForm) ? '' : errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -346,8 +346,9 @@ export default function TermsPage() {
                     value={form.academicYear}
                     onChange={setField('academicYear')}
                     placeholder="Select year"
+                    error={fieldErrors.academicYear}
                   />
-                  <Select label="Season" options={SEASON_OPTIONS} value={form.season} onChange={setField('season')} placeholder="Select season" />
+                  <Select label="Season" options={SEASON_OPTIONS} value={form.season} onChange={setField('season')} placeholder="Select season" error={fieldErrors.season} />
                   <div className="m06-term-switch">
                     <Switch label="Current term" checked={form.isCurrent} onChange={setField('isCurrent')} />
                   </div>

@@ -23,6 +23,8 @@ const grid = (min) => ({
 
 const groupLabel = { fontSize: 12, fontWeight: 600, marginBottom: 'var(--space-2)' };
 const errorText = { fontSize: 12, color: 'var(--danger)', marginTop: 'var(--space-2)' };
+// the fields that show their own error line; a server error about anything else goes in the red box
+const SHOWN_FIELDS = ['code', 'name', 'creditHours', 'courseType', 'recommendedFor', 'offeringSeasons'];
 
 /** One drawer for both creating (course = null, req 18) and editing (req 20) a course. */
 export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
@@ -137,8 +139,7 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
     setFormError('');
     const found = validateCourseForm(form);
     if (Object.keys(found).length) {
-      setErrors(found);
-      setFormError('Please fix the highlighted fields.');
+      setErrors(found); // each message is shown under its own field, so no red box as well
       return;
     }
 
@@ -148,9 +149,12 @@ export default function CourseFormDrawer({ open, course, onClose, onSaved }) {
       const saved = isEdit ? await updateCourse(course._id, payload) : await createCourse(payload);
       onSaved(saved, isEdit);
     } catch (err) {
-      setFormError(errorMessage(err));
-      // Validation errors from the backend come as { details: { field: message } }
-      setErrors(err?.response?.data?.details || {});
+      // Validation errors from the backend come as { details: { field: message } }: shown under those fields.
+      // The red box is only for an answer that names no field (e.g. the server is down).
+      const fieldErrors = err?.response?.data?.details || {};
+      setErrors(fieldErrors);
+      const onAField = Object.keys(fieldErrors).some((k) => SHOWN_FIELDS.includes(k));
+      setFormError(onAField ? '' : errorMessage(err));
     } finally {
       setSaving(false);
     }

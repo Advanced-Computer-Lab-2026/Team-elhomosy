@@ -60,6 +60,7 @@ export default function ExitExamCard({ studentId, onChanged, openRequest = 0, mo
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState([]);
+  const [textError, setTextError] = useState(""); // about the note / explanation box: shown under it
 
   const load = useCallback(() => {
     fetchExitExam(studentId)
@@ -90,11 +91,13 @@ export default function ExitExamCard({ studentId, onChanged, openRequest = 0, mo
     setModal(kind);
     setText("");
     setErrors([]);
+    setTextError("");
   };
 
   const submit = async () => {
     setSaving(true);
     setErrors([]);
+    setTextError("");
     try {
       if (modal === "request") {
         await requestExitExam(studentId, {
@@ -116,6 +119,11 @@ export default function ExitExamCard({ studentId, onChanged, openRequest = 0, mo
       onChanged?.();
     } catch (err) {
       const body = err?.response?.data;
+      // a missing note / explanation is about the text box: shown under it, not in the red box
+      if (err?.response?.status === 400 && /note|reason|explain/i.test(errorMessage(err))) {
+        setTextError(errorMessage(err));
+        return;
+      }
       setErrors(
         err?.response?.status === 422 && Array.isArray(body?.errors)
           ? body.errors
@@ -268,15 +276,26 @@ export default function ExitExamCard({ studentId, onChanged, openRequest = 0, mo
               onChange={setReasonType}
             />
           )}
-          <textarea
-            style={textareaStyle}
-            aria-label={modal === "request" ? "Explanation" : "Response note"}
-            placeholder={
-              modal === "request" ? "Explain the situation…" : "Response note…"
-            }
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
+          <div>
+            <textarea
+              style={textError ? { ...textareaStyle, borderColor: "var(--danger)" } : textareaStyle}
+              aria-label={modal === "request" ? "Explanation" : "Response note"}
+              aria-invalid={textError ? true : undefined}
+              placeholder={
+                modal === "request" ? "Explain the situation…" : "Response note…"
+              }
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setTextError("");
+              }}
+            />
+            {textError && (
+              <p className="ot-field-error" role="alert">
+                {textError}
+              </p>
+            )}
+          </div>
         </div>
       </Modal>
     </>

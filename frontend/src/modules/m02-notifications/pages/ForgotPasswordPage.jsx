@@ -23,6 +23,7 @@ export default function ForgotPasswordPage() {
   const [confirm, setConfirm] = useState('');
   const [info, setInfo] = useState(null); // { expiresInMinutes }
   const [error, setError] = useState('');
+  const [errorField, setErrorField] = useState(null); // 'email' | 'otp' | 'password' | null (null = the red box)
   const [loading, setLoading] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [touched, setTouched] = useState(false);
@@ -34,13 +35,28 @@ export default function ForgotPasswordPage() {
     return () => clearTimeout(t);
   }, [resendIn]);
 
+  /**
+   * Which input a server answer is about, so it is shown under that input instead of in the red box:
+   * step 0 the email (not a GUC email), step 1 the code (wrong / expired / too many tries), step 2 the new password
+   * (too weak / same as before). Anything else (the email could not be sent, a code problem on step 2) stays a box.
+   */
+  const fieldOf = (err, atStep) => {
+    const status = err?.response?.status;
+    if (status !== 400 && status !== 429) return null;
+    if (atStep === 0) return 'email';
+    if (atStep === 1) return 'otp';
+    return /password/i.test(errorMessage(err)) ? 'password' : null;
+  };
+
   const run = async (fn) => {
     setError('');
+    setErrorField(null);
     setLoading(true);
     try {
       await fn();
     } catch (err) {
       setError(errorMessage(err));
+      setErrorField(fieldOf(err, step));
     } finally {
       setLoading(false);
     }
@@ -88,15 +104,19 @@ export default function ForgotPasswordPage() {
     setPassword('');
     setConfirm('');
     setError('');
+    setErrorField(null);
     setTouched(false);
   };
 
+  const serverError = (field) => (error && errorField === field ? error : undefined);
   const emailError = touched && step === 0 && !GUC_EMAIL.test(email.trim())
-    ? 'Enter your GUC email (@guc.edu.eg or @student.guc.edu.eg)'
-    : undefined;
+    ? email.trim()
+      ? 'Use your GUC email'
+      : 'Enter your GUC email'
+    : serverError('email');
   const passwordError = touched && step === 2 && !PASSWORD_RULE.test(password)
     ? 'At least 8 characters, including a letter and a number'
-    : undefined;
+    : serverError('password');
   const confirmError = touched && step === 2 && confirm !== password ? 'Passwords do not match' : undefined;
 
   return (
@@ -124,7 +144,7 @@ export default function ForgotPasswordPage() {
 
         {step < 3 && <Stepper steps={STEPS} current={step} />}
 
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && !errorField && <Alert tone="danger">{error}</Alert>}
 
         {step === 0 && (
           <form onSubmit={sendCode} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
@@ -151,7 +171,14 @@ export default function ForgotPasswordPage() {
               If an active account uses this email, the code arrives within a minute and expires in{' '}
               {info?.expiresInMinutes ?? 10} minutes. Check your spam folder too.
             </Alert>
-            <OtpInput value={otp} onChange={setOtp} disabled={loading} autoFocus />
+            <div>
+              <OtpInput value={otp} onChange={setOtp} disabled={loading} autoFocus />
+              {serverError('otp') && (
+                <p className="ot-field-error" role="alert">
+                  {serverError('otp')}
+                </p>
+              )}
+            </div>
             <Button type="submit" variant="primary" block loading={loading} disabled={otp.length !== 6}>
               Verify code
             </Button>

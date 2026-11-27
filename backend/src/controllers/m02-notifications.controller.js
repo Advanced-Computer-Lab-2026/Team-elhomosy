@@ -31,7 +31,7 @@ function normalizeGucEmail(raw) {
   const email = String(raw ?? '').trim().toLowerCase();
   if (!email) throw new ApiError(400, 'Enter your GUC email');
   if (!email.endsWith(EMAIL_DOMAINS.STAFF) && !email.endsWith(EMAIL_DOMAINS.STUDENT)) {
-    throw new ApiError(400, `Use your GUC email (${EMAIL_DOMAINS.STAFF} or ${EMAIL_DOMAINS.STUDENT})`);
+    throw new ApiError(400, 'Use your GUC email');
   }
   return email;
 }
