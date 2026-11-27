@@ -1,0 +1,5 @@
+code,name,credit_hours,course_type,recommended_for,offering_seasons,lecture_hours,tutorial_hours,lab_hours,faculty,prerequisites
+CSEN 1140,Quantum Computing Basics,4,elective,CS:9;CS:10;DMET:9;DMET:10,Winter;Spring,2,2,0,MET,CSEN 301
+DMET 1090,Interactive Storytelling,4,elective,CS:9;CS:10;DMET:9;DMET:10,Winter;Spring,2,2,0,MET,
+HUMA 1002,Entrepreneurship,4,huma,CS:10;DMET:10,Spring,2,2,0,MET,
+CSEN 1082,Mobile Application Development (Android and iOS),4,elective,CS:9;CS:10;DMET:9;DMET:10,Winter;Spring,2,2,0,MET,CSEN 301

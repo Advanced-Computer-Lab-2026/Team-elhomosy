@@ -22,7 +22,7 @@ import { env } from '../../config/env.js';
 
 // Add a team member's real GUC email here to let them receive the OTP. Student IDs are made up (not real IDs).
 const REAL_EMAIL_ACCOUNTS = [
-  { fullName: 'Habiba Ali Galal', email: 'habiba.aligalal@student.guc.edu.eg', studentId: '64-19001', major: 'CS', currentSemester: 7, studyGroup: '7CS2', gpa: 1.9 },
+  { fullName: 'Habiba Ali Galal', email: 'habiba.aligalal@student.guc.edu.eg', studentId: '64-19001', major: 'CS', currentSemester: 7, gpa: 1.9 }, // no schedule group yet (the Coordinator assigns one, req 30)
 ];
 
 // studentId -> consecutive probation semesters (req 118). Both students are on probation in seed/data/users.js.
@@ -142,10 +142,11 @@ async function seedGraduationDemo(ctx) {
     return 'skipped (another seed already added plans / exit exams)';
   }
 
-  // Rana's terms: the Spring of the current academic year, then the next Winter, written as the API does ("2026/2027")
+  // A plan is ONE academic year, like the builder makes it: the next Winter, Spring and Summer, all with the same year
+  // ("2027/2028" while the current term is Winter 2026/2027), written as the API does.
   const startYear = Number(String(ctx.currentTerm?.academicYear ?? '2026/2027').slice(0, 4)) || 2026;
-  const RANA_SPRING = `${startYear}/${startYear + 1}`;
-  const RANA_WINTER = `${startYear + 1}/${startYear + 2}`;
+  const RANA_SPRING = `${startYear + 1}/${startYear + 2}`;
+  const RANA_WINTER = RANA_SPRING;
   const coordinator = ctx.coordinator?._id ?? (await User.findOne({ role: 'coordinator' }))?._id ?? null;
   const anyAdvisor = (await User.findOne({ role: 'advisor' }))?._id;
   const advisorOf = (u) => u.student.assignedAdvisor ?? anyAdvisor;

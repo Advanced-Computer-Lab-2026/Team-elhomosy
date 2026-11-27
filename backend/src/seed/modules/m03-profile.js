@@ -41,6 +41,11 @@ const WALLET_HISTORY = {
     { type: 'debit', amount: 1200, daysAgo: 25, description: 'Extra-hours payment', reference: { kind: 'Payment', label: 'Payment #PAY-0031' } },
     { type: 'credit', amount: 500, daysAgo: 6, description: 'Refund for cancelled extra hours', reference: { kind: 'ExtraHoursRequest', label: 'Extra-hours request #EH-0012' } },
   ],
+  // The refund of PAY-0043-1 and the wallet payment PAY-0044-1 (the financial records above)
+  'Mostafa Gamal': [
+    { type: 'credit', amount: 1600, at: '2026-03-08T11:00', description: 'Refund for cancelled extra hours', record: 'PAY-0043-1', label: 'Refund of payment #PAY-0043-1' },
+    { type: 'debit', amount: 800, at: '2026-03-20T12:15', description: 'Extra-hours payment', record: 'PAY-0044-1', label: 'Payment #PAY-0044-1 for EH-0044' },
+  ],
   // The refund of PAY-0009-1 and the wallet payment PAY-0014-1 (the financial records above)
   'Malak Hany': [
     { type: 'credit', amount: 1600, at: '2026-03-10T10:30', description: 'Refund for cancelled extra hours', record: 'PAY-0009-1', label: 'Refund of payment #PAY-0009-1' },
@@ -155,6 +160,86 @@ const EXTRA_HOURS_REQUESTS = [
     courses: [{ code: 'DMET 704', creditHours: 1, kind: 'new' }],
     settlement: { kind: 'wallet', at: '2026-03-15T16:45' }, // paid from the DMET 702 refund (see the wallet below)
   },
+
+  // ---- more of the previous term: every settlement kind on more students, so the financial records list (reqs 98-101)
+  // has enough rows to search, filter and export. Each student's requests of the term stay within 3 h above the allowance
+  // (a refunded or cancelled one does not count: its hours were revoked).
+  {
+    reference: 'EH-0041',
+    studentName: 'Jana Tamer',
+    approved: true,
+    past: { created: '2026-02-18', decided: '2026-02-20' },
+    courses: [{ code: 'DMET 704', creditHours: 2, kind: 'new' }],
+    settlement: { kind: 'deferred', at: '2026-02-22T10:00', installment: 'Summer 2026 installment' },
+  },
+  {
+    reference: 'EH-0047',
+    studentName: 'Jana Tamer',
+    approved: true,
+    past: { created: '2026-03-02', decided: '2026-03-03' },
+    courses: [{ code: 'DMET 702', creditHours: 1, kind: 'repeated' }],
+    settlement: { kind: 'gateway', at: '2026-03-05T15:10', attempts: ['cancelled', 'failed'] },
+  },
+  {
+    reference: 'EH-0042',
+    studentName: 'Rana Magdy',
+    approved: true,
+    past: { created: '2026-02-19', decided: '2026-02-21' },
+    courses: [{ code: 'DMET 704', creditHours: 3, kind: 'repeated' }],
+    settlement: { kind: 'gateway', at: '2026-02-23T13:40', attempts: ['failed'] },
+  },
+  {
+    reference: 'EH-0043',
+    studentName: 'Mostafa Gamal',
+    approved: true,
+    past: { created: '2026-03-03', decided: '2026-03-04' },
+    courses: [{ code: 'CSEN 503', creditHours: 2, kind: 'repeated' }],
+    settlement: {
+      kind: 'gateway',
+      at: '2026-03-06T09:30',
+      refund: { at: '2026-03-08T11:00', reason: 'Mostafa dropped CSEN 503 before the add/drop deadline.' },
+    },
+  },
+  {
+    reference: 'EH-0044',
+    studentName: 'Mostafa Gamal',
+    approved: true,
+    past: { created: '2026-03-15', decided: '2026-03-16' },
+    courses: [{ code: 'CSEN 605', creditHours: 1, kind: 'new' }],
+    settlement: { kind: 'wallet', at: '2026-03-20T12:15' }, // paid from the CSEN 503 refund (see the wallet below)
+  },
+  {
+    reference: 'EH-0045',
+    studentName: 'Seif Abdelrahman',
+    approved: true,
+    past: { created: '2026-03-10', decided: '2026-03-11' },
+    courses: [{ code: 'CSEN 605', creditHours: 2, kind: 'new' }],
+    settlement: { kind: 'gateway', at: '2026-03-12T10:20' },
+  },
+  {
+    reference: 'EH-0046',
+    studentName: 'Malak Hany',
+    approved: true,
+    past: { created: '2026-03-18', decided: '2026-03-19' },
+    courses: [{ code: 'DMET 706', creditHours: 2, kind: 'new' }],
+    settlement: { kind: 'deferred', at: '2026-03-21T09:45', installment: 'Summer 2026 installment' },
+  },
+
+  // ---- this term: requests still waiting for the Coordinator (approve, reject or withdraw them live, reqs 87, 96).
+  // Rana is graduating within the year (her plan is Accepted), so she may go up to 34 h.
+  {
+    reference: 'EH-0048',
+    studentName: 'Mostafa Gamal',
+    daysAgo: 1,
+    courses: [{ code: 'CSEN 605', creditHours: 2, kind: 'new' }],
+  },
+  {
+    reference: 'EH-0049',
+    studentName: 'Rana Magdy',
+    daysAgo: 1,
+    courses: [{ code: 'DMET 706', creditHours: 2, kind: 'new' }],
+    graduatingWithinYear: true,
+  },
 ];
 
 // The references above, for scripts/resetExtraHours.js (it only resets requests this file can re-create).
@@ -195,7 +280,7 @@ export async function seedExtraHoursRequests({ advisingStudents, courseByCode, c
     // a refund or a cancellation revokes the hours (req 102), like the API's revokeRequest
     const revoked = Boolean(st?.refund || st?.cancel);
     // Req 84: the eligibility checks the API saves on every request (same rules as the API, req 83)
-    const checks = extraHoursChecks(student, r.courses.reduce((sum, c) => sum + c.creditHours, 0));
+    const checks = extraHoursChecks(student, r.courses.reduce((sum, c) => sum + c.creditHours, 0), { graduatingWithinYear: Boolean(r.graduatingWithinYear) });
     if (!passesChecks(checks)) console.warn(`  ! Module 3 seed: ${r.reference} breaks the req 83 limits`);
     return {
       student: student._id,

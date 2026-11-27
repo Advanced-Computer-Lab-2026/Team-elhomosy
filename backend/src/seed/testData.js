@@ -430,7 +430,7 @@ export default async function seedTestData(ctx) {
       status: 'Submitted',
       submittedAt: daysAgo(1),
       terms: [
-        { season: 'Spring', year: '2026/2027', plannedCourses: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'ELECTIVE-9-II', 'BACHELOR-PROJECT'] }, // 24 h
+        { season: 'Spring', year: '2027/2028', plannedCourses: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'ELECTIVE-9-II', 'BACHELOR-PROJECT'] }, // 24 h (one academic year: Winter and Spring 2027/2028)
         { season: 'Winter', year: '2027/2028', plannedCourses: ['CSEN 901', 'CSEN 903', 'DMET 901', 'ELECTIVE-10-I', 'ELECTIVE-10-II'] }, // 20 h
       ],
     });

@@ -58,7 +58,9 @@ const bump = (name, n = 1) => {
 /* ============================================================== the data ============================================================== */
 
 // 1. the current term's dates (Winter 2026/2027): deadlines in the future, teaching ends 31 Dec
-const TERM_DATES = { advisingDeadline: new Date('2026-12-15'), swapDeadline: new Date('2026-12-15'), teachingEnd: new Date('2026-12-31') };
+// (relative to the run, like seed/data/terms.js, so they never pass before the evaluation)
+const inDays = (n) => new Date(new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+const TERM_DATES = { advisingDeadline: inDays(14), swapDeadline: inDays(10), teachingEnd: inDays(35) };
 
 // 2. offerings to add (published). CSEN 401, MATH 401 and PHYS* 301 stay NOT offered ("mandatory but not offered").
 const NEW_OFFERINGS = [

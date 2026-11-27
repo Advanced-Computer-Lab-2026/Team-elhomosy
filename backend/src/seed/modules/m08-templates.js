@@ -448,18 +448,20 @@ async function seedExtraHoursDemoStudent(ctx) {
 /**
  * Semester-8 students to test the GRADUATION PLAN builder and EXIT EXAM requests (reqs 103-113). All are advising
  * students with courses 1-7 on record, so what is left is the bachelor project, the semester 9 and 10 courses and the
- * electives. Password = SEED_PASSWORD. Remaining hours: 48 (no elective taken yet) or 44 (one elective in progress).
+ * electives. Password = SEED_PASSWORD. Every student has electives in progress so what is left FITS the limit of the plan:
+ * the courses left are offered only in Winter or only in Spring and each term holds at most 24 h, so 48 h is the most that can
+ * be planned (and 22 h + 22 h is a plan that fits). No seeded plan goes over the limit.
  *
  *   Dr. Omar Sherif's students
- *   Nour Hassan    CS    clean, 48 h left: NO plan can fit 24 h a term (22 + 26): build one by hand and see the limit flag
+ *   Nour Hassan    CS    clean, 44 h left (1 elective in progress): build a plan from scratch, 22 h + 22 h fits
  *   Mariam Fathy   CS    a SUBMITTED plan (valid, 22 h + 22 h): the Coordinator rejects it (P1-44); Omar sees only his own
  *   Dr. Karim Adel's students
- *   Tarek Nabil    CS    exactly ONE failed course left (PHYS 202), no request yet: ask for the exit exam (P1-39), the
- *                        second ask is refused, the Coordinator approves it (P1-40)
- *   Youmna Adel    CS    TWO failed courses: the exit exam is refused (P1-39). A DRAFT plan over the hour limit in both
- *                        terms (30 h + 27 h, limit 24): cannot be submitted
- *   Adam Samir     DMET  one failed course (DMET 704) with a PENDING exit-exam request: the Coordinator rejects it
- *                        (P1-40). An unfinished DRAFT plan (P1-36, P1-37)
+ *   Tarek Nabil    CS    exactly ONE failed course left (PHYS 202), 2 electives in progress (45 h left), no request yet: ask
+ *                        for the exit exam (P1-39), the second ask is refused, the Coordinator approves it (P1-40)
+ *   Youmna Adel    CS    TWO failed courses (ELCT 301, PHYSp 301): the exit exam is refused (P1-39). 3 electives in progress.
+ *                        A complete DRAFT plan within the limit (22 h + 22 h): it can be submitted
+ *   Adam Samir     DMET  one failed course (DMET 704), 2 electives in progress, with a PENDING exit-exam request: the
+ *                        Coordinator rejects it (P1-40). An unfinished DRAFT plan, 8 h placed (P1-36, P1-37)
  *   Salma Fouad    DMET  a SUBMITTED plan (valid, 22 h + 22 h): the Coordinator accepts it (P1-43)
  * Plans are terms of ONE academic year (Winter, Spring, Summer 2027/2028), like the builder makes them.
  */
@@ -473,20 +475,22 @@ const PLAN_DEMO_STUDENTS = [
       spring: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'ELECTIVE-10-II'],
     },
   },
-  { fullName: 'Tarek Nabil', studentId: '55-27701', major: 'CS', advisor: 'Dr. Karim Adel', failed: ['PHYS 202'] },
+  { fullName: 'Tarek Nabil', studentId: '55-27701', major: 'CS', advisor: 'Dr. Karim Adel', failed: ['PHYS 202'], inProgress: ['CSEN 1076', 'CSEN 1082'] },
   {
-    fullName: 'Youmna Adel', studentId: '55-27703', major: 'CS', advisor: 'Dr. Karim Adel', failed: ['PHYS 202', 'ELCT 201'],
+    fullName: 'Youmna Adel', studentId: '55-27703', major: 'CS', advisor: 'Dr. Karim Adel', failed: ['ELCT 301', 'PHYSp 301'], inProgress: ['CSEN 1095', 'CSEN 1113', 'CSEN 1130'],
     plan: {
-      status: 'Draft',
-      winter: ['DMET 901', 'CSEN 901', 'CSEN 903', 'BACHELOR-PROJECT', 'ELECTIVE-9-I', 'ELECTIVE-9-II', 'ELECTIVE-10-I', 'ELECTIVE-10-II'], // 30 h
-      spring: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'PHYS 202', 'ELCT 201'], // 27 h
+      status: 'Draft', // complete and within the limit: ELCT 301 and PHYSp 301 are Winter courses, the semester 10 courses Spring
+      winter: ['DMET 901', 'CSEN 901', 'CSEN 903', 'BACHELOR-PROJECT', 'ELCT 301', 'PHYSp 301'], // 12 + 2 + 6 + 2 = 22 h
+      spring: ['HUMA 1001', 'SEMR 1001', 'CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'ELECTIVE-10-II'], // 18 + 4 = 22 h
     },
   },
   {
-    fullName: 'Adam Samir', studentId: '55-27704', major: 'DMET', advisor: 'Dr. Karim Adel', failed: ['DMET 704'],
+    fullName: 'Adam Samir', studentId: '55-27704', major: 'DMET', advisor: 'Dr. Karim Adel', failed: ['DMET 704'], inProgress: ['DMET 1050', 'DMET 1072'],
     plan: { status: 'Draft', winter: ['DMET 901', 'DMET 902'], spring: [] },
     exam: { courseCode: 'DMET 704', reasonType: 'not_offered', reason: 'DMET 704 is not offered in any of the next three terms.' },
   },
+  // a deactivated advising student (login blocked, history kept, req 10)
+  { fullName: 'Mazen Khaled', studentId: '55-27706', major: 'CS', advisor: 'Dr. Omar Sherif', failed: [], inactive: true },
   {
     fullName: 'Salma Fouad', studentId: '55-27702', major: 'DMET', advisor: 'Dr. Karim Adel', failed: [], inProgress: ['DMET 1061'],
     plan: {
@@ -535,7 +539,10 @@ async function seedGraduationPlanDemoStudents(ctx) {
   // Nour Hassan (extra-hours demo): the same clean record, so her builder has terms and courses to work with
   const nour = await User.findOne({ 'student.studentId': EXTRA_HOURS_DEMO.studentId });
   if (nour && !(await AcademicRecord.exists({ student: nour._id }))) {
-    await AcademicRecord.insertMany(planDemoRecords(ctx, nour._id, EXTRA_HOURS_DEMO.major).rows);
+    const demo = planDemoRecords(ctx, nour._id, EXTRA_HOURS_DEMO.major, [], ['CSEN 1121']); // one elective in progress: 44 h left fit 22 h + 22 h
+    await AcademicRecord.insertMany(demo.rows);
+    // her GPA and completed hours are what her grades give (they were typed in by hand before and did not match)
+    await User.updateOne({ _id: nour._id }, { $set: { 'student.gpa': demo.gpa, 'student.completedHours': demo.passedHours } });
   }
 
   for (const d of PLAN_DEMO_STUDENTS) {
@@ -560,8 +567,11 @@ async function seedGraduationPlanDemoStudents(ctx) {
         advisingReasons: ['unattended_courses'],
         assignedAdvisor: advisor._id,
         walletBalance: 0,
-        workflow: { status: 'Draft', blockingStep: 'Advisor must choose the groups', pendingRequestTypes: [], updatedAt: new Date() },
+        // no schedule yet: the advisor still has to create the draft (the status follows the records, req 6)
+        workflow: { status: 'Not Started', blockingStep: 'Advisor must create the draft schedule', pendingRequestTypes: [], updatedAt: new Date() },
+        ...(d.inactive ? { enrollmentStatus: 'inactive' } : {}),
       },
+      ...(d.inactive ? { isActive: false } : {}),
     });
     const { rows, gpa, passedHours } = planDemoRecords(ctx, user._id, d.major, d.failed, d.inProgress);
     await AcademicRecord.insertMany(rows);
