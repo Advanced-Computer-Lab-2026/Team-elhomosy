@@ -397,9 +397,12 @@ export default function AdvisingStudentView({ id }) {
             >
               Academic history
             </Button>
-            <Button icon="flag" as={Link} to={`/advising-students/${student._id}/graduation-plan`}>
-              Graduation plan &amp; exit exam
-            </Button>
+            {/* an advisor sees it only for their OWN student (viewOnly = another advisor's or an unassigned student) */}
+            {!viewOnly && (
+              <Button icon="flag" as={Link} to={`/advising-students/${student._id}/graduation-plan`}>
+                Graduation plan &amp; exit exam
+              </Button>
+            )}
               </>
             )}
           </>
