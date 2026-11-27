@@ -9,12 +9,16 @@ import {
   EmptyState,
   FilterButton,
   PageHeader,
+  PageState,
   Pagination,
   SearchBar,
+  SkeletonTable,
   useFitRows,
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
+import { sharedRead } from '../../../api/sharedRead';
+import { parallel, useApi } from '../../../hooks';
 import ImportCoursesModal from '../components/ImportCoursesModal.jsx';
 import { deleteCourse, fetchCourse, fetchCourses } from '../coursesApi.js';
 import CourseFormDrawer from '../components/CourseFormDrawer.jsx';
@@ -71,12 +75,7 @@ export default function CoursesPage() {
   const values = Object.fromEntries(FILTER_IDS.map((id) => [id, (params.get(id) || '').split(',').filter(Boolean)]));
   const queryKey = params.toString();
 
-  const [items, setItems] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [catalogueTotal, setCatalogueTotal] = useState(null); // "Showing X of Y courses"
   const [courseIndex, setCourseIndex] = useState(null); // Map(code -> course), loaded when the pop-up first opens
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
 
   const [form, setForm] = useState({ open: false, course: null });
@@ -104,45 +103,31 @@ export default function CoursesPage() {
   };
 
   // rows per page = the whole rows that fit in the space left on the screen (the server is asked for that many)
-  const fit = useFitRows({ rowHeight: ROW_HEIGHT, watch: loading, page, onPage: (p) => update({ page: p }) });
+  const [shown, setShown] = useState(false); // the real table is on screen: measure the rows again (its header is taller than the skeleton's)
+  const fit = useFitRows({ rowHeight: ROW_HEIGHT, watch: shown, page, onPage: (p) => update({ page: p }) });
 
   const clearFilters = () => update(Object.fromEntries(FILTER_IDS.map((id) => [id, ''])));
   const clearAll = () => update({ search: '', ...Object.fromEntries(FILTER_IDS.map((id) => [id, ''])) });
   const setFilterValues = (next) => update(Object.fromEntries(FILTER_IDS.map((id) => [id, next[id] ?? []])));
 
-  // Load the list whenever the URL (search, filters, page) changes or after a save/delete.
-  useEffect(() => {
-    if (!fit.ready) return undefined; // wait for the first measure: the page size is not known yet
-    let ignore = false;
-    const query = Object.fromEntries(new URLSearchParams(queryKey).entries());
-    query.limit = fit.size;
-
-    setLoading(true);
-    fetchCourses(query)
-      .then((data) => {
-        if (ignore) return;
-        setItems(data.items);
-        setTotal(data.total);
-        setLoadError('');
-      })
-      .catch((err) => !ignore && setLoadError(errorMessage(err)))
-      .finally(() => !ignore && setLoading(false));
-
-    return () => {
-      ignore = true;
-    };
-  }, [queryKey, reloadTick, fit.ready, fit.size]);
-
-  // The whole catalogue's size (Y in "Showing X of Y"), refreshed after a save, import or delete.
-  useEffect(() => {
-    let ignore = false;
-    fetchCourses({ limit: 1 })
-      .then((data) => !ignore && setCatalogueTotal(data.total))
-      .catch(() => {});
-    return () => {
-      ignore = true;
-    };
-  }, [reloadTick]);
+  // The list and the catalogue's size ("Filtered from N courses") arrive together, so the line under the filters never appears late.
+  // A change of search, filter or page keeps the table on screen (dimmed) until the new rows are here.
+  const q = useApi(
+    () =>
+      parallel(
+        {
+          list: () => fetchCourses({ ...Object.fromEntries(new URLSearchParams(queryKey).entries()), limit: fit.size }),
+          size: () => sharedRead(`m06:catalogue-size:${reloadTick}`, () => fetchCourses({ limit: 1 }).then((d) => d.total), { ttl: 60000 }),
+        },
+        { optional: ['size'] }
+      ),
+    [queryKey, reloadTick, fit.size],
+    { enabled: fit.ready } // the page size is not known before the first measure
+  );
+  useEffect(() => setShown(q.ready), [q.ready]);
+  const items = q.data?.list.items ?? [];
+  const total = q.data?.list.total ?? 0;
+  const catalogueTotal = q.data?.size ?? null;
 
   const reload = () => {
     setReloadTick((n) => n + 1);
@@ -257,21 +242,13 @@ export default function CoursesPage() {
               </button>
             )}
           </div>
-          {narrowed && !loading && <span className="m06-showing">{narrowed}</span>}
+          {narrowed && <span className="m06-showing">{narrowed}</span>}
         </div>
 
-        {loadError && (
-          <Alert tone="danger" title="Could not load the catalogue">
-            {loadError}{' '}
-            <Button size="sm" variant="secondary" onClick={reload}>
-              Try again
-            </Button>
-          </Alert>
-        )}
-
         <div className="m06-table ot-fit" ref={fit.ref}>
+          <PageState request={q} skeleton={<SkeletonTable header={false} toolbar={false} rows={fit.size} rowHeight={ROW_HEIGHT} columns={[14, 46, 18, 12]} />} errorTitle="Could not load the catalogue">
+          {() => (
           <DataTable
-              loading={loading && items.length === 0}
               caption="Courses"
               columns={columns}
               rows={items}
@@ -299,9 +276,11 @@ export default function CoursesPage() {
                 )
               }
             />
+          )}
+          </PageState>
         </div>
         <div className="ot-fit-foot">
-          <Pagination inline page={page} total={total} pageSize={fit.size} onChange={(p) => update({ page: p })} label="Course catalogue pages" />
+          {q.ready && <Pagination inline page={page} total={total} pageSize={fit.size} onChange={(p) => update({ page: p })} label="Course catalogue pages" />}
         </div>
       </div>
 

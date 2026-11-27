@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { Button, EmptyState, SearchBar, TriageLayout, timeAgo, useTriageSelection, fitPageSize } from "../../../components/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Button, EmptyState, SearchBar, TriageLayout, timeAgo, useTriageSelection, fitPageSize, primeFirstDetail, resetTriageDetails } from "../../../components/ui";
+import { useApi } from "../../../hooks";
 import { useAuth } from "../../../context/AuthContext";
-import { errorMessage } from "../../../api/client";
 import useUrlFilters from "../../../hooks/useUrlFilters";
 import { fetchExitExamRequests } from "../api";
-import ExitExamTriage, { prefetchExitExamDetails } from "../components/ExitExamTriage";
+import ExitExamTriage, { loadExitExamDetails } from "../components/ExitExamTriage";
 
 const isPending = (r) => r.status === "Pending";
 
@@ -27,33 +28,34 @@ const STATUS_FILTER = {
 export default function ExitExamRequestsPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === "coordinator";
-  const [fitSize, setFitSize] = useState(fitPageSize);
-  const { search, setSearch, filters, setFilters, clearAll, page, setPage, queryString } = useUrlFilters(["status"], { pageSize: fitSize });
-  const [data, setData] = useState({ items: [], total: 0 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  // null until the list area has been measured (after the web font): the first list request then carries the final page size
+  const [fitSize, setFitSize] = useState(null);
+  const { search, setSearch, filters, setFilters, clearAll, page, setPage, queryString } = useUrlFilters(["status"], { pageSize: fitSize ?? fitPageSize() });
   const [reloadKey, setReloadKey] = useState(0);
-  const triage = useTriageSelection(data.items, { isPending });
-
+  const [params] = useSearchParams();
+  const openRef = useRef(null);
+  openRef.current = params.get("open");
+  const firstDone = useRef(false);
+  // The first view: the list and the request that opens by itself (with the student's exit-exam context and plan), together.
+  // Other requests load their details only when they are selected.
+  const q = useApi(
+    () =>
+      fetchExitExamRequests(queryString).then(async (res) => {
+        if (!firstDone.current) await primeFirstDetail("exit-exam", res.items, openRef.current, (id) => loadExitExamDetails(res.items.find((x) => x._id === id), isCoordinator));
+        return res;
+      }),
+    [queryString, reloadKey, isCoordinator],
+    { enabled: fitSize != null }
+  );
   useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    fetchExitExamRequests(queryString)
-      .then((res) => {
-        if (!alive) return;
-        setData(res);
-        setError("");
-        prefetchExitExamDetails(res.items, isCoordinator); // so opening a request shows it complete at once
-      })
-      .catch((err) => alive && setError(errorMessage(err)))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
-  }, [queryString, reloadKey, isCoordinator]);
+    if (q.ready) firstDone.current = true;
+  }, [q.ready]);
+  const data = q.data ?? { items: [], total: 0 };
+  const triage = useTriageSelection(data.items, { isPending });
 
   const onDecided = useCallback(() => {
     const next = triage.nextAfter();
+    resetTriageDetails();
     setReloadKey((k) => k + 1);
     if (next) triage.select(next, { replace: true });
   }, [triage]);
@@ -65,8 +67,9 @@ export default function ExitExamRequestsPage() {
       filters={{ defs: [STATUS_FILTER], values: filters, onChange: setFilters }}
       activeFilters={Object.keys(filters).length}
       items={data.items}
-      loading={loading}
-      error={error}
+      loading={!q.ready && !q.error}
+      refreshing={q.refreshing}
+      error={q.error ? <span>{q.error} <Button size="sm" variant="secondary" onClick={q.retry}>Try again</Button></span> : null}
       openId={triage.openId}
       onOpen={triage.select}
       renderRow={(r) => ({
@@ -94,7 +97,7 @@ export default function ExitExamRequestsPage() {
         )
       }
     >
-      {triage.openId && (triage.selected || !loading) && (
+      {triage.openId && (triage.selected || q.ready) && (
         <ExitExamTriage key={`${triage.openId}-${reloadKey}`} request={triage.selected} isCoordinator={isCoordinator} onDecided={onDecided} />
       )}
     </TriageLayout>

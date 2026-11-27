@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Alert, Avatar, Button, Checkbox, DataTable, EmptyState, FlowSteps, Icon, PageHeader, Pagination, SearchBar, Select, Spinner, Tabs, useToast } from '../../../components/ui';
+import { Alert, Avatar, Button, Checkbox, DataTable, EmptyState, FlowSteps, Icon, PageHeader, PageState, Pagination, SearchBar, Select, Skeleton, Tabs, useToast } from '../../../components/ui';
+import { parallel, useApi } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { assignStudents, fetchGroupStudents, fetchTemplate, fetchTemplates } from '../api';
 import { NORMAL_FLOW, parseStudyGroup } from '../flow';
@@ -29,23 +30,80 @@ const MAJORS = [
 ];
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Every normal student of the term (the list API pages at 100), with the term. */
-async function fetchAllStudents() {
-  const first = await fetchGroupStudents('page=1&limit=100');
-  const pages = Math.ceil(first.total / 100);
-  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => fetchGroupStudents(`page=${i + 2}&limit=100`)));
-  return { items: [first, ...rest].flatMap((p) => p.items), term: first.term };
+/** Skeleton of the real layout: the majors and semesters on the left, the chosen one (title, tabs, rows) on the right. */
+function GroupsSkeleton() {
+  return (
+    <div className="m08-sg" role="status" aria-busy="true" aria-label="Loading">
+      <nav className="m08-sg-side" aria-hidden="true">
+        <div className="m08-sg-list">
+          {[3, 4].map((n, i) => (
+            <section key={i} className="m08-sg-sec">
+              <Skeleton width={150} height={16} />
+              <div className="ot-col">
+                {Array.from({ length: n }, (_, j) => (
+                  <Skeleton key={j} width="100%" height={52} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </nav>
+      <section className="m08-sg-main" aria-hidden="true">
+        <div className="m08-sg-head">
+          <Skeleton width={200} height={24} />
+          <Skeleton width={260} height={40} radius="var(--radius-pill)" />
+        </div>
+        <div className="ot-row">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} width={96} height={32} />
+          ))}
+        </div>
+        <div className="ot-col">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} width="100%" height={60} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export default function StudentGroupsPage() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const [students, setStudents] = useState([]);
-  const [templates, setTemplates] = useState([]); // published templates of the term = the study groups
-  const [term, setTerm] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
+  // The first view: the first page of students and the published templates, together. Further pages of students (only when
+  // there are more than 100) fill in behind it; until they are here the counts on the left are skeletons.
+  const view = useApi(
+    () =>
+      parallel({
+        students: () => fetchGroupStudents('page=1&limit=100'),
+        templates: () => fetchTemplates({ status: 'published', limit: 100 }),
+      }),
+    []
+  );
+  const [more, setMore] = useState({ of: null, items: [] });
+  useEffect(() => {
+    const d = view.data;
+    const pages = d ? Math.ceil(d.students.total / 100) : 0;
+    if (pages <= 1) return undefined;
+    let alive = true;
+    Promise.all(Array.from({ length: pages - 1 }, (_, i) => fetchGroupStudents(`page=${i + 2}&limit=100`)))
+      .then((rs) => alive && setMore({ of: d, items: rs.flatMap((r) => r.items) }))
+      .catch(() => alive && setMore({ of: d, items: [] }));
+    return () => {
+      alive = false;
+    };
+  }, [view.data]);
+  const complete = !view.data || Math.ceil(view.data.students.total / 100) <= 1 || more.of === view.data;
+  const [assigned, setAssigned] = useState({}); // student id -> study group, for the students moved on this page (no reload)
+  const students = useMemo(() => {
+    const base = view.data ? [...view.data.students.items, ...(more.of === view.data ? more.items : [])] : [];
+    return base.map((s) => (assigned[s._id] ? { ...s, currentGroup: assigned[s._id] } : s));
+  }, [view.data, more, assigned]);
+  const templates = view.data?.templates.items ?? []; // published templates of the term = the study groups
+  const term = view.data?.students.term ?? null;
+  const loading = !view.ready;
+  const error = '';
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [picked, setPicked] = useState(() => new Set()); // student ids ticked on this tab
@@ -54,12 +112,18 @@ export default function StudentGroupsPage() {
   const [focusId, setFocusId] = useState(null); // the student asked for in the URL (?student=)
   const [notFound, setNotFound] = useState(''); // ?student= matched nobody
 
-  // each published template's free seats (its detail has every group's remaining seats)
+  // each study group's free seats (its template detail has every group's remaining seats): fetched when a group menu is first
+  // opened, only for this major + semester's groups, together; until they are here the menu shows a skeleton where the note goes
   const [seatsLeft, setSeatsLeft] = useState({});
-  useEffect(() => {
-    let cancelled = false;
+  const [seatsLoading, setSeatsLoading] = useState(false);
+  const seatsAsked = useRef(new Set());
+  const loadSeats = (list) => {
+    const todo = list.filter((t) => !seatsAsked.current.has(t._id));
+    if (!todo.length) return;
+    todo.forEach((t) => seatsAsked.current.add(t._id));
+    setSeatsLoading(true);
     Promise.all(
-      templates.map((t) =>
+      todo.map((t) =>
         fetchTemplate(t._id)
           .then((d) => {
             const groups = (d.entries ?? []).flatMap((e) => [e.lectureGroup, e.tutorialGroup, e.labGroup]).filter(Boolean);
@@ -67,29 +131,10 @@ export default function StudentGroupsPage() {
           })
           .catch(() => [t._id, undefined])
       )
-    ).then((pairs) => !cancelled && setSeatsLeft(Object.fromEntries(pairs)));
-    return () => {
-      cancelled = true;
-    };
-  }, [templates]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    Promise.all([fetchAllStudents(), fetchTemplates({ status: 'published', limit: 100 })])
-      .then(([s, t]) => {
-        if (cancelled) return;
-        setStudents(s.items);
-        setTerm(s.term);
-        setTemplates(t.items);
-      })
-      .catch((err) => !cancelled && setError(errorMessage(err)))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [reload]);
+    )
+      .then((pairs) => setSeatsLeft((cur) => ({ ...cur, ...Object.fromEntries(pairs) })))
+      .finally(() => setSeatsLoading(false));
+  };
 
   // ---------------------------------------------------------------- the left list (counts on the client)
   const sections = useMemo(
@@ -230,7 +275,7 @@ export default function StudentGroupsPage() {
       id: g._id,
       label: `${g.studyGroup} · ${plural(countIn(g.studyGroup), 'student')}`,
       disabled: tooSmall,
-      note: !tooSmall ? null : seats <= 0 ? 'Full' : `Only ${plural(seats, 'seat')}`,
+      note: seats === undefined && seatsLoading ? <Skeleton width={56} height={12} /> : !tooSmall ? null : seats <= 0 ? 'Full' : `Only ${plural(seats, 'seat')}`,
     };
   };
 
@@ -250,7 +295,7 @@ export default function StudentGroupsPage() {
       // counts, pills and rows follow from the students' new group: no reload. The tab stays where it is (an
       // emptied "Needs a group" tab shows its "everyone has a group" message instead of jumping away).
       if (!params.get('tab')) setUrl({ tab });
-      setStudents((cur) => cur.map((s) => (ids.includes(s._id) ? { ...s, currentGroup: group.studyGroup } : s)));
+      setAssigned((cur) => ({ ...cur, ...Object.fromEntries(ids.map((id) => [id, group.studyGroup])) }));
       setPicked(new Set());
     } catch (err) {
       setAssignError(errorMessage(err)); // e.g. a group is full: nobody moved, the selection stays
@@ -267,31 +312,6 @@ export default function StudentGroupsPage() {
       <FlowSteps steps={NORMAL_FLOW} current={1} label="Normal students' scheduling steps" />
     </>
   );
-
-  if (error) {
-    return (
-      <>
-        {header}
-        <Alert tone="danger" title="Could not load the students">
-          {error}{' '}
-          <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
-            Try again
-          </Button>
-        </Alert>
-      </>
-    );
-  }
-
-  if (!loading && allRows.length === 0) {
-    return (
-      <>
-        {header}
-        <div className="m08-sg m08-sg--empty">
-          <EmptyState icon="users" title="No normal students this term" description="Normal students appear here once they are enrolled for the current term." />
-        </div>
-      </>
-    );
-  }
 
   const label = `${major} · semester ${semester}`;
   const isNeeds = tab === NEEDS;
@@ -346,12 +366,17 @@ export default function StudentGroupsPage() {
         </Alert>
       )}
 
+      <PageState request={view} skeleton={<GroupsSkeleton />} errorTitle="Could not load the students">
+      {() =>
+      allRows.length === 0 ? (
+        <div className="m08-sg m08-sg--empty">
+          <EmptyState icon="users" title="No normal students this term" description="Normal students appear here once they are enrolled for the current term." />
+        </div>
+      ) : (
       <div className="m08-sg">
         {/* ---- left: majors and semesters ---- */}
         <nav className="m08-sg-side" aria-label="Majors and semesters">
-          {loading ? (
-            <Spinner />
-          ) : (
+          {(
             <>
               <div className="m08-sg-phone">
                 <Select
@@ -378,7 +403,9 @@ export default function StudentGroupsPage() {
                                 <span className="m08-sg-row__name">{`Semester ${r.semester}`}</span>
                                 <span className="m08-sg-row__sub">{plural(r.total, 'student')}</span>
                               </span>
-                              {r.without > 0 ? (
+                              {!complete ? (
+                                <Skeleton width={110} height={22} radius="var(--radius-pill)" />
+                              ) : r.without > 0 ? (
                                 <span className="m08-sg-pill is-warning">{`${r.without} without a group`}</span>
                               ) : (
                                 <span className="m08-sg-all">
@@ -393,7 +420,7 @@ export default function StudentGroupsPage() {
                     </ul>
                   </section>
                 ))}
-                <p className="m08-sg-side__foot">{`${stillNeed} of ${students.length} students still need a group`}</p>
+                <p className="m08-sg-side__foot">{complete ? `${stillNeed} of ${students.length} students still need a group` : <Skeleton width={200} height={12} />}</p>
               </div>
             </>
           )}
@@ -401,9 +428,7 @@ export default function StudentGroupsPage() {
 
         {/* ---- right: the chosen major + semester ---- */}
         <section className="m08-sg-main" aria-label={label}>
-          {loading ? (
-            <Spinner />
-          ) : groups.length === 0 ? (
+          {groups.length === 0 ? (
             <>
               <div className="m08-sg-head">
                 <div>
@@ -463,6 +488,7 @@ export default function StudentGroupsPage() {
                     groups={groups.filter((g) => g.studyGroup !== tab).map((g) => groupOption(g, pickedHere.length))}
                     disabled={busy}
                     loading={saving === 'bar'}
+                    onOpen={() => loadSeats(groups)}
                     onPick={(id) => assign(groups.find((g) => g._id === id), pickedHere, 'bar')}
                   />
                   <button type="button" className="m08-sg-bar__clear" onClick={() => setPicked(new Set())} disabled={busy}>
@@ -513,6 +539,7 @@ export default function StudentGroupsPage() {
                           groups={groups.filter((g) => g.studyGroup !== s.currentGroup).map(groupOption)}
                           disabled={busy}
                           loading={saving === `row:${s._id}`}
+                          onOpen={() => loadSeats(groups)}
                           onPick={(id) => assign(groups.find((g) => g._id === id), [s._id], `row:${s._id}`)}
                         />
                       ),
@@ -529,6 +556,9 @@ export default function StudentGroupsPage() {
           )}
         </section>
       </div>
+      )
+      }
+      </PageState>
     </>
   );
 }

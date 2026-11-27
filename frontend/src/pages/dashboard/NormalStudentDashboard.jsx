@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, EmptyState } from '../../components/ui';
-import api from '../../api/client';
+import { Badge, Card, EmptyState, PageState } from '../../components/ui';
+import { parallel, useApi } from '../../hooks';
 import { DAYS } from '../../constants/enums';
 import { TYPE_LABELS, buildWeek, daysOff, groupCode } from '../../modules/m09-schedules/myWeek';
-import useLoad from './useLoad';
 import { CardState } from './widgets';
-import { HomeCard, HomeSkeleton, dayMonth, plural } from './HomeParts';
+import { HomeSkeleton, dayMonth, plural } from './HomeParts';
+import { get, readCurrentTerm, soft } from './homeData';
 import { Age, Attention, Bar, Chip, DayTile, Due, HomeGroup, HomeRow, Legend, Stand, StandLine, StudentBand } from './StudentHomeParts';
 import './normal-dashboard.css';
 
@@ -76,21 +76,31 @@ export function dateLine(now, term) {
   return t ? `${date} · Week ${t.week} of ${t.weeks}` : date;
 }
 
-export default function NormalStudentDashboard({ user }) {
-  const now = new Date();
-  const schedule = useLoad(() => api.get('/schedules/me').then((r) => r.data.data), []);
-  const termInfo = useLoad(() => api.get('/catalogue/terms/current').then((r) => r.data), []);
-  const swaps = useLoad(() => api.get('/templates/swap-requests/me').then((r) => r.data), []);
-  const offers = useLoad(() => api.get('/templates/swap-requests/available').then((r) => r.data.items ?? []), []);
-  const notes = useLoad(() => api.get('/notifications', { params: { limit: 2 } }).then((r) => r.data), []);
+/** Five requests, all at once: the term and the schedule (the Home needs them) and the three optional ones. */
+function loadHome(signal) {
+  return parallel({
+    schedule: () => get('/schedules/me', undefined, signal).then((r) => r.data),
+    termInfo: () => readCurrentTerm(),
+    swaps: () => soft(get('/templates/swap-requests/me', undefined, signal)),
+    offers: () => soft(get('/templates/swap-requests/available', undefined, signal).then((r) => r.items ?? [])),
+    notes: () => soft(get('/notifications', { limit: 2 }, signal)),
+  });
+}
 
-  if (termInfo.loading || schedule.loading) {
-    return (
-      <HomeCard busy>
-        <HomeSkeleton />
-      </HomeCard>
-    );
-  }
+export default function NormalStudentDashboard({ user }) {
+  const q = useApi(loadHome, [], { cache: 'home:normal-student', ttl: 20000 });
+  return (
+    <PageState request={q} skeleton={<HomeSkeleton left={2} right={3} />} errorTitle="Could not load your Home">
+      {(data) => <NormalStudentHome user={user} data={data} />}
+    </PageState>
+  );
+}
+
+function NormalStudentHome({ user, data }) {
+  const now = new Date();
+  // the same names as before: each card's data is `<name>.data`
+  const of = (value) => ({ data: value });
+  const [schedule, termInfo, swaps, offers, notes] = [data.schedule, data.termInfo, data.swaps, data.offers, data.notes].map(of);
 
   const s = user?.student ?? {};
   const term = termInfo.data?.term ?? null;

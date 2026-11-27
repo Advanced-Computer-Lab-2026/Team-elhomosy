@@ -1,9 +1,10 @@
+import { lazy } from 'react';
 import { Navigate } from 'react-router-dom';
-import NotificationsPage from './pages/NotificationsPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import CalendarSyncPage from './pages/CalendarSyncPage';
-import ProbationWarningsPage from './pages/ProbationWarningsPage';
-import MyGraduationPlanPage from './pages/MyGraduationPlanPage';
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage')); // loaded when the route is opened
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage')); // loaded when the route is opened
+const CalendarSyncPage = lazy(() => import('./pages/CalendarSyncPage')); // loaded when the route is opened
+const ProbationWarningsPage = lazy(() => import('./pages/ProbationWarningsPage')); // loaded when the route is opened
+const MyGraduationPlanPage = lazy(() => import('./pages/MyGraduationPlanPage')); // loaded when the route is opened
 
 /**
  * Module 2 pages. Only the Module 2 owner edits this file.

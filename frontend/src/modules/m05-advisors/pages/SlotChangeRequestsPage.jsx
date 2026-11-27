@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Calendar, EmptyState, SearchBar, TriageLayout, fitPageSize, timeAgo, useTriageSelection } from '../../../components/ui';
-import { useUrlFilters } from '../../../hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Button, Calendar, EmptyState, SearchBar, TriageLayout, fitPageSize, primeFirstDetail, resetTriageDetails, timeAgo, useTriageSelection } from '../../../components/ui';
+import { parallel, useApi, useUrlFilters } from '../../../hooks';
+import { sharedRead } from '../../../api/sharedRead';
 import { useAuth } from '../../../context/AuthContext';
-import { errorMessage } from '../../../api/client';
 import { fetchSlotChangeRequests, fetchSlotChangeFilterOptions } from '../api';
-import SlotChangeTriage from '../components/SlotChangeTriage';
+import SlotChangeTriage, { loadSlotDetail } from '../components/SlotChangeTriage';
 import { SLOT_CHANGE_STATUS_LABELS, groupShort } from '../utils';
 import '../slot-changes.css';
 
@@ -34,37 +35,37 @@ function apiQuery(queryString) {
 export default function SlotChangeRequestsPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
-  const [fitSize, setFitSize] = useState(fitPageSize);
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize });
-  const [data, setData] = useState({ items: [], total: 0 });
-  const [options, setOptions] = useState({ courses: [], advisors: [] });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  // null until the list area has been measured (after the web font): the first list request then carries the final page size
+  const [fitSize, setFitSize] = useState(null);
+  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize ?? fitPageSize() });
   const [reloadKey, setReloadKey] = useState(0);
+  const [params] = useSearchParams();
+  const openRef = useRef(null);
+  openRef.current = params.get('open');
+  const firstDone = useRef(false);
+  // The first view: the list, the filter options and the request that opens by itself (with its alternatives), together.
+  const q = useApi(
+    () =>
+      parallel(
+        {
+          list: () => fetchSlotChangeRequests(apiQuery(queryString)),
+          options: () => sharedRead('m05:slot-options', fetchSlotChangeFilterOptions, { ttl: 60000 }),
+        },
+        { optional: ['options'] }
+      ).then(async (r) => {
+        if (!firstDone.current) await primeFirstDetail('slot', r.list.items, openRef.current, (id) => loadSlotDetail(id, isPending(r.list.items.find((x) => x._id === id) ?? { status: 'pending' })));
+        return r;
+      }),
+    [queryString, reloadKey],
+    { enabled: fitSize != null }
+  );
+  useEffect(() => {
+    if (q.ready) firstDone.current = true;
+  }, [q.ready]);
+  const data = q.data?.list ?? { items: [], total: 0 };
+  const options = q.data?.options ?? { courses: [], advisors: [] };
   const triage = useTriageSelection(data.items, { isPending });
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchSlotChangeFilterOptions()
-      .then((res) => !cancelled && setOptions(res))
-      .catch(() => {}); // the status filter and search still work
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    fetchSlotChangeRequests(apiQuery(queryString))
-      .then((res) => !cancelled && setData(res))
-      .catch((err) => !cancelled && setError(errorMessage(err)))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [queryString, reloadKey]);
+  const pendingHint = isPending(triage.selected ?? { status: 'pending' });
 
   const filterDefs = useMemo(
     () => [
@@ -89,6 +90,7 @@ export default function SlotChangeRequestsPage() {
   // After a decision: refresh the list and open the next request still waiting.
   const onDecided = useCallback(() => {
     const next = triage.nextAfter();
+    resetTriageDetails();
     setReloadKey((k) => k + 1);
     if (next) triage.select(next, { replace: true });
   }, [triage]);
@@ -115,8 +117,9 @@ export default function SlotChangeRequestsPage() {
       }}
       activeFilters={new Set(Object.keys(filters).map((k) => (k === "to" ? "from" : k))).size}
       items={data.items}
-      loading={loading}
-      error={error}
+      loading={!q.ready && !q.error}
+      refreshing={q.refreshing}
+      error={q.error ? <span>{q.error} <Button size="sm" variant="secondary" onClick={q.retry}>Try again</Button></span> : null}
       openId={triage.openId}
       onOpen={triage.select}
       renderRow={(r) => ({
@@ -142,7 +145,7 @@ export default function SlotChangeRequestsPage() {
         />
       }
     >
-      {triage.openId && <SlotChangeTriage key={`${triage.openId}-${reloadKey}`} id={triage.openId} onDecided={onDecided} />}
+      {triage.openId && <SlotChangeTriage key={`${triage.openId}-${reloadKey}`} id={triage.openId} pendingHint={pendingHint} onDecided={onDecided} />}
     </TriageLayout>
   );
 }

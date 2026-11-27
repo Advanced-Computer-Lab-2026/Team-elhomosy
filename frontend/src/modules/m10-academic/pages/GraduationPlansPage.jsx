@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Calendar, EmptyState, SearchBar, TriageLayout, fitPageSize, timeAgo, useTriageSelection } from "../../../components/ui";
+import { parallel, useApi } from "../../../hooks";
+import { sharedRead } from "../../../api/sharedRead";
+import { readCurrentTerm } from "../../m06-catalogue/termsApi";
 import { useAuth } from "../../../context/AuthContext";
-import { errorMessage } from "../../../api/client";
 import useUrlFilters from "../../../hooks/useUrlFilters";
 import { fetchGraduationPlanFilterOptions, fetchSubmittedGraduationPlans } from "../api";
 import GraduationPlanTriage from "../components/GraduationPlanTriage";
@@ -27,42 +29,28 @@ const STATUS_FILTER = {
 export default function GraduationPlansPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === "coordinator";
-  const [fitSize, setFitSize] = useState(fitPageSize);
-  const { search, setSearch, filters, setFilters, clearAll, page, setPage, queryString } = useUrlFilters(["status", "advisor", "date"], { pageSize: fitSize });
-  const [data, setData] = useState({ items: [], total: 0 });
-  const [advisorOptions, setAdvisorOptions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  // null until the list area has been measured (after the web font): the first list request then carries the final page size
+  const [fitSize, setFitSize] = useState(null);
+  const { search, setSearch, filters, setFilters, clearAll, page, setPage, queryString } = useUrlFilters(["status", "advisor", "date"], { pageSize: fitSize ?? fitPageSize() });
   const [reloadKey, setReloadKey] = useState(0);
+  // The first view: the list, the Advisor filter's options (Coordinator) and the current term (the road's "Now" stop), together.
+  // A plan's detail is in its list row, so there is nothing more to fetch when one is opened.
+  const q = useApi(
+    () =>
+      parallel(
+        {
+          list: () => fetchSubmittedGraduationPlans(isCoordinator ? Object.fromEntries(new URLSearchParams(queryString)) : { page, limit: fitSize }),
+          options: () => (isCoordinator ? sharedRead("m10:plan-options", fetchGraduationPlanFilterOptions, { ttl: 60000 }) : Promise.resolve(null)),
+          term: () => readCurrentTerm(),
+        },
+        { optional: ["options", "term"] }
+      ),
+    [isCoordinator, page, queryString, reloadKey, fitSize],
+    { enabled: fitSize != null }
+  );
+  const data = q.data?.list ?? { items: [], total: 0 };
+  const advisorOptions = (q.data?.options?.advisors ?? []).map((a) => ({ value: a._id, label: a.fullName }));
   const triage = useTriageSelection(data.items, { isPending });
-
-  useEffect(() => {
-    if (!isCoordinator) return undefined;
-    let alive = true;
-    fetchGraduationPlanFilterOptions()
-      .then(({ advisors }) => alive && setAdvisorOptions(advisors.map((a) => ({ value: a._id, label: a.fullName }))))
-      .catch(() => {}); // search and the status filter still work
-    return () => {
-      alive = false;
-    };
-  }, [isCoordinator]);
-
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    const params = isCoordinator ? Object.fromEntries(new URLSearchParams(queryString)) : { page, limit: fitSize };
-    fetchSubmittedGraduationPlans(params)
-      .then((res) => {
-        if (!alive) return;
-        setData(res);
-        setError("");
-      })
-      .catch((err) => alive && setError(errorMessage(err)))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
-  }, [isCoordinator, page, queryString, reloadKey, fitSize]);
 
   const onDecided = useCallback(() => {
     const next = triage.nextAfter();
@@ -98,8 +86,9 @@ export default function GraduationPlansPage() {
           : null
       }
       items={data.items}
-      loading={loading}
-      error={error}
+      loading={!q.ready && !q.error}
+      refreshing={q.refreshing}
+      error={q.error ? <span>{q.error} <Button size="sm" variant="secondary" onClick={q.retry}>Try again</Button></span> : null}
       openId={triage.openId}
       onOpen={triage.select}
       renderRow={(p) => {
@@ -131,7 +120,7 @@ export default function GraduationPlansPage() {
         )
       }
     >
-      {triage.openId && (triage.selected || !loading) && (
+      {triage.openId && (triage.selected || q.ready) && (
         <GraduationPlanTriage key={`${triage.openId}-${reloadKey}`} plan={triage.selected} isCoordinator={isCoordinator} onDecided={onDecided} />
       )}
     </TriageLayout>

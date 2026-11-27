@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBackLink } from '../../../hooks/useCameFrom';
-import { Button, DecisionBar, DecisionConfirm, DecisionSummary, Icon, Note, RequestHeader, StatusBadge, TriageDetail, TriageMessage, useToast } from '../../../components/ui';
+import { Button, DecisionBar, DecisionConfirm, DecisionSummary, Icon, Note, RequestHeader, StatusBadge, TriageDetail, TriageMessage, TriageRefreshing, useToast, useTriageDetail } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { fetchRemovalRequest, decideRemovalRequest, DECISION_NOTE_MAX, formatDate, formatDateTime, majorLabel, reasonTypeLabel } from '../removalRequests';
@@ -99,29 +99,22 @@ function AttemptPath({ history, next }) {
  *            every attempt on a path that ends in the step this request asks for
  * The Coordinator approves or rejects a pending one with a REQUIRED reply (req 69); an Advisor sees it read-only.
  */
+/** One removal request (also used by the page to open the first one together with its list). */
+export const loadRemovalDetail = (id) => fetchRemovalRequest(id).then((res) => res.request);
+
 export default function RemovalTriage({ id, onDecided }) {
   const backLink = useBackLink('Removals'); // the student page's breadcrumb returns here
   const { user } = useAuth();
   const canDecide = user?.role === 'coordinator';
   const toast = useToast();
-  const [request, setRequest] = useState(null);
-  const [error, setError] = useState('');
+  const q = useTriageDetail('removal', id, loadRemovalDetail);
+  const request = q.data ?? null;
   const [note, setNote] = useState('');
   const [confirm, setConfirm] = useState(null); // 'Approved' | 'Rejected'
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
 
-  useEffect(() => {
-    let alive = true;
-    fetchRemovalRequest(id)
-      .then(({ request: r }) => alive && setRequest(r))
-      .catch((err) => alive && setError(errorMessage(err)));
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-
-  if (error || !request) return <TriageMessage error={error} />;
+  if (!q.ready || q.error) return <TriageMessage error={q.error} onRetry={q.retry} />;
 
   const r = request;
   const course = r.course ?? { code: r.courseCode ?? '—', name: null, creditHours: null }; // a request whose course was deleted still opens
@@ -219,6 +212,7 @@ export default function RemovalTriage({ id, onDecided }) {
 
   return (
     <>
+      <TriageRefreshing active={q.refreshing}>
       <TriageDetail decision={decision}>
         <div className="m09-rm">
         {/* the student: name, status, View profile, then ID · major · semester */}
@@ -286,6 +280,7 @@ export default function RemovalTriage({ id, onDecided }) {
         )}
         </div>
       </TriageDetail>
+      </TriageRefreshing>
 
       <DecisionConfirm
         open={confirm !== null}

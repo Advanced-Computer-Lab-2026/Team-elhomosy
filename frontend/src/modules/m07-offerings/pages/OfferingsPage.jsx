@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Select, SearchBar, EmptyState, TriageLayout, useTriageSelection, fitPageSize } from '../../../components/ui';
 import useUrlFilters from '../../../hooks/useUrlFilters';
-import { fetchTerms } from '../api';
-import { FILTER_KEYS, STATUS_FILTER, offeringRow, useOfferingsList } from '../components/OfferingsList';
+import { FILTER_KEYS, STATUS_FILTER, offeringRow, useOfferingsView } from '../components/OfferingsList';
 import OfferingDetail from '../components/OfferingDetail';
 import NewOfferingModal from '../components/NewOfferingModal';
 import CopyOfferingsModal from '../components/CopyOfferingsModal';
@@ -19,28 +18,35 @@ import '../offerings.css';
  */
 export default function OfferingsPage() {
   const [params, setParams] = useSearchParams();
-  const [fitSize, setFitSize] = useState(fitPageSize);
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize });
+  // null until the list area has been measured (after the web font): the first list request then carries the final page size
+  const [fitSize, setFitSize] = useState(null);
+  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize ?? fitPageSize() });
 
-  const [terms, setTerms] = useState([]);
   const [listKey, setListKey] = useState(0); // bump it to make the list (and its totals) reload
+  const [gone, setGone] = useState([]); // offerings just deleted: out of the list before the reload arrives
   const [creating, setCreating] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false); // req 24
 
-  useEffect(() => {
-    fetchTerms()
-      .then((res) => setTerms(res.items))
-      .catch(() => setTerms([])); // the page still works on the current term
-  }, []);
-
   // The term in the URL, or else the current term.
   const urlTerm = filters.term?.[0] ?? '';
+  const q = useOfferingsView(queryString, urlTerm, listKey, params.get('open'), fitSize != null);
+  const view = q.data;
+  const terms = view?.terms?.items ?? [];
   const termId = urlTerm || terms.find((t) => t.isCurrent)?._id || '';
   const targetTerm = terms.find((t) => t._id === termId) ?? null; // the term the page shows = where copies go
 
-  const list = useOfferingsList(queryString, urlTerm, listKey);
-  const triage = useTriageSelection(list.data.items);
+  const items = (view?.list.items ?? []).filter((o) => !gone.includes(o._id));
+  const total = Math.max(0, (view?.list.total ?? 0) - gone.filter((id) => (view?.list.items ?? []).some((o) => o._id === id)).length);
+  const triage = useTriageSelection(items);
   const refreshList = useCallback(() => setListKey((k) => k + 1), []);
+  useEffect(() => setGone([]), [listKey]);
+  // the first view's offering is handed to the detail once, so it opens complete with the list
+  const initialRef = useRef(null);
+  const initialSet = useRef(false);
+  if (view && !initialSet.current) {
+    initialSet.current = true;
+    initialRef.current = view.first ?? null;
+  }
 
   // Old links (?offering=<id>) become ?open=<id>.
   const legacy = params.get('offering');
@@ -92,7 +98,7 @@ export default function OfferingsPage() {
     keepTerm({});
   };
 
-  const counts = list.counts;
+  const counts = view?.counts;
   const footer = counts
     ? `${counts.total} offering${counts.total === 1 ? '' : 's'}${counts.drafts ? ` · ${counts.drafts} draft${counts.drafts === 1 ? '' : 's'}` : ''}`
     : null;
@@ -124,23 +130,15 @@ export default function OfferingsPage() {
         search={<SearchBar value={search} onSearch={setSearch} placeholder="Search by Code or Name" label="Search offerings by course code or name" shortcut={false} />}
         filters={{ defs: [STATUS_FILTER], values: filters, onChange: keepTerm }}
         activeFilters={filters.status?.length ? 1 : 0}
-        items={list.data.items}
-        loading={list.loading}
-        error={
-          list.error ? (
-            <span className="m07-error">
-              {list.error}{' '}
-              <Button size="sm" variant="secondary" onClick={list.retry}>
-                Try again
-              </Button>
-            </span>
-          ) : null
-        }
+        items={items}
+        loading={!q.ready && !q.error}
+        refreshing={q.refreshing}
+        error={q.error ? <span className="m07-error">{q.error} <Button size="sm" variant="secondary" onClick={q.retry}>Try again</Button></span> : null}
         openId={triage.openId}
         onOpen={triage.select}
         renderRow={offeringRow}
         onPageSizeChange={setFitSize}
-        pager={{ page, total: list.data.total, pageSize, onChange: setPage }}
+        pager={{ page, total, pageSize, onChange: setPage }}
         footer={footer}
         placeholder="Pick an offering on the left to see its groups, times and seats."
         empty={
@@ -177,9 +175,11 @@ export default function OfferingsPage() {
         {triage.openId && (
           <OfferingDetail
             offeringId={triage.openId}
+            initial={initialRef.current}
+            onInitialUsed={() => (initialRef.current = null)}
             onChanged={refreshList}
             onDeleted={(id) => {
-              list.remove(id); // so the list doesn't re-open the deleted offering before it reloads
+              setGone((g) => [...g, id]); // so the list doesn't re-open the deleted offering before it reloads
               triage.select(null, { replace: true });
               refreshList();
             }}

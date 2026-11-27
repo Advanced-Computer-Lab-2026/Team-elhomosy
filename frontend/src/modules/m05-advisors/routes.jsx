@@ -1,10 +1,11 @@
-import AdvisorsPage from './pages/AdvisorsPage';
-import AdvisingStudentsPage from './pages/AdvisingStudentsPage';
-import AdvisingStudentDetailsPage from './pages/AdvisingStudentDetailsPage';
-import SlotChangeRequestsPage from './pages/SlotChangeRequestsPage';
-import SlotChangeRequestDetailsPage from './pages/SlotChangeRequestDetailsPage';
-import AdvisingSchedulingPage from './pages/AdvisingSchedulingPage';
+import { lazy } from 'react';
 import { ToCoursesStep, ToWorkspace } from './journey/OldScheduleRedirects';
+const AdvisorsPage = lazy(() => import('./pages/AdvisorsPage')); // loaded when the route is opened
+const AdvisingStudentsPage = lazy(() => import('./pages/AdvisingStudentsPage')); // loaded when the route is opened
+const AdvisingStudentDetailsPage = lazy(() => import('./pages/AdvisingStudentDetailsPage')); // loaded when the route is opened
+const SlotChangeRequestsPage = lazy(() => import('./pages/SlotChangeRequestsPage')); // loaded when the route is opened
+const SlotChangeRequestDetailsPage = lazy(() => import('./pages/SlotChangeRequestDetailsPage')); // loaded when the route is opened
+const AdvisingSchedulingPage = lazy(() => import('./pages/AdvisingSchedulingPage')); // loaded when the route is opened
 
 /**
  * Module 5 pages. Only the Module 5 owner edits this file.

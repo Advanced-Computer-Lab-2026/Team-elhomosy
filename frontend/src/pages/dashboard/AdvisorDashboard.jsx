@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button } from '../../components/ui';
-import api, { errorMessage } from '../../api/client';
+import { PageState } from '../../components/ui';
+import { parallel, useApi } from '../../hooks';
+import api from '../../api/client';
 import { allPages, buildQueue, fetchAdvisingData } from '../../modules/m05-advisors/journey/queue';
-import { HomeCard, HomeSkeleton } from './HomeParts';
+import { HomeSkeleton } from './HomeParts';
+import { readCurrentTerm, readUnread, soft } from './homeData';
 import { AttentionSection, HomeBand, SummaryStrip, countWords, fetchInbox, keyDatePoints, waitOf } from './AttentionHome';
 
 /**
@@ -29,66 +30,31 @@ const TURN = [
   { id: 'review', title: 'Review & process', sub: ['student ready to be processed', 'students ready to be processed'] },
 ];
 
-async function loadHome() {
-  let current = null;
-  try {
-    current = (await api.get('/catalogue/terms/current')).data;
-  } catch (err) {
-    if (err?.response?.status !== 404) throw err;
-  }
-  const [advising, inbox, unread, probation] = await Promise.all([
-    fetchAdvisingData(), // the same loader as Advising scheduling: students, this term's schedules, the drafts
-    Promise.all(INBOXES.map(fetchInbox)),
-    api
-      .get('/notifications/unread-count')
-      .then((r) => r.data.unreadCount ?? 0)
-      .catch(() => 0), // the bell still works without the dot
+/** The term, the queue's three lists, the two inboxes, the bell and the probation list all start together. */
+function loadHome(signal) {
+  return parallel({
+    current: () => readCurrentTerm(),
+    advising: () => fetchAdvisingData(), // the same loader as Advising scheduling: students, this term's schedules, the drafts
+    inbox: () => Promise.all(INBOXES.map(fetchInbox)),
+    unread: () => readUnread(), // the bell still works without the dot
     // every advising student on probation (the API lists all of them; narrowed to mine below). Optional.
-    allPages((page) => api.get('/notifications/probation-warnings', { params: { page, limit: 100 } }).then((r) => r.data)).catch(() => null),
-  ]);
-  return { current, advising, inbox, unread, probation };
+    probation: () => soft(allPages((page) => api.get('/notifications/probation-warnings', { params: { page, limit: 100 }, signal }).then((r) => r.data))),
+  });
 }
 
 const pick = (n, [one, many]) => (n === 1 ? one : many);
 const oldestFirst = (a, b) => new Date(a.student.workflow?.updatedAt ?? 8.64e15) - new Date(b.student.workflow?.updatedAt ?? 8.64e15);
 
 export default function AdvisorDashboard({ user }) {
-  const [state, setState] = useState({ loading: true, error: '', data: null });
+  const q = useApi(loadHome, [], { cache: 'home:advisor', ttl: 20000 });
+  return (
+    <PageState request={q} skeleton={<HomeSkeleton left={3} right={2} />} errorTitle="Could not load your Home">
+      {(data) => <AdvisorHome user={user} data={data} />}
+    </PageState>
+  );
+}
 
-  const load = useCallback(() => {
-    let cancelled = false;
-    setState((s) => ({ ...s, loading: true, error: '' }));
-    loadHome()
-      .then((data) => !cancelled && setState({ loading: false, error: '', data }))
-      .catch((err) => !cancelled && setState({ loading: false, error: errorMessage(err), data: null }));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  useEffect(() => load(), [load]);
-
-  const { loading, error, data } = state;
-
-  if (error) {
-    return (
-      <HomeCard>
-        <Alert tone="danger" title="Could not load your Home">
-          {error}{' '}
-          <Button size="sm" variant="secondary" onClick={load}>
-            Try again
-          </Button>
-        </Alert>
-      </HomeCard>
-    );
-  }
-  if (loading && !data) {
-    return (
-      <HomeCard busy>
-        <HomeSkeleton />
-      </HomeCard>
-    );
-  }
-
+function AdvisorHome({ user, data }) {
   const { current, advising, inbox, unread, probation } = data;
   const term = current?.term ?? null;
   const advisingDate = current?.advisingDeadline ?? term?.advisingDeadline ?? null;

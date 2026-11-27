@@ -1,10 +1,11 @@
-import TemplatesPage from './pages/TemplatesPage';
-import TemplateEditorPage from './pages/TemplateEditorPage';
-import StudentGroupsPage from './pages/StudentGroupsPage';
-import SwapGroupsPage from './pages/SwapGroupsPage';
-import PreferencesPage from './pages/PreferencesPage';
+import { lazy } from 'react';
 import { ToPreferences } from '../m05-advisors/journey/OldScheduleRedirects';
-import ExtraHoursRequestsPage from './pages/ExtraHoursRequestsPage';
+const TemplatesPage = lazy(() => import('./pages/TemplatesPage')); // loaded when the route is opened
+const TemplateEditorPage = lazy(() => import('./pages/TemplateEditorPage')); // loaded when the route is opened
+const StudentGroupsPage = lazy(() => import('./pages/StudentGroupsPage')); // loaded when the route is opened
+const SwapGroupsPage = lazy(() => import('./pages/SwapGroupsPage')); // loaded when the route is opened
+const PreferencesPage = lazy(() => import('./pages/PreferencesPage')); // loaded when the route is opened
+const ExtraHoursRequestsPage = lazy(() => import('./pages/ExtraHoursRequestsPage')); // loaded when the route is opened
 
 /**
  * Module 8 pages. Only the Module 8 owner edits this file.

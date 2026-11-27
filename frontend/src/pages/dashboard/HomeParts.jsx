@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Avatar, Icon } from '../../components/ui';
+import { Avatar, Icon, Skeleton } from '../../components/ui';
 import api from '../../api/client';
 import { daysLeft } from './widgets';
 import './home-dashboard.css';
@@ -322,16 +322,53 @@ export function AllClear({ text, link }) {
   );
 }
 
-/** Loading: grey blocks in the shape of the page. */
-export function HomeSkeleton() {
+/**
+ * Loading: grey blocks in the shape of the Home (band, the two stats, "Needs your attention" in two columns), built from the
+ * shared Skeleton pieces. Used by every Home as the skeleton of <PageState>; its heights follow the real rows (`--row`).
+ */
+export function HomeSkeleton({ left = 3, right = 2 }) {
+  const rows = (n) =>
+    Array.from({ length: n }, (_, i) => (
+      <li key={i} className="home-sk__row">
+        <Skeleton width={36} height={36} />
+        <span className="home-sk__lines">
+          <Skeleton width={`${62 - ((i * 13) % 24)}%`} height={14} />
+          <Skeleton width={`${44 - ((i * 9) % 16)}%`} height={12} />
+        </span>
+        <Skeleton width={90} height={12} className="home-sk__age" />
+      </li>
+    ));
   return (
-    <div className="home-skel" aria-label="Loading" role="status">
-      <span className="home-skel__b" style={{ width: 280, height: 34 }} />
-      <span className="home-skel__b" style={{ width: 320, height: 16 }} />
-      <span className="home-skel__b" style={{ width: '100%', height: 110, marginTop: 24 }} />
-      <span className="home-skel__b" style={{ width: '60%', height: 22, marginTop: 24 }} />
-      <span className="home-skel__b" style={{ width: '100%', height: 70 }} />
-      <span className="home-skel__b" style={{ width: '100%', height: 200, marginTop: 24 }} />
+    <div className="cd" role="status" aria-busy="true" aria-label="Loading">
+      <div className="home-sk__band" aria-hidden="true">
+        <Skeleton width="min(300px, 70%)" height={30} />
+        <Skeleton width={160} height={14} />
+        <div className="home-sk__dates">
+          <Skeleton width={96} height={12} />
+          <Skeleton width={120} height={12} />
+          <Skeleton width={96} height={12} />
+        </div>
+      </div>
+      <div className="home-sk__stand" aria-hidden="true">
+        {[0, 1].map((i) => (
+          <div key={i} className="home-sk__stat">
+            <Skeleton width="55%" height={26} />
+            <Skeleton width="100%" height={10} radius="var(--radius-pill)" />
+            <Skeleton width="40%" height={12} />
+          </div>
+        ))}
+      </div>
+      <div className="home-sk__attn" aria-hidden="true">
+        <Skeleton width={190} height={20} />
+        <div className="home-sk__cols">
+          {[left, right].map((n, c) => (
+            <div key={c} className="home-sk__col">
+              <Skeleton width={130} height={16} />
+              <ul>{rows(n)}</ul>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

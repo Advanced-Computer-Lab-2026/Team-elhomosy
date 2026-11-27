@@ -2,7 +2,9 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, u
 import { useSearchParams } from "react-router-dom";
 import Icon from "./Icon";
 import Alert from "./Alert";
-import Spinner from "./Spinner";
+import { Skeleton } from "./Skeleton";
+import useApi from "../../hooks/useApi";
+import { invalidateShared, putShared } from "../../api/sharedRead";
 import Modal from "./Modal";
 import Button from "./Button";
 import NotificationBell from "./NotificationBell";
@@ -50,6 +52,92 @@ const ROW_HEIGHT = 67; // one list row (two lines + padding), used until a real 
 export const fitPageSize = () =>
   typeof window === "undefined" ? 8 : Math.max(3, Math.floor((window.innerHeight - 290) / ROW_HEIGHT));
 
+/**
+ * The detail of a request, loaded with useApi: it keeps the previous request on screen (dimmed, with a slim line) until the next one
+ * arrives, and takes what the page fetched together with the list (primeTriageDetail) so the first request opens WITH the list.
+ *   const q = useTriageDetail("slot", id, (id, signal) => parallel({ request: …, alts: … }));
+ *   <PageState request={q} skeleton={<TriageDetailSkeleton />} errorTitle="Could not open this request">{(d) => …}</PageState>
+ * A decision calls resetTriageDetails() so the next view of a request is read again.
+ */
+const detailKey = (kind, id) => `api:triage:${kind}:${JSON.stringify([id])}`;
+const lastDetail = new Map(); // kind -> the last request that was on screen, so the next one can replace it without a gap
+export function useTriageDetail(kind, id, load, { keepPrevious = true } = {}) {
+  const q = useApi((signal) => load(id, signal), [id], { cache: `triage:${kind}`, ttl: 3000 });
+  if (q.ready && !q.error) lastDetail.set(kind, q.data);
+  const previous = keepPrevious && !q.ready && !q.error ? lastDetail.get(kind) : undefined;
+  // Another request was chosen (the page remounts the detail for it): the old one stays, dimmed, until the new one is here.
+  if (previous !== undefined) return { ...q, data: previous, ready: true, loading: false, refreshing: true };
+  return q;
+}
+export const primeTriageDetail = (kind, id, value) => putShared(detailKey(kind, id), value);
+export const resetTriageDetails = () => invalidateShared("api:triage:");
+/**
+ * First view of a split page: once the list is here, load the request that opens by itself (the one in ?open=, else the first on a
+ * wide screen) and hand it to the detail, so both panes appear together. The detail failing is not an error of the page.
+ */
+export async function primeFirstDetail(kind, items, openId, load, getId = (item) => item._id) {
+  const id = openId || (items.length && !isPhone() ? getId(items[0]) : null);
+  if (!id) return;
+  try {
+    primeTriageDetail(kind, id, await load(id));
+  } catch {
+    /* the detail pane shows its own error */
+  }
+}
+
+/** The right pane while the page loads (and the detail's own skeleton): the title, a few facts, two blocks. */
+export function TriageDetailSkeleton() {
+  return (
+    <div className="ot-tri-detail" role="status" aria-busy="true" aria-label="Loading">
+      <div className="ot-tri-detail__scroll" aria-hidden="true">
+        <Skeleton width="55%" height={24} />
+        <Skeleton width="35%" height={14} />
+        <div className="ot-tri-facts">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="ot-skelkv">
+              <Skeleton width={70} height={11} />
+              <Skeleton width="80%" height={14} />
+            </div>
+          ))}
+        </div>
+        <Skeleton width="100%" height={120} />
+        <Skeleton width="100%" height={80} />
+      </div>
+    </div>
+  );
+}
+
+/** Wrap a detail's content: while the next request loads, the old one stays, dimmed, with a slim line (and can't be clicked). */
+export function TriageRefreshing({ active, children }) {
+  return (
+    <div className={cx("ot-tri-wrap", active && "is-refreshing")}>
+      {active && <span className="ot-pstate__bar" role="progressbar" aria-label="Updating" />}
+      {children}
+    </div>
+  );
+}
+
+/** A list row in the shape of a real one (the same markup, so its height is the real row height). */
+function SkeletonRow({ i }) {
+  const text = (w) => (
+    <span className="ot-skel ot-skel--text" style={{ width: w }}>
+      {"\u00A0"}
+    </span>
+  );
+  return (
+    <div className="ot-tri-row ot-tri-row--skel" aria-hidden="true">
+      <span className="ot-tri-row__dot" />
+      <span className="ot-tri-row__main">
+        <span className="ot-tri-row__top">
+          <span className="ot-tri-row__title">{text(`${58 - ((i * 11) % 22)}%`)}</span>
+          <span className="ot-tri-row__meta">{text(26)}</span>
+        </span>
+        <span className="ot-tri-row__sub">{text(`${72 - ((i * 7) % 24)}%`)}</span>
+      </span>
+    </div>
+  );
+}
+
 /** "5m", "3h", "2d", then a date: how long a request has been waiting. */
 export function timeAgo(value) {
   if (!value) return "";
@@ -86,20 +174,23 @@ export function useTriageSelection(items, { isPending, getId = (item) => item._i
   );
 
   const firstId = items.length ? getId(items[0]) : null;
+  // On a wide screen the first request is open from the first render (not one render later), so "Pick a request" never shows
+  // between the list and the detail. The URL follows in the effect below.
+  const openNow = openId || (firstId && !isPhone() ? firstId : null);
   useEffect(() => {
     if (!openId && firstId && !isPhone()) select(firstId, { replace: true });
   }, [openId, firstId, select]);
 
-  const selected = useMemo(() => items.find((item) => getId(item) === openId) ?? null, [items, openId, getId]);
+  const selected = useMemo(() => items.find((item) => getId(item) === openNow) ?? null, [items, openNow, getId]);
 
   const nextAfter = useCallback(() => {
-    const index = items.findIndex((item) => getId(item) === openId);
+    const index = items.findIndex((item) => getId(item) === openNow);
     const rest = [...items.slice(index + 1), ...items.slice(0, Math.max(index, 0))];
-    const next = rest.find((item) => getId(item) !== openId && (!isPending || isPending(item)));
+    const next = rest.find((item) => getId(item) !== openNow && (!isPending || isPending(item)));
     return next ? getId(next) : null;
-  }, [items, openId, isPending, getId]);
+  }, [items, openNow, isPending, getId]);
 
-  return { openId, selected, select, nextAfter };
+  return { openId: openNow, selected, select, nextAfter };
 }
 
 export default function TriageLayout({
@@ -110,6 +201,7 @@ export default function TriageLayout({
   activeFilters = 0,
   items = [],
   loading = false,
+  refreshing = false,
   error,
   openId,
   onOpen,
@@ -126,21 +218,43 @@ export default function TriageLayout({
 }) {
 
   // Page size = the rows that fit in the list area; it follows the window height.
+  // The page size is reported once the web font is here (so it is final and the page asks the server once), then only when the
+  // list area is really resized.
   const rowsRef = useRef(null);
   useEffect(() => {
     const el = rowsRef.current;
     if (!el || !onPageSizeChange || typeof ResizeObserver === "undefined") return undefined;
+    let alive = true;
+    let observer;
+    let box = null;
     const measure = () => {
       const row = el.querySelector(".ot-tri-row");
       const rowHeight = row?.offsetHeight || ROW_HEIGHT;
+      box = el.clientHeight;
       onPageSizeChange(Math.max(3, Math.floor(el.clientHeight / rowHeight)));
     };
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    measure();
-    return () => observer.disconnect();
-  }, [onPageSizeChange, items.length > 0]);
+    const begin = () => {
+      if (!alive || observer) return;
+      measure();
+      observer = new ResizeObserver(() => el.clientHeight !== box && measure());
+      observer.observe(el);
+    };
+    const fonts = document.fonts?.ready;
+    if (!fonts) begin();
+    else {
+      const cap = setTimeout(begin, 1500);
+      fonts.then(() => {
+        clearTimeout(cap);
+        requestAnimationFrame(begin);
+      });
+    }
+    return () => {
+      alive = false;
+      observer?.disconnect();
+    };
+  }, [onPageSizeChange]);
 
+  const firstLoad = loading && !items.length; // nothing to show yet: both panes are one skeleton
   const context = useMemo(() => ({ close: () => onOpen(null) }), [onOpen]);
   // while the Filters dropdown is open, the list and the request behind it blur
   const [filtering, setFiltering] = useState(false);
@@ -155,7 +269,7 @@ export default function TriageLayout({
 
   return (
     <TriageContext.Provider value={context}>
-      <div className={cx("ot-triage", openId && "has-open", filtering && "is-filtering")}>
+      <div className={cx("ot-triage", openId && "has-open", filtering && "is-filtering", firstLoad && "is-loading")}>
         <NotificationBell className="ot-triage__bell" />
         <aside className="ot-triage__list" aria-label={title}>
           <div className="ot-triage__head">
@@ -164,10 +278,20 @@ export default function TriageLayout({
           </div>
           {(tools || search || filters) && (
             <div className="ot-triage__tools">
-              {tools}
+              {tools && (firstLoad ? <Skeleton width="100%" height={40} className="ot-triage__skel" /> : tools)}
               <div className="ot-triage__searchrow">
-                {search}
-                {filters && <FilterButton {...filters} count={activeFilters || undefined} onOpenChange={setFiltering} iconOnly />}
+                {firstLoad ? (
+                  // disabled placeholders where the search and the filters will be
+                  <>
+                    <Skeleton width="100%" height={40} radius="var(--radius-pill)" className="ot-triage__skel" />
+                    {filters && <Skeleton width={40} height={40} radius="var(--radius-pill)" className="ot-triage__skel" />}
+                  </>
+                ) : (
+                  <>
+                    {search}
+                    {filters && <FilterButton {...filters} count={activeFilters || undefined} onOpenChange={setFiltering} iconOnly />}
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -177,13 +301,16 @@ export default function TriageLayout({
             </div>
           )}
 
-          <div className="ot-triage__rows" ref={rowsRef} aria-busy={loading || undefined}>
-            {loading && !items.length ? (
-              <div className="ot-triage__loading">
-                <Spinner />
+          {refreshing && !firstLoad && <span className="ot-pstate__bar" role="progressbar" aria-label="Updating" />}
+          <div className={cx("ot-triage__rows", refreshing && !firstLoad && "is-refreshing")} ref={rowsRef} aria-busy={loading || refreshing || undefined}>
+            {firstLoad ? (
+              <div className="ot-triage__skel" role="status" aria-label="Loading">
+                {Array.from({ length: Math.max(3, fitPageSize()) }, (_, i) => (
+                  <SkeletonRow key={i} i={i} />
+                ))}
               </div>
             ) : !items.length ? (
-              <div className="ot-triage__empty">{empty}</div>
+              <div className="ot-triage__empty">{error ? null : empty}</div>
             ) : (
               <ul role="listbox" aria-label={title}>
                 {items.map((item, index) => {
@@ -225,7 +352,8 @@ export default function TriageLayout({
             )}
           </div>
 
-          {footer != null && (
+          {firstLoad && (footer != null || pager) && <div className="ot-triage__pager" aria-hidden="true" />} {/* the footer's place, so the list area keeps its height when the data arrives */}
+          {!firstLoad && footer != null && (
             <div className="ot-triage__pager">
               <span aria-live="polite">{footer}</span>
               {pager && pages > 1 && (
@@ -241,7 +369,7 @@ export default function TriageLayout({
               )}
             </div>
           )}
-          {footer == null && pager && pager.total > 0 && (
+          {!firstLoad && footer == null && pager && pager.total > 0 && (
             <div className="ot-triage__pager">
               <span aria-live="polite">
                 Showing {first}–{last} of {pager.total}
@@ -261,7 +389,11 @@ export default function TriageLayout({
         </aside>
 
         <section className="ot-triage__detail" aria-live="polite">
-          {openId ? (
+          {firstLoad ? (
+            <div className="ot-triage__skel">
+              <TriageDetailSkeleton />
+            </div>
+          ) : openId ? (
             children
           ) : (
             <div className="ot-triage__placeholder">
@@ -347,20 +479,23 @@ export function TriageDetail({ crumb, title, subtitle, status, decision, childre
   );
 }
 
-/** Loading / error state inside the right-hand side. */
-export function TriageMessage({ error, title = "Could not open this request" }) {
+/** The right-hand side while a request loads (a skeleton) or when it could not be opened (the error, with "Try again" when given). */
+export function TriageMessage({ error, title = "Could not open this request", onRetry }) {
+  if (!error) return <TriageDetailSkeleton />;
   return (
     <div className="ot-tri-detail">
       <div className="ot-tri-detail__scroll">
-        {error ? (
-          <Alert tone="danger" title={title}>
-            {error}
-          </Alert>
-        ) : (
-          <div className="ot-triage__loading">
-            <Spinner />
-          </div>
-        )}
+        <Alert tone="danger" title={title}>
+          {error}
+          {onRetry && (
+            <>
+              {" "}
+              <Button size="sm" variant="secondary" onClick={onRetry}>
+                Try again
+              </Button>
+            </>
+          )}
+        </Alert>
       </div>
     </div>
   );

@@ -21,6 +21,19 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// A successful change (POST/PUT/PATCH/DELETE) tells the sidebar counts and the bell to refresh (api/sharedRead.js).
+const mutationListeners = new Set();
+export const onMutation = (cb) => {
+  mutationListeners.add(cb);
+  return () => mutationListeners.delete(cb);
+};
+api.interceptors.response.use((res) => {
+  const method = (res.config?.method ?? 'get').toLowerCase();
+  const url = res.config?.url ?? '';
+  if (method !== 'get' && !url.includes('/auth/login') && !url.includes('/auth/logout')) mutationListeners.forEach((cb) => cb());
+  return res;
+});
+
 /** Turn any axios error into a readable message for the UI. */
 export const errorMessage = (err) => err?.response?.data?.message || err?.message || 'Something went wrong';
 

@@ -1,0 +1,53 @@
+/* Loading (Skeleton.jsx, PageState.jsx): plain pulsing blocks, a slim progress line, tokens only. The pulse follows m06's terms page. */
+.ot-skel { display: block; max-width: 100%; flex: none; border-radius: var(--radius-control); background: var(--border-strong); opacity: .6; animation: ot-skel-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes ot-skel-pulse { from { opacity: .7; } to { opacity: .35; } }
+
+.ot-skel--text { display: inline-block; vertical-align: top; border-radius: var(--radius-xs); }
+.ot-skelgroup { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ot-skelhead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.ot-skelhead__text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* table page */
+.ot-skeltools { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.ot-skelrows { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.ot-skelrow { display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-4); border-top: 1px solid var(--border); overflow: hidden; }
+.ot-skelrow--head { border-top: none; }
+
+/* list on the left, open request on the right */
+.ot-skelsplit { display: grid; grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); gap: var(--space-6); }
+.ot-skelsplit__list { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.ot-skelsplit__rows { display: flex; flex-direction: column; }
+.ot-skelsplit__row { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border); }
+.ot-skelsplit__lines { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.ot-skelsplit__detail { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+
+/* form and detail */
+.ot-skelform__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.ot-skelform__field { display: flex; flex-direction: column; gap: 8px; }
+.ot-skelform__actions { display: flex; gap: var(--space-2); }
+.ot-skelfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: var(--space-3) var(--space-4); }
+.ot-skelkv { display: flex; flex-direction: column; gap: 6px; }
+
+/* the sidebar while the session is being checked */
+.ot-sidebar--skeleton .ot-sidebar__nav { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.ot-sidebar--skeleton .ot-nav__skel { display: flex; align-items: center; gap: 11px; min-height: 36px; padding: 0 12px; }
+
+/* PageState: a change of filter / search / page keeps the content, dimmed after a short wait, with a slim line on top */
+.ot-pstate { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.ot-pstate__body { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 14px; transition: opacity .15s ease; }
+.ot-pstate.is-refreshing .ot-pstate__body { opacity: .6; transition-delay: .2s; }
+.ot-pstate__bar { position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 2; overflow: hidden; opacity: 0; animation: ot-bar-show 0s .2s forwards; }
+.ot-pstate__bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 35%; background: var(--primary); animation: ot-bar-run 1.1s ease-in-out infinite; }
+@keyframes ot-bar-show { to { opacity: 1; } }
+@keyframes ot-bar-run { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+@media (max-width: 760px) {
+  .ot-skelsplit { grid-template-columns: minmax(0, 1fr); }
+  .ot-skelsplit__detail { display: none; }
+  .ot-skelform__grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ot-skel { animation: none; }
+  .ot-pstate__body { transition: none; }
+  .ot-pstate__bar::after { animation: none; width: 100%; opacity: .5; }
+}

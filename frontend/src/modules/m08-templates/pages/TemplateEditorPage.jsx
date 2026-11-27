@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, BackLink, Button, Card, ConfirmDialog, Icon, Select, Spinner, TextField, useToast } from '../../../components/ui';
-import { errorMessage } from '../../../api/client';
-import { fetchTemplate } from '../api';
+import { Alert, BackLink, Button, Card, ConfirmDialog, Icon, PageState, Select, Skeleton, TextField, useToast } from '../../../components/ui';
+import { parallel, useApi } from '../../../hooks';
+import { fetchTemplate, fetchTemplateOptions, fetchTemplates } from '../api';
 import { shortDay } from '../schedule';
 import { groupLabel, students } from '../templateEditor';
 import useTemplateEditor from '../useTemplateEditor';
@@ -27,61 +27,82 @@ const SEMESTER_OPTIONS = Array.from({ length: 10 }, (_, i) => ({ value: String(i
 const templatesLink = ({ term, major, semester, groupNumber }) =>
   `/templates?${new URLSearchParams(Object.entries({ term, major, semester, group: groupNumber }).filter(([, v]) => v))}`;
 
+/** The editor's first view: the template (when editing), the options and the sibling templates, all in one wait. */
+function loadEditor(id, defaults) {
+  const siblingsOf = (term, major, semester, exclude) =>
+    fetchTemplates({ term: term || undefined, major, semester, limit: 100 })
+      .then((d) => d.items.filter((t) => t._id !== exclude))
+      .catch(() => []); // the server still refuses a duplicate on save
+  const optionsOf = (term, major, semester, exclude) => fetchTemplateOptions({ term: term || undefined, major, semester, exclude });
+  if (!id) {
+    // new: everything the form needs is in the URL (or the current term), so both start now
+    return parallel({
+      options: () => optionsOf(defaults.term, defaults.major, defaults.semester),
+      siblings: () => siblingsOf(defaults.term, defaults.major, defaults.semester),
+    }).then(({ options, siblings }) => ({ template: null, preload: { options, siblings } }));
+  }
+  // editing: the term, major and semester are the template's own, so the two follow the template at once, together
+  return fetchTemplate(id).then((template) =>
+    parallel({
+      options: () => optionsOf(template.term._id, template.major, String(template.semester), template._id),
+      siblings: () => siblingsOf(template.term._id, template.major, String(template.semester), template._id),
+    }).then(({ options, siblings }) => ({ template, preload: { options, siblings } }))
+  );
+}
+
+/** The page's shape while it loads: the study-group row, the courses on the left, the week on the right. */
+function EditorSkeleton() {
+  return (
+    <Card className="m08-ed-card" role="status" aria-busy="true" aria-label="Loading">
+      <div className="ot-row" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} width={120} height={40} />
+        ))}
+      </div>
+      <hr className="m08-ed-divider" />
+      <div className="ot-grid ot-grid--2" aria-hidden="true">
+        <div className="ot-col">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} width="100%" height={56} />
+          ))}
+        </div>
+        <Skeleton width="100%" height={320} />
+      </div>
+    </Card>
+  );
+}
+
 export default function TemplateEditorPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const [template, setTemplate] = useState(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-
-  useEffect(() => {
-    if (!id) return undefined;
-    let cancelled = false;
-    setTemplate(null);
-    setError('');
-    fetchTemplate(id)
-      .then((t) => !cancelled && setTemplate(t))
-      .catch((err) => !cancelled && setError(errorMessage(err)));
-    return () => {
-      cancelled = true;
-    };
-  }, [id, reload]);
-
-  if (id && !template) {
-    return (
-      <div className="m08-ed">
-        <BackLink to="/templates" label="Templates" />
-        <header className="m08-ed-head">
-          <h1 className="m08-ed-title">Edit template</h1>
-          <Button variant="secondary" icon="x" as={Link} to="/templates">
-            Cancel
-          </Button>
-        </header>
-        {error ? (
-          <Alert tone="danger" title="Could not open this template">
-            {error}{' '}
-            <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
-              Try again
-            </Button>
-          </Alert>
-        ) : (
-          <Spinner />
-        )}
-      </div>
-    );
-  }
-
   const defaults = {
     term: params.get('term') ?? '',
     major: params.get('major') ?? 'CS',
     semester: params.get('semester') ?? '7',
     groupNumber: params.get('group') ?? '',
   };
-  return <TemplateEditor key={id ?? 'new'} template={template} defaults={defaults} />;
+  const q = useApi(() => loadEditor(id, defaults), [id]);
+
+  if (!q.ready) {
+    // the frame at once (back link, title, Cancel); the content area is the skeleton or the error with "Try again"
+    return (
+      <div className="m08-ed">
+        <BackLink to="/templates" label="Templates" />
+        <header className="m08-ed-head">
+          <h1 className="m08-ed-title">{id ? 'Edit template' : 'New template'}</h1>
+          <Button variant="secondary" icon="x" as={Link} to="/templates">
+            Cancel
+          </Button>
+        </header>
+        <PageState request={q} skeleton={<EditorSkeleton />} errorTitle="Could not open this template" />
+      </div>
+    );
+  }
+  return <TemplateEditor key={id ?? 'new'} template={q.data.template} defaults={defaults} preload={q.data.preload} />;
 }
 
-function TemplateEditor({ template, defaults }) {
-  const ed = useTemplateEditor({ template, defaults });
+function TemplateEditor({ template, defaults, preload }) {
+  const ed = useTemplateEditor({ template, defaults, preload });
   const navigate = useNavigate();
   const toast = useToast();
   const [activeId, setActiveId] = useState(null); // the course open in the list (null = all closed)
@@ -256,7 +277,7 @@ function TemplateEditor({ template, defaults }) {
         <StudyGroupRow ed={ed} setField={setField} termName={t?.name} />
         <hr className="m08-ed-divider" />
         {ed.loading && ed.offerings.length === 0 ? (
-          <Spinner />
+          <Skeleton width="100%" height={320} /> // only when the term / major / semester changes and its offerings load
         ) : (
           <GroupsStep
             ed={ed}

@@ -1,10 +1,11 @@
-import AcademicHistoryPage from './pages/AcademicHistoryPage';
-import StudentAcademicHistoryPage from './pages/StudentAcademicHistoryPage';
-import GraduationPlansPage from './pages/GraduationPlansPage';
-import ExitExamRequestsPage from './pages/ExitExamRequestsPage';
-import StudentGraduationPlanPage from './pages/StudentGraduationPlanPage';
-import StudentExitExamPage from './pages/StudentExitExamPage';
+import { lazy } from 'react';
 import { Navigate } from 'react-router-dom';
+const AcademicHistoryPage = lazy(() => import('./pages/AcademicHistoryPage')); // loaded when the route is opened
+const StudentAcademicHistoryPage = lazy(() => import('./pages/StudentAcademicHistoryPage')); // loaded when the route is opened
+const GraduationPlansPage = lazy(() => import('./pages/GraduationPlansPage')); // loaded when the route is opened
+const ExitExamRequestsPage = lazy(() => import('./pages/ExitExamRequestsPage')); // loaded when the route is opened
+const StudentGraduationPlanPage = lazy(() => import('./pages/StudentGraduationPlanPage')); // loaded when the route is opened
+const StudentExitExamPage = lazy(() => import('./pages/StudentExitExamPage')); // loaded when the route is opened
 
 /**
  * Module 10 pages. Only the Module 10 owner edits this file.

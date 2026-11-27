@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, EmptyState, SearchBar, TriageLayout, timeAgo, useToast, useTriageSelection, fitPageSize } from '../../../components/ui';
-import { useUrlFilters } from '../../../hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Button, EmptyState, SearchBar, TriageLayout, timeAgo, useToast, useTriageSelection, fitPageSize, primeFirstDetail, resetTriageDetails } from '../../../components/ui';
+import { useApi, useUrlFilters } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
-import { errorMessage } from '../../../api/client';
 import { fetchExtraHoursRequests } from '../api';
 import { DECISIONS, settlementOptionLabel } from '../extraHours';
-import ExtraHoursTriage from '../components/ExtraHoursTriage';
+import ExtraHoursTriage, { loadExtraHoursDetail } from '../components/ExtraHoursTriage';
 import NewExtraHoursModal from '../components/NewExtraHoursModal';
 
 const FILTER_KEYS = ['decision', 'advisor', 'settlementOption', 'settlementStatus'];
@@ -22,31 +22,31 @@ export default function ExtraHoursRequestsPage() {
   const { user } = useAuth();
   const isCoordinator = user?.role === 'coordinator';
   const toast = useToast();
-  const [fitSize, setFitSize] = useState(fitPageSize);
-  const { search, setSearch, filters, setFilters, clearAll, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize });
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  // null until the list area has been measured (after the web font): the first list request then carries the final page size
+  const [fitSize, setFitSize] = useState(null);
+  const { search, setSearch, filters, setFilters, clearAll, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize ?? fitPageSize() });
   const [creating, setCreating] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [params] = useSearchParams();
+  const openRef = useRef(null);
+  openRef.current = params.get('open');
+  const firstDone = useRef(false);
+  // The first view: the list (its filter options come with it) and the request that opens by itself, together.
+  const q = useApi(
+    () =>
+      fetchExtraHoursRequests(queryString).then(async (d) => {
+        if (!firstDone.current) await primeFirstDetail('extra-hours', d.items, openRef.current, loadExtraHoursDetail);
+        return d;
+      }),
+    [queryString, reloadKey],
+    { enabled: fitSize != null }
+  );
+  useEffect(() => {
+    if (q.ready) firstDone.current = true;
+  }, [q.ready]);
+  const data = q.data ?? null;
   const items = useMemo(() => data?.items ?? [], [data]);
   const triage = useTriageSelection(items, { isPending });
-
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    fetchExtraHoursRequests(queryString)
-      .then((d) => {
-        if (!alive) return;
-        setData(d);
-        setError('');
-      })
-      .catch((err) => alive && setError(errorMessage(err)))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
-  }, [queryString, reloadKey]);
 
   const filterDefs = useMemo(
     () => [
@@ -60,6 +60,7 @@ export default function ExtraHoursRequestsPage() {
 
   const onChanged = useCallback(() => {
     const next = triage.nextAfter();
+    resetTriageDetails();
     setReloadKey((k) => k + 1);
     if (next) triage.select(next, { replace: true });
   }, [triage]);
@@ -81,8 +82,9 @@ export default function ExtraHoursRequestsPage() {
         filters={{ defs: filterDefs, values: filters, onChange: setFilters }}
         activeFilters={Object.keys(filters).length}
         items={items}
-        loading={loading}
-        error={error}
+        loading={!q.ready && !q.error}
+        refreshing={q.refreshing}
+        error={q.error ? <span>{q.error} <Button size="sm" variant="secondary" onClick={q.retry}>Try again</Button></span> : null}
         openId={triage.openId}
         onOpen={triage.select}
         renderRow={(r) => ({

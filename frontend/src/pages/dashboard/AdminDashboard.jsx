@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, EmptyState } from '../../components/ui';
-import api, { errorMessage } from '../../api/client';
-import { HomeCard, HomeSkeleton, teachingWeek } from './HomeParts';
+import { Button, EmptyState, PageState } from '../../components/ui';
+import { parallel, useApi } from '../../hooks';
+import { HomeSkeleton, teachingWeek } from './HomeParts';
+import { get, readCurrentTerm, readUnread, soft } from './homeData';
 import { AttentionSection, HomeBand, SummaryStrip, keyDatePoints } from './AttentionHome';
 
 /**
@@ -24,29 +24,33 @@ const TYPES = [
 /* ------------------------------------------------------------------ data */
 
 /**
- * Everything the Admin Home needs, in one go (one skeleton, one retry): the current term + deadlines, the published and
- * draft offerings, each published offering opened (its groups' seats and its course's lecture / tutorial / lab hours),
- * the advising students without an advisor, the students on probation, and the unread count for the bell.
+ * Everything the Admin Home needs, started together (one skeleton, one retry): the current term + deadlines, the published and
+ * draft offerings, the advising students without an advisor, the students on probation and the unread count for the bell.
  * The last three are optional: if one fails, its row is left out.
+ * The published offerings are then opened (all in parallel) because the list has no groups' seats and no course hours, and the
+ * two attention groups "Missing groups" and "Out of seats" need both. A list that carried them would remove this second step
+ * (and one request per offering): that needs a backend change.
  */
-async function loadHome() {
-  const soft = (p, fallback = null) => p.catch(() => fallback);
-  const unread = soft(api.get('/notifications/unread-count').then((r) => r.data.unreadCount ?? 0), 0);
-  let current;
-  try {
-    current = (await api.get('/catalogue/terms/current')).data;
-  } catch (err) {
-    if (err?.response?.status === 404) return { term: null, unread: await unread };
-    throw err;
-  }
-  const [published, drafts, noAdvisor, probation] = await Promise.all([
-    api.get('/offerings', { params: { status: 'published', limit: 100 } }).then((r) => r.data),
-    api.get('/offerings', { params: { status: 'draft', limit: 1 } }).then((r) => r.data),
-    soft(api.get('/students', { params: { type: 'advising', advisor: 'none', limit: 1 } }).then((r) => r.data.total ?? 0)),
-    soft(api.get('/notifications/probation-warnings', { params: { limit: 1 } }).then((r) => r.data.total ?? 0)),
-  ]);
-  const details = await Promise.all(published.items.map((o) => api.get(`/offerings/${o._id}`).then((r) => r.data.offering)));
-  return { term: current.term, deadlines: current, published, drafts, details, noAdvisor, probation, unread: await unread };
+function loadHome(signal) {
+  const noTerm = (p) =>
+    p.catch((err) => {
+      if (err?.response?.status === 404) return null; // no current term: the Home only offers to create one
+      throw err;
+    });
+  const published = noTerm(get('/offerings', { status: 'published', limit: 100 }, signal));
+  published.catch(() => {}); // its failure is reported through `parallel` below
+  return parallel({
+    current: () => readCurrentTerm(),
+    published: () => published,
+    drafts: () => noTerm(get('/offerings', { status: 'draft', limit: 1 }, signal)),
+    noAdvisor: () => soft(get('/students', { type: 'advising', advisor: 'none', limit: 1 }, signal).then((r) => r.total ?? 0)),
+    probation: () => soft(get('/notifications/probation-warnings', { limit: 1 }, signal).then((r) => r.total ?? 0)),
+    unread: () => readUnread(),
+    details: () => published.then((p) => (p ? Promise.all(p.items.map((o) => get(`/offerings/${o._id}`, undefined, signal).then((r) => r.offering))) : [])),
+  }).then((r) => {
+    if (r.current?.term && (!r.published || !r.drafts)) throw new Error('Could not load the offerings');
+    return { ...r, term: r.current?.term ?? null, deadlines: r.current };
+  });
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -60,42 +64,15 @@ const orList = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} 
 /* ------------------------------------------------------------------ page */
 
 export default function AdminDashboard({ user }) {
-  const [state, setState] = useState({ loading: true, error: '', data: null });
+  const q = useApi(loadHome, [], { cache: 'home:admin', ttl: 20000 });
+  return (
+    <PageState request={q} skeleton={<HomeSkeleton left={2} right={3} />} errorTitle="Could not load your Home">
+      {(data) => <AdminHome user={user} data={data} />}
+    </PageState>
+  );
+}
 
-  const load = useCallback(() => {
-    let cancelled = false;
-    setState((s) => ({ ...s, loading: true, error: '' }));
-    loadHome()
-      .then((data) => !cancelled && setState({ loading: false, error: '', data }))
-      .catch((err) => !cancelled && setState({ loading: false, error: errorMessage(err), data: null }));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  useEffect(() => load(), [load]);
-
-  const { loading, error, data } = state;
-
-  if (error) {
-    return (
-      <HomeCard>
-        <Alert tone="danger" title="Could not load your Home">
-          {error}{' '}
-          <Button size="sm" variant="secondary" onClick={load}>
-            Try again
-          </Button>
-        </Alert>
-      </HomeCard>
-    );
-  }
-  if (loading && !data) {
-    return (
-      <HomeCard busy>
-        <HomeSkeleton />
-      </HomeCard>
-    );
-  }
-
+function AdminHome({ user, data }) {
   const { term, unread } = data;
 
   // ---- no current term: only the band and the way to create one

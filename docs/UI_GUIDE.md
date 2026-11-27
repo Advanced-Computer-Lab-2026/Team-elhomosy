@@ -41,7 +41,7 @@ import { useUrlFilters } from "../../../hooks";
 | Status & labels | `Badge`, `StatusBadge`, `Tag`, `Avatar` (no requirement tags in the app: `ReqChip` and every `req` prop render nothing) |
 | Forms | `TextField`, `PasswordField`, `Select` (dropdown), `Checkbox`, `Switch`, `SegmentedControl`, `Tabs` |
 | Search & filters | `SearchBar`, `FilterBar`, `FilterChip` + the `useUrlFilters` hook |
-| Content | `Card`, `CardHeader`, `Stat`, `KeyValue`, `Alert`, `Note`, `EmptyState`, `Spinner` |
+| Content | `Card`, `CardHeader`, `Stat`, `KeyValue`, `Alert`, `Note`, `EmptyState`, `Spinner`, `PageState`, `Skeleton*` |
 | Data | `DataTable`, `NameCell`, `Pagination` |
 | Page frame | `AppShell`, `Sidebar`, `PageHeader` |
 | Overlays | `Modal`, `ConfirmDialog`, `Drawer`, `FileDropzone`, `ToastProvider` + `useToast` |
@@ -108,3 +108,47 @@ The URL and API request look like this:
   `components/ui/index.js`.
 - Add it to `examples/ComponentGallery.jsx`.
 - Open a **separate PR** (e.g. `chore/ui-add-timeline`) and ask one teammate to review. Shared components affect every page.
+
+## 6. Loading
+
+The frame (sidebar, `PageHeader`) is always on screen. Under it the content area is in exactly ONE state:
+a **loading skeleton**, an **error with "Try again"**, or **ready**. "Ready" means everything the first view needs has
+arrived; then it all appears together (no half-filled page, no empty-state text before loading finished).
+
+- Load the first view with `useApi` (`hooks/useApi.js`). Calls that don't depend on each other go in `parallel({...})`, so the page waits for the slowest, not the sum.
+- Wrap the content in `<PageState request={q} skeleton={...}>`. Pick the skeleton that looks like the page: `SkeletonTable`, `SkeletonListDetail`, `SkeletonForm`, `SkeletonDetail`.
+- Changing a filter, the search or the page keeps the current content on screen (dimmed, with a slim line on top). It never goes back to the skeleton.
+- The skeleton only shows after ~200 ms, so a fast load flashes nothing.
+- Pop-up and detail data is loaded when it opens and never blocks the first view.
+- Don't write a new "Loading…" text or spinner for a page; `Spinner` stays for small things inside a card or a pop-up.
+
+```jsx
+import { PageHeader, PageState, SkeletonTable, DataTable, Pagination } from "../../../components/ui";
+import { useApi, parallel, useUrlFilters } from "../../../hooks";
+
+const { queryString, page, setPage, pageSize } = useUrlFilters(["status"]);
+const q = useApi(
+  (signal) =>
+    parallel(
+      {
+        list: () => api.get(`/things?${queryString}`, { signal }).then((r) => r.data),
+        options: () => api.get("/things/filter-options", { signal }).then((r) => r.data),
+      },
+      { optional: ["options"] } // a failing optional call gives null instead of an error
+    ),
+  [queryString]
+);
+
+<PageHeader title="Things" />
+<PageState request={q} skeleton={<SkeletonTable header={false} />}>
+  {({ list }) => (
+    <>
+      <DataTable columns={COLUMNS} rows={list.items} empty={<EmptyState title="No things yet" />} />
+      <Pagination page={page} total={list.total} pageSize={pageSize} onChange={setPage} />
+    </>
+  )}
+</PageState>
+```
+
+The sidebar's number bubbles and the bell's dot are read once, then at most once a minute, when the window gets focus
+back, and after any successful change (POST/PUT/PATCH/DELETE). They are not fetched on every page change.

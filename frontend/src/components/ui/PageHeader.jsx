@@ -1,29 +1,37 @@
 import { Fragment, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import api from "../../api/client";
+import { COUNT_TTL, peekShared, sharedRead, subscribeRefresh } from "../../api/sharedRead";
 import Icon from "./Icon";
 import ReqChip from "./ReqChip";
 import useCameFrom, { rememberTitle, smartCrumbs } from "../../hooks/useCameFrom";
 
 /**
- * The logged-in user's unread notification count for the bell, refreshed on every page change.
+ * The logged-in user's unread notification count for the bell. One shared read for the whole app (api/sharedRead.js):
+ * the same number is reused across pages and refreshed at most once a minute, when the window gets focus back, and
+ * after a successful change (marking a notification as read, ...). Not on every page change.
  * Skipped (returns `given`) when the page already passes `unread` itself.
  */
+const UNREAD_KEY = "unread-count";
+const readUnread = (force) =>
+  sharedRead(UNREAD_KEY, () => api.get("/notifications/unread-count").then(({ data }) => data.unreadCount ?? 0), { ttl: COUNT_TTL, force });
 function useUnreadCount(given, enabled) {
-  const { pathname } = useLocation();
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(() => peekShared(UNREAD_KEY)?.value ?? 0);
   const fetchIt = enabled && given === undefined;
   useEffect(() => {
     if (!fetchIt) return undefined;
     let alive = true;
-    api
-      .get("/notifications/unread-count")
-      .then(({ data }) => alive && setCount(data.unreadCount ?? 0))
-      .catch(() => {}); // the bell still works without the dot
+    const run = (force) =>
+      readUnread(force)
+        .then((n) => alive && setCount(n))
+        .catch(() => {}); // the bell still works without the dot
+    run(false);
+    const off = subscribeRefresh(run);
     return () => {
       alive = false;
+      off();
     };
-  }, [fetchIt, pathname]);
+  }, [fetchIt]);
   return given ?? count;
 }
 

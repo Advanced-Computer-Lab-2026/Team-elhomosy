@@ -1,8 +1,9 @@
+import { lazy } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
-import MySchedulePage from './pages/MySchedulePage';
-import RemovalRequestsPage from './pages/RemovalRequestsPage';
-import RemovalRequestDetailsPage from './pages/RemovalRequestDetailsPage';
 import { FromAdvisingSchedule } from '../m05-advisors/journey/OldScheduleRedirects';
+const MySchedulePage = lazy(() => import('./pages/MySchedulePage')); // loaded when the route is opened
+const RemovalRequestsPage = lazy(() => import('./pages/RemovalRequestsPage')); // loaded when the route is opened
+const RemovalRequestDetailsPage = lazy(() => import('./pages/RemovalRequestDetailsPage')); // loaded when the route is opened
 
 /**
  * Module 9 pages. Only the Module 9 owner edits this file.

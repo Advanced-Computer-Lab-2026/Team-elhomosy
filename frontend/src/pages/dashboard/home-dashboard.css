@@ -449,32 +449,28 @@
   color: var(--warning);
 }
 
-/* ---------- loading skeleton ---------- */
-.home-skel {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* ---------- loading skeleton (HomeSkeleton: the shared Skeleton blocks in the Home's layout) ---------- */
+.home-sk__band { display: flex; flex-direction: column; gap: 10px; min-height: 176px; padding: 22px 28px 18px; border-radius: var(--radius-card); }
+.home-sk__dates { display: flex; gap: var(--space-8); margin-top: auto; flex-wrap: wrap; }
+.home-sk__stand { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); min-height: 81px; }
+.home-sk__stat { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0 var(--space-6); }
+.home-sk__stat:first-child { padding-left: 0; }
+.home-sk__stat + .home-sk__stat { border-left: 1px solid var(--border); padding-right: 0; }
+.home-sk__attn { display: flex; flex-direction: column; gap: 14px; }
+.home-sk__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 0 var(--space-8); }
+.home-sk__col { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 12px; }
+.home-sk__col ul { list-style: none; margin: 0; padding: 0; }
+.home-sk__row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: var(--row); padding: 4px 0; border-top: 1px solid var(--border); }
+.home-sk__lines { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+@media (max-width: 900px) {
+  .home-sk__stand { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .home-sk__stat, .home-sk__stat + .home-sk__stat { padding: 0; border-left: none; }
+  .home-sk__cols { grid-template-columns: minmax(0, 1fr); }
 }
-.home-skel__b {
-  display: block;
-  max-width: 100%;
-  border-radius: 8px;
-  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--border) 50%, var(--surface-alt) 75%);
-  background-size: 200% 100%;
-  animation: home-shimmer 1.4s ease-in-out infinite;
-}
-@keyframes home-shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-skel__b {
-    animation: none;
-  }
+@media (max-width: 700px) {
+  .home-sk__band { padding: 18px 16px; min-height: 230px; }
+  .home-sk__age { display: none; }
+  .home-sk__row { grid-template-columns: 36px minmax(0, 1fr); }
 }
 
 /* ---------- smaller screens ---------- */

@@ -8,19 +8,23 @@ const PHONE = "(max-width: 600px)";
  *   const fit = useFitRows({ rowHeight: 56, page, onPage });   <div className="ot-fit" ref={fit.ref}> …table… </div>
  * - rowHeight: the one fixed height of a row (px). The rows are then stretched evenly (--fit-row) so the last row meets the footer.
  * - reserve: extra px used by other things inside the region (e.g. group headings). min: fewest rows (default 5).
- * - table (default true): the region holds a DataTable, so its header row and the card border are taken off (headHeight is used
- *   until the real header exists). Pass false for a plain list.
+ * - table (default true): the region holds a DataTable, so its header row and the card border are taken off. headHeight (35, the
+ *   real header row; a skeleton header must be the same height) is used until the real header exists.
  * - count (optional): (room px) => rows. Replaces the plain "room / rowHeight" when rows are not all alike (group headings, say).
- * - watch: any value; the size is measured again when it changes (e.g. `loading`, when the real table replaces a skeleton).
+ * - watch: any value; when it changes (e.g. `loading`, the real table replaces a skeleton) the rows are stretched again to the
+ *   size already in use. It never changes that size.
  * - On a phone (<= 600px) nothing is measured: `fallback` rows, natural heights.
  * - page / onPage: when the size changes, onPage(newPage) is called so the first visible row stays on screen.
- * Returns { ref, size, ready }. ready is false until the first measure (a server-paged list waits for it).
- * Measured again (debounced) whenever the region is resized: window, sidebar, filters wrapping, …
+ * Returns { ref, size, ready }.
+ * `ready` turns true once, when the size is FINAL: after the web font is here (document.fonts.ready, at most ~1.5 s) and the
+ * region is laid out. A list that waits for `ready` before it asks the server therefore asks once. After that the size only
+ * changes when the region is really resized (window, sidebar, filters wrapping): a skeleton swap, the data arriving or a late
+ * layout shift in the first moments after a load (a ~0.6 s quiet window) re-stretch the rows but keep the size.
  */
-export default function useFitRows({ rowHeight, reserve = 0, min = 5, fallback = 10, table = true, headHeight = 41, watch, count, page = 1, onPage }) {
+export default function useFitRows({ rowHeight, reserve = 0, min = 5, fallback = 10, table = true, headHeight = 35, watch, count, page = 1, onPage }) {
   const [el, setEl] = useState(null);
   const [size, setSize] = useState(null);
-  const live = useRef({ page, onPage, size: null });
+  const live = useRef({ page, onPage, size: null, quietUntil: 0 });
   live.current.page = page;
   live.current.onPage = onPage;
   live.current.count = count;
@@ -29,7 +33,13 @@ export default function useFitRows({ rowHeight, reserve = 0, min = 5, fallback =
 
   useLayoutEffect(() => {
     if (!el) return undefined;
-    const measure = () => {
+    let alive = true;
+    let timer;
+    let ro;
+    let seen = null; // the header row being watched
+    let box = null; // the region's size at the last measure (a callback that changes nothing is not a resize)
+    // resize = the region really changed size: the size may change. Otherwise only the rows are stretched to the size in use.
+    const measure = (resize) => {
       let next = fallback;
       if (window.matchMedia(PHONE).matches) {
         el.style.removeProperty("--fit-row");
@@ -40,43 +50,72 @@ export default function useFitRows({ rowHeight, reserve = 0, min = 5, fallback =
         const head = table ? el.querySelector("thead")?.offsetHeight ?? headHeight : 0;
         const frame = table ? 2 : 0; // the card's border
         const body = room - head - frame;
-        next = Math.max(min, live.current.count ? live.current.count(body) : Math.floor(body / rowHeight));
+        const fits = Math.max(min, live.current.count ? live.current.count(body) : Math.floor(body / rowHeight));
+        next = !resize && live.current.size != null ? live.current.size : fits;
         el.style.setProperty("--fit-min", `${head + frame + min * rowHeight}px`);
         // spread what is left evenly over the rows, so no gap is left under the last row
         el.style.setProperty("--fit-row", `${Math.floor((Math.max(body, min * rowHeight) / next) * 64) / 64}px`);
       }
+      box = { w: el.clientWidth, h: el.clientHeight };
       const prev = live.current.size;
+      if (prev === next) return;
       live.current.size = next;
-      if (prev != null && prev !== next) {
+      if (prev != null) {
         const { page: p, onPage: go } = live.current;
         const keep = Math.floor(((p - 1) * prev) / next) + 1; // the page that still shows the first row of the old page
         if (go && keep !== p) go(keep);
       }
       setSize(next);
     };
-    let timer;
-    let seen = null; // the header row being watched: its height changes when the web font arrives
-    const ro = new ResizeObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(run, 120);
-    });
-    function run() {
-      measure();
+    const watchHead = () => {
       const head = el.querySelector("thead");
       if (head && head !== seen) {
-        if (seen) ro.unobserve(seen);
-        ro.observe(head);
+        if (seen) ro?.unobserve(seen);
+        ro?.observe(head);
         seen = head;
       }
+    };
+    const onResize = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!alive) return;
+        const quiet = Date.now() < live.current.quietUntil;
+        const moved = !box || box.w !== el.clientWidth || box.h !== el.clientHeight;
+        measure(moved && !quiet);
+        watchHead();
+      }, 120);
+    };
+    again.current = () => {
+      live.current.quietUntil = Date.now() + 600;
+      measure(false);
+      watchHead();
+    };
+
+    // Not before the web font is here (its metrics change the header and the rows), so the first size is the final one.
+    let started = false;
+    const begin = () => {
+      if (!alive || started) return;
+      started = true;
+      live.current.quietUntil = Date.now() + 600;
+      measure(true);
+      ro = new ResizeObserver(onResize);
+      ro.observe(el);
+      watchHead();
+    };
+    const fonts = document.fonts?.ready;
+    if (!fonts || window.matchMedia(PHONE).matches) begin();
+    else {
+      const cap = setTimeout(begin, 1500);
+      fonts.then(() => {
+        clearTimeout(cap);
+        requestAnimationFrame(begin);
+      });
     }
-    again.current = run;
-    run();
-    ro.observe(el);
-    document.fonts?.ready.then(run);
     return () => {
+      alive = false;
       again.current = null;
       clearTimeout(timer);
-      ro.disconnect();
+      ro?.disconnect();
     };
   }, [el, rowHeight, reserve, min, fallback, table, headHeight]);
 

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Alert, Badge, Button, Card, EmptyState, FlowSteps, Icon, PageHeader, Spinner, StatusBadge, Tabs } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
+import { Alert, Badge, Button, Card, EmptyState, FlowSteps, Icon, PageHeader, PageState, Skeleton, StatusBadge, Tabs } from '../../../components/ui';
+import { parallel, useApi } from '../../../hooks';
+import { sharedRead } from '../../../api/sharedRead';
 import { fetchTemplate, fetchTemplateOptions, fetchTemplates } from '../api';
 import { GROUP_FIELDS, TYPE_SHORT, studyGroupLabel } from '../schedule';
 import WeekGrid from '../components/WeekGrid';
@@ -32,6 +34,29 @@ const weekOf = (entries) =>
 const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** The card's shape while it loads: the three pickers, the group tabs, the group's head and its week. */
+function TemplatesSkeleton() {
+  return (
+    <Card className="m08-tpl" role="status" aria-busy="true" aria-label="Loading">
+      <div className="m08-tpl__pickers" aria-hidden="true">
+        <Skeleton width={150} height={36} />
+        <Skeleton width={110} height={36} />
+        <Skeleton width={110} height={36} />
+      </div>
+      <div className="ot-row" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} width={72} height={32} />
+        ))}
+      </div>
+      <div aria-hidden="true">
+        <Skeleton width={220} height={24} />
+        <Skeleton width={260} height={14} style={{ marginTop: 10 }} />
+      </div>
+      <Skeleton width="100%" height={420} className="ot-skel--block" />
+    </Card>
+  );
+}
+
 /**
  * Schedule templates (Module 8, coordinator), step 1 of the normal students' flow. One card, as tall as the screen:
  *   pickers  Term · Major · Semester (compact single-choice buttons)
@@ -50,14 +75,6 @@ export default function TemplatesPage() {
   const semester = params.get('semester') ?? '7';
   const groupParam = params.get('group');
 
-  const [terms, setTerms] = useState([]);
-  const [templates, setTemplates] = useState([]);
-  const [listLoading, setListLoading] = useState(true);
-  const [listError, setListError] = useState('');
-  const [template, setTemplate] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState('');
-
   const update = (changes) =>
     setParams(
       (prev) => {
@@ -68,61 +85,54 @@ export default function TemplatesPage() {
       { replace: true }
     );
 
-  // Terms for the picker (and the current term when none is chosen yet)
-  useEffect(() => {
-    fetchTemplateOptions()
-      .then((data) => {
-        setTerms(data.terms);
-        if (!termId) update({ term: data.term._id });
-      })
-      .catch((err) => setListError(errorMessage(err)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Templates of the chosen term + major + semester -> the group chips
-  useEffect(() => {
-    if (!termId) return;
-    let cancelled = false;
-    setListLoading(true);
-    setListError('');
-    fetchTemplates({ term: termId, major, semester, limit: 100 })
-      .then((data) => !cancelled && setTemplates(data.items))
-      .catch((err) => !cancelled && setListError(errorMessage(err)))
-      .finally(() => !cancelled && setListLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [termId, major, semester]);
+  // The first view, all at once: the term picker's options and the study groups (the server uses the current term when none is
+  // chosen) start together; the selected group's week follows as soon as its id is known and appears with them. A tab
+  // click or another picker keeps the card on screen (dimmed) until the new week is here.
+  const fresh = useRef(true); // the first read after opening the page is never taken from the cache
+  const q = useApi(
+    () =>
+      parallel(
+        {
+          options: () => sharedRead('m08:tpl-options', fetchTemplateOptions, { ttl: 60000, force: fresh.current }),
+          list: () =>
+            sharedRead(`m08:tpl:${termId}:${major}:${semester}`, () => fetchTemplates({ term: termId || undefined, major, semester, limit: 100 }), {
+              ttl: 60000,
+              force: fresh.current,
+            }),
+        },
+        { optional: [] }
+      ).then(async (r) => {
+        fresh.current = false;
+        const pick = r.list.items.find((t) => String(t.groupNumber) === groupParam) ?? r.list.items[0] ?? null;
+        let detail = null;
+        let detailError = '';
+        if (pick) {
+          try {
+            detail = await fetchTemplate(pick._id);
+          } catch (err) {
+            detailError = errorMessage(err);
+          }
+        }
+        return { ...r, detail, detailError };
+      }),
+    [termId, major, semester, groupParam]
+  );
+  const terms = q.data?.options.terms ?? [];
+  const templates = q.data?.list.items ?? [];
+  const template = q.data?.detail ?? null;
+  const detailError = q.data?.detailError ?? '';
+  const effectiveTerm = termId || q.data?.list.term?._id || '';
 
   // The tabs: the study groups that have a template ("+ New template" makes the next one)
   const nextGroupNumber = String(Math.max(0, ...templates.map((t) => t.groupNumber)) + 1);
   const selected = useMemo(() => templates.find((t) => String(t.groupNumber) === groupParam) ?? templates[0] ?? null, [templates, groupParam]);
-
-  // The selected template with its sessions
-  useEffect(() => {
-    if (!selected) {
-      setTemplate(null);
-      return;
-    }
-    let cancelled = false;
-    setDetailLoading(true);
-    setDetailError('');
-    fetchTemplate(selected._id)
-      .then((t) => !cancelled && setTemplate(t))
-      .catch((err) => !cancelled && setDetailError(errorMessage(err)))
-      .finally(() => !cancelled && setDetailLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [selected]);
-
 
   const sessions = useMemo(() => (template ? weekOf(template.entries) : []), [template]);
   const creditHours = template?.entries.reduce((sum, e) => sum + (e.course.creditHours ?? 0), 0) ?? 0;
   const addLabel = studyGroupLabel({ semester, major, groupNumber: nextGroupNumber });
 
   // The editor pages (reqs 28-29): a new template preset to this term + major + semester (+ group), or edit one
-  const newLink = (group = nextGroupNumber) => `/templates/new?${new URLSearchParams({ term: termId, major, semester, group })}`;
+  const newLink = (group = nextGroupNumber) => `/templates/new?${new URLSearchParams({ term: effectiveTerm, major, semester, group })}`;
 
   // Tabs: after an arrow key, focus follows the newly selected tab.
   const tabsRef = useRef(null);
@@ -156,11 +166,7 @@ export default function TemplatesPage() {
   ];
 
   let body;
-  if (listLoading || (!termId && !listError)) {
-    body = <Spinner />;
-  } else if (listError) {
-    body = null;
-  } else if (templates.length === 0) {
+  if (templates.length === 0) {
     body = (
       <EmptyState
         icon="grid"
@@ -208,7 +214,7 @@ export default function TemplatesPage() {
         </div>
 
         {detailError && <Alert tone="danger" title="Could not load this template">{detailError}</Alert>}
-        {detailLoading && !template ? <Spinner /> : template && <WeekGrid sessions={sessions} />}
+        {template && <WeekGrid sessions={sessions} />}
       </>
     );
   }
@@ -218,18 +224,20 @@ export default function TemplatesPage() {
       <PageHeader
         title="Schedule templates"
         actions={
-          <Button variant="primary" icon="plus" as={Link} to={newLink()} disabled={!termId}>
+          <Button variant="primary" icon="plus" as={Link} to={newLink()} disabled={!effectiveTerm}>
             New template
           </Button>
         }
       />
       <FlowSteps steps={NORMAL_FLOW} current={0} label="Normal students' scheduling steps" />
 
+      <PageState request={q} skeleton={<TemplatesSkeleton />} errorTitle="Could not load the templates">
+      {() => (
       <Card className="m08-tpl">
         <div className="m08-tpl__pickers">
           <InlinePicker
             label="Term"
-            value={termId}
+            value={effectiveTerm}
             options={terms.map((t) => ({ value: t._id, label: t.name, hint: t.isCurrent ? 'current' : undefined }))}
             onChange={(v) => update({ term: v, group: null })}
           />
@@ -237,9 +245,7 @@ export default function TemplatesPage() {
           <InlinePicker label="Semester" value={semester} options={SEMESTER_OPTIONS} onChange={(v) => update({ semester: v, group: null })} />
         </div>
 
-        {listError && <Alert tone="danger" title="Could not load the templates">{listError}</Alert>}
-
-        {!listLoading && !listError && templates.length > 0 && (
+        {templates.length > 0 && (
           // capture phase: Tabs changes the value inside its own keydown handler, so the flag must be set first
           <div
             className="m08-tpl__tabs"
@@ -254,6 +260,8 @@ export default function TemplatesPage() {
 
         {body}
       </Card>
+      )}
+      </PageState>
     </>
   );
 }

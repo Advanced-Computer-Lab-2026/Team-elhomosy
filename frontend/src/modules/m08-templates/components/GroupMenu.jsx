@@ -6,11 +6,11 @@ import { useDismiss } from '../../../hooks';
  * MODULE 8 (req 30): a row's "Put in group ▾" / "Move ▾" button on the Study groups page, with a small menu of this
  * major + semester's study groups ("5CS1 · 1 student"). Picking one assigns right away.
  * The menu is fixed to the window (the table scrolls sideways and would clip it).
- *   label, groups: [{ id, label, disabled?, note? }], onPick(id), disabled, loading
+ *   label, groups: [{ id, label, disabled?, note? (text or a node, e.g. a skeleton) }], onPick(id), onOpen(), disabled, loading
  *   (a disabled group, e.g. a full one, stays listed, greyed, with its note: "Full"). The menu scrolls after 8 groups.
  * Keyboard: Enter / Space / ↓ opens and focuses the first group; ↑ ↓ move; Enter picks; Esc closes.
  */
-export default function GroupMenu({ label, groups, onPick, disabled = false, loading = false, ariaLabel }) {
+export default function GroupMenu({ label, groups, onPick, onOpen, disabled = false, loading = false, ariaLabel }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const wrapRef = useRef(null);
@@ -38,6 +38,7 @@ export default function GroupMenu({ label, groups, onPick, disabled = false, loa
     const top = below < height && r.top > below ? Math.max(8, r.top - 6 - height) : r.bottom + 6;
     setPos({ top, right: window.innerWidth - r.right, width: r.width });
     setOpen(true);
+    onOpen?.(); // the page can load what the menu shows (the seats left) now
     requestAnimationFrame(() => listRef.current?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')?.focus());
   };
   const pick = (id) => {

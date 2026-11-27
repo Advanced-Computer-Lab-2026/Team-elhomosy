@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Badge,
   Button,
@@ -8,6 +8,8 @@ import {
   RequestHeader,
   TriageDetail,
   TriageMessage,
+  TriageRefreshing,
+  useTriageDetail,
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
@@ -144,28 +146,21 @@ function Steps({ steps }) {
  *  - Coordinator, pending: Approve / Reject with a required reply (req 87)
  *  - the Advisor who sent it, pending: Withdraw (req 96)
  */
+/** One extra-hours request (also used by the page to open the first one together with its list). */
+export const loadExtraHoursDetail = (id) => fetchExtraHoursRequest(id);
+
 export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
   const toast = useToast();
   const { user } = useAuth();
-  const [r, setR] = useState(null);
-  const [error, setError] = useState('');
+  const q = useTriageDetail('extra-hours', id, loadExtraHoursDetail);
+  const r = q.data ?? null;
   const [note, setNote] = useState('');
   const [confirm, setConfirm] = useState(null); // 'approve' | 'reject' | 'withdraw'
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const backLink = useBackLink('Extra hours'); // the student page's breadcrumb returns to this request
 
-  useEffect(() => {
-    let alive = true;
-    fetchExtraHoursRequest(id)
-      .then((res) => alive && setR(res))
-      .catch((err) => alive && setError(errorMessage(err)));
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-
-  if (error || !r) return <TriageMessage error={error} />;
+  if (!q.ready || q.error) return <TriageMessage error={q.error} onRetry={q.retry} />;
 
   const pending = r.status === 'pending';
   // Pending: the checks the approval would run NOW (req 87); decided: the snapshot saved when the request was sent
@@ -292,6 +287,7 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
 
   return (
     <>
+      <TriageRefreshing active={q.refreshing}>
       <TriageDetail decision={decision}>
         <div className="m08-ehx">
           {/* Withdrawn: nothing to decide, so one quiet line instead of a decision */}
@@ -413,6 +409,7 @@ export default function ExtraHoursTriage({ id, isCoordinator, onChanged }) {
           </section>
         </div>
       </TriageDetail>
+      </TriageRefreshing>
 
       <DecisionConfirm
         open={confirm !== null}

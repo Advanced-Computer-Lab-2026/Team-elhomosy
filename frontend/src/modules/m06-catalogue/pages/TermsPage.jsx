@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -8,11 +8,14 @@ import {
   DateField,
   EmptyState,
   PageHeader,
+  PageState,
   Select,
+  Skeleton,
   Switch,
   useToast,
 } from '../../../components/ui';
 import { errorMessage } from '../../../api/client.js';
+import { useApi } from '../../../hooks';
 import { createTerm, fetchTerms, updateTerm } from '../termsApi.js';
 import TermPicker from '../components/TermPicker.jsx';
 import TermCalendar from '../components/TermCalendar.jsx';
@@ -61,12 +64,31 @@ function useWide(min) {
  *         Edit dates / New term turn the body into the existing form (Cancel / Save); "Set as current" asks first.
  * Validation, the current-term logic and the API calls are unchanged.
  */
+/** The page's shape while it loads: the term picker, the calendar and the important dates beside it. */
+function TermsSkeleton() {
+  return (
+    <div className="m06-terms" role="status" aria-busy="true" aria-label="Loading terms">
+      <div aria-hidden="true">
+        <Skeleton width={300} height={40} />
+      </div>
+      <div className="m06-terms__body" aria-hidden="true">
+        <Skeleton width="100%" height={640} className="ot-skel--block" />
+        <Skeleton width="100%" height={420} className="ot-skel--block" />
+      </div>
+    </div>
+  );
+}
+
 export default function TermsPage() {
   const toast = useToast();
 
-  const [terms, setTerms] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  // The terms: read once for the first view (one skeleton of the calendar + the dates, or an error with "Try again"); after a
+  // save or "Set as current" they are read again WITHOUT leaving the page (`local` replaces the first answer).
+  const q = useApi(() => fetchTerms(), []);
+  const [local, setLocal] = useState(null);
+  const [refreshError, setRefreshError] = useState('');
+  const terms = local ?? q.data ?? [];
+  const loading = !q.ready;
 
   const [selectedId, setSelectedId] = useState(null); // a term _id, or NEW
   const [editing, setEditing] = useState(false);
@@ -117,29 +139,36 @@ export default function TermsPage() {
     setEditing(true);
   };
 
-  // Load all terms once; open the current one (or the newest).
-  const load = useCallback(
-    async (idToSelect) => {
-      try {
-        setLoading(true);
-        setLoadError('');
-        const items = await fetchTerms();
-        setTerms(items);
-        const pick = items.find((t) => t._id === idToSelect) || items.find((t) => t.isCurrent) || items[0];
-        if (pick) select(pick);
-        else setSelectedId(null); // no terms yet: the empty state offers "New term"
-      } catch (err) {
-        setLoadError(errorMessage(err));
-      } finally {
-        setLoading(false);
-      }
+  // Open the current term (or the newest, or the one just saved). Used by the first view and after a reload.
+  const openFrom = useCallback(
+    (items, idToSelect) => {
+      const pick = items.find((t) => t._id === idToSelect) || items.find((t) => t.isCurrent) || items[0];
+      if (pick) select(pick);
+      else setSelectedId(null); // no terms yet: the empty state offers "New term"
     },
     [select]
   );
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    // before the first paint, so the calendar opens on the right month and nothing jumps
+    if (!q.data || opened.current) return;
+    opened.current = true;
+    openFrom(q.data);
+  }, [q.data, openFrom]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const load = useCallback(
+    async (idToSelect) => {
+      try {
+        setRefreshError('');
+        const items = await fetchTerms();
+        setLocal(items);
+        openFrom(items, idToSelect);
+      } catch (err) {
+        setRefreshError(errorMessage(err));
+      }
+    },
+    [openFrom]
+  );
 
   const setField = (name) => (value) => {
     const next = value && value.target ? value.target.value : value;
@@ -240,7 +269,7 @@ export default function TermsPage() {
       return !v;
     });
 
-  const showBody = !loading && !loadError;
+  const showBody = true;
 
   return (
     <>
@@ -259,18 +288,12 @@ export default function TermsPage() {
         }
       />
 
-      {loading && (
-        <div className="m06-skel" role="status" aria-label="Loading terms">
-          <div className="m06-skel__body">
-            <span className="m06-skel__b m06-skel__cal" />
-            <span className="m06-skel__b m06-skel__side" />
-          </div>
-        </div>
-      )}
-
-      {!loading && loadError && (
-        <Alert tone="danger" title="Could not load terms">
-          {loadError}{' '}
+      <PageState request={q} skeleton={<TermsSkeleton />} errorTitle="Could not load terms">
+      {() => (
+      <>
+      {refreshError && (
+        <Alert tone="danger" title="Could not refresh the terms">
+          {refreshError}{' '}
           <Button size="sm" variant="secondary" onClick={() => load(selectedId)}>
             Try again
           </Button>
@@ -361,6 +384,9 @@ export default function TermsPage() {
           )}
         </div>
       )}
+      </>
+      )}
+      </PageState>
 
       <ConfirmDialog
         open={confirmCurrent && Boolean(selectedTerm)}

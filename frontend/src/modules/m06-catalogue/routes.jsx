@@ -1,6 +1,7 @@
-import TermsPage from './pages/TermsPage';
-import CoursesPage from './pages/CoursesPage';
+import { lazy } from 'react';
 import { ToCoursesStep } from '../m05-advisors/journey/OldScheduleRedirects';
+const TermsPage = lazy(() => import('./pages/TermsPage')); // loaded when the route is opened
+const CoursesPage = lazy(() => import('./pages/CoursesPage')); // loaded when the route is opened
 /**
  * Module 6 pages. Only the Module 6 owner edits this file.
  * roles: [] = any logged-in user. Use 'student', 'advisor', 'coordinator', 'admin',

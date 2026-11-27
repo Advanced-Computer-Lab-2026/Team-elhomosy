@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Icon } from '../../components/ui';
-import api, { errorMessage } from '../../api/client';
-import { AllClear, HomeCard, HomeSkeleton, dayMonth, daysUntil, plural } from './HomeParts';
+import { Icon, PageState } from '../../components/ui';
+import { parallel, useApi } from '../../hooks';
+import { AllClear, HomeSkeleton, dayMonth, daysUntil, plural } from './HomeParts';
+import { get, readCurrentTerm, readUnread, soft } from './homeData';
 import './coordinator-dashboard.css';
 
 /**
@@ -43,36 +43,32 @@ function cohorts(items, max = 4) {
 /** "A, B, C +2" */
 const names = (list, max = 3) => (list.length > max ? `${list.slice(0, max).join(', ')} +${list.length - max}` : list.join(', '));
 
-async function loadHome() {
-  let current = null;
-  try {
-    current = (await api.get('/catalogue/terms/current')).data;
-  } catch (err) {
-    if (err?.response?.status !== 404) throw err;
-  }
-  const soft = (p, fallback = null) => p.catch(() => fallback);
-  const [inbox, work, swaps, noAdvisor, advisors, noGroup, allNormal, reminders, unread] = await Promise.all([
+/** Everything at once: the term, the five inboxes, the pending-work lists, the advisors, the groups and the bell run together. */
+function loadHome(signal) {
+  const inboxes = () =>
     Promise.all(
       INBOXES.map((q) =>
         soft(
-          api.get(q.url, { params: { ...q.params, limit: 100 } }).then((r) => {
-            const dates = (r.data.items ?? []).map(sentAt).filter(Boolean).map((d) => new Date(d).getTime());
-            return { ...q, n: r.data.total ?? 0, oldest: dates.length ? Math.min(...dates) : null };
+          get(q.url, { ...q.params, limit: 100 }, signal).then((r) => {
+            const dates = (r.items ?? []).map(sentAt).filter(Boolean).map((d) => new Date(d).getTime());
+            return { ...q, n: r.total ?? 0, oldest: dates.length ? Math.min(...dates) : null };
           }),
           { ...q, n: 0, oldest: null }
         )
       )
-    ),
-    api.get('/auth/pending-work', { params: { studentType: 'advising', limit: 1 } }).then((r) => r.data),
-    soft(api.get('/auth/pending-work', { params: { studentType: 'normal', limit: 1 } }).then((r) => r.data)), // the group swaps (req 122)
-    soft(api.get('/auth/pending-work', { params: { studentType: 'advising', advisor: 'none', limit: 100 } }).then((r) => r.data), { items: [], total: 0 }),
-    soft(api.get('/advisors', { params: { inSystem: 'true', limit: 100 } }).then((r) => r.data.items ?? []), []),
-    soft(api.get('/templates/students', { params: { group: 'none', limit: 100 } }).then((r) => r.data), { items: [], total: 0 }),
-    soft(api.get('/templates/students', { params: { limit: 1 } }).then((r) => r.data.total ?? 0), 0),
-    soft(api.get('/notifications/deadline-reminders', { params: { limit: 1 } }).then((r) => r.data)),
-    soft(api.get('/notifications/unread-count').then((r) => r.data.unreadCount ?? 0), 0),
-  ]);
-  return { current, inbox, work, swaps, noAdvisor, advisors, noGroup, allNormal, reminders, unread };
+    );
+  return parallel({
+    current: () => readCurrentTerm(),
+    inbox: inboxes,
+    work: () => get('/auth/pending-work', { studentType: 'advising', limit: 1 }, signal),
+    swaps: () => soft(get('/auth/pending-work', { studentType: 'normal', limit: 1 }, signal)), // the group swaps (req 122)
+    noAdvisor: () => soft(get('/auth/pending-work', { studentType: 'advising', advisor: 'none', limit: 100 }, signal), { items: [], total: 0 }),
+    advisors: () => soft(get('/advisors', { inSystem: 'true', limit: 100 }, signal).then((r) => r.items ?? []), []),
+    noGroup: () => soft(get('/templates/students', { group: 'none', limit: 100 }, signal), { items: [], total: 0 }),
+    allNormal: () => soft(get('/templates/students', { limit: 1 }, signal).then((r) => r.total ?? 0), 0),
+    reminders: () => soft(get('/notifications/deadline-reminders', { limit: 1 }, signal)),
+    unread: () => readUnread(),
+  });
 }
 
 /* ------------------------------------------------------------------ the dates as a timeline */
@@ -174,36 +170,16 @@ function Group({ title, aside, rows }) {
 }
 
 export default function CoordinatorDashboard({ user }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
+  // one skeleton of the real layout, then everything together; a later refresh keeps the Home on screen (dimmed)
+  const q = useApi(loadHome, [], { cache: 'home:coordinator', ttl: 20000 });
+  return (
+    <PageState request={q} skeleton={<HomeSkeleton left={4} right={3} />} errorTitle="Could not load your Home">
+      {(data) => <CoordinatorHome user={user} data={data} />}
+    </PageState>
+  );
+}
 
-  useEffect(() => {
-    let alive = true;
-    loadHome()
-      .then((d) => alive && setData(d))
-      .catch((err) => alive && setError(errorMessage(err)));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  if (error) {
-    return (
-      <HomeCard>
-        <Alert tone="danger" title="Could not load your Home">
-          {error}
-        </Alert>
-      </HomeCard>
-    );
-  }
-  if (!data) {
-    return (
-      <HomeCard busy>
-        <HomeSkeleton />
-      </HomeCard>
-    );
-  }
-
+function CoordinatorHome({ user, data }) {
   const { current, inbox, work, swaps, noAdvisor, advisors, noGroup, allNormal, reminders, unread } = data;
   const term = current?.term ?? null;
   const advisingDate = current?.advisingDeadline ?? term?.advisingDeadline ?? null;

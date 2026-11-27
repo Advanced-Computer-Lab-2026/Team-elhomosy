@@ -326,3 +326,11 @@ button.m06-prereq:focus-visible {
     text-overflow: ellipsis;
   }
 }
+
+/* the table inside <PageState>: the wrapper must not fill the fit area (a short list ends at its last row, its footer follows it) */
+.m06-table > .ot-pstate { flex: 0 1 auto; }
+.m06-table .ot-pstate__body { flex: 0 1 auto; }
+@media (min-width: 601px) {
+  .m06-table .ot-pstate__body > .ot-tablewrap { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+  .m06-table .ot-skelrows { overflow: hidden; }
+}

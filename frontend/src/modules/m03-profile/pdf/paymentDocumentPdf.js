@@ -1,5 +1,3 @@
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { PAYMENT_METHOD_LABELS } from '../labels';
 
 /**
@@ -47,7 +45,9 @@ export function documentRows(d) {
 }
 
 /** Builds the PDF and starts the download, e.g. receipt-PAY-0025-2.pdf or deferred-confirmation-DEF-0024.pdf */
-export function downloadPaymentDocumentPdf(d) {
+export async function downloadPaymentDocumentPdf(d) {
+  // jsPDF is loaded only now, when a PDF is made (it is not part of the app's first download)
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
 

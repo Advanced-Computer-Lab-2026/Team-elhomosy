@@ -1,6 +1,7 @@
-import OfferingsPage from './pages/OfferingsPage';
+import { lazy } from 'react';
 import { FromAssignGroups } from '../m05-advisors/journey/OldScheduleRedirects';
 import { Navigate } from 'react-router-dom';
+const OfferingsPage = lazy(() => import('./pages/OfferingsPage')); // loaded when the route is opened
 
 /**
  * Module 7 pages. Only the Module 7 owner edits this file.

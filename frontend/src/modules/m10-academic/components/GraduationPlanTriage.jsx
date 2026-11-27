@@ -12,7 +12,9 @@ import {
   TriageSection,
   useToast,
 } from "../../../components/ui";
-import api, { errorMessage } from "../../../api/client";
+import { errorMessage } from "../../../api/client";
+import { peekShared } from "../../../api/sharedRead";
+import { CURRENT_TERM_KEY, readCurrentTerm } from "../../m06-catalogue/termsApi";
 import { useAuth } from "../../../context/AuthContext";
 import { decideGraduationPlan } from "../api";
 import { majorLabel } from "../../m05-advisors/utils";
@@ -21,25 +23,20 @@ import "../../m05-advisors/slot-changes.css"; // the student card shared with th
 
 const dateLabel = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
-/** "Winter 2026/2027": the current term, for the road's "Now" stop (loaded once). */
-let currentTermLabel = null;
+/** "Winter 2026/2027": the current term, for the road's "Now" stop. The page reads it with the list (shared cached read), so it is here at once. */
+const labelOf = (current) => (current?.term ? `${current.term.season} ${current.term.academicYear}` : "");
 function useCurrentTermLabel() {
-  const [label, setLabel] = useState(currentTermLabel);
+  const [label, setLabel] = useState(() => (peekShared(CURRENT_TERM_KEY) ? labelOf(peekShared(CURRENT_TERM_KEY).value) : null));
   useEffect(() => {
-    if (currentTermLabel) return undefined;
+    if (label !== null) return undefined;
     let alive = true;
-    api
-      .get("/catalogue/terms/current")
-      .then(({ data }) => {
-        const t = data?.term;
-        currentTermLabel = t ? `${t.season} ${t.academicYear}` : "";
-        if (alive) setLabel(currentTermLabel);
-      })
+    readCurrentTerm()
+      .then((current) => alive && setLabel(labelOf(current)))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, []);
+  }, [label]);
   return label;
 }
 

@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Alert, Badge, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, Icon, Modal, PageHeader, Spinner, useToast } from '../../../components/ui';
+import { Alert, Badge, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, Icon, Modal, PageHeader, PageState, Skeleton, useToast } from '../../../components/ui';
+import { parallel, useApi } from '../../../hooks';
 import { useDismiss } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { DAYS } from '../../../constants/enums';
@@ -119,13 +120,27 @@ const sorters = {
   gaps: (a, b) => a.summary.gaps - b.summary.gaps,
 };
 
+/** The page's shape while it loads: the tabs, the groups to swap into as cards with a week each. */
+function SwapSkeleton() {
+  return (
+    <div className="m08-x" role="status" aria-busy="true" aria-label="Loading">
+      <div className="ot-row" aria-hidden="true">
+        {[150, 190, 130].map((w, i) => (
+          <Skeleton key={i} width={w} height={36} />
+        ))}
+      </div>
+      <div className="ot-grid ot-grid--3" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} width="100%" height={240} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function SwapGroupsPage() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const [data, setData] = useState(null); // swap destinations (req 34)
-  const [requests, setRequests] = useState(null); // my swap requests (req 38)
-  const [available, setAvailable] = useState(null); // requests I can take (req 36)
-  const [error, setError] = useState('');
   const [sort, setSort] = useState('dayoff');
   const [chosen, setChosen] = useState(() => new Set()); // desired group ids for a new request
   const [fullWeek, setFullWeek] = useState(null); // { title, description, sessions } shown in a modal
@@ -137,21 +152,35 @@ export default function SwapGroupsPage() {
   const [actionError, setActionError] = useState('');
   const [findMotion, setFindMotion] = useState(null); // 'leaving' | 'entering' | null: the Withdraw transition
 
-  const load = useCallback(
+  // The three reads start together and the page appears once all three have answered; each one that failed is reported where
+  // it is used (not the whole page): the groups (Find a group), my requests (My requests), the requests for my group.
+  const settled = (p) => p.then((value) => ({ value }), (err) => ({ error: errorMessage(err) }));
+  const readAll = useCallback(
     () =>
-      Promise.all([fetchSwapDestinations(), fetchMySwapRequests(), fetchAvailableSwapRequests()])
-        .then(([d, r, a]) => {
-          setData(d);
-          setRequests(r);
-          setAvailable(a.items);
-          setGone({});
-        })
-        .catch((err) => setError(errorMessage(err))),
+      parallel({
+        dest: () => settled(fetchSwapDestinations()), // swap destinations (req 34)
+        requests: () => settled(fetchMySwapRequests()), // my swap requests (req 38)
+        available: () => settled(fetchAvailableSwapRequests()), // requests I can take (req 36)
+      }),
     []
   );
-  useEffect(() => {
-    load();
-  }, [load]);
+  const q = useApi(readAll, []);
+  const [live, setLive] = useState(null); // after an action: the newer answers, shown over the first ones
+  const src = live ?? q.data;
+  const load = useCallback(async () => {
+    setLive(await readAll());
+    setGone({});
+  }, [readAll]);
+  const retry = () => {
+    setLive(null);
+    q.retry();
+  };
+  const data = src?.dest.value ?? null;
+  const requests = src?.requests.value ?? null;
+  const available = src?.available.value?.items ?? null;
+  const destError = src?.dest.error ?? '';
+  const requestsError = src?.requests.error ?? '';
+  const availableError = src?.available.error ?? '';
 
   const current = data?.current;
   const courses = useMemo(() => current?.entries.map((e) => e.course) ?? [], [current]);
@@ -193,7 +222,7 @@ export default function SwapGroupsPage() {
       { replace: true }
     );
   // With an open request or after the deadline Find a group lists no groups (only a message), so its tab has no count
-  const counts = { find: canChoose ? groups.length : null, requests: available?.length ?? 0, mine: requests?.items.length ?? 0 };
+  const counts = { find: canChoose ? groups.length : null, requests: available ? available.length : null, mine: requests ? requests.items.length : null };
 
   const toggle = (id) =>
     setChosen((cur) => {
@@ -375,11 +404,16 @@ export default function SwapGroupsPage() {
     <div className="m08-swap">
       <PageHeader title="Swap groups" />
 
-      {error && <Alert tone="danger" title="Could not load the groups">{error}</Alert>}
-      {!data && !error && (
-        <div className="m08-x m08-x--center">
-          <Spinner />
-        </div>
+      <PageState request={q} skeleton={<SwapSkeleton />} errorTitle="Could not load the groups">
+      {() => (
+      <>
+      {destError && (
+        <Alert tone="danger" title="Could not load the groups">
+          {destError}{' '}
+          <Button size="sm" variant="secondary" onClick={retry}>
+            Try again
+          </Button>
+        </Alert>
       )}
 
       {/* not in a group: the card fills the page down to the bottom, the message centred in it */}
@@ -500,6 +534,14 @@ export default function SwapGroupsPage() {
             {/* ---------- Requests for my group (reqs 36-37): only two-way matches ---------- */}
             {tab === 'requests' && (
               <section id="m08-panel-requests" role="tabpanel" aria-labelledby="m08-tab-requests" className="m08-reqs">
+                {availableError && (
+                  <Alert tone="danger" title="Could not load the requests for your group">
+                    {availableError}{' '}
+                    <Button size="sm" variant="secondary" onClick={load}>
+                      Try again
+                    </Button>
+                  </Alert>
+                )}
                 {available && available.length > 0 ? (
                   available.map((a) => (
                     <RequestForMe
@@ -515,7 +557,7 @@ export default function SwapGroupsPage() {
                       onFullWeek={(summary) => showWeek(`Group ${a.fromGroup.studyGroup}`, summary)}
                     />
                   ))
-                ) : (
+                ) : availableError ? null : (
                   <p className="m08-x-muted">
                     {closed
                       ? 'No open requests for your group.'
@@ -530,7 +572,15 @@ export default function SwapGroupsPage() {
             {/* ---------- My requests (reqs 38-39) ---------- */}
             {tab === 'mine' && (
               <section id="m08-panel-mine" role="tabpanel" aria-labelledby="m08-tab-mine" className="m08-mine">
-                {!openRequest && pastRequests.length === 0 ? (
+                {requestsError && (
+                  <Alert tone="danger" title="Could not load your requests">
+                    {requestsError}{' '}
+                    <Button size="sm" variant="secondary" onClick={load}>
+                      Try again
+                    </Button>
+                  </Alert>
+                )}
+                {requestsError ? null : !openRequest && pastRequests.length === 0 ? (
                   <p className="m08-x-muted">
                     No swap requests yet.{' '}
                     <button type="button" className="m08-link m08-link--inline" onClick={() => setTab('find')}>
@@ -590,6 +640,10 @@ export default function SwapGroupsPage() {
           </div>
         </>
       )}
+
+      </>
+      )}
+      </PageState>
 
       {/* A full week (a group, my group, or the schedule saved with a request) */}
       <Modal open={Boolean(fullWeek)} onClose={() => setFullWeek(null)} icon="calendar" title={fullWeek?.title ?? ''} description={fullWeek?.description} width={1080}>

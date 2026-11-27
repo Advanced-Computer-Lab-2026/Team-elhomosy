@@ -141,13 +141,14 @@ function GroupRow({ group: g, onEdit }) {
   );
 }
 
-export default function OfferingDetail({ offeringId, onChanged, onDeleted, openAddGroups = null, onAddGroupsOpened }) {
+export default function OfferingDetail({ offeringId, initial = null, onInitialUsed, onChanged, onDeleted, openAddGroups = null, onAddGroupsOpened }) {
   const toast = useToast();
-  const [offering, setOffering] = useState(null);
+  const seeded = initial && initial._id === offeringId ? initial : null; // fetched with the list: on screen from the first frame
+  const [offering, setOffering] = useState(seeded);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
-  const [tab, setTab] = useState('lecture');
+  const [tab, setTab] = useState(() => (seeded ? TYPES.find((t) => seeded.groups.some((g) => g.type === t)) ?? 'lecture' : 'lecture'));
 
   const [groupForm, setGroupForm] = useState({ open: false, group: null });
   const [editOpen, setEditOpen] = useState(false);
@@ -166,6 +167,15 @@ export default function OfferingDetail({ offeringId, onChanged, onDeleted, openA
     }
     const isNew = lastId.current !== offeringId;
     lastId.current = offeringId;
+    // the page already fetched this one together with its list: open it at once, no second request, no spinner
+    if (isNew && initial && initial._id === offeringId) {
+      setOffering(initial);
+      setTab(TYPES.find((t) => initial.groups.some((g) => g.type === t)) ?? 'lecture');
+      setLoading(false);
+      setError('');
+      onInitialUsed?.();
+      return undefined;
+    }
     let cancelled = false; // ignore an old answer that arrives after a newer request
     if (isNew) {
       setLoading(true);

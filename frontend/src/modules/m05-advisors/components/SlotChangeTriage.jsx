@@ -11,9 +11,12 @@ import {
   StatusBadge,
   TriageDetail,
   TriageMessage,
+  TriageRefreshing,
   TriageSection,
   useToast,
+  useTriageDetail,
 } from '../../../components/ui';
+import { parallel } from '../../../hooks';
 import { useAuth } from '../../../context/AuthContext';
 import useDismiss from '../../../hooks/useDismiss';
 import { errorMessage } from '../../../api/client';
@@ -135,52 +138,39 @@ function GroupPicker({ label, placeholder, groups, short, value, onChange }) {
  *  - 48: approve (moves the seat) or reject, with an optional reply. `onDecided()` moves on to the next request.
  * Groups use their short names everywhere: T1, L2, Lab3.
  */
-export default function SlotChangeTriage({ id, onDecided }) {
+/** One slot-change request with its alternatives (only a pending one has them), fetched together. */
+export function loadSlotDetail(id, pending = true) {
+  return parallel({
+    request: () => fetchSlotChangeRequest(id).then((res) => res.request),
+    alts: () => (pending ? fetchSlotChangeAlternatives(id).then((value) => ({ value }), (err) => ({ error: errorMessage(err) })) : null),
+  }).then(({ request, alts }) => ({ request, alts: alts?.value ?? null, altsError: alts?.error ?? '' }));
+}
+
+export default function SlotChangeTriage({ id, pendingHint = true, onDecided }) {
   const backLink = useBackLink('Slot changes'); // the student page's breadcrumb returns here
   const { user } = useAuth();
   const toast = useToast();
   const isCoordinator = user?.role === 'coordinator';
-  const [request, setRequest] = useState(null);
-  const [error, setError] = useState('');
-  const [alts, setAlts] = useState(null);
-  const [altsError, setAltsError] = useState('');
+  // The request and its alternatives are read together (and with the list, for the first one), not one after the other.
+  const q = useTriageDetail('slot', id, (rid) => loadSlotDetail(rid, pendingHint));
+  const [altsLive, setAltsLive] = useState(null); // newer alternatives, after a decision that failed
+  const request = q.data?.request ?? null;
+  const alts = altsLive ?? q.data?.alts ?? null;
+  const altsError = q.data?.altsError ?? '';
   const [selectedId, setSelectedId] = useState(null);
   const [note, setNote] = useState('');
   const [confirm, setConfirm] = useState(null); // 'approve' | 'reject'
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  const loadAlts = useCallback((requestId) => {
-    setAltsError('');
-    return fetchSlotChangeAlternatives(requestId)
-      .then((res) => {
-        setAlts(res);
-        setSelectedId((sel) => (res.alternatives.some((g) => g._id === sel && g.canChoose) ? sel : null));
-      })
-      .catch((err) => setAltsError(errorMessage(err)));
-  }, []);
-
   useEffect(() => {
-    let alive = true;
-    setRequest(null);
-    setError('');
-    setAlts(null);
     setSelectedId(null);
     setNote('');
     setSaveError('');
-    fetchSlotChangeRequest(id)
-      .then(({ request: r }) => {
-        if (!alive) return;
-        setRequest(r);
-        if (r.status === 'pending') loadAlts(r._id);
-      })
-      .catch((err) => alive && setError(errorMessage(err)));
-    return () => {
-      alive = false;
-    };
-  }, [id, loadAlts]);
+    setAltsLive(null);
+  }, [id]);
 
-  if (error || !request) return <TriageMessage error={error} />;
+  if (!q.ready || q.error) return <TriageMessage error={q.error} onRetry={q.retry} />;
 
   const r = request;
   const s = r.student;
@@ -212,7 +202,13 @@ export default function SlotChangeTriage({ id, onDecided }) {
     } catch (err) {
       setSaveError(errorMessage(err));
       setConfirm(null);
-      loadAlts(r._id); // seats or the schedule may have changed meanwhile
+      // seats or the schedule may have changed meanwhile
+      fetchSlotChangeAlternatives(r._id)
+        .then((res) => {
+          setAltsLive(res);
+          setSelectedId((sel) => (res.alternatives.some((g) => g._id === sel && g.canChoose) ? sel : null));
+        })
+        .catch(() => {});
     } finally {
       setSaving(false);
     }
@@ -276,6 +272,7 @@ export default function SlotChangeTriage({ id, onDecided }) {
 
   return (
     <>
+      <TriageRefreshing active={q.refreshing}>
       <TriageDetail decision={decision}>
         {header}
 
@@ -356,6 +353,7 @@ export default function SlotChangeTriage({ id, onDecided }) {
 
         {decided && <Quote label={reviewedByMe ? 'Your reply' : `Reply from ${r.reviewedBy?.fullName ?? 'the reviewer'}`} text={r.responseNote} hideEmpty />}
       </TriageDetail>
+      </TriageRefreshing>
 
       <DecisionConfirm
         open={Boolean(confirm)}

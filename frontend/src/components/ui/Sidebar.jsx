@@ -5,6 +5,8 @@ import Avatar from "./Avatar";
 import useControllable from "../../hooks/useControllable";
 import cx from "./cx";
 import { NAV_BY_ROLE } from "../../config/navigation";
+import { COUNT_TTL, loaderKey, sharedRead, subscribeRefresh } from "../../api/sharedRead";
+import { Skeleton } from "./Skeleton";
 
 const STORAGE_KEY = "ot-sidebar-collapsed";
 // A sidebar click starts a fresh trail: the page shows its own breadcrumbs, not "back to" the last page.
@@ -78,23 +80,29 @@ export default function Sidebar({ role, items, user, onLogout, brand = "Schedule
     }
   }, [isCollapsed]);
 
-  // Counts refresh on every page change, so a decision lowers its bubble right away.
+  // Counts: read once when the sidebar appears, then at most once a minute, when the window gets focus back, and shortly
+  // after any successful change (api/sharedRead.js). Items that use the same loader share one request. Not on every route change.
+  const who = user?.email ?? "";
   useEffect(() => {
     let alive = true;
-    navItems
-      .filter((i) => i.count)
-      .forEach((i) =>
-        i
-          .count()
-          .then((n) => alive && setCounts((c) => ({ ...c, [i.id]: n })))
-          .catch(() => {})
-      );
+    setCounts({});
+    const run = (force) =>
+      navItems
+        .filter((i) => i.count)
+        .forEach((i) =>
+          sharedRead(`nav:${who}:${role}:${loaderKey(i.count)}`, i.count, { ttl: COUNT_TTL, force })
+            .then((n) => alive && setCounts((c) => (c[i.id] === n ? c : { ...c, [i.id]: n })))
+            .catch(() => {})
+        );
+    run(false);
+    const off = subscribeRefresh(run);
     return () => {
       alive = false;
+      off();
     };
     // navItems only change with the role
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, pathname]);
+  }, [role, who]);
 
   const under = (path) => pathname === path || pathname.startsWith(`${path}/`);
   const isActive = (item) => (item.end ? pathname === item.to : under(item.to) || (item.match ?? []).some(under));
@@ -228,6 +236,30 @@ export default function Sidebar({ role, items, user, onLogout, brand = "Schedule
           </button>
         </div>
       )}
+    </nav>
+  );
+}
+
+/**
+ * The sidebar while the session is being checked (/auth/me): the frame, the brand place and grey item blocks.
+ * No items from any earlier session, so a stale role can never show the wrong navigation.
+ */
+export function SidebarSkeleton() {
+  const collapsed = readStored();
+  return (
+    <nav className={cx("ot-sidebar", "ot-sidebar--skeleton", collapsed && "ot-sidebar--collapsed")} aria-label="Main" aria-busy="true">
+      <div className="ot-sidebar__top">
+        <Skeleton width={34} height={34} radius="var(--radius-control)" />
+        {!collapsed && <Skeleton width={110} height={14} />}
+      </div>
+      <div className="ot-sidebar__nav">
+        {Array.from({ length: 9 }, (_, i) => (
+          <div key={i} className="ot-nav__skel">
+            <Skeleton width={17} height={17} radius="var(--radius-xs)" />
+            {!collapsed && <Skeleton width={`${72 - ((i * 11) % 30)}%`} height={12} />}
+          </div>
+        ))}
+      </div>
     </nav>
   );
 }

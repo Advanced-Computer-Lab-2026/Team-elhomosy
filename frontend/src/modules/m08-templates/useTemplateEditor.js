@@ -12,7 +12,7 @@ import { clashWithText, groupLabel, replacementsFor, rowsOf, sessionsOf, startin
  * While students follow an edited template, its major, semester and group number are locked and it cannot go back
  * to draft; the term never changes.
  */
-export default function useTemplateEditor({ template = null, defaults }) {
+export default function useTemplateEditor({ template = null, defaults, preload = null }) {
   const editing = Boolean(template);
   const followers = template?.studentCount ?? 0;
   const locked = editing && followers > 0;
@@ -20,24 +20,27 @@ export default function useTemplateEditor({ template = null, defaults }) {
   const [form, setForm] = useState(() =>
     template
       ? { term: template.term._id, major: template.major, semester: String(template.semester), groupNumber: String(template.groupNumber), isPublished: true }
-      : { ...defaults, isPublished: true }
+      : { ...defaults, term: defaults.term || preload?.options?.term?._id || '', isPublished: true }
   );
   const [rows, setRows] = useState(() => (template ? rowsOf(template) : [])); // [{ offering, lectureGroup, tutorialGroup, labGroup }] (ids)
-  const [terms, setTerms] = useState([]);
-  const [offerings, setOfferings] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // `preload` = the options and the sibling templates the page already fetched together with the template: no second wait
+  const [terms, setTerms] = useState(preload?.options?.terms ?? []);
+  const [offerings, setOfferings] = useState(preload?.options?.offerings ?? []);
+  const [loading, setLoading] = useState(!preload);
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
   // "offering|field" -> { owner, exchange, replacement } for groups taken from other study groups (pending until save)
   const [takes, setTakes] = useState({});
   const [pendingTake, setPendingTake] = useState(null); // the take waiting for confirmation
   const [saving, setSaving] = useState(false);
-  const [siblings, setSiblings] = useState(null); // the other templates of this term + major + semester (duplicate check)
+  const [siblings, setSiblings] = useState(preload?.siblings ?? null); // the other templates of this term + major + semester (duplicate check)
+  const preloaded = useRef(Boolean(preload)); // the first run of the two loading effects below is already answered
   const lastTerm = useRef(form.term);
 
   // Offerings depend on the term; "recommended" depends on major + semester.
   // When editing, the template's own groups must not count as "used by another template".
   useEffect(() => {
+    if (preloaded.current) return undefined;
     let cancelled = false;
     setLoading(true);
     setLoadError('');
@@ -57,6 +60,10 @@ export default function useTemplateEditor({ template = null, defaults }) {
 
   // The study groups that already have a template (step 1: "7CS4 already has a template")
   useEffect(() => {
+    if (preloaded.current) {
+      preloaded.current = false; // from now on every change of term / major / semester loads again
+      return undefined;
+    }
     if (!form.term || !form.major || !form.semester) return undefined;
     let cancelled = false;
     setSiblings(null);

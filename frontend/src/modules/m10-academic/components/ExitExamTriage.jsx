@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useBackLink } from "../../../hooks/useCameFrom";
 import { useAuth } from "../../../context/AuthContext";
@@ -14,6 +14,8 @@ import {
   RequestHeader,
   TriageDetail,
   TriageMessage,
+  TriageRefreshing,
+  useTriageDetail,
   TriageSection,
   useToast,
 } from "../../../components/ui";
@@ -28,35 +30,21 @@ const REASON_LABELS = {
 const dateLabel = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 /*
- * The student's exit-exam context (remaining failed course) and graduation plan, loaded TOGETHER so the right side
- * opens complete instead of filling in piece by piece. Kept for a minute per student, and fetched in the background
- * for the requests in the list, so opening a request is usually instant.
+ * The student's exit-exam context (remaining failed course) and graduation plan, loaded TOGETHER so the right side opens
+ * complete instead of filling in piece by piece. Loaded for the request that is open (and, for the first view, by the page together
+ * with its list): nothing is fetched in the background for the other requests.
  */
-const DETAILS_TTL = 60 * 1000;
-const detailsCache = new Map(); // "c:<student id>" -> { at, data, promise }
-
-function loadDetails(studentId, studentCode, isCoordinator) {
-  const key = `${isCoordinator ? "c" : "a"}:${studentId}`;
-  const hit = detailsCache.get(key);
-  if (hit && Date.now() - hit.at < DETAILS_TTL) return hit;
-  const entry = { at: Date.now(), data: null };
-  entry.promise = Promise.all([
+export function loadExitExamDetails(r, isCoordinator) {
+  const studentId = r?.student?._id;
+  if (!studentId) return Promise.resolve(null);
+  const studentCode = r.student.student?.studentId;
+  return Promise.all([
     fetchExitExam(studentId).catch(() => null), // the request itself still shows
     // the latest submitted or accepted plan (drafts stay private to their Advisor, req 106)
     fetchSubmittedGraduationPlans(isCoordinator && studentCode ? { search: studentCode, limit: 20 } : { limit: 50 })
       .then((res) => (res.items ?? []).find((x) => x.student?._id === studentId) ?? null)
       .catch(() => null),
-  ]).then(([context, plan]) => {
-    entry.data = { context, plan };
-    return entry.data;
-  });
-  detailsCache.set(key, entry);
-  return entry;
-}
-
-/** Warms the cache for the requests on the current page of the list (called by the page). */
-export function prefetchExitExamDetails(requests = [], isCoordinator = false) {
-  requests.slice(0, 12).forEach((r) => r.student?._id && loadDetails(r.student._id, r.student.student?.studentId, isCoordinator));
+  ]).then(([context, plan]) => ({ context, plan }));
 }
 
 const dateTime = (d) =>
@@ -80,24 +68,15 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
 
   const studentId = r?.student?._id;
   const studentCode = r?.student?.student?.studentId;
-  const [details, setDetails] = useState(() => (studentId ? loadDetails(studentId, studentCode, isCoordinator).data : null));
-  useEffect(() => {
-    if (!studentId) return undefined;
-    let alive = true;
-    const entry = loadDetails(studentId, studentCode, isCoordinator);
-    if (entry.data) setDetails(entry.data);
-    else entry.promise.then((d) => alive && setDetails(d));
-    return () => {
-      alive = false;
-    };
-  }, [studentId, studentCode, isCoordinator]);
+  const q = useTriageDetail("exit-exam", r?._id ?? null, () => loadExitExamDetails(r, isCoordinator), { keepPrevious: false }); // its header is this request's, so the old context must not sit under it
+  const details = q.data ?? null;
   const context = details?.context ?? null;
   const plan = details?.plan ?? null;
 
   if (!r) return <TriageMessage error="This request is not in the list on the left. Clear the search or filters to find it." title="Request not found" />;
 
   // one loader for the whole right side until everything is here, then it opens complete
-  if (!details) return <TriageMessage />;
+  if (!q.ready || q.error) return <TriageMessage error={q.error} onRetry={q.retry} />;
 
   const s = r.student;
   const pending = r.status === "Pending";
@@ -158,6 +137,7 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
   const eligible = context?.failedRemaining === 1 && candidate?.courseCode === r.courseCode;
   return (
     <>
+      <TriageRefreshing active={q.refreshing}>
       <TriageDetail decision={decision}>
         {/* the shared request header: who, the status, View profile, ID · major · semester · sent by whom and when */}
         <RequestHeader
@@ -248,6 +228,7 @@ export default function ExitExamTriage({ request: r, isCoordinator, onDecided })
           </>
         )}
       </TriageDetail>
+      </TriageRefreshing>
 
       <DecisionConfirm
         open={confirm !== null}

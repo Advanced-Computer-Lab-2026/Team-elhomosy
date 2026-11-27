@@ -1,7 +1,8 @@
-import ProfilePage from './pages/ProfilePage';
-import WalletPage from './pages/WalletPage';
-import MyExtraHoursPage from './pages/MyExtraHoursPage';
-import UserAccountsPage from './pages/UserAccountsPage';
+import { lazy } from 'react';
+const ProfilePage = lazy(() => import('./pages/ProfilePage')); // loaded when the route is opened
+const WalletPage = lazy(() => import('./pages/WalletPage')); // loaded when the route is opened
+const MyExtraHoursPage = lazy(() => import('./pages/MyExtraHoursPage')); // loaded when the route is opened
+const UserAccountsPage = lazy(() => import('./pages/UserAccountsPage')); // loaded when the route is opened
 
 /**
  * Module 3 pages. Only the Module 3 owner edits this file.

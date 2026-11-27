@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AppShell, Sidebar } from '../ui';
+import { AppShell, Sidebar, SidebarSkeleton, SkeletonPage } from '../ui';
+import { FrameContext } from './FrameContext';
 import { useAuth } from '../../context/AuthContext';
 import { NAV_BY_ROLE, navRoleOf } from '../../config/navigation';
 import NavTrail from './NavTrail';
@@ -10,7 +11,7 @@ import PageErrorBoundary from './PageErrorBoundary';
  * Sidebar items come from config/navigation.js by role; each page renders its own <PageHeader>.
  */
 export default function AppLayout() {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -18,6 +19,16 @@ export default function AppLayout() {
     await logout();
     navigate('/login');
   };
+
+  // While /auth/me is on its way the frame is already here: a sidebar skeleton (no items from any earlier session) and a
+  // skeleton in the content area. The real items and the page replace them when the user arrives.
+  if (loading) {
+    return (
+      <AppShell sidebar={<SidebarSkeleton />}>
+        <SkeletonPage />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -34,7 +45,9 @@ export default function AppLayout() {
       <NavTrail items={NAV_BY_ROLE[navRoleOf(user)] ?? []} />
       {/* a page that throws shows its error here instead of blanking the whole app (the sidebar stays) */}
       <PageErrorBoundary resetKey={location.key}>
-        <Outlet />
+        <FrameContext.Provider value>
+          <Outlet />
+        </FrameContext.Provider>
       </PageErrorBoundary>
     </AppShell>
   );

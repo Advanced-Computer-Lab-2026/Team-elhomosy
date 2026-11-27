@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Calendar, EmptyState, SearchBar, TriageLayout, fitPageSize, timeAgo, useTriageSelection } from '../../../components/ui';
-import { useUrlFilters } from '../../../hooks';
-import { errorMessage } from '../../../api/client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Button, Calendar, EmptyState, SearchBar, TriageLayout, fitPageSize, primeFirstDetail, resetTriageDetails, timeAgo, useTriageSelection } from '../../../components/ui';
+import { parallel, useApi, useUrlFilters } from '../../../hooks';
+import { sharedRead } from '../../../api/sharedRead';
 import { useAuth } from '../../../context/AuthContext';
 import '../../m05-advisors/slot-changes.css';
-import RemovalTriage from '../components/RemovalTriage';
+import RemovalTriage, { loadRemovalDetail } from '../components/RemovalTriage';
 import { fetchRemovalRequests, fetchRemovalFilterOptions, REMOVAL_STATUSES } from '../removalRequests';
 import '../removal-requests.css';
 
@@ -32,38 +33,36 @@ function apiQuery(queryString) {
  */
 export default function RemovalRequestsPage() {
   const isAdvisor = useAuth().user?.role === 'advisor';
-  const [fitSize, setFitSize] = useState(fitPageSize);
-  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize });
-  const [data, setData] = useState({ items: [], total: 0, term: null });
-  const [advisors, setAdvisors] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  // null until the list area has been measured (after the web font): the first list request then carries the final page size
+  const [fitSize, setFitSize] = useState(null);
+  const { search, setSearch, filters, setFilters, page, setPage, pageSize, queryString } = useUrlFilters(FILTER_KEYS, { pageSize: fitSize ?? fitPageSize() });
   const [reloadKey, setReloadKey] = useState(0);
+  const [params] = useSearchParams();
+  const openRef = useRef(null);
+  openRef.current = params.get('open');
+  const firstDone = useRef(false);
+  // The first view: the list, the Advisor filter's options (Coordinator) and the request that opens by itself, together.
+  const q = useApi(
+    () =>
+      parallel(
+        {
+          list: () => fetchRemovalRequests(apiQuery(queryString)),
+          options: () => (isAdvisor ? Promise.resolve({ advisors: [] }) : sharedRead('m09:removal-options', fetchRemovalFilterOptions, { ttl: 60000 })),
+        },
+        { optional: ['options'] }
+      ).then(async (r) => {
+        if (!firstDone.current) await primeFirstDetail('removal', r.list.items, openRef.current, loadRemovalDetail);
+        return r;
+      }),
+    [queryString, reloadKey, isAdvisor],
+    { enabled: fitSize != null }
+  );
+  useEffect(() => {
+    if (q.ready) firstDone.current = true;
+  }, [q.ready]);
+  const data = q.data?.list ?? { items: [], total: 0, term: null };
+  const advisors = q.data?.options?.advisors ?? [];
   const triage = useTriageSelection(data.items, { isPending });
-
-  useEffect(() => {
-    let cancelled = false;
-    if (isAdvisor) return undefined; // the Advisor filter is the Coordinator's
-    fetchRemovalFilterOptions()
-      .then((res) => !cancelled && setAdvisors(res.advisors))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isAdvisor]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    fetchRemovalRequests(apiQuery(queryString))
-      .then((res) => !cancelled && setData(res))
-      .catch((err) => !cancelled && setError(errorMessage(err)))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [queryString, reloadKey]);
 
   const filterDefs = useMemo(
     () => [
@@ -84,6 +83,7 @@ export default function RemovalRequestsPage() {
 
   const onDecided = useCallback(() => {
     const next = triage.nextAfter();
+    resetTriageDetails();
     setReloadKey((k) => k + 1);
     if (next) triage.select(next, { replace: true });
   }, [triage]);
@@ -110,8 +110,9 @@ export default function RemovalRequestsPage() {
       }}
       activeFilters={new Set(Object.keys(filters).map((k) => (k === "to" ? "from" : k))).size}
       items={data.items}
-      loading={loading}
-      error={error}
+      loading={!q.ready && !q.error}
+      refreshing={q.refreshing}
+      error={q.error ? <span>{q.error} <Button size="sm" variant="secondary" onClick={q.retry}>Try again</Button></span> : null}
       openId={triage.openId}
       onOpen={triage.select}
       renderRow={(r) => ({

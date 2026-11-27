@@ -1,6 +1,7 @@
-import api from '../../api/client';
-import useLoad from './useLoad';
-import { HomeCard, HomeSkeleton, dayMonth, plural } from './HomeParts';
+import { PageState } from '../../components/ui';
+import { parallel, useApi } from '../../hooks';
+import { HomeSkeleton, dayMonth, plural } from './HomeParts';
+import { get, readCurrentTerm, soft } from './homeData';
 import { Age, Attention, Bar, Chip, Due, HomeGroup, HomeRow, Legend, Stand, StandLine, StudentBand } from './StudentHomeParts';
 
 /**
@@ -90,22 +91,32 @@ function nextStep(status, { prefsOpen, prefsSent, advisorName, blockingStep }) {
   }
 }
 
-export default function AdvisingStudentDashboard({ user }) {
-  const profile = useLoad(() => api.get('/profile').then((r) => r.data.profile), []);
-  const history = useLoad(() => api.get('/academic/me/history').then((r) => r.data), []);
-  const prefs = useLoad(() => api.get('/templates/preferences/me').then((r) => r.data), []);
-  const termInfo = useLoad(() => api.get('/catalogue/terms/current').then((r) => r.data), []);
-  const slotChanges = useLoad(() => api.get('/offerings/my-slot-changes').then((r) => r.data), []);
-  const extraHours = useLoad(() => api.get('/profile/my-extra-hours', { params: { limit: 50 } }).then((r) => r.data.items ?? []), []);
-  const notes = useLoad(() => api.get('/notifications', { params: { limit: 2 } }).then((r) => r.data), []);
+/** Seven requests, all at once: the term, the profile, the preferences (these three the Home needs) and the four optional ones. */
+function loadHome(signal) {
+  return parallel({
+    termInfo: () => readCurrentTerm(),
+    profile: () => get('/profile', undefined, signal).then((r) => r.profile),
+    prefs: () => get('/templates/preferences/me', undefined, signal),
+    history: () => soft(get('/academic/me/history', undefined, signal)),
+    slotChanges: () => soft(get('/offerings/my-slot-changes', undefined, signal)),
+    extraHours: () => soft(get('/profile/my-extra-hours', { limit: 50 }, signal).then((r) => r.items ?? [])),
+    notes: () => soft(get('/notifications', { limit: 2 }, signal)),
+  });
+}
 
-  if (termInfo.loading || profile.loading || prefs.loading) {
-    return (
-      <HomeCard busy>
-        <HomeSkeleton />
-      </HomeCard>
-    );
-  }
+export default function AdvisingStudentDashboard({ user }) {
+  const q = useApi(loadHome, [], { cache: 'home:advising-student', ttl: 20000 });
+  return (
+    <PageState request={q} skeleton={<HomeSkeleton left={2} right={2} />} errorTitle="Could not load your Home">
+      {(data) => <AdvisingStudentHome user={user} data={data} />}
+    </PageState>
+  );
+}
+
+function AdvisingStudentHome({ user, data }) {
+  // the same names as before: each card's data is `<name>.data`
+  const of = (value) => ({ data: value });
+  const [profile, history, prefs, termInfo, slotChanges, extraHours, notes] = [data.profile, data.history, data.prefs, data.termInfo, data.slotChanges, data.extraHours, data.notes].map(of);
 
   const s = user?.student ?? {};
   const status = s.workflow?.status;

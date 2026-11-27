@@ -1,7 +1,8 @@
-import StudentsPage from './pages/StudentsPage';
-import StudentDetailsPage from './pages/StudentDetailsPage';
-import FinancialRecordsPage from './pages/FinancialRecordsPage';
-import FinancialRecordDetailsPage from './pages/FinancialRecordDetailsPage';
+import { lazy } from 'react';
+const StudentsPage = lazy(() => import('./pages/StudentsPage')); // loaded when the route is opened
+const StudentDetailsPage = lazy(() => import('./pages/StudentDetailsPage')); // loaded when the route is opened
+const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage')); // loaded when the route is opened
+const FinancialRecordDetailsPage = lazy(() => import('./pages/FinancialRecordDetailsPage')); // loaded when the route is opened
 
 /**
  * Module 4 pages. Only the Module 4 owner edits this file.
