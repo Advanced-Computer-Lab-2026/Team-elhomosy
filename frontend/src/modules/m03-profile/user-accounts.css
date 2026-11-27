@@ -1,56 +1,14 @@
-/* Module 3: the administrator's User accounts page (req 10). Tokens only.
-   The shared house style (canvas, tabs, text options, hairline rows, status text) is in house.css, imported first;
-   this file only has this page's rules, all under .m03-ua. */
+/* Module 3: User accounts (req 10). The page is built like the Students page (m04 styles, shared components); only these rules are its own. */
 
-.m03-ua.m03-x { gap: 20px; }
+/* the table inside <PageState>: the wrapper must not fill the fit area (a short list ends at its last row, its footer follows it) */
+.m03-ua-table > .ot-pstate,
+.m03-ua-table .ot-pstate__body { flex: 0 1 auto; }
+@media (min-width: 601px) {
+  .m03-ua-table .ot-pstate__body > .ot-tablewrap { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+}
 
-/* toolbar: the search fills the free space, then "Status · Any · Active · Deactivated", then the count */
-.m03-ua-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
-.m03-ua-toolbar .ot-search { flex: 1 1 320px; max-width: none; }
-.m03-ua-opt { display: inline-flex; align-items: center; gap: 2px; }
-.m03-ua-count { font: 400 13px var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* rows: one fixed grid so the columns line up: user | role | account */
-.m03-ua-row { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(110px, 0.8fr) 200px; align-items: center; gap: var(--space-4); }
-.m03-ua-table .m03-x-row--head { border-bottom: 1px solid var(--border); }
-.m03-ua-table .m03-x-rows { border-top: 0; }
-.m03-ua-table .m03-x-row:not(.m03-x-row--head):hover { background: var(--surface-alt); }
-.m03-ua-table .m03-x-rows.is-loading { opacity: .55; }
-.m03-ua-state { padding: var(--space-8) 0; }
-
-.m03-ua-user { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.m03-ua-user__name { font: 500 15px var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m03-ua-user__email { font: 400 13px var(--font-sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m03-ua-role { font: 400 14px var(--font-sans); color: var(--muted); }
-
-/* the account column: the switch with its label in the status colour */
-.m03-ua-account { display: flex; align-items: center; min-width: 0; }
+/* the account column: the switch with its label in the status colour; muted when deactivated */
 .m03-ua-account .ot-switch { font: 500 13.5px var(--font-sans); color: var(--success); }
-.m03-ua-row.is-off .m03-ua-account .ot-switch { color: var(--muted); }
+.m03-ua-account.is-off .ot-switch { color: var(--muted); }
 .m03-ua-me { font: 400 13.5px var(--font-sans); color: var(--muted); }
-.m03-ua-me .m03-x-status { font-size: 13.5px; }
-
-/* a deactivated account: grey text only */
-.m03-ua-row.is-off .m03-ua-user__name { color: var(--muted); }
-.m03-ua-row.is-off .m03-ua-user__email,
-.m03-ua-row.is-off .m03-ua-role { opacity: .75; }
-
-/* the shared Pagination sits on the canvas without its own box */
-.m03-ua .ot-pager { margin-top: 0; }
-
-@media (max-width: 900px) {
-  .m03-ua-toolbar .ot-search { flex-basis: 100%; }
-  .m03-ua-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--space-3); }
-  .m03-ua-table .m03-x-row--head { display: none; }
-  .m03-ua-account { grid-column: 2; grid-row: 1; justify-content: flex-end; }
-  .m03-ua-role { grid-row: 2; font-size: 12.5px; }
-}
-
-/* the list fills the screen (useFitRows): whole rows of one height, the page switcher stays in view */
-@media (min-width: 601px) {
-  .m03-ua-table.ot-fit > .m03-x-rows { flex: 0 1 auto; min-height: 0; overflow: hidden; }
-  .m03-ua-table.ot-fit .m03-x-rows .m03-x-row { height: var(--fit-row, auto); box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
-}
-@media (min-width: 601px) {
-  .m03-ua.m03-x { flex: 1 1 0; min-height: 0; }
-}
+.m03-ua-on { font-weight: 500; color: var(--success); }
