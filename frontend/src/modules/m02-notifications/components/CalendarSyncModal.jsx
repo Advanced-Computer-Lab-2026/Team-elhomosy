@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Alert, Badge, Button, KeyValue, Modal, Note, Spinner, useToast } from '../../../components/ui';
+import { Alert, Button, Modal, Spinner, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { disconnectCalendar, fetchCalendarStatus, getGoogleConnectUrl, syncCalendar } from '../api';
+import '../calendar-sync.css';
 
 /**
  * MODULE 2: Calendar sync (req 116) as a pop-up, opened by "Sync to Google Calendar" on My Weekly Schedule
@@ -169,13 +170,20 @@ export default function CalendarSyncModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={close}
-      title="Calendar Sync"
+      title={
+        <span className="m02-cs__title">
+          <span className="m02-cs__name">Calendar Sync</span>
+          {data && (
+            <span className={`m02-cs__status is-${connection ? 'success' : 'neutral'}`}>{connection ? 'Connected' : 'Not connected'}</span>
+          )}
+        </span>
+      }
       description="Add your final weekly schedule to Google Calendar as repeating events."
-      icon="calendar"
       width={560}
+      className="m02-cs"
       footer={footer}
     >
-      <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
+      <div className="m02-cs__body">
         {notice && (
           <Alert tone={notice.tone} title={notice.title}>
             {notice.text}
@@ -202,19 +210,37 @@ export default function CalendarSyncModal({ open, onClose }) {
               </Alert>
             )}
 
-            <div className="ot-row" style={{ justifyContent: 'space-between' }}>
-              <strong>Google Calendar</strong>
-              {connection ? <Badge tone="success">Connected</Badge> : <Badge tone="neutral">Not connected</Badge>}
-            </div>
+            {!connection && (
+              <p className="m02-cs__text">
+                Connect your Google account once. Your processed schedule is then added as weekly repeating events for the whole
+                teaching period, and you can sync again whenever it changes.
+              </p>
+            )}
 
-            {connection ? (
+            <section className="m02-cs__sec" aria-label="Details">
+              <h3 className="m02-cs__label">Details</h3>
+              <dl className="m02-cs__rows">
+                {(connection
+                  ? [
+                      ['Google account', connection.accountEmail],
+                      ['Connected', dateTime(connection.connectedAt)],
+                      ['Last synced', dateTime(connection.lastSyncedAt) ?? 'Not synced yet'],
+                      ['Events in your calendar', connection.eventCount],
+                    ]
+                  : []
+                )
+                  .concat([['What gets added', processed ? summaryLine(schedule, data.timeZone) : 'Only a processed schedule can be synced. Yours is not final yet.']])
+                  .map(([label, value]) => (
+                    <div key={label} className="m02-cs__row">
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+              </dl>
+            </section>
+
+            {connection && (
               <>
-                <div className="ot-grid ot-grid--2">
-                  <KeyValue label="Google account" icon="mail" value={connection.accountEmail} />
-                  <KeyValue label="Connected" icon="check" value={dateTime(connection.connectedAt)} />
-                  <KeyValue label="Last synced" icon="clock" value={dateTime(connection.lastSyncedAt) ?? 'Not synced yet'} />
-                  <KeyValue label="Events in your calendar" icon="calendar" value={connection.eventCount} />
-                </div>
                 {connection.lastSyncError && (
                   <Alert tone="danger" title="The last sync did not finish">
                     {connection.lastSyncError}
@@ -226,24 +252,12 @@ export default function CalendarSyncModal({ open, onClose }) {
                   </Alert>
                 )}
               </>
-            ) : (
-              <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>
-                Connect your Google account once. Your processed schedule is then added as weekly repeating events for the whole
-                teaching period, and you can sync again whenever it changes.
-              </p>
             )}
 
-            {/* One summary line instead of the full list of events */}
-            <KeyValue
-              label="What gets added"
-              icon="layers"
-              value={processed ? summaryLine(schedule, data.timeZone) : 'Your schedule is not final yet. Only a processed schedule can be synced.'}
-            />
-
-            <Note>
+            <p className="m02-cs__fine">
               You sign in on Google’s own page. Slotify never asks for or stores your Google password, and you can remove its
               access at any time by disconnecting here or from your Google account settings.
-            </Note>
+            </p>
           </>
         )}
       </div>

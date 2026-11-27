@@ -172,6 +172,7 @@ export default function BachelorProjectControl({
         title="Add the Bachelor Project"
         description="Choose the term in which the student will take the bachelor project."
         width={460}
+        className="m10-bpm"
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)}>
@@ -188,7 +189,7 @@ export default function BachelorProjectControl({
           </>
         }
       >
-        <div className="ot-col">
+        <div className="m10-bpm__body">
           {errors.length > 0 && (
             <Alert tone="danger">
               <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -204,11 +205,11 @@ export default function BachelorProjectControl({
             value={season}
             onChange={setSeason}
           />
-          <Note>
+          <p className="m10-bpm__fine">
             With the project, a student may take up to four other courses: at
             most two core and two humanities. Humanities courses count as extra
             hours and go through the extra hours approval and payment flow.
-          </Note>
+          </p>
         </div>
       </Modal>
     </>

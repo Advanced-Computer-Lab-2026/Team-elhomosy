@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Modal, Button, Select, TextField, Alert, Note, KeyValue, useToast } from '../../../components/ui';
+import { Modal, Button, Select, TextField, Alert, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { assignAdvisor, fetchAdvisors } from '../api';
 import AdvisorHistoryTimeline from './AdvisorHistoryTimeline';
+import '../assign-advisor.css';
 
 /**
  * Req 14: assign (no advisor yet) or reassign an advisor to one advising student.
@@ -54,9 +55,9 @@ export default function AssignAdvisorModal({ student, open, onClose, onDone, his
     <Modal
       open={open}
       onClose={onClose}
-      icon="users"
       title={current ? 'Reassign Advisor' : 'Assign Advisor'}
       description={student ? `${student.fullName} · ${student.studentId}` : undefined}
+      className="m05-pop"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -68,22 +69,27 @@ export default function AssignAdvisorModal({ student, open, onClose, onDone, his
         </>
       }
     >
-      <div className="ot-grid ot-grid--2">
-        <KeyValue label="Current advisor" value={current?.fullName ?? 'Unassigned'} />
+      <div className="m05-pop__body">
+        <dl className="m05-pop__rows">
+          <div className="m05-pop__row">
+            <dt>Current advisor</dt>
+            <dd>{current?.fullName ?? 'Unassigned'}</dd>
+          </div>
+        </dl>
         <Select label="New advisor" options={options} value={advisorId} onChange={setAdvisorId} placeholder="Choose an advisor…" />
+        {current && (
+          <TextField
+            label="Reason (optional)"
+            placeholder="e.g. Balancing advisor workload"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={200}
+          />
+        )}
+        <AdvisorHistoryTimeline history={history ?? []} />
+        {error && <Alert tone="danger">{error}</Alert>}
+        <p className="m05-pop__fine">The student's schedule, requests, plans and advisor history are kept. The new advisor gets a notification.</p>
       </div>
-      {current && (
-        <TextField
-          label="Reason (optional)"
-          placeholder="e.g. Balancing advisor workload"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          maxLength={200}
-        />
-      )}
-      <AdvisorHistoryTimeline history={history ?? []} />
-      {error && <Alert tone="danger">{error}</Alert>}
-      <Note>The student's schedule, requests, plans and advisor history are kept. The new advisor gets a notification.</Note>
     </Modal>
   );
 }
