@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, BackLink, Button, Card, ConfirmDialog, Icon, PageState, Select, Skeleton, TextField, useToast } from '../../../components/ui';
+import { Alert, BackLink, Button, Card, ConfirmDialog, Icon, PageState, Select, Skeleton, useToast } from '../../../components/ui';
 import { parallel, useApi } from '../../../hooks';
 import { fetchTemplate, fetchTemplateOptions, fetchTemplates } from '../api';
 import { shortDay } from '../schedule';
@@ -421,6 +421,14 @@ function OtherGroupsChanges({ ed }) {
 
 /* ------------------------------------------------------------ top row: term · major · semester · group number */
 
+/** The Group dropdown: 1 .. the next free number (and the one in the URL, if higher), as "5CS4" or "5CS3 · has a template". */
+function groupOptions(ed, form, nextFree) {
+  const taken = new Set((ed.siblings ?? []).map((x) => x.groupNumber));
+  const last = Math.max(nextFree, Number(form.groupNumber) || 0, 1);
+  const name = (n) => (form.semester && form.major ? `${form.semester}${form.major}${n}` : `Group ${n}`);
+  return Array.from({ length: last }, (_, i) => i + 1).map((n) => ({ value: String(n), label: taken.has(n) ? `${name(n)} · has a template` : name(n) }));
+}
+
 function StudyGroupRow({ ed, setField, termName }) {
   const { form } = ed;
   const dup = ed.duplicate;
@@ -469,14 +477,13 @@ function StudyGroupRow({ ed, setField, termName }) {
           <Select label="Semester" options={SEMESTER_OPTIONS} value={form.semester} onChange={setField('semester')} />
         </div>
         <div className="m08-ed-row__num">
-          <TextField
+          {/* a dropdown like Term / Major / Semester: group 1 up to the next free one, named as study groups ("5CS4");
+              a group that already has a template says so (picking it still shows "… already exists · Open …") */}
+          <Select
             label="Group"
-            type="number"
-            min={1}
+            options={groupOptions(ed, form, nextFree)}
             value={form.groupNumber}
-            onChange={(e) => setField('groupNumber')(e.target.value)}
-            className={ed.groupNumberError || dup ? 'ot-field--error' : undefined}
-            aria-invalid={Boolean(ed.groupNumberError || dup) || undefined}
+            onChange={(v) => setField('groupNumber')(String(v))}
           />
         </div>
       </div>
