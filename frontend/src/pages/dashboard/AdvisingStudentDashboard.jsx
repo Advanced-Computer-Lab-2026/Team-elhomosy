@@ -2,7 +2,9 @@ import { PageState } from '../../components/ui';
 import { parallel, useApi } from '../../hooks';
 import { HomeSkeleton, dayMonth, plural } from './HomeParts';
 import { get, readCurrentTerm, soft } from './homeData';
-import { Age, Attention, Bar, Chip, Due, HomeGroup, HomeRow, Legend, Stand, StandLine, StudentBand } from './StudentHomeParts';
+import { Age, Attention, Bar, Chip, Due, HomeGroup, HomeRow, IconTile, Legend, Stand, StandLine, StudentBand } from './StudentHomeParts';
+import { NextClasses } from './NormalStudentDashboard';
+import { buildWeek } from '../../modules/m09-schedules/myWeek';
 
 /**
  * Advising student Home, in the Coordinator Home's style (StudentHomeParts):
@@ -101,6 +103,8 @@ function loadHome(signal) {
     slotChanges: () => soft(get('/offerings/my-slot-changes', undefined, signal)),
     extraHours: () => soft(get('/profile/my-extra-hours', { limit: 50 }, signal).then((r) => r.items ?? [])),
     notes: () => soft(get('/notifications', { limit: 2 }, signal)),
+    schedule: () => soft(get('/schedules/me', undefined, signal).then((r) => r.data ?? null)),
+    wallet: () => soft(get('/profile/wallet', { limit: 1 }, signal)),
   });
 }
 
@@ -132,7 +136,8 @@ function AdvisingStudentHome({ user, data }) {
   const gpa = history.data?.student?.gpa;
   const probation = gpa != null && gpa >= PROBATION_GPA;
   const gpaFill = gpa != null ? Math.round(((GPA_WORST - Math.min(Math.max(gpa, GPA_BEST), GPA_WORST)) / (GPA_WORST - GPA_BEST)) * 100) : 0;
-  const stepTone = (i) => (i < step ? 'done' : i === step ? 'review' : 'none');
+  // done steps: a teal ramp (s1 lightest -> s5 full teal), so they never all look the same; the current step striped
+  const stepTone = (i) => (i < step ? `s${i + 1}` : i === step ? 'current' : 'none');
 
   // ---- needs your attention
   const next = nextStep(status, { prefsOpen: prefs.data?.open, prefsSent, advisorName, blockingStep: s.workflow?.blockingStep });
@@ -143,8 +148,22 @@ function AdvisingStudentHome({ user, data }) {
   const hoursOf = (r) => r.totalHours ?? (r.courses ?? []).reduce((n, c) => n + (c.creditHours ?? 0), 0);
   const due = advisingOpen && advisingDeadline ? <Due>Due {dayMonth(advisingDeadline)}</Due> : null;
 
+  // the processed schedule (for "Your schedule is final" and Next classes)
+  const week = buildWeek(data.schedule);
+  const weekHours = week.courses.reduce((n, c) => n + (c.credits || 0), 0);
+  const processed = step >= 5 && Boolean(data.schedule);
+
   const scheduleRows = [
     step < 5 && <HomeRow key="next" to={link(next)} n={step + 1} label={`Step ${step + 1}: ${next.title}`} title={next.title} sub={next.text} right={next.actions.some((x) => x.primary) ? due : null} />,
+    processed && (
+      <HomeRow
+        key="final"
+        to="/my-schedule"
+        tile={<IconTile name="checkCircle" />}
+        title="Your schedule is final"
+        sub={`${plural(week.courses.length, 'course')} · ${weekHours} credit hours · print it, download it or sync it to your calendar`}
+      />
+    ),
     pending.length > 0 && (
       <HomeRow
         key="slot"
@@ -164,13 +183,75 @@ function AdvisingStudentHome({ user, data }) {
       <HomeRow key={`ok-${r._id}`} to="/my-extra-hours" n={1} title="Extra hours waiting for the Coordinator" sub={[r.reference, plural(hoursOf(r), 'hour'), money(r.amount), 'requested by your advisor'].filter(Boolean).join(' · ')} />
     )),
   ];
-  const updateRows = unread > 0 ? [<HomeRow key="unread" to="/notifications" n={unread} title={unread === 1 ? 'Unread notification' : 'Unread notifications'} sub={(notes.data?.items ?? []).map((n) => n.title).join(' · ')} />] : [];
+  const actionable = scheduleRows.filter((r) => r.key !== 'final').length + payRows.length + (unread > 0 ? 1 : 0);
 
-  const left = scheduleRows.length ? (
-    <HomeGroup title="Your schedule" aside={<Chip>{step >= 5 ? 'Processed' : `Step ${step + 1} of 5`}</Chip>}>
-      {scheduleRows}
-    </HomeGroup>
-  ) : null;
+  // Payments, for information: charges added to the next installment, and the wallet (balance + the last movement)
+  const deferred = (extraHours.data ?? []).filter((r) => r.settlementStatus === 'Deferred to Next Installment');
+  deferred.forEach((r) =>
+    payRows.push(
+      <HomeRow
+        key={`def-${r._id}`}
+        to="/my-extra-hours"
+        tile={<IconTile name="calendar" tone="plain" />}
+        title="Added to your next installment"
+        sub={[r.reference, plural(hoursOf(r), 'hour'), money(r.amount)].filter(Boolean).join(' · ')}
+      />
+    )
+  );
+  const walletLast = data.wallet?.items?.[0];
+  if (data.wallet && (data.wallet.balance > 0 || walletLast)) {
+    payRows.push(
+      <HomeRow
+        key="wallet"
+        to="/wallet"
+        tile={<IconTile name="wallet" />}
+        title={`Wallet · ${money(data.wallet.balance)}`}
+        sub={
+          walletLast
+            ? `Last: ${walletLast.description ?? (walletLast.type === 'credit' ? 'Refund' : 'Payment')} · ${walletLast.type === 'credit' ? '+' : '−'}${money(walletLast.amount)} · ${dayMonth(walletLast.createdAt)}`
+            : 'Refunds land here; you can pay extra hours from it'
+        }
+      />
+    );
+  }
+
+  // Updates: slot changes answered in the last 14 days, academic probation, unread notifications
+  const answered = (slotChanges.data?.requests ?? []).filter(
+    (r) => ['approved', 'rejected'].includes(r.status) && r.reviewedAt && Date.now() - new Date(r.reviewedAt).getTime() < 14 * 24 * 60 * 60 * 1000
+  );
+  const updateRows = [
+    unread > 0 && <HomeRow key="unread" to="/notifications" n={unread} title={unread === 1 ? 'Unread notification' : 'Unread notifications'} sub={(notes.data?.items ?? []).map((n) => n.title).join(' · ')} />,
+    ...answered.map((r) => (
+      <HomeRow
+        key={`ans-${r._id}`}
+        to="/my-schedule"
+        tile={<IconTile name={r.status === 'approved' ? 'checkCircle' : 'alert'} tone={r.status === 'approved' ? 'teal' : 'plain'} />}
+        title={`Slot change ${r.status}: ${r.course?.code ?? ''} ${slotLabel[r.slotType] ?? r.slotType}`.trim()}
+        sub={[r.responseNote || null, r.reviewedBy?.fullName ? `by ${r.reviewedBy.fullName}` : null, dayMonth(r.reviewedAt)].filter(Boolean).join(' · ')}
+      />
+    )),
+    probation && (
+      <HomeRow
+        key="probation"
+        to="/academic-history"
+        tile={<IconTile name="alert" tone="warn" />}
+        title="You are on academic probation"
+        sub={`Cumulative GPA ${gpa.toFixed(2)} (3.70 or above) · your credit-hour allowance is lower this term`}
+      />
+    ),
+  ].filter(Boolean);
+
+  const left = (
+    <>
+      {scheduleRows.length > 0 && (
+        <HomeGroup title="Your schedule" aside={<Chip>{step >= 5 ? 'Processed' : `Step ${step + 1} of 5`}</Chip>}>
+          {scheduleRows}
+        </HomeGroup>
+      )}
+      {/* once the schedule is final: the next classes, as on the normal student's Home */}
+      {processed && <NextClasses schedule={data.schedule} />}
+    </>
+  );
   const right =
     payRows.length || updateRows.length ? (
       <>
@@ -220,7 +301,8 @@ function AdvisingStudentHome({ user, data }) {
         }}
       />
 
-      <Attention count={scheduleRows.length + payRows.length + updateRows.length} left={left} right={right} />
+      {/* the count is what needs the student; the informational rows (final schedule, installment, wallet, answers) aren't counted */}
+      <Attention count={actionable} left={scheduleRows.length || processed ? left : null} right={right} />
     </div>
   );
 }

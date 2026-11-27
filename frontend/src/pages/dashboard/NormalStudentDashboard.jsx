@@ -6,7 +6,7 @@ import { TYPE_LABELS, buildWeek, daysOff, groupCode } from '../../modules/m09-sc
 import { CardState } from './widgets';
 import { HomeSkeleton, dayMonth, plural } from './HomeParts';
 import { get, readCurrentTerm, soft } from './homeData';
-import { Age, Attention, Bar, Chip, DayTile, Due, HomeGroup, HomeRow, Legend, Stand, StandLine, StudentBand } from './StudentHomeParts';
+import { Age, Attention, Bar, Chip, DayTile, Due, HomeGroup, HomeRow, IconTile, Legend, Stand, StandLine, StudentBand } from './StudentHomeParts';
 import './normal-dashboard.css';
 
 /**
@@ -143,14 +143,35 @@ function NormalStudentHome({ user, data }) {
   ].filter(Boolean);
   const updateRows = unread > 0 ? [<HomeRow key="unread" to="/notifications" n={unread} title={unread === 1 ? 'Unread notification' : 'Unread notifications'} sub={(notes.data?.items ?? []).map((n) => n.title).join(' · ')} />] : [];
 
-  // the next classes: the next 3 still to come, from the next days with classes
-  const upcoming = schedule.data
-    ? agendaDays(week.sessions, now, 4)
-        .flatMap((d) => d.rows.map((x) => ({ ...x, date: d.date, offset: d.offset })))
-        .filter((x) => x.state !== 'done')
-        .slice(0, 3)
-    : [];
-  const whenText = (o) => (o === 0 ? 'Today' : o === 1 ? 'Tomorrow' : `In ${o} days`);
+  // Updates: a nudge to compare groups while swaps are open and nothing is sent, and a swap that ended in the last 14 days
+  const myLast = (swaps.data?.items ?? []).find((r) => r.status !== 'Open');
+  const lastAt = myLast && (myLast.completedAt ?? myLast.withdrawnAt ?? myLast.expiredAt ?? myLast.updatedAt);
+  const recent = lastAt && Date.now() - new Date(lastAt).getTime() < 14 * DAY;
+  if (swapOpen && !myOpen && s.studyGroup && schedule.data) {
+    updateRows.push(
+      <HomeRow
+        key="compare"
+        to="/swap-groups?tab=find"
+        tile={<IconTile name="swap" />}
+        title="Want a different group?"
+        sub={`Compare the groups with exactly your courses before swaps close on ${dayMonth(swapDeadline)}`}
+        right={swapDeadline ? <Due>Closes {dayMonth(swapDeadline)}</Due> : null}
+      />
+    );
+  }
+  if (recent) {
+    const to = groupsText(myLast.desiredGroups ?? []);
+    const done = myLast.status === 'Completed';
+    updateRows.push(
+      <HomeRow
+        key="lastswap"
+        to="/swap-groups?tab=mine"
+        tile={<IconTile name={done ? 'checkCircle' : 'swap'} tone={done ? 'teal' : 'plain'} />}
+        title={done ? `Swap completed: you are now in ${s.studyGroup ?? to}` : `Swap request ${String(myLast.status).toLowerCase()}`}
+        sub={`${myLast.currentGroup?.studyGroup ?? ''} → ${to} · ${dayMonth(lastAt)}`}
+      />
+    );
+  }
 
   const left =
     swapRows.length || updateRows.length ? (
@@ -161,28 +182,7 @@ function NormalStudentHome({ user, data }) {
         <HomeGroup title="Updates">{updateRows}</HomeGroup>
       </>
     ) : null;
-  const right = (
-    <HomeGroup
-      title="Next classes"
-      aside={
-        <Link to="/my-schedule" className="sh-link">
-          Weekly schedule
-        </Link>
-      }
-      empty={schedule.data ? 'No classes in the coming week.' : 'Your classes appear here once you are in a study group.'}
-    >
-      {upcoming.map((x) => (
-        <HomeRow
-          key={x.rowKey}
-          to="/my-schedule"
-          tile={<DayTile date={x.date} />}
-          title={`${x.code} ${TYPE_LABELS[x.type] ?? ''} ${x.groupNumber != null ? groupCode(x.type, x.groupNumber) : ''}`.trim()}
-          sub={[`${x.startTime}–${x.endTime}`, x.room].filter(Boolean).join(' · ')}
-          right={<Due>{x.state === 'now' ? 'Now' : whenText(x.offset)}</Due>}
-        />
-      ))}
-    </HomeGroup>
-  );
+  const right = <NextClasses schedule={schedule.data} now={now} empty="Your classes appear here once you are in a study group." />;
 
   return (
     <div className="cd sh">
@@ -226,15 +226,53 @@ function NormalStudentHome({ user, data }) {
           node: (
             <>
               <StandLine big={`${hours} h`} rest={`${plural(week.courses.length, 'course')} this term`} />
-              <Bar label={week.courses.map((c) => `${c.code} ${c.credits} h`).join(', ')} parts={week.courses.map((c) => ({ key: c.id, n: c.credits || 1, tone: 'teal' }))} />
-              <Legend items={week.courses.map((c) => ({ key: c.id, label: `${c.code} · ${c.credits} h`, tone: 'teal' }))} />
+              {/* one colour per course, the same as on the weekly schedule (tone 1-5 -> student-home.css is-c1..is-c5) */}
+              <Bar label={week.courses.map((c) => `${c.code} ${c.credits} h`).join(', ')} parts={week.courses.map((c) => ({ key: c.id, n: c.credits || 1, tone: `c${c.tone}` }))} />
+              <Legend items={week.courses.map((c) => ({ key: c.id, label: `${c.code} · ${c.credits} h`, tone: `c${c.tone}` }))} />
             </>
           ),
         }}
       />
 
-      <Attention count={swapRows.length + updateRows.length} left={left} right={right} />
+      {/* the count is what needs the student (swap rows, unread notifications), not the informational updates */}
+      <Attention count={swapRows.length + (unread > 0 ? 1 : 0)} left={left} right={right} />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Next classes (both student homes) */
+
+/** "Next classes": the next 3 classes still to come, from the next days with classes (a day tile, time and room). */
+export function NextClasses({ schedule, now = new Date(), empty }) {
+  const week = buildWeek(schedule);
+  const upcoming = schedule
+    ? agendaDays(week.sessions, now, 4)
+        .flatMap((d) => d.rows.map((x) => ({ ...x, date: d.date, offset: d.offset })))
+        .filter((x) => x.state !== 'done')
+        .slice(0, 3)
+    : [];
+  const whenText = (o) => (o === 0 ? 'Today' : o === 1 ? 'Tomorrow' : `In ${o} days`);
+  return (
+    <HomeGroup
+      title="Next classes"
+      aside={
+        <Link to="/my-schedule" className="sh-link">
+          Weekly schedule
+        </Link>
+      }
+      empty={schedule ? 'No classes in the coming week.' : empty}
+    >
+      {upcoming.map((x) => (
+        <HomeRow
+          key={x.rowKey}
+          to="/my-schedule"
+          tile={<DayTile date={x.date} />}
+          title={`${x.code} ${TYPE_LABELS[x.type] ?? ''} ${x.groupNumber != null ? groupCode(x.type, x.groupNumber) : ''}`.trim()}
+          sub={[`${x.startTime}–${x.endTime}`, x.room].filter(Boolean).join(' · ')}
+          right={<Due>{x.state === 'now' ? 'Now' : whenText(x.offset)}</Due>}
+        />
+      ))}
+    </HomeGroup>
   );
 }
 

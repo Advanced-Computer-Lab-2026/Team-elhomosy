@@ -101,6 +101,13 @@ export function Age({ since }) {
 
 export const Due = ({ children }) => <span className="cd-due">{children}</span>;
 
+/** An icon in the count's place (tone: 'teal' | 'warn' | 'plain'). */
+export const IconTile = ({ name, tone = 'teal' }) => (
+  <span className={`sh-icontile${tone === 'teal' ? '' : ` is-${tone}`}`} aria-hidden="true">
+    <Icon name={name} size={18} />
+  </span>
+);
+
 /** A small calendar tile ("SAT / 28") used instead of a count for the next classes. */
 export function DayTile({ date }) {
   const d = new Date(date);
