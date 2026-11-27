@@ -298,13 +298,14 @@ async function activityHistory() {
   let n = 0;
   const log = async (student, action, version, staff, ago, reason) => {
     const entry = await logActivity({ student, action, scheduleVersion: version, performedBy: staff, ...(reason ? { reason } : {}) });
-    await ScheduleActivity.updateOne({ _id: entry._id }, { $set: { createdAt: daysAgo(ago), updatedAt: daysAgo(ago) } });
+    // the raw collection: Mongoose keeps createdAt immutable on updateOne, so the past date would silently stay "now"
+    await ScheduleActivity.collection.updateOne({ _id: entry._id }, { $set: { createdAt: daysAgo(ago), updatedAt: daysAgo(ago) } });
     n += 1;
   };
   for (const [i, s] of students.entries()) {
     const own = advisors.get(id(s.student.assignedAdvisor)) ?? coordinator;
     const first = removed && i % 6 === 2 ? removed : own; // some of the oldest actions were done by the removed advisor
-    const base = 230 - i * 9; // spread over the previous 8 months
+    const base = 230 - i * Math.floor(150 / students.length); // spread over the previous 7 months, never into the future (the later steps go up to 42 days back)
     await log(s, 'processed', 1, first, base);
     if (i % 2 === 0) {
       await log(s, 'reopened', 1, i % 4 === 0 ? coordinator : own, base - 12, REOPEN_REASONS[i % REOPEN_REASONS.length]);
@@ -331,7 +332,8 @@ async function reopenedStudent() {
   await ScheduleActivity.deleteMany({ student: hamza._id });
   const log = async (action, version, staff, ago, reason) => {
     const entry = await logActivity({ student: hamza, action, scheduleVersion: version, performedBy: staff, ...(reason ? { reason } : {}) });
-    await ScheduleActivity.updateOne({ _id: entry._id }, { $set: { createdAt: daysAgo(ago), updatedAt: daysAgo(ago) } });
+    // the raw collection: Mongoose keeps createdAt immutable on updateOne, so the past date would silently stay "now"
+    await ScheduleActivity.collection.updateOne({ _id: entry._id }, { $set: { createdAt: daysAgo(ago), updatedAt: daysAgo(ago) } });
   };
   await log('processed', 1, advisor ?? coordinator, 40);
   await log('reopened', 1, coordinator, 5, 'A room change put CSEN 702 and his lab on the same slot, so the schedule was reopened to move the lab.');
@@ -408,6 +410,7 @@ async function reviewPhaseDemos() {
     const u = await User.findById(sc.student).lean();
     if (!u || KEEP_AS_DRAFT.has(u.fullName) || u.student.academicStanding === 'probation') continue;
     if (!sc.entries?.length || !/mark the schedule ready/i.test(u.student.workflow?.blockingStep ?? '')) continue;
+<<<<<<< Updated upstream
     if (await ExtraHoursRequest.exists({ student: u._id })) continue;
     // the request follows req 83: DMET 706 goes 1 to 3 hours beyond the allowance, and its groups fit the week clash-free
     const hours = sc.entries.reduce((n, e) => n + (e.course?.creditHours ?? 0), 0);
@@ -415,19 +418,32 @@ async function reviewPhaseDemos() {
     const plan = ['review', 'pending', 'deferred', 'paid'][picked.length];
     if (plan !== 'review' && (needed < 1 || needed > 3 || !offering || !(await pickGroups(sc, offering)))) continue;
     neededOf.set(String(u._id), needed);
+=======
+    // a student whose only request is PENDING (EH-0048 / EH-0049) is fine: marked ready, the app derives "Pending Approval" by itself
+    if (await ExtraHoursRequest.exists({ student: u._id, status: { $ne: 'pending' } })) continue;
+>>>>>>> Stashed changes
     picked.push(u);
-    if (picked.length === 4) break;
+    if (picked.length === 5) break;
   }
-  const plans = ['review', 'pending', 'deferred', 'paid'];
+  // review, then (a pending request of their own: nothing to add), deferred, paid: the first free plan goes to each student
+  const queue = ['review', 'deferred', 'paid'];
+  const plans = [];
+  for (const u of picked) plans.push((await ExtraHoursRequest.exists({ student: u._id, status: 'pending' })) ? 'natural' : queue.shift());
   const done = [];
   for (const [i, u] of picked.entries()) {
+    if (!plans[i]) continue; // more students than plans
     await StudentSchedule.updateOne({ student: u._id, term: term._id }, { $set: { status: 'ready_for_review' } });
     await User.updateOne({ _id: u._id }, { $set: { 'student.workflow.status': REVIEW_PHASE.REVIEW.status, 'student.workflow.blockingStep': REVIEW_PHASE.REVIEW.blockingStep } });
     const plan = plans[i];
-    if (plan !== 'review') {
+    if (plan !== 'review' && plan !== 'natural') {
       const price = EXTRA_HOUR_PRICES.new;
+<<<<<<< Updated upstream
       const hours = neededOf.get(String(u._id)); // exactly the hours beyond the allowance (the course joins the schedule in linkExtraHoursCourses)
       const number = String(53 + i - 1).padStart(4, '0');
+=======
+      const hours = 1;
+      const number = plan === 'deferred' ? '0054' : '0055';
+>>>>>>> Stashed changes
       const when = daysAgo(3);
       const request = await ExtraHoursRequest.create({
         student: u._id, advisor: u.student.assignedAdvisor, term: term._id, reference: `EH-${number}`,
@@ -435,9 +451,9 @@ async function reviewPhaseDemos() {
         courses: [{ course: course._id, creditHours: hours, kind: 'new', pricePerHour: price, subtotal: hours * price }],
         amount: hours * price,
         checks: extraHoursChecks(u, hours, { graduatingWithinYear: false }),
-        status: plan === 'pending' ? 'pending' : plan === 'paid' ? 'paid' : 'approved',
-        settlementStatus: plan === 'pending' ? null : plan === 'paid' ? SETTLEMENT_STATUSES.PAID : SETTLEMENT_STATUSES.DEFERRED,
-        ...(plan !== 'pending' && { decision: { by: (await User.findOne({ role: 'coordinator' }))._id, at: when, note: 'Approved.' }, activatedAt: when,
+        status: plan === 'paid' ? 'paid' : 'approved',
+        settlementStatus: plan === 'paid' ? SETTLEMENT_STATUSES.PAID : SETTLEMENT_STATUSES.DEFERRED,
+        ...({ decision: { by: (await User.findOne({ role: 'coordinator' }))._id, at: when, note: 'Approved.' }, activatedAt: when,
           settlementOption: plan === 'paid' ? SETTLEMENT_OPTIONS.PAY_NOW : SETTLEMENT_OPTIONS.NEXT_INSTALLMENT }),
         createdAt: daysAgo(5),
       });

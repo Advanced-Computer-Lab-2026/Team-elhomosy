@@ -38,7 +38,7 @@ Password for all accounts: `SEED_PASSWORD` (default `Password123!`). Check the d
 | Req | Log in as | Where / what to do | Expected |
 |---|---|---|---|
 | 16 | ADM | Term setup → Terms → New | all dates (term, teaching, advising deadline, swap deadline) |
-| 17 | ADM | edit `Winter 2026/2027` | dates saved. Current term: advising deadline = run day + 14, swap deadline = run day + 10 |
+| 17 | ADM | edit `Winter 2026/2027` | dates saved. Current term: advising deadline = run day + 14, swap deadline = run day + 10. **"Blocked after the deadline" demo**: Admin sets the current term's advising / swap deadline to yesterday (live edit), then a student's swap request (35) or slot-change request (40) or preference update (57) is refused; set it back afterwards |
 | 18-20 | ADM | Course catalogue: create, view, edit | `Spring 2025/2026` and `Winter 2027/2028` terms exist for offerings |
 | 21 | ADM | delete `CSEN 1130` (no offering anywhere) | deleted. Negative: try `CSEN 301` (has offerings) → refused |
 | 22, 23 | ADM | Offerings → `Winter 2026/2027` → `CSEN 701` | lecture / tutorial / lab groups with day, time, room, capacity, assigned, remaining |
@@ -69,8 +69,8 @@ Study groups: `7CS1/7CS2/7CS3`, `7DMET1/2/3`, `5CS1/5CS2` (+ `5CS3` draft), `5DM
 
 ## Advising: schedules, requests, statuses (reqs 40-48, 57-82)
 
-Statuses you can show (stored values): Not Started (Jomana Reda, Tarek Nabil, Youmna Adel, Nour Hassan, …), **Draft** (Rana Magdy, Mostafa Gamal), **Ready for Student Review** (Jana Tamer, Malek Fawzy), **Change Request Pending** (Youssef Ibrahim, Malak Hany, Ali Ashraf, Rawan Lotfy), **Processed** (Seif Abdelrahman), **Reopened** (Hamza Wael, v2, reason in the history).
-(*Pending Approval, Awaiting Payment Choice, Deferred to Next Installment, Ready to Process* exist in the status list but nothing in the app sets them yet: see `SEED_PLAN.md`, section 10.)
+Statuses you can show (derived by the app from the records): Not Started (Laila Hosny, Jomana Reda, Tarek Nabil, Youmna Adel, Yara Mohsen, …), **Draft** (Nadine Farouk, Dina Wahdan, Rana Magdy, Mostafa Gamal, Farida Mostafa), **Ready for Student Review** (Farah Nasser), **Change Request Pending** (Youssef Ibrahim, Malak Hany, Ali Ashraf, Rawan Lotfy), **Pending Approval** (Zeina Ashour, Hagar Samy), **Awaiting Payment Choice** (Malek Fawzy, Jana Tamer), **Deferred to Next Installment** (Hana Gaber), **Ready to Process** (Lujain Hamed), **Processed** (Seif Abdelrahman), **Reopened** (Hamza Wael, v2, reason in the history).
+(The review-phase statuses follow the requests behind them; nothing is typed in.)
 
 | Req | Log in as | Where / what to do | Expected |
 |---|---|---|---|
@@ -86,13 +86,13 @@ Statuses you can show (stored values): Not Started (Jomana Reda, Tarek Nabil, Yo
 | 57 | `seif.abdelrahman` (has preferences) / `omar...` none | Preferences | ranked preferences saved before the deadline |
 | 58 | advisor | open Jana / Malak / Seif's schedule | latest preferences + priority order; a student with none (Farida) still gets a schedule |
 | 59 | COO / ADM / advisor | student details | reason, allowance (34/30/28/24; probation 26/23/21/18: Ali Ashraf 26, Yara Mohsen 21, Hamza Wael 18), schedule status, bachelor eligibility: `Jana Tamer` "Eligible (1 failed semester 1-6 course)", `Jomana Reda` Eligible, `Mostafa Gamal` Not eligible |
-| 60 | `ahmed.mansour` | `Jomana Reda` or `Laila Hosny` (bachelor **Eligible**; Not Started, create the draft first) | add the bachelor project (Winter or Spring); at most 2 core + 2 huma, treated as extra hours. Negative: `Mostafa Gamal` / `Ali Ashraf` are **Not eligible** |
+| 60 | `ahmed.mansour` | **`Nadine Farouk`** (CS 7, eligible, DRAFT) → Choose courses | the draft already has the **bachelor project (Winter 2026/2027)**, `CSEN 704` (core) and the two humanities `HUMA 1001` + `SEMR 1001` (published this term); the humanities are extra hours, covered by **EH-0056 (6 h, approved, not paid)**: Allowance line = project + core, "Extra hours with the bachelor project … (paid on top)" line, Process blocked until she pays. Live: on `Laila Hosny` (eligible, no schedule, no request) create the draft → add the project (one click) → add `HUMA 1001` / `SEMR 1001` (offered although semester 10) → Request extra hours. A 3rd humanities / 3rd core / 5th course is refused. Negative: `Mostafa Gamal` / `Ali Ashraf` / `Yara Mohsen` are **Not eligible** (no box) |
 | 61, 63 | advisor | `Seif Abdelrahman`, `Hamza Wael` | failed / unattended courses as mandatory; mandatory consume the hours |
-| 62 | `mariam.khaled` / `ahmed.mansour` | `Laila Hosny` or `Jomana Reda` (Not Started) → create draft | preferences shown when present |
+| 62 | `ahmed.mansour` | `Laila Hosny` (Not Started, no schedule) → create draft; `mariam.khaled`: `Yara Mohsen` is Mansour's too | preferences shown when present |
 | 64-69 | advisor then COO | Requests → Removals; Decisions → Removals | 11 removals: pending (Rana MNGT 601, Jana PHYSt 301, Farida CSEN 202, Youssef PHYSt 301, Ali CSEN 202), 3 approved, 3 rejected. COO: search by student ID / course / advisor name or email, filter, open, approve / reject with a note (approval removes the course from an unprocessed draft) |
-| 70-73 | `mariam.khaled` | `Farida Mostafa` draft | eligible extra courses (no completed, unmet prerequisite or off-season), add / remove, hours selected / allowed / extra / remaining |
+| 70-73 | `ahmed.mansour` (Yara, Laila, Mostafa's advisor is Mansour too), `mariam.khaled` (Farida) | **`Yara Mohsen`** (17 courses), **`Laila Hosny`** (5), **`Farida Mostafa`** (3), **`Mostafa Gamal`** (3) | the "You can add" list (no completed, unmet prerequisite or off-season course); add / remove; hours selected / allowed / extra / remaining. The semester-8 students have nothing left to add (everything of semesters 1-7 is passed): do not use them for these steps |
 | 74-78 | `mariam.khaled` | `Mostafa Gamal` draft: slots with remaining capacity, assign / change / remove | no overlap; a full group refuses (negative demo) |
-| 79, 80 | `ahmed.mansour` | `Dina Wahdan` (draft with issues) → validation list; `Malek Fawzy` | all issues listed; Ready only when valid |
+| 79, 80 | `ahmed.mansour` | **`Dina Wahdan`** (incomplete draft) → Review: validation list; `Malek Fawzy` | Dina: **"DMET 502: no lab group is chosen"**, next step "Advisor must choose the groups"; Ready only when valid (Malek: no issue, blocked only by his unpaid extra hours) |
 | 81 | `omar.sherif` / COO | `Jana Tamer`: blocked while EH-0013 (approved, unpaid) waits; `Youssef`: blocked by his pending slot change; `Seif` is processed | negative demos; the block text names the reason |
 | 82 | `mariam.khaled` | reopen Seif's processed schedule with a reason | back to Draft, hidden from Seif, version 2, history entry. **Hamza Wael** is already reopened (reason in the history) |
 
@@ -102,9 +102,9 @@ Wallets: `youssef.ibrahim` EGP 2,300 (3 rows), `malak.hany` 800, `mostafa.gamal`
 
 | Req | Log in as | Where / what to do | Expected |
 |---|---|---|---|
-| 83 | `omar.sherif` | Requests → Extra hours → New | `Nour Hassan` (semester 8): up to +3 over 24; `Hamza Wael` refused (probation); over 34 refused; cost 800 / h new, 1,000 / h repeated |
-| 84-86 | COO | Decisions → Extra hours | 25 requests: pending (EH-0048 Mostafa, EH-0049 Rana), approved, rejected, withdrawn, paid, deferred, refunded, cancelled; search by student ID; filters |
-| 87 | COO | approve EH-0048 with a note | status Approved, settlement "Awaiting Payment Choice"; hours **not** active yet |
+| 83 | `mariam.khaled` | Requests → Extra hours → New → **`Farah Nasser`** (CS 8, draft 22 h, a 4 h course beyond 24) | up to +3 over 24 (ask for `DMET 501`, 2 h); `Hamza Wael` refused (probation); over 34 refused; cost 800 / h new, 1,000 / h repeated. Not on `Nour Hassan`: she has no draft and nothing beyond her allowance |
+| 84-86 | COO | Decisions → Extra hours | pending: **EH-0048 (Zeina Ashour, CSEN 704, 2 h)**, **EH-0049 (Hagar Samy, CSEN 703, 2 h)**, EH-0050 (Jomana Reda); plus approved (EH-0013 Jana, EH-0030 Malek, EH-0056 Nadine), rejected, withdrawn, paid, deferred, refunded, cancelled; search by student ID; filters |
+| 87 | COO | approve EH-0048 (Zeina) or EH-0049 (Hagar) with a note; reject EH-0050 | status Approved, settlement "Awaiting Payment Choice"; hours **not** active yet. All three pending requests pass the approval check (each goes beyond its student's allowance) |
 | 88 | `seif.abdelrahman` | Payments → Extra hours (EH-0022) | courses, hours, price / hour, subtotals, total EGP 3,000 |
 | 89 | `youssef.ibrahim` | Payments → Wallet | EGP 2,300 = credits and debits with running balance |
 | 90, 91 | `seif.abdelrahman` (wallet 3,000 = enough) | EH-0022 → Pay now → wallet | paid, hours active. `malak.hany` (wallet 800 < 3,000) → wallet refused, PayPal sandbox works |
@@ -145,8 +145,23 @@ Plans: **Accepted** Rana Magdy (Karim); **Submitted** Mariam Fathy (Omar), Salma
 | 120 | COO | bell / Home | plan submitted, exit-exam, removal, extra-hours, reversal notifications |
 | 121 | COO | Home → "Send reminders now" is **not** in the app (it was removed); reminders are sent by the server's timer at 30 / 14 / 7 / 3 / 1 days before the advising deadline | advisors and the COO get a notification listing the open schedules |
 | 122 | COO | Home / Decisions | pending-work: every workflow status incl. swaps, grouped by type / request / advisor |
-| 123 | COO / ADM | Records → Activity history; a student's details | 58 entries over 8 months (processed, reopened with reasons, incl. Dr. Laila Samir's) |
+| 123 | COO / ADM | Records → Activity history; a student's details | 67 entries from April to November 2026 (processed, reopened with reasons, incl. Dr. Laila Samir's) |
 | 124-126 | COO / ADM | filter by action and date range; search by student ID / staff name / email; Export | |
+
+## TA evaluation list (current term, nothing to edit live except where stated)
+
+| TA item | Log in as | Account / data | What to show |
+|---|---|---|---|
+| Incomplete draft, conflicting slots | `ahmed.mansour` | **Dina Wahdan** (draft: CSEN 704 + DMET 502, DMET 502's lab unassigned) | Review: missing-slot issue; Assign groups → DMET 502 lab: group 1 is free, **group 2 CLASHES with her CSEN 704 lab** |
+| Full group | `mariam.khaled` | CSEN 605 tutorial 1 (2 of 2), CSEN 301 tutorial 5 | refused with "full" (negative demo) |
+| Bachelor project + humanities as extra hours | `ahmed.mansour`, COO, then Nadine | **Nadine Farouk** (EH-0056 approved, unpaid, wallet EGP 0) | see req 60; she pays by PayPal sandbox or the Coordinator sees the record |
+| Swap allowed / refused | `omar.khalil` (7CS1) | same course set: 7CS2 / 7CS3 (and 7DMET1-3 among themselves); different set: 7CS1 vs a 7DMET group | eligible destinations show only same-set groups |
+| Swap states | `omar.khalil`, `ziad.hisham`, `adham.reda`, `yassin.emad`, `mennatallah.ayman` | open, completed, withdrawn, expired | each status |
+| Pending requests to decide (at least 3 each) | COO / advisors | slot changes (Youssef, Malak, Ali, Rawan), removals (5), extra hours (EH-0048, EH-0049, EH-0050), exit exams (Adam, Hamza, Youssef), submitted plans (Mariam Fathy, Salma Fouad, Jomana), open swaps (Habiba Walid, Salma Adel, Ziad) | approve, reject, withdraw live |
+| Payments: wallet covers / does not | student accounts | covers: **Seif Abdelrahman** (EH-0022, EGP 3,000 = wallet 3,000); does not: **Malak Hany** (EH-0021, wallet 800), **Nadine Farouk** (EH-0056, 4,800, wallet 0) | wallet payment works for Seif and is refused for Malak / Nadine (PayPal sandbox works); failed gateway + paid: `rana.magdy` (EH-0025); deferred: `jana.tamer`, `hana.gaber`; refunded: PAY-0009-1 |
+| Review-phase statuses | COO dashboard | Farah (Ready for Student Review), Zeina / Hagar (Pending Approval), Malek / Jana (Awaiting Payment Choice), Hana (Deferred), Lujain (Ready to Process) | one student per status |
+| History and reports | COO / ADM | Records → Activity history (67 entries by the advisors, the removed Dr. Laila Samir and the Coordinator, dated Apr to Nov 2026); Financial records (23, many students, statuses and dates) | search, filters by action and date, export |
+| Blocked after the deadline | ADM then a student | edit the current term's deadline live (see req 17) | actions refused |
 
 ## Negative demos (everything the system must refuse)
 

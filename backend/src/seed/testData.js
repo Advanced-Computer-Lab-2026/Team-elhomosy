@@ -14,7 +14,7 @@ import { env } from '../config/env.js';
 import { SLOT_TYPES, STUDENT_TYPES } from '../constants/enums.js';
 import { studentEmail } from './data/users.js';
 import { extraHoursChecks } from './extraHoursChecks.js';
-import { makeAllocator, sessionsPerWeek, CAPACITY } from './modules/m07-offerings.js';
+import { makeAllocator, sessionsPerWeek, CAPACITY, ROOMS } from './modules/m07-offerings.js';
 import { assignSlot } from '../services/seats.js';
 import { sessionsOverlap } from '../services/offeringRules.js';
 import { syncSlotChangeWorkflow } from '../services/slotChangeWorkflow.js';
@@ -81,6 +81,9 @@ const CURRENT_EXTRA_OFFERINGS = [
   { code: 'CSEN 702', instructors: ['Dr. Hatem Elwan'], published: true }, // Hamza Wael's failed mandatory course: his draft gets it below
   { code: 'DMET 502', instructors: ['Dr. Lobna Said'], published: true },
   { code: 'DMET 501', instructors: ['Dr. Nesma Zaher'], published: true },
+  // req 60: the humanities taken with the bachelor project are published THIS term too (HUMA 1001 and SEMR 1001 are offered in Winter and Spring)
+  { code: 'HUMA 1001', instructors: ['Dr. Walid Mounir'], published: true },
+  { code: 'SEMR 1001', instructors: ['Dr. Maha Farid'], published: true },
 ];
 
 async function ensureTerm(spec) {
@@ -175,7 +178,8 @@ export function planGroups(offerings, taken = []) {
 }
 
 /** Creates the student's advising schedule for the current term with real seats, then derives the workflow like the app does. */
-async function createSchedule(ctx, student, codes, status) {
+/** leave: { 'DMET 502': ['lab'] } = slots left UNASSIGNED on purpose (the draft then has a missing-slot issue, req 79). */
+async function createSchedule(ctx, student, codes, status, leave = {}) {
   const term = ctx.currentTerm;
   const offerings = [];
   for (const code of codes) {
@@ -193,6 +197,7 @@ async function createSchedule(ctx, student, codes, status) {
     const entry = { offering: o._id, course: o.course, lectureGroup: null, tutorialGroup: null, labGroup: null, isMandatory: false };
     for (const type of SLOT_TYPES) {
       if (!plan[i][type]) continue;
+      if ((leave[codes[i]] ?? []).includes(type)) continue; // left unassigned on purpose
       await assignSlot({ offeringId: o._id, groupId: plan[i][type] }); // the real seat helper
       entry[`${type}Group`] = plan[i][type];
     }
@@ -200,7 +205,7 @@ async function createSchedule(ctx, student, codes, status) {
   }
   const schedule = await StudentSchedule.create({ student: student._id, term: term._id, kind: 'advising', status, version: 1, entries });
   const { issues } = await validateSchedule(schedule, student);
-  if (issues.length) console.warn(`  ! Test data seed: ${student.fullName}'s schedule has issues: ${issues.map((i) => i.message).join('; ')}`);
+  if (issues.length && !Object.keys(leave).length) console.warn(`  ! Test data seed: ${student.fullName}'s schedule has issues: ${issues.map((i) => i.message).join('; ')}`);
   const workflow = status === SCHEDULE_STATUS.READY ? WORKFLOW.READY : { status: 'Draft', blockingStep: draftBlockingStep(schedule, issues) };
   await User.updateOne(
     { _id: student._id },
@@ -259,6 +264,9 @@ const STUDENTS = {
   hagar: { fullName: 'Hagar Samy', studentId: '55-30105', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Heba Youssef', skip: NOT_TAKEN_YET }, // extra hours (req 83)
   malek: { fullName: 'Malek Fawzy', studentId: '55-30106', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Ahmed Mansour', skip: NOT_TAKEN_YET }, // ready + approved unpaid extra hours (req 81)
   jomana: { fullName: 'Jomana Reda', studentId: '55-30108', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Ahmed Mansour', inProgress: ['CSEN 1121'] }, // submitted graduation plan (reqs 107, 110)
+  hana: { fullName: 'Hana Gaber', studentId: '55-30113', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Omar Sherif', skip: NOT_TAKEN_YET }, // a valid draft the evaluation seed marks ready (review-phase status demos)
+  lujain: { fullName: 'Lujain Hamed', studentId: '55-30114', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Mariam Khaled', skip: NOT_TAKEN_YET }, // the same, for another status
+  nadine: { fullName: 'Nadine Farouk', studentId: '58-30109', major: 'CS', currentSemester: 7, studyGroup: '7CS3', advisor: 'Dr. Ahmed Mansour' }, // bachelor project in a draft + approved unpaid extra hours for the humanities (req 60)
   rawan: { fullName: 'Rawan Lotfy', studentId: '58-30107', major: 'CS', currentSemester: 7, studyGroup: '7CS3', advisor: 'Dr. Ahmed Mansour' }, // ready + pending slot change (req 81)
 };
 
@@ -335,6 +343,30 @@ async function addMandatoryToHamza(ctx) {
   await User.updateOne({ _id: student._id }, { $set: { 'student.workflow.blockingStep': draftBlockingStep(schedule, issues), 'student.workflow.updatedAt': new Date() } });
 }
 
+/**
+ * Adds to the course of the schedule's SECOND entry a lab group whose session is at the same day and time as a session the
+ * student already has in the FIRST entry (another room), so the "Assign groups" step has a group that clashes.
+ */
+async function addClashingLabGroup(ctx, schedule) {
+  const [first, second] = schedule.entries;
+  const firstOffering = await CourseOffering.findById(first.offering);
+  const taken = ['lectureGroup', 'tutorialGroup', 'labGroup'].flatMap((f) => firstOffering.groups.find((g) => String(g._id) === String(first[f]))?.sessions ?? []);
+  const offering = await CourseOffering.findById(second.offering);
+  if (!taken.length || !offering.groups.some((g) => g.type === 'lab')) throw new Error('Test data seed: no clashing lab group can be added for Dina Wahdan');
+  const used = (await CourseOffering.find({ term: ctx.currentTerm._id }).lean()).flatMap((o) => o.groups.flatMap((g) => g.sessions.map((x) => `${x.room}|${x.day}|${x.startTime}`)));
+  const at = taken[0];
+  const room = ROOMS.lab.find((r) => !used.includes(`${r}|${at.day}|${at.startTime}`));
+  if (!room) throw new Error('Test data seed: no free lab room for the clashing group');
+  offering.groups.push({
+    type: 'lab',
+    groupNumber: Math.max(0, ...offering.groups.filter((g) => g.type === 'lab').map((g) => g.groupNumber)) + 1,
+    sessions: [{ day: at.day, startTime: at.startTime, endTime: at.endTime, room }],
+    maxCapacity: CAPACITY.lab,
+    assignedCount: 0,
+  });
+  await offering.save();
+}
+
 export default async function seedTestData(ctx) {
   // ---- 1. terms and offerings (req 27) ----
   let offeringsAdded = 0;
@@ -362,6 +394,68 @@ export default async function seedTestData(ctx) {
     if (!student) continue;
     await createSchedule(ctx, student, codes, SCHEDULE_STATUS.DRAFT);
     made.push(`${student.fullName} ${STUDENTS[key].studentId} (${STUDENTS[key].advisor}): extra hours`);
+  }
+
+  // ---- 3a. two more clean, valid drafts: the evaluation seed marks them ready, one with a deferred and one with a paid extra-hours request
+  for (const key of ['hana', 'lujain']) {
+    const student = await createStudent(ctx, STUDENTS[key]);
+    if (!student) continue;
+    await createSchedule(ctx, student, ['CSEN 605', 'CSEN 502', 'MATH 501', 'CSEN 703'], SCHEDULE_STATUS.DRAFT);
+    made.push(`${student.fullName} ${STUDENTS[key].studentId} (${STUDENTS[key].advisor}): valid draft (review-phase status demo)`);
+  }
+
+  // ---- 3b. two requests waiting for the Coordinator that CAN be approved (reqs 87, 96): each course goes 2 h beyond its student's allowance
+  // (Zeina: CSEN 704, Hagar: CSEN 703), so the Coordinator's approval check passes. Farah Nasser stays free for the advisor to ask live (req 83).
+  for (const [reference, who, code, daysBack] of [['EH-0048', 'Zeina Ashour', 'CSEN 704', 1], ['EH-0049', 'Hagar Samy', 'CSEN 703', 1]]) {
+    const student = await User.findOne({ fullName: who, role: 'student' });
+    if (!student || (await ExtraHoursRequest.exists({ reference }))) continue;
+    const course = ctx.courseByCode[code];
+    const hours = 2;
+    await ExtraHoursRequest.create({
+      student: student._id,
+      advisor: student.student.assignedAdvisor,
+      term: ctx.currentTerm._id,
+      reference,
+      requestDetails: `${hours} extra hours for ${code}`,
+      courses: [{ course: course._id, creditHours: hours, kind: 'new', pricePerHour: EXTRA_HOUR_PRICES.new, subtotal: hours * EXTRA_HOUR_PRICES.new }],
+      amount: hours * EXTRA_HOUR_PRICES.new,
+      checks: extraHoursChecks(student, hours),
+      status: 'pending',
+      settlementStatus: null,
+      createdAt: daysAgo(daysBack),
+    });
+    made.push(`${who}: pending extra-hours request ${reference} (${code}, ${hours} h)`);
+  }
+
+  // ---- 3c. the BACHELOR PROJECT (req 60): an eligible semester-7 student whose DRAFT has the project (Winter), HUMA 1001, SEMR 1001 and a core
+  // course (every group chosen); the two humanities (6 h) are covered by an extra-hours request that is APPROVED but not paid yet
+  const nadine = await createStudent(ctx, STUDENTS.nadine);
+  if (nadine) {
+    const humanities = ['HUMA 1001', 'SEMR 1001'].map((code) => ctx.courseByCode[code]);
+    const price = EXTRA_HOUR_PRICES.new;
+    const lines = humanities.map((c) => ({ course: c._id, creditHours: c.creditHours, kind: 'new', pricePerHour: price, subtotal: c.creditHours * price }));
+    const hours = lines.reduce((n, l) => n + l.creditHours, 0); // 6 h
+    await ExtraHoursRequest.create({
+      student: nadine._id,
+      advisor: mansour._id,
+      term: currentTerm._id,
+      reference: 'EH-0056',
+      requestDetails: humanities.map((c) => `${c.creditHours} extra hours for ${c.code}`).join(', '),
+      courses: lines,
+      amount: hours * price,
+      checks: extraHoursChecks(nadine, hours),
+      status: 'approved',
+      decision: { by: coordinator._id, at: daysAgo(1), note: 'Approved: humanities taken with the bachelor project are extra hours.' },
+      settlementStatus: SETTLEMENT_STATUSES.AWAITING_CHOICE, // not paid yet (her wallet is empty): paying it clears the last blocker
+      createdAt: daysAgo(2),
+    });
+    const schedule = await createSchedule(ctx, nadine, ['CSEN 704', 'HUMA 1001', 'SEMR 1001'], SCHEDULE_STATUS.DRAFT);
+    schedule.bachelorProject = { season: currentTerm.season, addedBy: mansour._id, addedAt: daysAgo(2) };
+    await schedule.save();
+    const { issues } = await validateSchedule(schedule, nadine);
+    if (issues.length) console.warn(`  ! Test data seed: ${nadine.fullName}'s bachelor draft has issues: ${issues.map((i) => i.message).join('; ')}`);
+    await User.updateOne({ _id: nadine._id }, { $set: { 'student.workflow.blockingStep': draftBlockingStep(schedule, issues), 'student.workflow.updatedAt': new Date() } });
+    made.push(`${nadine.fullName} ${STUDENTS.nadine.studentId} (${STUDENTS.nadine.advisor}): bachelor project (${currentTerm.season}) + HUMA 1001, SEMR 1001, approved unpaid EH-0056`);
   }
 
   // ---- 4a. ready schedule + approved, UNPAID extra-hours request (blocks processing, req 81) ----
@@ -415,7 +509,10 @@ export default async function seedTestData(ctx) {
   // ---- 2. clean semester-8 student for graduation plans ----
   const dina = await createStudent(ctx, STUDENTS.dina);
   if (dina) {
-    await createSchedule(ctx, dina, ['CSEN 704', 'DMET 502'], SCHEDULE_STATUS.DRAFT); // 10 of 24 h
+    // 10 of 24 h. DMET 502's lab is left UNASSIGNED (req 79: a missing-slot issue, next step "choose the groups") and the course gets a
+    // second lab group that CLASHES with her CSEN 704 lab, so Assign groups shows a free group and a clashing one (reqs 76-78)
+    const dinaSchedule = await createSchedule(ctx, dina, ['CSEN 704', 'DMET 502'], SCHEDULE_STATUS.DRAFT, { 'DMET 502': ['lab'] });
+    await addClashingLabGroup(ctx, dinaSchedule);
     made.push(`${dina.fullName} ${STUDENTS.dina.studentId} (${STUDENTS.dina.advisor}): graduation plan`);
   }
 

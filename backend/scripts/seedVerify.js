@@ -20,6 +20,7 @@ import { STUDENT_ID_REGEX, PROBATION_GPA, ADVISING_WORKFLOW_STATUSES, NORMAL_WOR
 import { getCreditAllowance } from '../src/utils/advising.js';
 import { sessionsOverlap } from '../src/services/offeringRules.js';
 import { validateSchedule, mandatoryCandidates } from '../src/services/m09-schedule-rules.js';
+import { checkBachelorCourseLimits, isHumanities } from '../src/utils/bachelorProject.js';
 
 const results = [];
 function check(name, offenders, note = '') {
@@ -341,6 +342,194 @@ check('Payment attempts appear (paid, failed, cancelled; wallet and gateway)', [
   ['wallet', (f) => f.method === 'wallet'], ['gateway', (f) => f.method === 'gateway'],
 ].filter(([, f]) => !fin.some(f)).map(([n]) => `no ${n} record`));
 check('Notifications exist for every user, read and unread', users.filter((u) => !notes.some((n) => id(n.user) === id(u))).map((u) => u.email));
+
+// ------------------------------------------------------------------ the TA's Sprint 2 evaluation list (current term, no live data edits)
+const MAX_TOTAL = 34;
+const EXTRA_ROOM = 3;
+const nameOf = (c) => courseById.get(id(c))?.code;
+const curDrafts = schedules.filter((s) => s.kind === 'advising' && id(s.term) === id(curTerm?._id) && s.status === 'draft');
+const groupOfEntry = (e, k) => (e[k] ? offById.get(id(e.offering))?.groups.find((g) => id(g._id) === id(e[k])) : null);
+const chosenSessions = (s, skip = null) => s.entries.flatMap((e) => ['lectureGroup', 'tutorialGroup', 'labGroup'].flatMap((k) => (skip && skip(e, k) ? [] : groupOfEntry(e, k)?.sessions ?? [])));
+const activeRequest = (r) => ['pending', 'approved', 'paid'].includes(r.status) && !['Cancelled', 'Refunded'].includes(r.settlementStatus);
+
+// req 60: an eligible student's DRAFT has the bachelor project (this term's season), humanities offered and published this term, a core course
+// with every group chosen, and the humanities covered by an APPROVED (not paid) extra-hours request; the app's own validation finds nothing
+{
+  const bad = [];
+  let found = 0;
+  for (const s of curDrafts.filter((x) => x.bachelorProject)) {
+    const owner = byId.get(id(s.student));
+    const why = [];
+    if (s.bachelorProject.season !== curTerm.season) why.push(`project season ${s.bachelorProject.season}, term ${curTerm.season}`);
+    const entryCourses = s.entries.map((e) => courseById.get(id(e.course)));
+    const huma = entryCourses.filter(isHumanities);
+    if (!huma.length) why.push('no humanities course');
+    if (!entryCourses.some((c) => c.courseType === 'core')) why.push('no core course');
+    for (const p of checkBachelorCourseLimits(entryCourses)) why.push(p);
+    for (const c of huma) {
+      if (!offerings.some((o) => id(o.term) === id(curTerm._id) && id(o.course) === id(c) && o.isPublished)) why.push(`${c.code} has no published offering this term`);
+      if (!(c.offeringSeasons ?? []).includes(curTerm.season)) why.push(`${c.code} is not offered in ${curTerm.season}`);
+    }
+    for (const e of s.entries) {
+      const o = offById.get(id(e.offering));
+      for (const t of ['lecture', 'tutorial', 'lab']) if (o?.groups.some((g) => g.type === t) && !e[`${t}Group`]) why.push(`${nameOf(e.course)} has no ${t} group`);
+    }
+    const requests = extra.filter((r) => id(r.student) === id(s.student) && r.status === 'approved' && r.settlementStatus === 'Awaiting Payment Choice' && !r.activatedAt);
+    for (const c of huma) if (!requests.some((r) => r.courses.some((l) => id(l.course) === id(c)))) why.push(`${c.code} has no approved, unpaid extra-hours request`);
+    const passed = new Set((recsBy[id(s.student)] ?? []).filter((r) => r.status === 'passed').map((r) => r.courseCode));
+    const owed = courses.filter((c) => c.courseType !== 'elective' && (c.recommendedFor ?? []).some((r) => r.major === owner.student.major && r.semester <= 6) && !passed.has(c.code));
+    if (owed.length) why.push(`not eligible: ${owed.slice(0, 3).map((c) => c.code).join(', ')} not passed`);
+    const v = await validateSchedule(s, owner);
+    for (const i of v.issues.slice(0, 2)) why.push(i.message);
+    if (!why.length) found += 1;
+    else bad.push(`${owner.fullName}: ${why.join('; ')}`);
+  }
+  check('A bachelor-project draft exists: humanities published this term, core with every group, humanities covered by an approved unpaid request, no validation issue', found ? [] : bad.length ? bad : ['no draft has the bachelor project']);
+}
+
+// req 87: every pending extra-hours request passes the Coordinator's approval check (the same rules as the API: not probation, within the
+// hours still allowed, and, when the student has a draft, the hours really go beyond the allowance)
+const pendingExtra = extra.filter((r) => r.status === 'pending');
+const notApprovable = [];
+for (const r of pendingExtra) {
+  const owner = byId.get(id(r.student));
+  const std = getCreditAllowance(owner.student.currentSemester, owner.student.academicStanding);
+  const probation = owner.student.academicStanding === 'probation' || (owner.student.gpa ?? 0) >= PROBATION_GPA;
+  const graduating = (await GraduationPlan.countDocuments({ student: owner._id, status: 'Accepted' })) > 0;
+  const maxAllowed = probation ? std : graduating ? MAX_TOTAL : Math.min(MAX_TOTAL, std + EXTRA_ROOM);
+  const others = extra.filter((x) => id(x._id) !== id(r._id) && id(x.student) === id(r.student) && activeRequest(x) && (!x.term || id(x.term) === id(r.term)));
+  const already = others.reduce((n, x) => n + x.courses.reduce((m, c) => m + c.creditHours, 0), 0);
+  const available = probation ? 0 : Math.max(0, maxAllowed - std - already);
+  const hours = r.courses.reduce((n, c) => n + c.creditHours, 0);
+  if (hours > available) { notApprovable.push(`${r.reference} (${owner.fullName}): ${hours} h asked, ${available} h allowed`); continue; }
+  const draft = schedules.find((x) => x.kind === 'advising' && id(x.student) === id(r.student) && id(x.term) === id(r.term) && ['draft', 'ready_for_review'].includes(x.status));
+  if (draft) {
+    const inDraft = new Set(draft.entries.map((e) => id(e.course)));
+    const draftHours = draft.entries.reduce((n, e) => n + (courseById.get(id(e.course))?.creditHours ?? 0), 0);
+    const adding = r.courses.filter((c) => !inDraft.has(id(c.course))).reduce((n, c) => n + (courseById.get(id(c.course))?.creditHours ?? c.creditHours), 0);
+    const needed = draftHours + adding - (std + already);
+    if (hours > needed) notApprovable.push(`${r.reference} (${owner.fullName}): only ${Math.max(0, needed)} h go beyond the allowance, ${hours} h asked`);
+  }
+}
+check('Every pending extra-hours request can be approved by the Coordinator (same rules as the API)', notApprovable);
+
+// req 79: a draft with a missing-slot issue whose next step is "choose the groups"
+{
+  const found = [];
+  for (const s of curDrafts) {
+    const owner = byId.get(id(s.student));
+    const v = await validateSchedule(s, owner);
+    if (v.issues.some((i) => i.type === 'missing_slot') && /choose the groups/i.test(owner.student.workflow?.blockingStep ?? '')) found.push(owner.fullName);
+  }
+  check('A draft with a missing-slot issue exists and its next step is "choose the groups"', found.length ? [] : ['none']);
+}
+
+// reqs 76-78: a draft where a group of a course that still needs one CLASHES with a course already chosen (and a full group exists)
+{
+  const found = [];
+  for (const s of curDrafts) {
+    for (const e of s.entries) {
+      const o = offById.get(id(e.offering));
+      for (const [t, k] of [['lecture', 'lectureGroup'], ['tutorial', 'tutorialGroup'], ['lab', 'labGroup']]) {
+        if (e[k] || !o?.groups.some((g) => g.type === t)) continue;
+        const others = chosenSessions(s, (x) => id(x.course) === id(e.course));
+        const clashing = o.groups.filter((g) => g.type === t && g.sessions.some((a) => others.some((b) => sessionsOverlap(a, b))));
+        const free = o.groups.filter((g) => g.type === t && g.assignedCount < g.maxCapacity && !g.sessions.some((a) => others.some((b) => sessionsOverlap(a, b))));
+        if (clashing.length && free.length) found.push(`${byId.get(id(s.student)).fullName}: ${nameOf(e.course)} ${t}`);
+      }
+    }
+  }
+  check('A draft shows a clashing group option next to a free one in Assign groups', found.length ? [] : ['none']);
+  check('At least one group of a current-term offering is FULL', offerings.some((o) => id(o.term) === id(curTerm._id) && o.groups.some((g) => g.assignedCount >= g.maxCapacity)) ? [] : ['none']);
+}
+
+// reqs 34-37: study groups whose subjects are the SAME (a swap is allowed) and groups whose subjects DIFFER (refused), each with students
+{
+  const set = (t) => tplCodes(t).join();
+  const usable = templates.filter((t) => id(t.term) === id(curTerm._id) && t.isPublished && normal.some((u) => u.isActive !== false && u.student.studyGroup === t.studyGroup));
+  const same = usable.some((a, i) => usable.some((b, j) => j > i && a.studyGroup !== b.studyGroup && set(a) === set(b)));
+  const different = usable.some((a, i) => usable.some((b, j) => j > i && set(a) !== set(b)));
+  check('A same-subject and a different-subject pair of study groups with students exist (swap allowed / refused)', [...(same ? [] : ['no same-set pair']), ...(different ? [] : ['no different-set pair'])]);
+}
+
+// reqs 43, 65, 84, 107-113, 36: at least 3 pending of each type, so approve, reject and withdraw can be shown live
+check('At least 3 pending requests of every type (slot changes, removals, extra hours, exit exams, submitted plans, open swaps)', [
+  ['slot-change', slotReqs.filter((r) => r.status === 'pending').length],
+  ['mandatory-removal', removalsAll.filter((r) => r.status === 'Pending').length],
+  ['extra-hours', pendingExtra.length],
+  ['exit-exam', exits.filter((e) => e.status === 'Pending').length],
+  ['submitted plan', plans.filter((p) => p.status === 'Submitted').length],
+  ['open swap', swaps.filter((r) => r.status === 'Open').length],
+].filter(([, n]) => n < 3).map(([n, c]) => `${n}: only ${c}`));
+
+// reqs 90-91: an approved request waits for a payment choice for a student whose wallet COVERS it and one whose wallet does NOT
+{
+  const waiting = extra.filter((r) => r.status === 'approved' && r.settlementStatus === 'Awaiting Payment Choice');
+  const covers = waiting.filter((r) => (byId.get(id(r.student))?.student.walletBalance ?? 0) >= r.amount);
+  const short = waiting.filter((r) => (byId.get(id(r.student))?.student.walletBalance ?? 0) < r.amount);
+  check('An approved request awaits payment for a student whose wallet covers it and for one whose wallet does not', [...(covers.length ? [] : ['no wallet covers its request']), ...(short.length ? [] : ['no wallet falls short'])], `${covers.map((r) => r.reference).join(', ')} / ${short.map((r) => r.reference).join(', ')}`);
+}
+
+// reqs 98-101, 123-126: history and financial records have variety (several students, advisors, actions, days)
+{
+  const day = (d) => new Date(d).toISOString().slice(0, 10);
+  const advisorsInHistory = new Set(acts.filter((a) => byId.get(id(a.performedBy))?.role === 'advisor').map((a) => id(a.performedBy)));
+  const dates = new Set(acts.map((a) => day(a.createdAt)));
+  const months = new Set(acts.map((a) => day(a.createdAt).slice(0, 7)));
+  const finDays = new Set(fin.map((f) => day(f.paidAt ?? f.confirmedAt ?? f.createdAt)));
+  check('Schedule history spans >= 3 advisors, >= 3 students, >= 2 actions, >= 3 dates and >= 2 months, none in the future', [
+    ...(advisorsInHistory.size >= 3 ? [] : [`${advisorsInHistory.size} advisors`]),
+    ...(new Set(acts.map((a) => id(a.student))).size >= 3 ? [] : ['fewer than 3 students']),
+    ...(new Set(acts.map((a) => a.action)).size >= 2 ? [] : ['one action type']),
+    ...(dates.size >= 3 ? [] : [`${dates.size} dates`]),
+    ...(months.size >= 2 ? [] : [`${months.size} months`]),
+    ...acts.filter((a) => new Date(a.createdAt) > new Date()).slice(0, 3).map((a) => `${a.studentId}: dated in the future (${day(a.createdAt)})`),
+  ]);
+  check('Financial records span >= 3 students, >= 3 statuses and >= 3 dates', [
+    ...(new Set(fin.map((f) => id(f.student))).size >= 3 ? [] : ['fewer than 3 students']),
+    ...(new Set(fin.map((f) => f.status)).size >= 3 ? [] : ['fewer than 3 statuses']),
+    ...(finDays.size >= 3 ? [] : [`${finDays.size} dates`]),
+  ]);
+}
+
+// reqs 70-73: the demo students of the draft builder have courses to add (the same rules as the builder's "You can add" list)
+{
+  const approvedByStudent = new Set(removalsAll.filter((r) => r.status === 'Approved' && id(r.term) === id(curTerm._id)).map((r) => `${id(r.student)}|${r.courseCode}`));
+  const bad = [];
+  for (const name of ['Yara Mohsen', 'Laila Hosny', 'Farida Mostafa', 'Mostafa Gamal']) {
+    const u = students.find((x) => x.fullName === name);
+    if (!u) { bad.push(`${name}: missing`); continue; }
+    const passed = new Set((recsBy[id(u)] ?? []).filter((r) => r.status === 'passed').map((r) => r.courseCode));
+    const mandatory = new Set((await mandatoryCandidates(u._id)).map((c) => c.courseCode).filter((c) => !approvedByStudent.has(`${id(u)}|${c}`)));
+    const draft = schedules.find((x) => x.kind === 'advising' && id(x.student) === id(u) && id(x.term) === id(curTerm._id));
+    const inDraft = new Set((draft?.entries ?? []).map((e) => nameOf(e.course)));
+    const undeclared = u.student.major === 'UNDECLARED';
+    const addable = offerings.filter((o) => id(o.term) === id(curTerm._id) && o.isPublished).map((o) => courseById.get(id(o.course))).filter((c) => {
+      if (!c || mandatory.has(c.code) || passed.has(c.code) || inDraft.has(c.code)) return false;
+      if (!(c.offeringSeasons ?? []).includes(curTerm.season)) return false;
+      const forMajor = (c.recommendedFor ?? []).filter((r) => undeclared || r.major === u.student.major);
+      if (!forMajor.length || Math.min(...forMajor.map((r) => r.semester)) > u.student.currentSemester) return false;
+      return !(c.prerequisites ?? []).some((p) => !passed.has(p));
+    });
+    if (addable.length < 2) bad.push(`${name}: only ${addable.length} addable course(s)`);
+  }
+  check('Yara, Laila, Farida and Mostafa each have at least 2 courses in "You can add"', bad);
+}
+
+// reqs 40, 43-48: every pending slot change has a free group of the same component that does not clash with the rest of the student's week
+{
+  const bad = [];
+  for (const r of slotReqs.filter((x) => x.status === 'pending')) {
+    const s = schedules.find((x) => id(x._id) === id(r.schedule));
+    const o = offById.get(id(r.offering));
+    if (!s || !o) { bad.push(`${id(r._id)}: no schedule or offering`); continue; }
+    const field = { lecture: 'lectureGroup', tutorial: 'tutorialGroup', lab: 'labGroup' }[r.slotType];
+    const rest = chosenSessions(s, (e, k) => id(e.offering) === id(r.offering) && k === field);
+    const options = o.groups.filter((g) => g.type === r.slotType && id(g._id) !== id(r.currentGroup) && g.assignedCount < g.maxCapacity && !g.sessions.some((a) => rest.some((b) => sessionsOverlap(a, b))));
+    if (!options.length) bad.push(`${byId.get(id(r.student))?.fullName}: ${nameOf(r.course)} ${r.slotType} has no free clash-free alternative`);
+  }
+  check('Every pending slot-change request has a free, clash-free alternative group', bad);
+}
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length} of ${results.length} checks passed${failed.length ? `; ${failed.length} failed` : ''}.`);

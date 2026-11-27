@@ -73,8 +73,8 @@ const raw = [
   ['DMET 902', 'Advanced Video Processing', 2, 2, 0, ['DMET 603', 'DMET 703'], DM(9)],
   ['DMET 904', 'Advanced Media Lab', 0, 0, 4, [], DM(9)],
   // ---- Semester 10 ----
-  ['HUMA 1001', 'Project Management', 2, 2, 0, [], BOTH(10), 'huma'],
-  ['SEMR 1001', 'Seminar', 2, 0, 0, [], BOTH(10), 'huma'], // placeholder code
+  ['HUMA 1001', 'Project Management', 2, 2, 0, [], BOTH(10), 'huma', ['Winter', 'Spring']], // req 60: taken with the bachelor project in Winter or Spring
+  ['SEMR 1001', 'Seminar', 2, 0, 0, [], BOTH(10), 'huma', ['Winter', 'Spring']], // placeholder code; req 60 (Winter or Spring)
   ['CSEN 1001', 'Computer and Network Security', 2, 2, 0, [], CS(10)],
   ['CSEN 1002', 'Advanced Computer Lab', 0, 0, 4, [], CS(10)],
   ['CSEN 1003', 'Compiler', 2, 2, 0, ['CSEN 502'], CS(10)],
