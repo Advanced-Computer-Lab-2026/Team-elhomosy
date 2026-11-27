@@ -65,43 +65,42 @@
    the student page; it stays for anything else that uses it.
    ===================================================================================================== */
 /* the student page's card (same rule as My extra hours): below the shared PageHeader, the full width of the content
-   area and down to the bottom of the viewport; loading puts the spinner in the middle of the same card */
-.m02-gp-sheet { flex: 1 0 auto; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: 32px; padding: 32px var(--space-8) 40px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
+   area and down to the bottom of the viewport; loading / an error sit in the middle of the same card */
+.m02-gp-sheet { flex: 1 0 auto; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; padding: 28px var(--space-8) 32px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-modal); }
 .m02-gp-sheet--state { justify-content: center; align-items: center; }
-/* the road's subtitle line: "… · You graduate after Winter 2027/2028 · Plan accepted 12 Mar 2026" */
-.m02-gp-sec .m02-gp-roadcard__sub b { font-weight: 600; color: var(--text); }
-.m02-gp-accepted { font-weight: 600; color: var(--success); }
-.m02-gp-sec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.m02-gp-sec__title, .m02-gp-sec .m02-gp-roadcard__title { margin: 0; font: 600 24px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--text); }
-.m02-gp-sec__sub, .m02-gp-roadcard__sub { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); }
-.m02-gp-sec .m02-gp-examlist { margin-top: 18px; }
-/* inside the sheet the road loses its own card */
-.m02-gp-sec .m02-gp-roadcard { gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; }
-.m02-gp-sec .m02-gp-road { margin-top: 22px; }
 
-/* ---------- no accepted plan yet: a faded road, then the exit-exam requests as rows ---------- */
+/* Two separate sections (Graduation plan, Exit exams), each under the shared CardHeader (icon tile + 15px title, as on
+   My wallet), split by a hairline. ONE type scale: titles 15px bold (CardHeader), body 14px, small print 13px muted. */
+.m02-gp-part { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.m02-gp-part + .m02-gp-part { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--border); }
+.m02-gp-meta { display: inline-flex; align-items: center; gap: 6px; font: 400 14px var(--font-sans); color: var(--muted); }
+.m02-gp-meta b { font-weight: 600; color: var(--text); }
+.m02-gp-text { margin: 0; font: 400 14px/1.5 var(--font-sans); color: var(--text); }
+.m02-gp-muted { color: var(--muted); }
+.m02-gp-wrap { white-space: normal; font: 400 14px/1.45 var(--font-sans); }
+.m02-gp-wrap b { font-weight: 600; }
+.m02-gp-wrap .m02-gp-muted { font-size: 13px; }
+
+/* "Dr. Salma Farouk" / "17 Nov 2026" on two lines */
+.m02-gp-who { display: flex; flex-direction: column; gap: 2px; font: 400 14px var(--font-sans); white-space: nowrap; }
+.m02-gp-who .m02-gp-muted { font-size: 13px; }
+
+/* the accepted plan: the road, without its own card or title (the section header has them), on the page's type scale:
+   term names 14px semibold, course tiles and small print 13px */
+.m02-gp-part .m02-gp-roadcard { gap: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.m02-gp-part .m02-gp-stop__name { font: 600 14px var(--font-sans); }
+.m02-gp-part .m02-gp-stop__head span, .m02-gp-part .m02-gp-exam__small { font-size: 13px; }
+.m02-gp-part .m02-gp-tile b { font: 600 13px var(--font-sans); }
+.m02-gp-part .m02-gp-tile span { font-size: 13px; }
+
+/* no accepted plan yet: a faded road (dashed stops and line) with the message under it */
 .m02-gp-empty { display: flex; flex-direction: column; gap: 14px; }
 .m02-gp-empty__road { display: flex; align-items: flex-start; }
-.m02-gp-empty__stop { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; font: 400 12px var(--font-sans); color: var(--muted); }
+.m02-gp-empty__stop { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; font: 400 13px var(--font-sans); color: var(--muted); }
 .m02-gp-empty__dot { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 2px dashed var(--border-strong); background: var(--surface); }
 .m02-gp-empty__line { flex: 1; margin: 12px 8px 0; border-top: 2px dashed var(--border); }
-.m02-gp-empty__text { margin: 0; text-align: center; font: 400 14.5px var(--font-sans); color: var(--muted); }
-
-.m02-gp-exrows { margin: 18px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
-.m02-gp-exrow { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 40px; padding: 22px 0; border-bottom: 1px solid var(--border); }
-.m02-gp-exrow__course { display: flex; flex-direction: column; gap: 6px; }
-.m02-gp-exrow__course b { font: 600 16px var(--font-sans); color: var(--text); }
-.m02-gp-exrow__status { display: inline-flex; align-items: center; gap: 7px; font: 600 14px var(--font-sans); }
-.m02-gp-exrow__status.is-ok { color: var(--success); }
-.m02-gp-exrow__status.is-bad { color: var(--danger); }
-.m02-gp-exrow__status.is-wait { color: var(--warning); }
-.m02-gp-exrow__reply { display: flex; flex-direction: column; gap: 4px; padding-left: 14px; border-left: 2px solid var(--border); }
-.m02-gp-exrow__reply p { margin: 0; font: 400 14.5px/1.55 var(--font-sans); color: var(--text); }
-.m02-gp-exrow__reply span { font: 400 12.5px var(--font-sans); color: var(--muted); }
-.m02-gp-exrow__wait { margin: 0; font: 400 14px var(--font-sans); color: var(--muted); }
+.m02-gp-empty__text { text-align: center; }
 
 @media (max-width: 640px) {
-  .m02-gp-exrow { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .m02-gp-sheet { padding: 24px var(--space-4) 28px; border-radius: var(--radius-card); }
-  .m02-gp-sec__title, .m02-gp-sec .m02-gp-roadcard__title { font-size: 20px; }
 }

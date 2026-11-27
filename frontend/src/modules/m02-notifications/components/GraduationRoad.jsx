@@ -14,12 +14,13 @@ import '../graduation-plan.css';
 
 const date = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
-// A graduation plan always reads Winter, Spring, Summer (that is its timeline); each season keeps one colour.
+// A graduation plan reads in time order: by academic year, then Winter, Spring, Summer within the year (so Spring
+// 2026/2027 comes before Winter 2027/2028); each season keeps one colour.
 const SEASON_ORDER = { Winter: 0, Spring: 1, Summer: 2 };
 const SEASON_TONE = { Winter: 2, Spring: 1, Summer: 3 };
 const SEASON_SHORT = { Winter: 'W', Spring: 'Sp', Summer: 'Su' };
 export const sortTerms = (terms = []) =>
-  [...terms].sort((a, b) => (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9) || String(a.year).localeCompare(String(b.year)));
+  [...terms].sort((a, b) => String(a.year).localeCompare(String(b.year)) || (SEASON_ORDER[a.season] ?? 9) - (SEASON_ORDER[b.season] ?? 9));
 /** The term the student graduates after: the latest one by date (not the last column). */
 export const lastTerm = (terms = []) =>
   terms.reduce((m, t) => (!m || Number(String(t.year).slice(0, 4)) * 3 + (SEASON_ORDER[t.season] ?? 0) > Number(String(m.year).slice(0, 4)) * 3 + (SEASON_ORDER[m.season] ?? 0) ? t : m), null);
@@ -59,15 +60,19 @@ export function ExamCard({ r, staff }) {
 
 /* ------------------------------------------------------------------ the road */
 
-export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = 'student', title, subtitle }) {
+// showExams (default true): the student's own page lists the exit-exam requests in their own section instead.
+// headless: no title / subtitle (the page has its own section header).
+export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = 'student', title, subtitle, showExams = true, headless = false }) {
   const staff = viewer === 'staff';
   const last = lastTerm(terms);
   return (
-    <section className="m02-gp-roadcard" aria-labelledby="m02-road-title">
-      <h2 id="m02-road-title" className="m02-gp-roadcard__title">
-        {title ?? (staff ? 'Road to graduation' : 'Your road to graduation')}
-      </h2>
-      {subtitle && <p className="m02-gp-roadcard__sub">{subtitle}</p>}
+    <section className="m02-gp-roadcard" aria-labelledby={headless ? undefined : 'm02-road-title'} aria-label={headless ? 'Road to graduation' : undefined}>
+      {!headless && (
+        <h2 id="m02-road-title" className="m02-gp-roadcard__title">
+          {title ?? (staff ? 'Road to graduation' : 'Your road to graduation')}
+        </h2>
+      )}
+      {!headless && subtitle && <p className="m02-gp-roadcard__sub">{subtitle}</p>}
       {/* now + every term share the width equally, then graduation: the line always reaches the end */}
       <ol className="m02-gp-road" style={{ gridTemplateColumns: `repeat(${terms.length + 1}, minmax(170px, 1fr)) minmax(140px, 0.8fr)` }}>
         <li className="m02-gp-stop">
@@ -78,11 +83,12 @@ export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = '
             <span className="m02-gp-stop__line is-done" />
           </span>
           <b className="m02-gp-stop__name">Now{nowLabel ? ` · ${nowLabel}` : ''}</b>
-          {exams.length ? (
-            exams.map((r) => <ExamCard key={r._id} r={r} staff={staff} />)
-          ) : (
-            <span className="m02-gp-exam__small">No exit-exam request.</span>
-          )}
+          {showExams &&
+            (exams.length ? (
+              exams.map((r) => <ExamCard key={r._id} r={r} staff={staff} />)
+            ) : (
+              <span className="m02-gp-exam__small">No exit-exam request.</span>
+            ))}
         </li>
 
         {terms.map((t, i) => (
