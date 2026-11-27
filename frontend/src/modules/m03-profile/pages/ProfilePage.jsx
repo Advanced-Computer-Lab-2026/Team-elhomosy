@@ -62,15 +62,21 @@ export default function ProfilePage() {
   return (
     <>
       <PageHeader title="My profile" />
-      {error && (
-        <Alert tone="danger" title="Couldn't load your profile">
-          {error}{' '}
-          <Button size="sm" variant="ghost" onClick={() => setReloadKey((k) => k + 1)}>
-            Try again
-          </Button>
-        </Alert>
+      {/* loading / could not load: the same full-height sheet, its content centred (never a shorter page) */}
+      {!profile && (
+        <div className="m03-x m03-pf-wait">
+          {error ? (
+            <Alert tone="danger" title="Couldn't load your profile">
+              {error}{' '}
+              <Button size="sm" variant="ghost" onClick={() => setReloadKey((k) => k + 1)}>
+                Try again
+              </Button>
+            </Alert>
+          ) : (
+            <Spinner label="Loading your profile…" />
+          )}
+        </div>
       )}
-      {!profile && !error && <Spinner label="Loading your profile…" />}
       {profile && (
         <div className="m03-x m03-pf">
           <div className="m03-pf-cover" aria-hidden="true" />

@@ -5,6 +5,10 @@
 
 /* ---------- The card: the full width of the content area, down to the bottom of the viewport ---------- */
 .m03-eh.m03-x { flex: 1 0 auto; width: 100%; box-sizing: border-box; }
+/* the tabs sit at the top INSIDE the card (as on My wallet); the open tab's panel fills the rest of the card */
+.m03-eh--tabs.m03-x { gap: 20px; }
+.m03-eh__panel { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
+.m03-eh__panel > .ot-empty { margin: auto 0; }
 /* loading / no requests: the spinner or empty state in the middle of the card */
 .m03-eh.m03-eh--state { justify-content: center; align-items: center; }
 

@@ -5,7 +5,10 @@
 
 /* ---------- Banner + initials circle ---------- */
 /* The banner runs edge to edge: the sheet clips it to its rounded corners and has no top padding. */
-.m03-pf.m03-x { gap: 24px; padding-top: 0; overflow: hidden; }
+/* flex: 1 0 auto: the sheet always reaches the bottom of the page (a direct child of the shell's column) */
+.m03-pf.m03-x { flex: 1 0 auto; box-sizing: border-box; width: 100%; gap: 24px; padding-top: 0; overflow: hidden; }
+.m03-pf-cover { flex: none; }
+.m03-pf-wait.m03-x { flex: 1 0 auto; box-sizing: border-box; width: 100%; justify-content: center; }
 .m03-pf-cover { height: 120px; margin: 0 -40px; background: var(--primary); }
 /* Pulled up by the sheet's gap (24px) plus half the circle (44px), so it sits on the banner's bottom edge.
    The white ring separates it from the banner. */

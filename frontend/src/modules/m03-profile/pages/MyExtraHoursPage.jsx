@@ -575,8 +575,9 @@ export default function MyExtraHoursPage() {
         </div>
       )}
 
+      {/* ONE card, down to the bottom of the page, with the tabs inside it (as on My wallet) */}
       {ready && requests.length > 0 && (
-        <>
+        <div className="m03-x m03-eh m03-eh--tabs">
           <Tabs
             label="My extra hours"
             tabs={TABS.map((x) => ({ id: x.value, label: x.label, count: counts[x.value] }))}
@@ -585,7 +586,7 @@ export default function MyExtraHoursPage() {
           />
 
           {tab === 'topay' && (
-            <section id="m03-panel-topay" role="tabpanel" aria-label="To pay" className="m03-x m03-eh">
+            <section id="m03-panel-topay" role="tabpanel" aria-label="To pay" className="m03-eh__panel">
               {awaiting.length ? (
                 <div className="m03-x-sec">
                   {awaiting.map((r) => (
@@ -639,7 +640,7 @@ export default function MyExtraHoursPage() {
               </div>
             </>
           )}
-        </>
+        </div>
       )}
 
       {/* One pop-up at a time: a document link hides the request pop-up and opens the document (req 94). Closing the
