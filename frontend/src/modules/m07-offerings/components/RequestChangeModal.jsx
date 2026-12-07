@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Button, Alert, useToast } from '../../../components/ui';
+import { Button, Alert, Select, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../api/client';
 import { requestSlotChange } from '../api';
-import { TYPE_LABEL } from '../groupText';
+import { TYPE_LABEL, whenShort } from '../groupText';
 import GroupWhen from './GroupWhen';
 import M7Modal from './M7Modal';
 
@@ -13,11 +13,12 @@ const NOTE_MAX = 500;
  *   <RequestChangeModal open group={item} onClose={close} onSent={reload} />
  * `group` is one item of GET /api/offerings/my-slot-changes -> groups:
  *   { course: { _id, code, name }, slotType, group: { groupNumber, sessions }, ... }
- * Reusable: Module 9's My Schedule page can open it too. The student only asks; the advisor picks the new group.
+ * Reusable: Module 9's My Schedule page can open it too. The student only asks, and may say which group they want.
  */
 export default function RequestChangeModal({ open, onClose, group, onSent }) {
   const toast = useToast();
   const [note, setNote] = useState('');
+  const [wanted, setWanted] = useState(''); // '' = no preference
   const [focus, setFocus] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -25,6 +26,7 @@ export default function RequestChangeModal({ open, onClose, group, onSent }) {
   useEffect(() => {
     if (open) {
       setNote('');
+      setWanted('');
       setError('');
     }
   }, [open, group]);
@@ -32,11 +34,19 @@ export default function RequestChangeModal({ open, onClose, group, onSent }) {
   if (!group) return null;
   const type = TYPE_LABEL[group.slotType];
 
+  const options = [
+    { value: '', label: 'No preference' },
+    ...(group.options ?? []).map((g) => ({
+      value: g._id,
+      label: `Group ${g.groupNumber} · ${whenShort(g.sessions)}${g.isFull ? ' · Full · you’ll move if a chain is found' : ''}`,
+    })),
+  ];
+
   const send = async () => {
     setSending(true);
     setError('');
     try {
-      await requestSlotChange({ courseId: group.course._id, slotType: group.slotType, note });
+      await requestSlotChange({ courseId: group.course._id, slotType: group.slotType, wantedGroup: wanted || null, note });
       toast(`Your request to change ${group.course.code} ${type.toLowerCase()} was sent to your advisor.`);
       onClose();
       onSent?.();
@@ -72,6 +82,8 @@ export default function RequestChangeModal({ open, onClose, group, onSent }) {
           <GroupWhen sessions={group.group.sessions} />
         </div>
 
+        <Select label="Which group do you want? (optional)" options={options} value={wanted} onChange={setWanted} />
+
         <div className="ot-field">
           <label htmlFor="slot-change-note">Note to your advisor (optional)</label>
           <textarea
@@ -100,7 +112,7 @@ export default function RequestChangeModal({ open, onClose, group, onSent }) {
           </span>
         </div>
 
-        <span className="ot-muted">Your advisor reviews your request and picks the new group. You can’t change it yourself.</span>
+        <span className="ot-muted">Your request is reviewed before anything changes. Your advisor may pick a different group from the one you want.</span>
         {error && <Alert tone="danger" title="Could not send your request">{error}</Alert>}
       </div>
     </M7Modal>
