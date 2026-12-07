@@ -46,3 +46,4 @@ export {
 } from "./ProbationWarning.js";
 export { ExitExamRequest } from "./ExitExamRequest.js";
 export { DeadlineReminder } from "./DeadlineReminder.js"; // Module 2 (req 121)
+export { Appointment, OfficeHourSlot, APPOINTMENT_TOPICS, APPOINTMENT_STATUSES, SLOT_TAKING_STATUSES, CANCELLED_BY } from "./Appointment.js"; // Module 11 (advising appointments)
