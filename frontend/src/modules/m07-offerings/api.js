@@ -148,8 +148,8 @@ export async function fetchMySlotChanges() {
 }
 
 /** Req 40: ask to change one assigned group. Returns the new (pending) request. */
-export async function requestSlotChange({ courseId, slotType, wantedGroup, note }) {
-  const { data } = await api.post('/offerings/my-slot-changes', { courseId, slotType, wantedGroup, note });
+export async function requestSlotChange({ courseId, slotType, note }) {
+  const { data } = await api.post('/offerings/my-slot-changes', { courseId, slotType, note });
   return data.request;
 }
 

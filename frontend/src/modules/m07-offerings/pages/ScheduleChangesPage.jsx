@@ -147,12 +147,6 @@ export default function ScheduleChangesPage() {
                         <GroupWhen sessions={r.currentGroup.sessions} />
                       </div>
                     )}
-                    {r.status === 'pending' && r.wantedGroup && (
-                      <div className="ot-col" style={{ gap: 4 }}>
-                        <span className="ot-muted" style={{ fontSize: 12, fontWeight: 600 }}>{`Wanted group: ${r.wantedGroup.groupNumber}`}</span>
-                        <GroupWhen sessions={r.wantedGroup.sessions} />
-                      </div>
-                    )}
                     {r.status === 'approved' && r.replacementGroup && (
                       <div className="ot-col" style={{ gap: 4 }}>
                         <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--success)' }}>{`Your new group: ${r.replacementGroup.groupNumber}`}</span>
