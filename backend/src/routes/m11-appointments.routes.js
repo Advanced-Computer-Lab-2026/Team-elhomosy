@@ -3,6 +3,7 @@ import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js'
 import { ROLES } from '../constants/enums.js';
 import { addOfficeHours, listOfficeHours, removeOfficeHour } from '../controllers/m11-appointments.controller.js';
 import studentAppointments from './m11-student-appointments.routes.js'; // slice 2: the advising student's meetings
+import coordinatorAppointments from './m11-appointments-coordinator.routes.js'; // slice 3: the coordinator's overview + Remind
 
 /**
  * MODULE 11: Advising appointments  -  mounted at /api/appointments
@@ -27,5 +28,6 @@ router.post('/office-hours', ...advisor, addOfficeHours);
 router.get('/office-hours', ...advisor, listOfficeHours);
 router.delete('/office-hours/:id', ...advisor, removeOfficeHour);
 router.use(studentAppointments);
+router.use(coordinatorAppointments);
 
 export default router;
