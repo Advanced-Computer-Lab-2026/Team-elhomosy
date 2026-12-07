@@ -9,6 +9,7 @@ import m07 from './m07-offerings.routes.js';
 import m08 from './m08-templates.routes.js';
 import m09 from './m09-schedules.routes.js';
 import m10 from './m10-academic.routes.js';
+import m11 from './m11-appointments.routes.js';
 
 // Every module is already mounted here, so nobody needs to edit this file.
 const router = Router();
@@ -25,5 +26,6 @@ router.use('/offerings', m07);
 router.use('/templates', m08);
 router.use('/schedules', m09);
 router.use('/academic', m10);
+router.use('/appointments', m11);
 
 export default router;

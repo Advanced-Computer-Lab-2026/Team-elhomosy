@@ -83,6 +83,7 @@ export const NAV_BY_ROLE = {
     { id: "student-groups", label: "Study Groups", icon: "users", to: "/student-groups" }, // 2. put students into groups (req 30)
     section("Advising Scheduling"), // one link, right below Normal scheduling: the queue of advising schedules still open (reqs 79-82)
     advisingScheduling,
+    { id: "appointments", label: "Appointments", icon: "calendar", to: "/appointments" }, // advising appointments (Module 11)
     section("Reminders"),
     probation,
     ...records,
@@ -92,6 +93,7 @@ export const NAV_BY_ROLE = {
     home, // my students, sorted by what needs my action
     { id: "my-students", label: "Advising Students", icon: "users", to: "/advising-students", match: STUDENT_PAGES }, // reqs 50-53 (the directory)
     advisingScheduling,
+    { id: "appointments", label: "Appointments", icon: "calendar", to: "/appointments" }, // advising appointments (Module 11)
     section("Requests"),
     slotChanges,
     removals,
@@ -109,6 +111,7 @@ export const NAV_BY_ROLE = {
   [ROLES.ADVISING_STUDENT]: [
     section("Overview"),
     home,
+    { id: "appointments", label: "Appointments", icon: "calendar", to: "/appointments" }, // advising appointments (Module 11)
     section("My Schedule"),
     { id: "preferences", label: "Scheduling Preferences", icon: "sliders", to: "/preferences" }, // req 57
     { id: "week", label: "Weekly Schedule", icon: "calendar", to: "/my-schedule" }, // reqs 31-33, 49 (registered courses are on it)

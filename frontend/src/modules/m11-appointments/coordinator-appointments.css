@@ -1,0 +1,17 @@
+/* Module 11, slice 3: the coordinator's Appointments list. Same layout as the Students page (Module 4). Tokens only. */
+
+.ca-toolbar { display: flex; align-items: center; gap: var(--space-2); }
+.ca-toolbar .ot-search { flex: 1 1 240px; }
+.ca-tabsrow { margin-top: var(--space-2); }
+.ca-tabsrow .ot-tabs { border-bottom: none; }
+.ca-table { margin-top: var(--space-2); }
+
+.ca-advisor { display: flex; flex-direction: column; gap: 2px; }
+.ca-advisor__name { font: 500 14px var(--font-sans); color: var(--text); }
+.ca-advisor__none { font: 500 14px var(--font-sans); color: var(--muted); }
+.ca-advisor__warn { font: 600 12px var(--font-sans); color: var(--danger); }
+
+.ca-remind-cell { display: flex; justify-content: flex-end; }
+.ca-remind-cell .ot-btn { min-width: 96px; min-height: 36px; justify-content: center; }
+.ca-muted { font: 500 12px var(--font-sans); color: var(--muted); white-space: nowrap; }
+.ca-foot { margin-top: var(--space-2); }

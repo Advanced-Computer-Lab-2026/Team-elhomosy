@@ -1,0 +1,52 @@
+/* Module 11: Advising appointments. Tokens only; the grid reuses the shared .ot-sched styles. */
+
+/* the tab's content: one white surface under the tabs */
+.ap-panel { margin-top: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+
+/* ‹ week ›  ...  24 times · 9 booked · 11 free · 4 past */
+.ap-weekbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ap-weekbar__nav { display: flex; align-items: center; gap: 6px; }
+.ap-weekbar__label { font: 700 15px var(--font-sans); color: var(--text); min-width: 160px; text-align: center; }
+.ap-weekbar__counts { font: 500 13px var(--font-sans); color: var(--muted); }
+.ap-skel { display: flex; flex-direction: column; gap: 14px; }
+
+/* the grid: one column per start time, scrolls sideways when there are many */
+.ap-gridwrap { overflow-x: auto; }
+.ap-grid .ot-sched__slot { padding: 8px 6px; text-align: center; }
+.ap-cell { height: auto; min-height: 56px; padding: 4px; }
+.ap-off { height: 56px; }
+
+.ap-slot { position: relative; height: 100%; min-height: 48px; border-radius: 9px; padding: 5px 8px; display: flex; flex-direction: column; justify-content: center; gap: 1px; font-family: var(--font-sans); box-sizing: border-box; }
+.ap-slot__name { font: 700 12px/1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-slot__time { font: 500 11px/1.2 var(--font-sans); opacity: .85; }
+.ap-slot--booked { background: var(--course-1-bg); color: var(--course-1-fg); }
+.ap-slot--free { background: var(--surface); color: var(--primary); border: 1.5px dashed var(--primary); padding-right: 30px; }
+.ap-slot--past { background: var(--neutral-bg); color: var(--muted); }
+.ap-slot__x { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); width: 28px; height: 28px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.ap-slot__x:hover { background: var(--danger-bg); color: var(--danger); }
+.ap-slot__x:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.ap-legend { padding-top: 2px; color: var(--muted); }
+.ap-swatch--booked { background: var(--course-1-bg); border-color: var(--course-1-bg); }
+.ap-swatch--free { background: var(--surface); border: 1.5px dashed var(--primary); }
+.ap-swatch--past { background: var(--neutral-bg); }
+
+/* the "Add office hours" pop-up: short, so the date pickers can open over its edge */
+.ap-modal { overflow: visible; }
+.ap-form { display: flex; flex-direction: column; gap: 14px; }
+.ap-row { gap: 12px; }
+.ap-modal .ot-field__box, .ap-modal .ot-select__trigger { min-height: 44px; }
+.ap-modal .ot-modal__foot .ot-btn { min-height: 44px; padding-left: 18px; padding-right: 18px; }
+
+.ap-days { display: flex; flex-wrap: wrap; gap: 8px; }
+.ap-day { min-width: 56px; height: 44px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 13px var(--font-sans); cursor: pointer; }
+.ap-day:hover { border-color: var(--primary); }
+.ap-day[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.ap-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.ap-info { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--radius-control); font: 500 13px/1.4 var(--font-sans); }
+.ap-info svg { flex: none; margin-top: 1px; }
+.ap-info--info { background: var(--info-bg); color: var(--text); }
+.ap-info--info svg { color: var(--info); }
+.ap-info--danger { background: var(--danger-bg); color: var(--danger); }
+.ap-info[aria-busy="true"] { opacity: .7; }
