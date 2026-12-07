@@ -38,6 +38,7 @@ const slotChangeRequestSchema = new Schema(
     course: { type: Schema.Types.ObjectId, ref: 'Course', required: true },
     slotType: { type: String, enum: SLOT_TYPES, required: true }, // lecture | tutorial | lab
     currentGroup: { type: Schema.Types.ObjectId, required: true }, // _id of a group inside offering.groups
+    wantedGroup: { type: Schema.Types.ObjectId, default: null }, // optional: the group they want to join (swap chains)
     note: { type: String, trim: true, maxlength: 500, default: '' }, // the student's optional note
 
     status: { type: String, enum: SLOT_CHANGE_STATUS_VALUES, default: SLOT_CHANGE_STATUSES.PENDING },
@@ -54,6 +55,9 @@ const slotChangeRequestSchema = new Schema(
 
 // An approved request must name the new group, and it can't be the same group.
 slotChangeRequestSchema.pre('validate', function () {
+  if (this.wantedGroup && String(this.wantedGroup) === String(this.currentGroup)) {
+    this.invalidate('wantedGroup', 'The wanted group must be different from the current one');
+  }
   if (this.status === SLOT_CHANGE_STATUSES.APPROVED) {
     if (!this.replacementGroup) this.invalidate('replacementGroup', 'An approved request needs the replacement group');
     else if (String(this.replacementGroup) === String(this.currentGroup)) this.invalidate('replacementGroup', 'The replacement group must be different');
