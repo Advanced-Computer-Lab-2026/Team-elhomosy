@@ -1,6 +1,7 @@
 import { PageHeader, EmptyState } from '../../../components/ui';
 import { useAuth } from '../../../context/AuthContext';
 import AdvisorAppointmentsPage from './AdvisorAppointmentsPage';
+import StudentAppointmentsPage from './StudentAppointmentsPage';
 
 /**
  * /appointments: one URL, one view per role. The advisor's view is slice 1; the student's and the coordinator's
@@ -9,6 +10,7 @@ import AdvisorAppointmentsPage from './AdvisorAppointmentsPage';
 export default function AppointmentsPage() {
   const { user } = useAuth();
   if (user?.role === 'advisor') return <AdvisorAppointmentsPage />;
+  if (user?.role === 'student') return <StudentAppointmentsPage />;
 
   const student = user?.role === 'student';
   return (

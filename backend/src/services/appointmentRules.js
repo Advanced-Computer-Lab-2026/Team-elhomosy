@@ -1,3 +1,4 @@
+import { User } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { UNIVERSITY_TIMEZONE, TIME_REGEX } from '../constants/enums.js';
 import { findCurrentTerm, isDeadlinePassed } from './termDeadlines.js';
@@ -181,4 +182,56 @@ export function assertCanCancel(slotStart, now = new Date()) {
   if (new Date(slotStart).getTime() - now.getTime() < CANCEL_CUTOFF_HOURS * 60 * MINUTE_MS) {
     throw new ApiError(409, `Meetings can be cancelled until ${CANCEL_CUTOFF_HOURS} hours before they start.`);
   }
+}
+
+// ---------------------------------------------------------------- slice 2: students booking with their advisor
+
+/** "Sun 13 Dec" (Cairo day of an instant) */
+export const slotDayText = (date) =>
+  new Date(date).toLocaleDateString('en-GB', { timeZone: UNIVERSITY_TIMEZONE, weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+
+/** "Sun 13 Dec, 10:40 – 11:00" */
+export const slotText = (start, end) => `${slotDayText(start)}, ${cairoTime(start)} – ${cairoTime(end)}`;
+
+/** The last moment a meeting can be cancelled (2 hours before it starts). */
+export const cancelUntil = (slotStart) => new Date(new Date(slotStart).getTime() - CANCEL_CUTOFF_HOURS * 60 * MINUTE_MS);
+
+/** True while advising is open for this slot's day: the slot starts on or before the advising-deadline day (Cairo). */
+export const beforeAdvisingDeadline = (slotStart, term) => cairoDay(slotStart) <= utcDay(term.advisingDeadline);
+
+/**
+ * The advising student's advisor, or a reason they have none (no throw: the page still shows past meetings).
+ * Returns { advisor, reason }. advisor: the User document (fullName, advisor.inAdvisingSystem) or null.
+ */
+export async function studentAdvisor(student) {
+  const advisorId = student.student?.assignedAdvisor;
+  if (!advisorId) return { advisor: null, reason: "You don't have an advisor yet. The coordinator assigns one, then you can book meetings." };
+  const advisor = await User.findById(advisorId).select('fullName email isActive advisor').lean();
+  if (!advisor || !advisor.isActive || !advisor.advisor?.inAdvisingSystem) {
+    return { advisor: advisor ?? null, reason: 'Your advisor is no longer in the advising system. The coordinator will assign a new one.' };
+  }
+  return { advisor, reason: null };
+}
+
+/** The message shown while a student already holds a booked meeting. */
+export const alreadyBookedText = (slotStart, now = new Date()) =>
+  new Date(slotStart) > now
+    ? `You already have a meeting on ${slotDayText(slotStart)} at ${cairoTime(slotStart)}, so booking is off. Cancel it first if you need another time.`
+    : `Your meeting on ${slotDayText(slotStart)} at ${cairoTime(slotStart)} is still open until your advisor closes it, so booking is off for now.`;
+
+/**
+ * Every rule a booking must pass (POST /appointments). Throws 403/404/409 with a readable message.
+ * ctx: { slot, term, advisorId, taken (bool: the slot already holds a meeting), existing (the student's booked meeting
+ * with its slot populated, or null) }
+ */
+export function assertCanBook({ slot, term, advisorId, taken, existing }, now = new Date()) {
+  if (!slot) throw new ApiError(404, 'This time no longer exists. Pick another one.');
+  if (String(slot.advisor) !== String(advisorId)) throw new ApiError(403, "You can only book your own advisor's office hours");
+  if (!term || String(slot.term) !== String(term._id)) throw new ApiError(409, 'This time is not in the current term. Pick another one.');
+  if (existing) throw new ApiError(409, alreadyBookedText(existing.slot?.start ?? now, now));
+  assertSlotBookable(slot, term, now);
+  if (!beforeAdvisingDeadline(slot.start, term)) {
+    throw new ApiError(403, `Advising closes on ${dayText(utcDay(term.advisingDeadline))}, so this time can't be booked.`);
+  }
+  if (taken) throw new ApiError(409, 'Someone just booked this time. Pick another one.');
 }
