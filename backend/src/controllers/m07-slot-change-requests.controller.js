@@ -64,7 +64,6 @@ function shapeRequests(rows) {
       course: { _id: r.course?._id, code: r.course?.code, name: r.course?.name },
       slotType: r.slotType,
       currentGroup: find(r.currentGroup),
-      wantedGroup: find(r.wantedGroup),
       replacementGroup: find(r.replacementGroup),
       note: r.note ?? '',
       status: r.status,
@@ -150,11 +149,6 @@ export const getMySlotChanges = asyncHandler(async (req, res) => {
           offering: offering._id,
           slotType,
           group: groupView(group),
-          // the other groups of the same type, for "Which group do you want?" (full ones included)
-          options: offering.groups
-            .filter((g) => g.type === slotType && !sameId(g._id, group._id))
-            .sort((a, b) => a.groupNumber - b.groupNumber)
-            .map((g) => ({ ...groupView(g), isFull: g.assignedCount >= g.maxCapacity })),
           pendingRequestId: pending.get(`${offering.course._id}|${slotType}`) ?? null,
         });
       }
@@ -167,9 +161,9 @@ export const getMySlotChanges = asyncHandler(async (req, res) => {
 // ---------------------------------------------------------------- POST /api/offerings/my-slot-changes   (req 40)
 
 /**
- * Req 40: ask to change ONE assigned group.   body { courseId, slotType, wantedGroup?, note? }
+ * Req 40: ask to change ONE assigned group.   body { courseId, slotType, note? }
  * Refused, in this order: no schedule / not ready for review (409), advising deadline passed (409), unknown slotType (400),
- * course or group not in the schedule (404), wanted group not another group of this type (400), note over 500 characters (400), already a pending request for it (409).
+ * course or group not in the schedule (404), note over 500 characters (400), already a pending request for it (409).
  */
 export const createSlotChangeRequest = asyncHandler(async (req, res) => {
   assertAdvisingStudent(req.user);
@@ -193,14 +187,6 @@ export const createSlotChangeRequest = asyncHandler(async (req, res) => {
     throw new ApiError(404, `You have no ${TYPE[slotType].toLowerCase()} group assigned in ${offering?.course.code ?? 'that course'}, so there is nothing to change.`);
   }
 
-  // optional; a full group is allowed, because a swap chain can free a seat in it
-  let wantedGroup = null;
-  if (req.body.wantedGroup != null && req.body.wantedGroup !== '') {
-    wantedGroup = offering.groups.find((g) => g.type === slotType && sameId(g._id, req.body.wantedGroup));
-    if (!wantedGroup) throw new ApiError(400, `Choose a ${slotType} group of ${offering.course.code}.`);
-    if (sameId(wantedGroup._id, currentGroup._id)) throw new ApiError(400, 'You are already in that group. Choose a different one.');
-  }
-
   if (req.body.note != null && typeof req.body.note !== 'string') throw new ApiError(400, 'Your note must be text.');
   const note = (req.body.note ?? '').trim();
   if (note.length > NOTE_MAX) throw new ApiError(400, `Your note is too long. Please keep it to ${NOTE_MAX} characters or fewer.`);
@@ -221,7 +207,6 @@ export const createSlotChangeRequest = asyncHandler(async (req, res) => {
       course: offering.course._id,
       slotType,
       currentGroup: currentGroup._id,
-      wantedGroup: wantedGroup?._id ?? null,
       note,
     });
   } catch (err) {
