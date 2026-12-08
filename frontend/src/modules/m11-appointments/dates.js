@@ -45,3 +45,16 @@ export const WEEK_DAYS = [
 
 /** "4 times" / "1 time" */
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+const longMonth = (iso) => at(iso).toLocaleDateString('en-GB', { timeZone: 'UTC', month: 'long' });
+const yearOf = (iso) => iso.slice(0, 4);
+/** The week calendar's title: "5 – 10 December 2026", "28 November – 3 December 2026", "27 December 2026 – 1 January 2027" */
+export function weekTitle(start, end) {
+  const d = (iso) => at(iso).getUTCDate();
+  if (yearOf(start) !== yearOf(end)) return `${d(start)} ${longMonth(start)} ${yearOf(start)} – ${d(end)} ${longMonth(end)} ${yearOf(end)}`;
+  if (longMonth(start) !== longMonth(end)) return `${d(start)} ${longMonth(start)} – ${d(end)} ${longMonth(end)} ${yearOf(end)}`;
+  return `${d(start)} – ${d(end)} ${longMonth(end)} ${yearOf(end)}`;
+}
+/** "SAT" and 5 for a column header */
+export const weekdayShort = (iso) => at(iso).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short' }).toUpperCase();
+export const dayNumber = (iso) => at(iso).getUTCDate();

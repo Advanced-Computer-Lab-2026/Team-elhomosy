@@ -3,34 +3,6 @@
 /* the tab's content: one white surface under the tabs */
 .ap-panel { margin-top: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
 
-/* ‹ week ›  ...  24 times · 9 booked · 11 free · 4 past */
-.ap-weekbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.ap-weekbar__nav { display: flex; align-items: center; gap: 6px; }
-.ap-weekbar__label { font: 700 15px var(--font-sans); color: var(--text); min-width: 160px; text-align: center; }
-.ap-weekbar__counts { font: 500 13px var(--font-sans); color: var(--muted); }
-.ap-skel { display: flex; flex-direction: column; gap: 14px; }
-
-/* the grid: one column per start time, scrolls sideways when there are many */
-.ap-gridwrap { overflow-x: auto; }
-.ap-grid .ot-sched__slot { padding: 8px 6px; text-align: center; }
-.ap-cell { height: auto; min-height: 56px; padding: 4px; }
-.ap-off { height: 56px; }
-
-.ap-slot { position: relative; height: 100%; min-height: 48px; border-radius: 9px; padding: 5px 8px; display: flex; flex-direction: column; justify-content: center; gap: 1px; font-family: var(--font-sans); box-sizing: border-box; }
-.ap-slot__name { font: 700 12px/1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ap-slot__time { font: 500 11px/1.2 var(--font-sans); opacity: .85; }
-.ap-slot--booked { background: var(--course-1-bg); color: var(--course-1-fg); }
-.ap-slot--free { background: var(--surface); color: var(--primary); border: 1.5px dashed var(--primary); padding-right: 30px; }
-.ap-slot--past { background: var(--neutral-bg); color: var(--muted); }
-.ap-slot__x { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); width: 28px; height: 28px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.ap-slot__x:hover { background: var(--danger-bg); color: var(--danger); }
-.ap-slot__x:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-
-.ap-legend { padding-top: 2px; color: var(--muted); }
-.ap-swatch--booked { background: var(--course-1-bg); border-color: var(--course-1-bg); }
-.ap-swatch--free { background: var(--surface); border: 1.5px dashed var(--primary); }
-.ap-swatch--past { background: var(--neutral-bg); }
-
 /* the "Add office hours" pop-up: short, so the date pickers can open over its edge */
 .ap-modal { overflow: visible; }
 .ap-form { display: flex; flex-direction: column; gap: 14px; }
