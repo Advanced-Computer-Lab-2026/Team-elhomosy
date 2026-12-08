@@ -38,6 +38,8 @@ import {
  *   84 GET   /api/templates/extra-hours/:id   details
  *   87 PATCH /api/templates/extra-hours/:id/decision { decision: approve|reject, note }   (coordinator)
  */
+import { listSwapChains } from '../controllers/m08-swap-chains.controller.js';
+
 const router = Router();
 
 router.get('/_ping', (_req, res) => res.json({ module: 8, ok: true }));
@@ -62,6 +64,7 @@ router.get('/swap-requests/available', protect, requireStudentType(STUDENT_TYPES
 router.post('/swap-requests/:id/complete', protect, requireStudentType(STUDENT_TYPES.NORMAL), completeSwapRequest);
 router.post('/swap-requests', protect, requireStudentType(STUDENT_TYPES.NORMAL), createSwapRequest);
 router.patch('/swap-requests/:id/withdraw', protect, requireStudentType(STUDENT_TYPES.NORMAL), withdrawSwapRequest);
+router.get('/swap-chains', protect, authorize(ROLES.COORDINATOR), listSwapChains);
 router.get('/options', protect, authorize(ROLES.COORDINATOR), getTemplateOptions);
 router.get('/students', protect, authorize(ROLES.COORDINATOR), listGroupStudents);
 router.get('/', protect, authorize(ROLES.COORDINATOR), listTemplates);
