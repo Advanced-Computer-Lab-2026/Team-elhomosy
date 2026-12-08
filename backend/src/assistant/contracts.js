@@ -180,7 +180,21 @@ export const CARD_TYPES = Object.freeze(Object.values(CARD));
  *   courses: { code: string, creditHours: number, grade?: string, suggested?: string, locked?: boolean }[] }} GpaCalculatorCard
  *   GPA coach: grade = a grade the student gave (locked: true); suggested = the minimum grade the coach suggests.
  *   GUC scale, lower is better. bestGpa only when the outcome is 'impossible' (the best reachable GPA).
- * @typedef {{ type: 'coursePlan', title?: string, terms: { label: string, courses: { code: string, name?: string, creditHours: number }[], hours: number }[] }} CoursePlanCard
+ * @typedef {{ type: 'coursePlan', title?: string, target?: string, estimated?: boolean, allowance?: number, semester?: number,
+ *   estimateLabel?: string,
+ *   terms: { label: string, hours: number, allowance?: number,
+ *     courses: { code: string, name?: string, creditHours: number, kind?: 'course'|'elective'|'bachelor', why?: string[],
+ *       warnings?: string[], estimate?: { difficulty: string, project: string|null, heavyContent: number|null, toughest: boolean,
+ *         timeConsuming: boolean, notes: string|null, label: string }|null }[],
+ *     warnings?: string[], info?: string[],
+ *     bachelorHumanities?: { code: string, name?: string, creditHours: number, estimatedCost: number, label: string }[],
+ *     leftOut?: { code: string, reason: string }[] }[],
+ *   leftOut?: { code: string, name?: string, reason: string }[], extraHours?: Object, notes?: string[] }} CoursePlanCard
+ *   Course planner: each entry of terms is a BUNDLE ("Fastest to graduate", "Balanced", "Lighter load") for the target term;
+ *   hours = allowance hours (the bachelor project and core courses count; humanities with the project are extra hours,
+ *   listed in bachelorHumanities with their estimated cost in EGP, never added). warnings = "Be careful: ..." and estimate
+ *   = STUDENT ESTIMATES (never official; they never remove a course). estimated = the term has no offerings yet. Always a
+ *   SUGGESTION.
  */
 
 /** gpaCalculator outcomes (GPA coach). */
