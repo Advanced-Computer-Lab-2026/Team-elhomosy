@@ -181,14 +181,20 @@ export const CARD_TYPES = Object.freeze(Object.values(CARD));
  *   GPA coach: grade = a grade the student gave (locked: true); suggested = the minimum grade the coach suggests.
  *   GUC scale, lower is better. bestGpa only when the outcome is 'impossible' (the best reachable GPA).
  * @typedef {{ type: 'coursePlan', title?: string, target?: string, estimated?: boolean, allowance?: number, semester?: number,
- *   terms: { label: string, hours: number, allowance?: number, extraHours?: number, extraHoursCost?: number,
- *     courses: { code: string, name?: string, creditHours: number, kind?: 'course'|'elective'|'bachelor', extraHours?: boolean,
- *       estimatedCost?: number|null, why?: string[], warnings?: string[] }[],
+ *   estimateLabel?: string,
+ *   terms: { label: string, hours: number, allowance?: number,
+ *     courses: { code: string, name?: string, creditHours: number, kind?: 'course'|'elective'|'bachelor', why?: string[],
+ *       warnings?: string[], estimate?: { difficulty: string, project: string|null, heavyContent: number|null, toughest: boolean,
+ *         timeConsuming: boolean, notes: string|null, label: string }|null }[],
+ *     warnings?: string[], info?: string[],
+ *     bachelorHumanities?: { code: string, name?: string, creditHours: number, estimatedCost: number, label: string }[],
  *     leftOut?: { code: string, reason: string }[] }[],
  *   leftOut?: { code: string, name?: string, reason: string }[], extraHours?: Object, notes?: string[] }} CoursePlanCard
- *   Course planner: each entry of terms is a BUNDLE ("Fastest to graduate", "Lighter load") for the target term. hours =
- *   allowance hours; extraHours = courses taken with the bachelor project (req 60, paid on top, estimatedCost in EGP).
- *   estimated = the term has no offerings yet ("usually offered", no clash check). Always a SUGGESTION.
+ *   Course planner: each entry of terms is a BUNDLE ("Fastest to graduate", "Balanced", "Lighter load") for the target term;
+ *   hours = allowance hours (the bachelor project and core courses count; humanities with the project are extra hours,
+ *   listed in bachelorHumanities with their estimated cost in EGP, never added). warnings = "Be careful: ..." and estimate
+ *   = STUDENT ESTIMATES (never official; they never remove a course). estimated = the term has no offerings yet. Always a
+ *   SUGGESTION.
  */
 
 /** gpaCalculator outcomes (GPA coach). */

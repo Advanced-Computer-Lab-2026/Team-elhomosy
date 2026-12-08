@@ -11,12 +11,13 @@ import { findCurrentTerm } from '../../services/termDeadlines.js';
 import { mandatoryCandidates } from '../../services/m09-schedule-rules.js';
 import { BACHELOR_PROJECT, bachelorEligibilityOf, loadAttempts, loadRemaining } from '../../controllers/m10-academic.controller.js';
 import { limitsFor } from '../../controllers/m08-extra-hours.controller.js';
+import { DIFFICULTY_SCORE, ESTIMATE_LABEL, insightOf } from '../data/courseInsights.js';
 
 /**
- * "Hey Slotify" COURSE PLANNER v1 (Person A). ADVISING students only. Advisory: every result is a SUGGESTION, the
+ * "Hey Slotify" COURSE PLANNER v2 (Person A). ADVISING students only. Advisory: every result is a SUGGESTION, the
  * Advisor builds the schedule (reqs 62-72). Read-only: it never changes data.
  *
- *   planNextTerm(studentId, { viewer, termId?, include?, exclude? })  two bundles: "Fastest to graduate", "Lighter load"
+ *   planNextTerm(studentId, { viewer, termId?, include?, exclude? })  bundles: "Fastest to graduate", "Balanced", "Lighter load"
  *   canTakeCourse(studentId, code, { viewer, termId? })               which hard rules pass / fail for one course
  * Person B's advisor tools import these: the viewer is checked inside (assertCanView).
  *
@@ -27,13 +28,16 @@ import { limitsFor } from '../../controllers/m08-extra-hours.controller.js';
  *
  * HARD RULES (a course that breaks one is never in a bundle):
  *   1 remaining (not passed, not in progress)       2 prerequisites passed (in progress counts for the NEXT term only)
- *   3 offered in the target term (a published offering; if the term has no offerings at all: Course.offeringSeasons,
- *     "usually offered in <season> (estimated)")      4 mandatory (failed / unattended) first, unless an approved removal
+ *   3 offered in the target term: a published offering, otherwise Course.offeringSeasons includes the season
+ *     ("usually offered in <season> (estimated)", "— not published yet" when the term has other offerings; no clash check)      4 mandatory (failed / unattended) first, unless an approved removal
  *   5 total <= the allowance of the PROJECTED semester   6 a clash-free group combination (when groups are known)
  *   7 never two courses of a RESTRICTED_PAIRS pair       + at most MAX_SEMESTERS_AHEAD semesters ahead of the plan
- * Bachelor project (req 60): only if eligible and the term is Winter / Spring; with it at most 2 core + 2 humanities
- * (checkBachelorCourseLimits); the courses taken WITH it are extra hours (approval + payment, reqs 60 / 83), so they are
- * not counted in the allowance and their estimated cost is shown. Humanities are only mentioned, never added.
+ * Bachelor project (req 60, same rule as bachelorCounting in m09-schedule-rules): only if eligible and the term is
+ * Winter / Spring; with it at most 2 core + 2 humanities (checkBachelorCourseLimits). The project counts 2 h and core
+ * courses count in the allowance as usual; humanities taken with it are extra hours (approval + payment, reqs 60 / 83):
+ * listed with their estimated cost (EXTRA_HOUR_PRICES), never added.
+ * SOFT FACTORS (data/courseInsights.js, STUDENT ESTIMATES): scoreAdjustments (ranking tie-breaker) and termWarnings
+ * ("Be careful:" warnings). They NEVER remove a course; the "Balanced" bundle only tries alternatives first.
  */
 
 /** Courses recommended for more than this many semesters after the projected one are left out ("planned for semester N"). */
@@ -49,11 +53,13 @@ export const RESTRICTED_PAIRS = [];
 export const LIGHTER_SHARE = 0.75;
 
 /**
- * v2 hook (PR #3 course data): difficulty, project load, workload and "avoid with" will adjust the ranking here.
- * Returns a number added as a tie-breaker after the six priorities (higher = earlier). 0 for now.
+ * Ranking tie-breaker after the six priorities (higher = earlier), from the student estimates: an easier course wins a
+ * tie ((3 − difficulty points) × 0.1; 0 when the course is not rated). It never removes a course.
  */
-export function scoreAdjustments(_course) {
-  return 0;
+export function scoreAdjustments(course) {
+  const i = insightOf(course?.code);
+  const score = i ? DIFFICULTY_SCORE[i.difficulty] : null;
+  return typeof score === 'number' ? Math.round((3 - score) * 10) / 100 : 0;
 }
 
 const SEASON_NEXT = { Winter: 'Spring', Spring: 'Summer', Summer: 'Winter' };
@@ -176,6 +182,59 @@ export function findClashFree(items) {
   return solve(0) ? chosen : null;
 }
 
+// ---------------------------------------------------------------- "Be careful" warnings (pure, never block)
+
+const listText = (codes) => (codes.length <= 2 ? codes.join(' and ') : `${codes.slice(0, -1).join(', ')} and ${codes.at(-1)}`);
+
+/**
+ * Soft warnings for a set of courses, from the STUDENT ESTIMATES (data/courseInsights.js). They never remove a course.
+ *   courses: [{ code }]  -> { warnings: ['Be careful: ...'], info: [...] }
+ * 2+ toughest · 2+ heavy content · 3+ big projects (2 = info) · average difficulty >= 4 (at least 2 rated courses) ·
+ * team matters / notes = info on that course.
+ */
+export function termWarnings(courses) {
+  const rated = courses.map((c) => ({ code: c.code, i: insightOf(c.code) })).filter((x) => x.i);
+  const warnings = [];
+  const info = [];
+  const toughest = rated.filter((x) => x.i.toughest).map((x) => x.code);
+  if (toughest.length >= 2) warnings.push(`Be careful: ${listText(toughest)} are ${toughest.length === 2 ? 'both' : 'all'} among the hardest courses.`);
+  const heavy = rated.filter((x) => x.i.heavyContent);
+  if (heavy.length >= 2) warnings.push(`Be careful: ${listText(heavy.map((x) => `${x.code} (${x.i.heavyContent} lectures)`))} together are a lot of material.`);
+  const big = rated.filter((x) => x.i.project === 'big').map((x) => x.code);
+  if (big.length >= 3) warnings.push(`Be careful: ${big.length} big projects this term (${listText(big)}).`);
+  else if (big.length === 2) info.push(`Two big projects this term: ${listText(big)}. Plan your time for both.`);
+  const scores = rated.map((x) => DIFFICULTY_SCORE[x.i.difficulty]).filter((n) => typeof n === 'number');
+  if (scores.length >= 2 && scores.reduce((a, b) => a + b, 0) / scores.length >= 4 - 1e-9) warnings.push('Be careful: this looks like a very heavy term.');
+  for (const x of rated) {
+    if (x.i.notes) info.push(`${x.code}: ${x.i.notes}${x.i.teamMatters ? ' Pick your team early.' : ''}`);
+    else if (x.i.teamMatters) info.push(`${x.code}: the team matters a lot; pick your team early.`);
+  }
+  return { warnings, info };
+}
+
+/** What a course shows of its estimate (null when not rated). */
+export function estimateOf(code) {
+  const i = insightOf(code);
+  if (!i) return null;
+  return {
+    difficulty: i.difficulty,
+    project: i.project ? `${i.project}${i.projectWork === 'individual' ? ' (individual)' : ' (group)'}` : null,
+    heavyContent: i.heavyContent ?? null,
+    toughest: Boolean(i.toughest),
+    timeConsuming: Boolean(i.timeConsuming),
+    notes: i.notes ?? null,
+    label: ESTIMATE_LABEL,
+  };
+}
+
+/** Would adding this course stack a 2nd "toughest" or a 2nd heavy-content course? */
+const stacks = (code, chosen) => {
+  const i = insightOf(code);
+  if (!i) return false;
+  const others = chosen.map((c) => insightOf(c.code)).filter(Boolean);
+  return (i.toughest && others.some((o) => o.toughest)) || (i.heavyContent && others.some((o) => o.heavyContent));
+};
+
 // ---------------------------------------------------------------- the plan (pure, from a context)
 
 /**
@@ -197,11 +256,13 @@ export function planFromContext(ctx) {
   const whatIf = [];
 
   // ---- hard rules 1-3 (+ how far ahead) for one item -> { ok, reason, warnings, options, estimated }
+  // offered: a published offering; else the usual season (estimated; "not published yet" when the term has other offerings)
   const offeredOptions = (course) => {
-    if (!ctx.termKnown) return course.offeringSeasons?.includes(ctx.target.season) ? [{ code: course.code, groups: [], estimated: true }] : [];
-    const o = ctx.offerings.get(course.code);
-    return o ? [{ ...o, code: course.code }] : [];
+    const o = ctx.termKnown ? ctx.offerings.get(course.code) : null;
+    if (o) return [{ ...o, code: course.code }];
+    return course.offeringSeasons?.includes(ctx.target.season) ? [{ code: course.code, groups: [], estimated: true }] : [];
   };
+  const notOffered = () => (ctx.termKnown ? `not offered in ${ctx.target.label}` : `not usually offered in ${ctx.target.season}`);
   const prereqCheck = (course) => {
     const warnings = [];
     for (const p of course.prerequisites ?? []) {
@@ -229,9 +290,10 @@ export function planFromContext(ctx) {
     const pre = prereqCheck(item);
     if (!pre.ok) return pre;
     const options = offeredOptions(item);
-    if (!options.length) return { ok: false, reason: ctx.termKnown ? `not offered in ${ctx.target.label}` : `not usually offered in ${ctx.target.season}` };
+    if (!options.length) return { ok: false, reason: notOffered() };
     return { ok: true, warnings: pre.warnings, options, estimated: Boolean(options[0].estimated) };
   };
+  const estimatedText = () => `usually offered in ${ctx.target.season} (estimated${ctx.termKnown ? ' — not published yet' : ''})`;
 
   // ---- candidates and ranking
   const notPossible = [];
@@ -260,7 +322,7 @@ export function planFromContext(ctx) {
     if (pi.chainLength > 2) why.push(`starts a chain of ${pi.chainLength} courses`);
     why.push(item.kind === 'elective' ? `elective slot (semester ${item.semester})` : `recommended for semester ${item.semester}`);
     if (onlyNow) why.push(`only offered in ${ctx.target.season}: take it now or wait a year`);
-    if (ev.estimated) why.push(`usually offered in ${ctx.target.season} (estimated)`);
+    if (ev.estimated) why.push(estimatedText());
     candidates.push({
       ...item,
       ev,
@@ -296,79 +358,82 @@ export function planFromContext(ctx) {
   const clashItems = (list) =>
     list.filter((c) => c.ev.options.some((o) => (o.groups ?? []).length)).map((c) => ({ code: c.code, options: c.ev.options.filter((o) => (o.groups ?? []).length) }));
 
-  const build = (label, cap, { withProject }) => {
+  /**
+   * withProject: the bachelor project first (2 h) + at most 2 core (checkBachelorCourseLimits); core and electives count in
+   * the allowance as usual; humanities are extra hours (req 60, bachelorCounting): listed with their cost, never added.
+   * avoidStacking (Balanced): a 2nd toughest / heavy-content course waits until the end, when no other course fits.
+   */
+  const build = (label, cap, { withProject, avoidStacking = false }) => {
     const chosen = [];
     const leftOut = [];
+    const bachelorHumanities = [];
     let hours = 0; // allowance hours
     const project = withProject ? candidates.find((c) => c.kind === 'bachelor') : null;
     if (project) {
-      chosen.push({ ...project, extra: false });
+      chosen.push(project);
       hours += project.creditHours;
     }
-    for (const c of candidates) {
-      if (c.kind === 'bachelor') continue;
+    const tryAdd = (c) => {
       const mandatory = ctx.mandatory.has(c.code);
       if (project) {
-        // req 60: with the project, other courses are extra hours (not allowance hours); humanities only mentioned
         if (c.courseType === 'huma') {
-          leftOut.push({ code: c.code, reason: 'with the bachelor project, humanities are extra hours your advisor must request (req 60): ask your advisor' });
-          continue;
-        }
-        if (!ctx.extraHours.allowed) {
-          leftOut.push({ code: c.code, reason: `with the bachelor project this course would be extra hours, which are not allowed now (${ctx.extraHours.reason})` });
-          continue;
+          const cost = c.creditHours * priceOf(c);
+          bachelorHumanities.push({ code: c.code, name: c.name, creditHours: c.creditHours, estimatedCost: cost, label: "extra hours with the bachelor project (needs your advisor's request and payment, req 60/83)" });
+          return 'with the bachelor project, humanities are extra hours your advisor must request (req 60): see the list';
         }
         const others = chosen.filter((x) => x.kind !== 'bachelor');
         const problems = checkBachelorCourseLimits([...others, c].map((x) => ({ code: x.code, courseType: x.kind === 'elective' ? 'elective' : x.courseType })));
-        if (problems.length) {
-          leftOut.push({ code: c.code, reason: problems[0] });
-          continue;
-        }
-      } else if (hours + c.creditHours > (mandatory ? allowance : cap)) {
-        leftOut.push({ code: c.code, reason: hours + c.creditHours > allowance ? `over the allowance (${allowance} h)` : `over the lighter load (${cap} h)` });
-        continue;
+        if (problems.length) return problems[0];
       }
+      if (hours + c.creditHours > (mandatory ? allowance : cap)) return hours + c.creditHours > allowance ? `over the allowance (${allowance} h)` : `over the lighter load (${cap} h)`;
       const pair = pairClash(c, chosen);
-      if (pair) {
-        leftOut.push({ code: c.code, reason: pair });
+      if (pair) return pair;
+      if (clashItems([c]).length && !findClashFree(clashItems([...chosen, c]))) {
+        const blockers = chosen.filter((x) => clashItems([x]).length && !findClashFree(clashItems([x, c]))).map((x) => x.code);
+        return blockers.length ? `no clash-free group with ${blockers.join(', ')}` : 'no clash-free group (or every group is full)';
+      }
+      chosen.push(c);
+      hours += c.creditHours;
+      return null;
+    };
+    const deferred = [];
+    for (const c of candidates) {
+      if (c.kind === 'bachelor') continue;
+      if (avoidStacking && !ctx.mandatory.has(c.code) && stacks(c.code, chosen)) {
+        deferred.push(c); // try the alternatives first
         continue;
       }
-      if (clashItems([c]).length) {
-        const fit = findClashFree(clashItems([...chosen, c]));
-        if (!fit) {
-          const blockers = chosen.filter((x) => clashItems([x]).length && !findClashFree(clashItems([x, c]))).map((x) => x.code);
-          leftOut.push({ code: c.code, reason: blockers.length ? `no clash-free group with ${blockers.join(', ')}` : 'no clash-free group (or every group is full)' });
-          continue;
-        }
-      }
-      chosen.push({ ...c, extra: Boolean(project) });
-      if (!project) hours += c.creditHours;
+      const why = tryAdd(c);
+      if (why) leftOut.push({ code: c.code, reason: why });
     }
+    for (const c of deferred) {
+      const why = tryAdd(c);
+      if (why) leftOut.push({ code: c.code, reason: why });
+    }
+
     const fit = findClashFree(clashItems(chosen));
-    const courses = chosen.map((c) => {
+    const ordered = [...chosen].sort(byKey);
+    const courses = ordered.map((c) => {
       const why = [...c.why];
-      const warnings = [...c.warnings];
-      let estimatedCost = null;
-      if (c.extra) {
-        estimatedCost = c.creditHours * priceOf(c);
-        warnings.unshift(`extra hours with the bachelor project (needs your advisor's request and payment, req 60/83): about EGP ${estimatedCost.toLocaleString('en-US')}`);
-      }
       if (c.kind === 'elective') {
         const names = c.ev.options.map((o) => o.code);
         const pick = fit?.find((f) => f.code === c.code)?.offeringCode;
         why.push(`choose one of: ${names.slice(0, 6).join(', ')}${pick ? ` (${pick} fits the week)` : ''}`);
       }
-      return { code: c.code, name: c.name, creditHours: c.creditHours, kind: c.kind, extraHours: c.extra, estimatedCost, why, warnings };
+      return { code: c.code, name: c.name, creditHours: c.creditHours, kind: c.kind, why, warnings: [...c.warnings], estimate: c.kind === 'course' ? estimateOf(c.code) : null };
     });
-    const extraTotal = courses.filter((c) => c.extraHours).reduce((n, c) => n + c.creditHours, 0);
+    const tw = termWarnings(courses);
     return {
       label,
       courses,
       totalHours: hours,
-      extraHoursTotal: extraTotal,
-      extraHoursCost: courses.reduce((n, c) => n + (c.estimatedCost ?? 0), 0),
       allowance,
-      clashChecked: ctx.termKnown,
+      clashChecked: ctx.termKnown && courses.some((c) => clashItems(chosen.filter((x) => x.code === c.code)).length),
+      warnings: tw.warnings,
+      info: tw.info,
+      bachelorHumanities,
+      bachelorHumanitiesCost: bachelorHumanities.reduce((n, h) => n + h.estimatedCost, 0),
+      estimateLabel: ESTIMATE_LABEL,
       leftOut,
     };
   };
@@ -376,6 +441,7 @@ export function planFromContext(ctx) {
   const projectPossible = candidates.some((c) => c.kind === 'bachelor');
   const lighterCap = Math.floor(allowance * LIGHTER_SHARE);
   const fastest = build('Fastest to graduate', allowance, { withProject: projectPossible });
+  const balanced = build('Balanced', allowance, { withProject: projectPossible, avoidStacking: true });
   const lighter = build('Lighter load', lighterCap, { withProject: false });
 
   // included courses that passed the hard rules but did not make it into a bundle
@@ -388,17 +454,19 @@ export function planFromContext(ctx) {
 
   const notes = [`Allowance ${allowance} h, based on semester ${ctx.semester} next term (${ctx.student.standing === 'probation' ? 'on probation: 25% fewer hours' : 'good standing'}).`];
   if (!ctx.termKnown) notes.push(`${ctx.target.label} has no course offerings yet: "offered" is estimated from the usual seasons, and clashes cannot be checked.`);
+  else if (candidates.some((c) => c.ev.estimated)) notes.push('Courses marked "estimated — not published yet" are usually offered in this season but have no published offering yet, so their clashes cannot be checked.');
   if (typeof ctx.student.gpa === 'number' && (ctx.student.gpa >= PROBATION_GPA || PROBATION_GPA - ctx.student.gpa <= 0.3)) {
-    notes.push('Your GPA is close to or above the probation line (3.70): the GPA coach can show which grades you need.');
+    notes.push('Your GPA is close to or above the probation line (3.70): the lighter load is safer, and the GPA coach can show which grades you need.');
   }
-  if (projectPossible) notes.push('With the bachelor project, humanities courses are extra hours your advisor must request (req 60); they are not added here.');
+  if (projectPossible) notes.push('With the bachelor project, core courses count in your allowance; humanities are extra hours your advisor must request and you pay for (req 60).');
+  notes.push(`Difficulty, projects and workload are ${ESTIMATE_LABEL}, not official.`);
 
   return {
     student: ctx.student,
     target: ctx.target,
     semester: ctx.semester,
     allowance,
-    bundles: { fastest, lighter },
+    bundles: { fastest, balanced, lighter },
     notPossible,
     whatIf,
     extraHours: { ...ctx.extraHours, prices: { ...EXTRA_HOUR_PRICES } },
@@ -554,7 +622,12 @@ export function canTakeFromContext(ctx, code) {
   const preFail = np && /^needs /.test(np.reason);
   rules.push({ rule: 'prerequisites', ok: !preFail, detail: preFail ? np.reason : (item.prerequisites ?? []).length ? `${item.prerequisites.join(', ')} passed${item.prerequisites.some((p) => ctx.inProgress.has(p)) ? ' or in progress (if you pass them this term)' : ''}` : 'no prerequisites' });
   const offerFail = np && /offered/.test(np.reason);
-  rules.push({ rule: 'offered', ok: !offerFail, detail: offerFail ? np.reason : ctx.termKnown ? `offered in ${ctx.target.label}` : `usually offered in ${ctx.target.season} (estimated)` });
+  const published = ctx.termKnown && ctx.offerings.has(code);
+  rules.push({
+    rule: 'offered',
+    ok: !offerFail,
+    detail: offerFail ? np.reason : published ? `offered in ${ctx.target.label}` : `usually offered in ${ctx.target.season} (estimated${ctx.termKnown ? ' — not published yet' : ''})`,
+  });
   if (np && !preFail && !offerFail && !ahead) rules.push({ rule: 'eligibility', ok: false, detail: np.reason });
   rules.push({ rule: 'allowance', ok: item.creditHours <= ctx.allowance, detail: `${item.creditHours} h of a ${ctx.allowance} h allowance (semester ${ctx.semester} next term)` });
   if (!np) {
@@ -562,7 +635,13 @@ export function canTakeFromContext(ctx, code) {
     const ok = Boolean(w?.ok);
     rules.push({ rule: 'fits with the other courses', ok, detail: ok ? 'fits in "Fastest to graduate" (allowance, clash-free group, restricted pairs)' : w?.reason ?? 'did not fit' });
   }
-  return { code, name: item.name, canTake: rules.every((r) => r.ok), rules, target: ctx.target };
+  const canTake = rules.every((r) => r.ok);
+  // soft factors (student estimates): never a "no", only "be careful" with the courses that are mandatory anyway
+  const mandatoryCourses = ctx.remaining.filter((r) => ctx.mandatory.has(r.code) && r.code !== code);
+  const tw = termWarnings([...mandatoryCourses, item]);
+  const estimate = item.kind === 'course' ? estimateOf(code) : null;
+  const verdict = !canTake ? 'no' : tw.warnings.length ? 'yes_be_careful' : 'yes';
+  return { code, name: item.name, canTake, verdict, rules, estimate, warnings: tw.warnings, info: tw.info, withMandatory: mandatoryCourses.map((m) => m.code), target: ctx.target };
 }
 
 export async function canTakeCourse(studentId, code, { viewer, termId = null } = {}) {

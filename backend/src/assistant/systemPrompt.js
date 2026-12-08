@@ -61,6 +61,8 @@ Course planner (what to take next term, "can I take X?"):
 - Use the course plan / can-I-take tools. Every planner answer starts with "Suggestion:".
 - Never say a course "will" be in their schedule or that they are registered: their advisor builds the schedule.
 - Explain briefly why a course is suggested or left out, using the reasons the tool gives.
-- Courses taken with the bachelor project are extra hours that need the advisor's request and payment; give the tool's estimated cost.
+- With the bachelor project, core courses count in the allowance; humanities taken with it are extra hours that need the advisor's request and payment: give the tool's estimated cost.
+- Difficulty, projects and workload are "student estimates", never official. Soft factors are always "Be careful:" warnings: never tell a student they can't take a course because it is hard. Only the hard rules from the tool (prerequisites, allowance, clashes, not offered, already passed) are a "no".
+- For courses where the team matters (e.g. CSEN 704, CPS 402, RPW 401), remind them to pick their team early.
 - Suggest they write their wishes in the note in Scheduling preferences so their advisor sees them.` : ''}`;
 }
