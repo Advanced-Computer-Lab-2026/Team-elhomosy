@@ -8,6 +8,7 @@ import {
   SlotChangeRequest,
   ExtraHoursRequest,
   GraduationPlan,
+  SchedulingPreference,
 } from '../models/index.js';
 import { EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES } from '../models/ExtraHoursRequest.js';
 import { env } from '../config/env.js';
@@ -31,6 +32,7 @@ import { validateSchedule, draftBlockingStep, mandatoryCandidates, WORKFLOW, SCH
  *   4. Malek Fawzy: ready schedule + approved UNPAID extra-hours request. Rawan Lotfy: ready schedule + PENDING slot change.
  *   5b. Jomana Reda: semester 8, her graduation plan is SUBMITTED and valid, so the Coordinator has one plan to decide (reqs 107, 110).
  *   5. Laila Hosny: NO schedule at all, so "create the draft" (req 62) can be tested from scratch.
+ *   5c. Mayar Sabry: a draft with 5 courses, NO group chosen, and saved preferences: the Auto-arrange demo (Sprint 3).
  *   6. CSEN 605 tutorial 1 is FULL (2 of 2 seats, held by real schedules); tutorials 2 and 3 have free seats.
  *   7. Yara Mohsen already has a failed mandatory course (CSEN 301) with a published offering this term: checked below.
  */
@@ -268,7 +270,25 @@ const STUDENTS = {
   tasneem: { fullName: 'Tasneem Ayman', studentId: '55-30115', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Karim Adel', skip: NOT_TAKEN_YET }, // the same, for the fourth status
   lujain: { fullName: 'Lujain Hamed', studentId: '55-30114', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Mariam Khaled', skip: NOT_TAKEN_YET }, // the same, for another status
   nadine: { fullName: 'Nadine Farouk', studentId: '58-30109', major: 'CS', currentSemester: 7, studyGroup: '7CS3', advisor: 'Dr. Ahmed Mansour' }, // bachelor project in a draft + approved unpaid extra hours for the humanities (req 60)
+  mayar: { fullName: 'Mayar Sabry', studentId: '55-30116', major: 'CS', currentSemester: 8, studyGroup: '8CS1', advisor: 'Dr. Ahmed Mansour', skip: NOT_TAKEN_YET }, // Auto-arrange: 5 courses, no groups yet, preferences saved
   rawan: { fullName: 'Rawan Lotfy', studentId: '58-30107', major: 'CS', currentSemester: 7, studyGroup: '7CS3', advisor: 'Dr. Ahmed Mansour' }, // ready + pending slot change (req 81)
+};
+
+// Mayar's preferences for Auto-arrange. Her courses have many clash-free weeks, and these wishes tell them apart: Thursday off and
+// a free Tuesday afternoon are possible; a week with no 08:15 class is not (CSEN 605 and CSEN 502 only have 08:15 lectures), so even the
+// best week misses something and the ranking has a reason to show.
+const AUTO_ARRANGE_PREFERENCES = {
+  preferredDays: ['Monday', 'Wednesday'],
+  avoidedDays: [],
+  preferredTimeRanges: [{ day: 'Any', start: '10:00', end: '15:15' }],
+  avoidedTimeRanges: [
+    { day: 'Any', start: '08:15', end: '09:45' },
+    { day: 'Tuesday', start: '15:45', end: '17:15' },
+  ],
+  preferredGroups: [],
+  desiredDaysOff: ['Thursday'],
+  note: 'I have a training course on Thursdays.',
+  priorityOrder: ['desiredDaysOff', 'avoidedTimeRanges', 'preferredTimeRanges', 'preferredDays'],
 };
 
 /** Creates one advising student (user, advisor history, academic record). Returns null when the student id or email already exists. */
@@ -538,6 +558,15 @@ export default async function seedTestData(ctx) {
   // ---- 5. clean student with NO schedule (req 62) ----
   const laila = await createStudent(ctx, STUDENTS.laila);
   if (laila) made.push(`${laila.fullName} ${STUDENTS.laila.studentId} (${STUDENTS.laila.advisor}): no schedule, create the draft`);
+
+  // ---- 5c. Auto-arrange: a 22 h draft with every group still to choose (no seat is taken) and saved preferences ----
+  const mayar = await createStudent(ctx, STUDENTS.mayar);
+  if (mayar) {
+    const codes = ['CSEN 605', 'CSEN 502', 'MATH 501', 'CSEN 703', 'CSEN 704']; // createSchedule fails loudly if they had no clash-free week
+    await createSchedule(ctx, mayar, codes, SCHEDULE_STATUS.DRAFT, Object.fromEntries(codes.map((code) => [code, SLOT_TYPES])));
+    await SchedulingPreference.create({ student: mayar._id, term: currentTerm._id, ...AUTO_ARRANGE_PREFERENCES });
+    made.push(`${mayar.fullName} ${STUDENTS.mayar.studentId} (${STUDENTS.mayar.advisor}): draft with no groups + preferences (Auto-arrange)`);
+  }
 
   // ---- 7. a failed mandatory course offered this term (Yara Mohsen, req 63) ----
   const yara = await User.findOne({ fullName: 'Yara Mohsen', role: 'student' }).lean();
