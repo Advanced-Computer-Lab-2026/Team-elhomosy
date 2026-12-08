@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { Badge, BackLink, Button, ConfirmDialog, PageHeader, PageState, Skeleton, useToast } from '../../../components/ui';
+import { Badge, BackLink, Button, ConfirmDialog, NotificationBell, PageState, Skeleton, useToast } from '../../../components/ui';
 import { parallel, useApi } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { addDraftCourse, saveMandatoryCourses } from '../../m06-catalogue/draftScheduleApi';
 import { endMeeting, fetchMeeting, fetchMeetingPlan, markMissed } from '../meetingsApi';
-import { dayLabel, timeRange } from '../meetingFormat';
 import { elapsed, firstNameOf, possessive, useNow } from '../meetingHelpers';
 import { readDraft, saveDraft, setReturn } from '../returnToMeeting';
 import PlanTimeline from '../components/PlanTimeline';
@@ -56,7 +55,6 @@ export default function MeetingPlanPage() {
     [id, reload]
   );
   const m = q.data?.meeting;
-  const now = useNow(1000);
 
   // only the advisor plans an open, started meeting; everyone else reads the meeting page
   if (user?.role !== 'advisor') return <Navigate to={`/appointments/meetings/${id}`} replace />;
@@ -64,21 +62,11 @@ export default function MeetingPlanPage() {
 
   return (
     <>
-      <BackLink to={`/appointments/meetings/${id}`} label="Student Brief" />
-      <PageHeader
-        title={m ? `Meeting with ${m.student.fullName}` : 'Meeting'}
-        subtitle={
-          m && (
-            <span className="pl-sub">
-              <Badge tone="success">In meeting · {elapsed(m.startedAt, now)}</Badge>
-              <span>
-                {dayLabel(m.date)} · {timeRange(m.start, m.end)}
-                {m.place && ` · ${m.place}`}
-              </span>
-            </span>
-          )
-        }
-      />
+      <div className="pl-top">
+        <BackLink to={`/appointments/meetings/${id}`} label="Student Brief" />
+        <NotificationBell />
+      </div>
+      <h1 className="ot-sr-only">{m ? `Meeting with ${m.student.fullName}` : 'Meeting'}</h1>
       <PageState request={q} skeleton={<PlanSkeleton />} errorTitle="Could not open this meeting">
         {(data) => <Planner key={id} meeting={data.meeting} plan={data.plan} onReload={() => setReload((n) => n + 1)} />}
       </PageState>
@@ -220,7 +208,10 @@ function Planner({ meeting, plan, onReload }) {
         <div className="pl-body">
           <div className="pl-head">
             <div>
-              <h2 className="pl-title">Plan {possessive(first)} term together</h2>
+              <div className="pl-titlerow">
+                <h2 className="pl-title">Plan {possessive(first)} term together</h2>
+                <MeetingTimer startedAt={meeting.startedAt} />
+              </div>
               <p className="pl-muted">A plan only: {possessive(first)} draft changes when you click “Add to draft”.</p>
             </div>
             <div className="pl-head__side" aria-live="polite">
@@ -268,7 +259,7 @@ function Planner({ meeting, plan, onReload }) {
 
           <div className="ot-field pl-note">
             <label htmlFor="pl-note">Meeting note</label>
-            <textarea id="pl-note" className="pl-textarea" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you agreed" />
+            <textarea id="pl-note" className="pl-textarea" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you agreed" />
             <span className="pl-hint">Advisors and the Coordinator only · the plan is saved with it</span>
           </div>
         </div>
@@ -317,6 +308,12 @@ function Planner({ meeting, plan, onReload }) {
       </ConfirmDialog>
     </>
   );
+}
+
+/** "In meeting · 12:04", counting up. */
+function MeetingTimer({ startedAt }) {
+  const now = useNow(1000);
+  return <Badge tone="success">In meeting · {elapsed(startedAt, now)}</Badge>;
 }
 
 function PlanSkeleton() {
