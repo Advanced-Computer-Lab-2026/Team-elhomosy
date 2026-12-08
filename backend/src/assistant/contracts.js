@@ -1,0 +1,225 @@
+import { ROLE_VALUES, STUDENT_TYPE_VALUES } from '../constants/enums.js';
+
+/**
+ * "Hey Slotify" contracts: the ONE shape every tool, result, action and card follows.
+ * Person A owns this file; Person B (staff tools) only imports it. Change it only by agreement.
+ *
+ *   import { defineTool, CARD } from '../../contracts.js';
+ *   export default defineTool({
+ *     name: 'student_current_term',
+ *     description: 'The current term and its deadlines',
+ *     roles: ['student'],
+ *     studentTypes: ['normal', 'advising'],   // optional, students only
+ *     input: { type: 'object', properties: {}, additionalProperties: false },
+ *     run: async (input, user) => ({ summary: '...', data: { ... }, actions: [...], cards: [...] }),
+ *   });
+ */
+
+// ---------------------------------------------------------------- tools
+
+/** A tool name starts with who it is for. */
+export const TOOL_PREFIXES = Object.freeze(['student_', 'normal_', 'advising_', 'advisor_', 'coordinator_', 'admin_', 'staff_']);
+const NAME_REGEX = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/; // snake_case, at least two words
+const MAX_NAME = 64; // the Claude API's tool-name limit
+
+/**
+ * @typedef {Object} Tool
+ * @property {string}   name           snake_case, starts with one of TOOL_PREFIXES
+ * @property {string}   description    what the model reads to pick the tool
+ * @property {string[]} roles          subset of 'student' | 'advisor' | 'coordinator' | 'admin'
+ * @property {string[]} [studentTypes] subset of 'normal' | 'advising' (students only; omitted = both)
+ * @property {Object}   input          JSON Schema of the input (type 'object'); see validateInput for the supported keywords
+ * @property {(input: Object, user: Object) => Promise<Result>} run   read-only: a tool NEVER changes data
+ */
+
+/** Checks a tool's shape and returns it (frozen). Throws at startup, so a bad tool never reaches a user. */
+export function defineTool(spec) {
+  const where = `Assistant tool "${spec?.name ?? '?'}"`;
+  if (!spec || typeof spec !== 'object') throw new Error('defineTool needs an object');
+  const { name, description, roles, studentTypes, input, run } = spec;
+
+  if (typeof name !== 'string' || !NAME_REGEX.test(name) || name.length > MAX_NAME) {
+    throw new Error(`${where}: the name must be snake_case (e.g. student_current_term), at most ${MAX_NAME} characters`);
+  }
+  if (!TOOL_PREFIXES.some((p) => name.startsWith(p))) {
+    throw new Error(`${where}: the name must start with one of ${TOOL_PREFIXES.join(', ')}`);
+  }
+  if (typeof description !== 'string' || !description.trim()) throw new Error(`${where}: a description is required`);
+  if (!Array.isArray(roles) || roles.length === 0 || roles.some((r) => !ROLE_VALUES.includes(r))) {
+    throw new Error(`${where}: roles must be a non-empty subset of ${ROLE_VALUES.join(', ')}`);
+  }
+  if (studentTypes !== undefined) {
+    if (!roles.includes('student')) throw new Error(`${where}: studentTypes only applies to tools for students`);
+    if (!Array.isArray(studentTypes) || studentTypes.length === 0 || studentTypes.some((t) => !STUDENT_TYPE_VALUES.includes(t))) {
+      throw new Error(`${where}: studentTypes must be a non-empty subset of ${STUDENT_TYPE_VALUES.join(', ')}`);
+    }
+  }
+  if (!input || typeof input !== 'object' || input.type !== 'object') {
+    throw new Error(`${where}: input must be a JSON Schema object ({ type: 'object', properties: {...} })`);
+  }
+  const schemaProblem = checkSchema(input, 'input');
+  if (schemaProblem) throw new Error(`${where}: ${schemaProblem}`);
+  if (typeof run !== 'function' || run.constructor?.name !== 'AsyncFunction') throw new Error(`${where}: run must be an async function`);
+
+  return Object.freeze({ name, description: description.trim(), roles: [...roles], studentTypes: studentTypes ? [...studentTypes] : undefined, input, run });
+}
+
+// ---------------------------------------------------------------- input validation (a small JSON Schema subset)
+
+const SUPPORTED = new Set([
+  'type', 'properties', 'required', 'additionalProperties', 'enum', 'items', 'description',
+  'minLength', 'maxLength', 'pattern', 'minimum', 'maximum', 'minItems', 'maxItems', 'default',
+]);
+const TYPES = new Set(['object', 'string', 'number', 'integer', 'boolean', 'array']);
+
+/** A schema keyword the validator doesn't know would be ignored silently, so it is refused at startup. */
+function checkSchema(schema, path) {
+  if (!schema || typeof schema !== 'object') return `${path} must be a schema object`;
+  for (const key of Object.keys(schema)) if (!SUPPORTED.has(key)) return `${path} uses "${key}", which the assistant's validator does not support`;
+  if (!TYPES.has(schema.type)) return `${path}.type must be one of ${[...TYPES].join(', ')}`;
+  if (schema.properties) {
+    for (const [k, sub] of Object.entries(schema.properties)) {
+      const problem = checkSchema(sub, `${path}.${k}`);
+      if (problem) return problem;
+    }
+  }
+  if (schema.items) return checkSchema(schema.items, `${path}[]`);
+  return null;
+}
+
+/**
+ * Checks a value against a schema (the subset above). Returns a list of readable problems ([] = valid).
+ * Supported: type, properties, required, additionalProperties: false, enum, items, minLength / maxLength / pattern,
+ * minimum / maximum, minItems / maxItems.
+ */
+export function validateInput(schema, value, path = 'input') {
+  const problems = [];
+  const t = schema.type;
+  const typeOk =
+    t === 'object' ? value !== null && typeof value === 'object' && !Array.isArray(value)
+      : t === 'array' ? Array.isArray(value)
+        : t === 'integer' ? Number.isInteger(value)
+          : t === 'number' ? typeof value === 'number' && Number.isFinite(value)
+            : typeof value === t;
+  if (!typeOk) return [`${path} must be ${t === 'integer' ? 'a whole number' : `a${/^[aeiou]/.test(t) ? 'n' : ''} ${t}`}`];
+
+  if (schema.enum && !schema.enum.includes(value)) problems.push(`${path} must be one of ${schema.enum.join(', ')}`);
+  if (t === 'string') {
+    if (schema.minLength !== undefined && value.length < schema.minLength) problems.push(`${path} must have at least ${schema.minLength} characters`);
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) problems.push(`${path} must have at most ${schema.maxLength} characters`);
+    if (schema.pattern && !new RegExp(schema.pattern).test(value)) problems.push(`${path} has the wrong format`);
+  }
+  if (t === 'number' || t === 'integer') {
+    if (schema.minimum !== undefined && value < schema.minimum) problems.push(`${path} must be at least ${schema.minimum}`);
+    if (schema.maximum !== undefined && value > schema.maximum) problems.push(`${path} must be at most ${schema.maximum}`);
+  }
+  if (t === 'array') {
+    if (schema.minItems !== undefined && value.length < schema.minItems) problems.push(`${path} needs at least ${schema.minItems} items`);
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) problems.push(`${path} allows at most ${schema.maxItems} items`);
+    if (schema.items) value.forEach((v, i) => problems.push(...validateInput(schema.items, v, `${path}[${i}]`)));
+  }
+  if (t === 'object') {
+    const props = schema.properties ?? {};
+    for (const key of schema.required ?? []) if (value[key] === undefined) problems.push(`${path}.${key} is required`);
+    for (const [key, v] of Object.entries(value)) {
+      if (props[key]) problems.push(...validateInput(props[key], v, `${path}.${key}`));
+      else if (schema.additionalProperties === false) problems.push(`${path}.${key} is not allowed`);
+    }
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------- results, actions, cards
+
+/** Lists in a result (data arrays and list-like cards) are cut to this many items. */
+export const LIST_CAP = 25;
+
+/**
+ * @typedef {Object} Result   what run() returns
+ * @property {string}   summary   one or two sentences the model builds its answer from
+ * @property {Object}   data      the facts (every number in the answer must come from here)
+ * @property {Action[]} [actions] buttons under the answer
+ * @property {Card[]}   [cards]   rich blocks under the answer
+ */
+
+export const ACTION_TYPES = Object.freeze({ OPEN: 'open', PREFILL: 'prefill' });
+/**
+ * @typedef {{ type: 'open', label: string, to: string }} OpenAction                       go to an app page ("/my-schedule")
+ * @typedef {{ type: 'prefill', label: string, to: string, prefill: { field: string, value: string } }} PrefillAction
+ *          go to a page and fill one field (e.g. a drafted note); the USER reviews and submits it
+ * @typedef {OpenAction | PrefillAction} Action
+ */
+
+export const CARD = Object.freeze({
+  WORK_QUEUE: 'workQueue',
+  LIST: 'list',
+  STUDENT_BRIEF: 'studentBrief',
+  DRAFT_TEXT: 'draftText',
+  CHECKLIST: 'checklist',
+  STAT: 'stat',
+  GPA_CALCULATOR: 'gpaCalculator',
+  COURSE_PLAN: 'coursePlan',
+});
+export const CARD_TYPES = Object.freeze(Object.values(CARD));
+/**
+ * Every card is { type, title?, ...fields }. Fields per type (the frontend renders these):
+ * @typedef {{ type: 'workQueue', title?: string, items: { label: string, count: number, to?: string, tone?: string }[] }} WorkQueueCard
+ * @typedef {{ type: 'list', title?: string, items: { label: string, detail?: string, to?: string, status?: string }[], total?: number }} ListCard
+ * @typedef {{ type: 'studentBrief', title?: string, student: { name: string, studentId: string, major?: string, semester?: number, gpa?: number, status?: string }, facts?: { label: string, value: string }[], to?: string }} StudentBriefCard
+ * @typedef {{ type: 'draftText', title?: string, text: string, field?: string, to?: string }} DraftTextCard   always a DRAFT the user edits
+ * @typedef {{ type: 'checklist', title?: string, items: { label: string, done: boolean, detail?: string }[] }} ChecklistCard
+ * @typedef {{ type: 'stat', title?: string, items: { label: string, value: string|number, hint?: string, tone?: string }[] }} StatCard
+ * @typedef {{ type: 'gpaCalculator', title?: string, currentGpa: number|null, hours: number, courses: { code: string, creditHours: number, grade?: string }[] }} GpaCalculatorCard
+ * @typedef {{ type: 'coursePlan', title?: string, terms: { label: string, courses: { code: string, name?: string, creditHours: number }[], hours: number }[] }} CoursePlanCard
+ */
+
+const CARD_LIST_FIELDS = { workQueue: 'items', list: 'items', checklist: 'items', stat: 'items', gpaCalculator: 'courses', coursePlan: 'terms' };
+
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isAppPath = (to) => typeof to === 'string' && to.startsWith('/') && !to.startsWith('//');
+
+/** Checks a run() result. Returns a list of problems ([] = valid). The registry refuses an invalid result. */
+export function validateResult(result) {
+  const problems = [];
+  if (!isPlainObject(result)) return ['the result must be an object { summary, data }'];
+  if (typeof result.summary !== 'string' || !result.summary.trim()) problems.push('summary must be a non-empty string');
+  if (!isPlainObject(result.data)) problems.push('data must be an object');
+
+  if (result.actions !== undefined) {
+    if (!Array.isArray(result.actions)) problems.push('actions must be an array');
+    else result.actions.forEach((a, i) => {
+      if (!isPlainObject(a) || !Object.values(ACTION_TYPES).includes(a.type)) problems.push(`actions[${i}].type must be open or prefill`);
+      else {
+        if (typeof a.label !== 'string' || !a.label.trim()) problems.push(`actions[${i}].label is required`);
+        if (!isAppPath(a.to)) problems.push(`actions[${i}].to must be an app path like /my-schedule`);
+        if (a.type === ACTION_TYPES.PREFILL && !(isPlainObject(a.prefill) && typeof a.prefill.field === 'string' && typeof a.prefill.value === 'string')) {
+          problems.push(`actions[${i}].prefill must be { field, value } (strings)`);
+        }
+      }
+    });
+  }
+  if (result.cards !== undefined) {
+    if (!Array.isArray(result.cards)) problems.push('cards must be an array');
+    else result.cards.forEach((c, i) => {
+      if (!isPlainObject(c) || !CARD_TYPES.includes(c.type)) problems.push(`cards[${i}].type must be one of ${CARD_TYPES.join(', ')}`);
+      else {
+        const field = CARD_LIST_FIELDS[c.type];
+        if (field && !Array.isArray(c[field])) problems.push(`cards[${i}] (${c.type}) needs an array "${field}"`);
+        if (c.type === CARD.DRAFT_TEXT && typeof c.text !== 'string') problems.push(`cards[${i}] (draftText) needs "text"`);
+        if (c.type === CARD.STUDENT_BRIEF && !isPlainObject(c.student)) problems.push(`cards[${i}] (studentBrief) needs "student"`);
+      }
+    });
+  }
+  return problems;
+}
+
+/** Cuts every list in a (valid) result to LIST_CAP items: top-level data arrays and the list field of each card. */
+export function capResult(result) {
+  const cut = (list) => (Array.isArray(list) && list.length > LIST_CAP ? list.slice(0, LIST_CAP) : list);
+  const data = Object.fromEntries(Object.entries(result.data).map(([k, v]) => [k, cut(v)]));
+  const cards = result.cards?.map((c) => {
+    const field = CARD_LIST_FIELDS[c.type];
+    return field && Array.isArray(c[field]) && c[field].length > LIST_CAP ? { ...c, [field]: cut(c[field]), truncated: true } : c;
+  });
+  return { ...result, data, ...(cards && { cards }), ...(result.actions && { actions: result.actions }) };
+}

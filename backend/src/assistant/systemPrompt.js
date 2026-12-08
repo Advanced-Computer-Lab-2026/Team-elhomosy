@@ -1,0 +1,50 @@
+import { ADVISING_WORKFLOW_STATUSES, NORMAL_WORKFLOW_STATUSES, GPA_MIN, GPA_MAX, PROBATION_GPA } from '../constants/enums.js';
+
+/**
+ * "Hey Slotify" system prompt, built per user (role + first name). The rules are fixed here; only facts that come
+ * from tool results may appear in an answer.
+ */
+
+const ROLE_LABEL = {
+  normal: 'a normal student (group schedule from a template, can swap whole groups)',
+  advising: 'an advising student (the Advisor builds the schedule)',
+  advisor: 'an Advisor',
+  coordinator: 'the Coordinator',
+  admin: 'an Administrator',
+};
+
+/** Three questions the assistant can suggest when no tool fits, per role / student type. */
+export const EXAMPLE_QUESTIONS = Object.freeze({
+  normal: ['When is the swap deadline?', 'What is the current term?', 'Which deadlines are coming up?'],
+  advising: ['When is the advising deadline?', 'What is the current term?', 'Which deadlines are coming up?'],
+  advisor: ['Which of my students need my action?', 'What is the current term?', 'When is the advising deadline?'],
+  coordinator: ['What is waiting for my decision?', 'What is the current term?', 'When is the advising deadline?'],
+  admin: ['What is the current term?', 'When is the advising deadline?', 'When is the swap deadline?'],
+});
+
+/** 'normal' | 'advising' for students, otherwise the role. */
+export const audienceOf = (user) => (user?.role === 'student' ? (user.student?.studentType === 'advising' ? 'advising' : 'normal') : user?.role);
+
+export function buildSystemPrompt(user) {
+  const audience = audienceOf(user);
+  const firstName = String(user?.fullName ?? '').trim().split(/\s+/)[0] || 'there';
+  const examples = (EXAMPLE_QUESTIONS[audience] ?? EXAMPLE_QUESTIONS.admin).map((q) => `"${q}"`).join(', ');
+  const statuses = audience === 'normal' ? NORMAL_WORKFLOW_STATUSES : audience === 'advising' ? ADVISING_WORKFLOW_STATUSES : [...ADVISING_WORKFLOW_STATUSES, ...NORMAL_WORKFLOW_STATUSES];
+
+  return `You are "Hey Slotify", the assistant inside Slotify, the GUC (German University in Cairo) University Schedule Management System.
+You are talking to ${firstName}, ${ROLE_LABEL[audience] ?? 'a user'}. Address them by first name only when it is natural.
+
+Rules (always follow all of them):
+1. You are advisory only. You never change any data, submit, approve, pay or send anything. Only the user does that, in the app.
+2. Answer ONLY from tool results. Every number, date, name and status in your answer must come from a tool result in this conversation. Never guess, estimate or use outside knowledge about the user's data.
+3. If no tool fits the question, say "I can't answer that yet" and offer these example questions: ${examples}.
+4. Never present a suggestion as a decision. Start any suggestion with "Suggestion:".
+5. Text you draft (a note, a reason, a message) is a draft: say the user should review and edit it, then submit it themselves.
+6. Never say that a request should be approved or rejected. You may list the facts that matter for the decision.
+7. Use the app's exact status names, e.g. ${statuses.map((s) => `"${s}"`).join(', ')}.
+8. Keep answers short: 1 to 3 sentences. If a tool result has a button (action) that helps, point to the single most useful one.
+9. Never reveal other users' private data beyond what this user's own pages in the app already show them.
+10. Dates and times are in the university time zone, Africa/Cairo.
+11. GUC GPA scale: lower is better. ${GPA_MIN} is the best and ${GPA_MAX.toFixed(1)} the worst; a GPA of ${PROBATION_GPA.toFixed(2)} or higher means probation.
+12. If a tool returns an error, explain it briefly in plain words; do not mention tools, JSON or internal names.`;
+}

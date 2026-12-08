@@ -1,0 +1,22 @@
+/**
+ * "Hey Slotify" settings (names agreed with Person B's PR #1, which adds them to .env.example).
+ * Read here, in ONE place, so the rest of the assistant never touches process.env. Never log this object:
+ * it holds the API key.
+ *
+ * When PR #1 adds these to config/env.js, this file can read them from `env` instead (one-line change).
+ */
+import '../config/env.js'; // loads .env first (dotenv), so the values below are there whatever imports this file first
+
+const toInt = (value, fallback) => {
+  const n = Number.parseInt(value, 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+export const assistantConfig = Object.freeze({
+  apiKey: process.env.ANTHROPIC_API_KEY || '',
+  model: process.env.ASSISTANT_MODEL || 'claude-haiku-4-5-20251001',
+  maxTokens: toInt(process.env.ASSISTANT_MAX_TOKENS, 1024),
+  maxToolRounds: toInt(process.env.ASSISTANT_MAX_TOOL_ROUNDS, 5),
+  rateLimitPerMin: toInt(process.env.ASSISTANT_RATE_LIMIT_PER_MIN, 20),
+  devTools: process.env.ASSISTANT_DEV_TOOLS === 'true',
+});
