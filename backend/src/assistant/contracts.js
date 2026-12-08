@@ -180,7 +180,15 @@ export const CARD_TYPES = Object.freeze(Object.values(CARD));
  *   courses: { code: string, creditHours: number, grade?: string, suggested?: string, locked?: boolean }[] }} GpaCalculatorCard
  *   GPA coach: grade = a grade the student gave (locked: true); suggested = the minimum grade the coach suggests.
  *   GUC scale, lower is better. bestGpa only when the outcome is 'impossible' (the best reachable GPA).
- * @typedef {{ type: 'coursePlan', title?: string, terms: { label: string, courses: { code: string, name?: string, creditHours: number }[], hours: number }[] }} CoursePlanCard
+ * @typedef {{ type: 'coursePlan', title?: string, target?: string, estimated?: boolean, allowance?: number, semester?: number,
+ *   terms: { label: string, hours: number, allowance?: number, extraHours?: number, extraHoursCost?: number,
+ *     courses: { code: string, name?: string, creditHours: number, kind?: 'course'|'elective'|'bachelor', extraHours?: boolean,
+ *       estimatedCost?: number|null, why?: string[], warnings?: string[] }[],
+ *     leftOut?: { code: string, reason: string }[] }[],
+ *   leftOut?: { code: string, name?: string, reason: string }[], extraHours?: Object, notes?: string[] }} CoursePlanCard
+ *   Course planner: each entry of terms is a BUNDLE ("Fastest to graduate", "Lighter load") for the target term. hours =
+ *   allowance hours; extraHours = courses taken with the bachelor project (req 60, paid on top, estimatedCost in EGP).
+ *   estimated = the term has no offerings yet ("usually offered", no clash check). Always a SUGGESTION.
  */
 
 /** gpaCalculator outcomes (GPA coach). */

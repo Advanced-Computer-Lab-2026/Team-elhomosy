@@ -2,6 +2,7 @@ import { defineTool, ACTION_TYPES, CARD } from '../../contracts.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { deadlineStatus, findCurrentTerm, isDeadlinePassed } from '../../../services/termDeadlines.js';
 import gpaTools from './gpa.js';
+import plannerTools from './planner.js';
 
 /**
  * Students' tools for "Hey Slotify" (student_ / normal_ / advising_). Owner: Person A.
@@ -73,4 +74,4 @@ const studentCurrentTerm = defineTool({
   },
 });
 
-export default [studentCurrentTerm, ...gpaTools];
+export default [studentCurrentTerm, ...gpaTools, ...plannerTools];
