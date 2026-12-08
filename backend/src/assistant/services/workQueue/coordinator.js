@@ -10,6 +10,9 @@ import { priorityOf, sortItems } from './priority.js';
  * controllers/m01-dashboard.controller.js), so the numbers always match the dashboard and the sidebar.
  */
 
+/** The item types of this queue (for the ?type= filter of GET /api/work-queue). */
+export const COORDINATOR_TYPES = ['slot_change', 'removal', 'extra_hours', 'graduation_plan', 'exit_exam'];
+
 /** The dashboard's rule for "waiting" of one request type, e.g. { status: 'pending' } for extra hours. */
 const waitingRule = (type) => AWAITING_TYPES.find((t) => t.type === type).match;
 
@@ -183,7 +186,7 @@ export function slotChangeItem(r, now = new Date()) {
     id: `slot_change:${r._id}`,
     type: 'slot_change',
     title: `Decide slot change for ${slot}`,
-    detail: `${studentText(r.student)} · wants to leave ${slot} · advisor ${r.advisor?.fullName ?? 'not assigned'} can also decide it`,
+    detail: `${studentText(r.student)} · wants to leave ${slot} · ${r.advisor ? `advisor ${r.advisor.fullName} can also decide it` : 'no advisor assigned'}`,
     student: r.student ? { _id: r.student._id, fullName: r.student.fullName, studentId: r.student.student?.studentId ?? null } : null,
     reference: r.course?.code ?? null,
     waitingSince,
