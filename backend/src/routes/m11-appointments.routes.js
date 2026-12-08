@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js';
 import { ROLES } from '../constants/enums.js';
 import { addOfficeHours, listOfficeHours, removeOfficeHour } from '../controllers/m11-appointments.controller.js';
+import { listMeetings, getMeeting, saveMeetingNote, markMissed } from '../controllers/m11-meetings.controller.js'; // slice 4
 import studentAppointments from './m11-student-appointments.routes.js'; // slice 2: the advising student's meetings
 import coordinatorAppointments from './m11-appointments-coordinator.routes.js'; // slice 3: the coordinator's overview + Remind
 
@@ -16,6 +17,12 @@ import coordinatorAppointments from './m11-appointments-coordinator.routes.js'; 
  *   GET    /api/appointments/office-hours?weekStart=YYYY-MM-DD
  *                                           -> { weekStart, weekEnd, items, total, counts, term, today, lastPlace }
  *   DELETE /api/appointments/office-hours/:id   (own, free, future time only)
+ *
+ * Slice 4 (the advisor's meetings; the Coordinator may read one):
+ *   GET    /api/appointments/meetings?search=      -> { todayDay, today, upcoming, past, counts }
+ *   GET    /api/appointments/meetings/:id          -> { meeting, brief }
+ *   PATCH  /api/appointments/meetings/:id/note     { advisorNote, tickedPoints }
+ *   PATCH  /api/appointments/meetings/:id/missed
  */
 const router = Router();
 
@@ -27,6 +34,10 @@ const advisor = [protect, authorize(ROLES.ADVISOR), requireActiveAdvisor];
 router.post('/office-hours', ...advisor, addOfficeHours);
 router.get('/office-hours', ...advisor, listOfficeHours);
 router.delete('/office-hours/:id', ...advisor, removeOfficeHour);
+router.get('/meetings', ...advisor, listMeetings);
+router.get('/meetings/:id', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), getMeeting);
+router.patch('/meetings/:id/note', ...advisor, saveMeetingNote);
+router.patch('/meetings/:id/missed', ...advisor, markMissed);
 router.use(studentAppointments);
 router.use(coordinatorAppointments);
 
