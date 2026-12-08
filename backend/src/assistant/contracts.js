@@ -169,9 +169,16 @@ export const CARD_TYPES = Object.freeze(Object.values(CARD));
  * @typedef {{ type: 'draftText', title?: string, text: string, field?: string, to?: string }} DraftTextCard   always a DRAFT the user edits
  * @typedef {{ type: 'checklist', title?: string, items: { label: string, done: boolean, detail?: string }[] }} ChecklistCard
  * @typedef {{ type: 'stat', title?: string, items: { label: string, value: string|number, hint?: string, tone?: string }[] }} StatCard
- * @typedef {{ type: 'gpaCalculator', title?: string, currentGpa: number|null, hours: number, courses: { code: string, creditHours: number, grade?: string }[] }} GpaCalculatorCard
+ * @typedef {{ type: 'gpaCalculator', title?: string, currentGpa: number|null, hours: number, target?: number, neededAverage?: number|null,
+ *   outcome?: 'reachable'|'already_safe'|'impossible', resultingGpa?: number|null, bestGpa?: number|null,
+ *   courses: { code: string, creditHours: number, grade?: string, suggested?: string, locked?: boolean }[] }} GpaCalculatorCard
+ *   GPA coach: grade = a grade the student gave (locked: true); suggested = the minimum grade the coach suggests.
+ *   GUC scale, lower is better. bestGpa only when the outcome is 'impossible' (the best reachable GPA).
  * @typedef {{ type: 'coursePlan', title?: string, terms: { label: string, courses: { code: string, name?: string, creditHours: number }[], hours: number }[] }} CoursePlanCard
  */
+
+/** gpaCalculator outcomes (GPA coach). */
+export const GPA_OUTCOMES = Object.freeze(['reachable', 'already_safe', 'impossible']);
 
 const CARD_LIST_FIELDS = { workQueue: 'items', list: 'items', checklist: 'items', stat: 'items', gpaCalculator: 'courses', coursePlan: 'terms' };
 
@@ -207,6 +214,9 @@ export function validateResult(result) {
         if (field && !Array.isArray(c[field])) problems.push(`cards[${i}] (${c.type}) needs an array "${field}"`);
         if (c.type === CARD.DRAFT_TEXT && typeof c.text !== 'string') problems.push(`cards[${i}] (draftText) needs "text"`);
         if (c.type === CARD.STUDENT_BRIEF && !isPlainObject(c.student)) problems.push(`cards[${i}] (studentBrief) needs "student"`);
+        if (c.type === CARD.GPA_CALCULATOR && c.outcome !== undefined && !GPA_OUTCOMES.includes(c.outcome)) {
+          problems.push(`cards[${i}] (gpaCalculator) outcome must be one of ${GPA_OUTCOMES.join(', ')}`);
+        }
       }
     });
   }
