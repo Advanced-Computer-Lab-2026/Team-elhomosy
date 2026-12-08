@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Course, CourseOffering, MandatoryRemovalRequest, Term, User } from '../../models/index.js';
+import { Course, CourseOffering, GraduationPlan, MandatoryRemovalRequest, Term, User } from '../../models/index.js';
 import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { getCreditAllowance } from '../../utils/advising.js';
@@ -651,6 +651,112 @@ export async function canTakeCourse(studentId, code, { viewer, termId = null } =
   const wanted = canonicalCode(code, courses.map((c) => c.code));
   const result = canTakeFromContext(ctx, wanted);
   return { ...result, prerequisiteChain: prerequisiteChain(wanted, new Map(courses.map((c) => [c.code, c])), ctx) };
+}
+
+// ---------------------------------------------------------------- graduation estimate (pure + loader)
+
+export const MAX_ESTIMATE_TERMS = 12;
+export const ESTIMATE_LABEL_TEXT =
+  "Estimate — your advisor's graduation plan is what counts. It assumes you pass the courses you are taking now and every suggested course.";
+
+/**
+ * Term by term, the "Fastest to graduate" bundle of planFromContext (same hard rules as planNextTerm), each suggested
+ * course then counted as passed, until nothing is left, MAX_ESTIMATE_TERMS terms, or a whole year places nothing.
+ *   ctx        a planner context for the FIRST term (from loadContext); its in-progress courses count as passed
+ *   termInfo   (season, academicYear) -> { termKnown, offerings } ; default: no offerings (estimated from the seasons)
+ * Bachelor project: exactly as planNextTerm: only once eligible (eligible now, or every semester 1-6 course and English
+ * course placed in an earlier term), only in Winter / Spring, core courses count in the allowance, humanities taken with
+ * it are listed as extra hours (they stay remaining and go in a later term). If it never fits, it is listed as remaining.
+ * -> { label, terms: [{ label, season, academicYear, semester, allowance, courses: [{ code, name, creditHours, kind }],
+ *      hours, bachelorHumanities }], graduationTerm, remaining: [{ code, name, reason }], capped }
+ */
+export function graduationEstimate(ctx, termInfo = () => ({ termKnown: false, offerings: new Map() }), maxTerms = MAX_ESTIMATE_TERMS) {
+  let remaining = [...ctx.remaining];
+  const passed = new Set([...ctx.passed, ...ctx.inProgress]);
+  const terms = [];
+  let t = { season: ctx.target.season, academicYear: ctx.target.academicYear };
+  let semester = ctx.semester;
+  let prev = null;
+  let emptyRun = 0;
+  let lastPlan = null;
+  let steps = 0;
+
+  for (let i = 0; i < maxTerms && remaining.length; i += 1) {
+    steps = i + 1;
+    if (prev) semester = projectedSemester(semester, prev, t);
+    const allowance = getCreditAllowance(semester, ctx.student.standing);
+    const blocksBachelor = remaining.some((r) => r.kind === 'course' && (r.semester <= 6 || ENGLISH.test(r.code)));
+    const info = termInfo(t.season, t.academicYear) ?? { termKnown: false, offerings: new Map() };
+    const plan = planFromContext({
+      ...ctx,
+      target: { termId: null, season: t.season, academicYear: t.academicYear, label: `${t.season} ${t.academicYear}`, isNext: false },
+      semester,
+      allowance,
+      remaining,
+      passed,
+      inProgress: new Set(),
+      mandatory: i === 0 ? ctx.mandatory : new Set(),
+      bachelor: { eligible: ctx.bachelor.eligible || !blocksBachelor, reasons: ctx.bachelor.reasons },
+      termKnown: info.termKnown,
+      offerings: info.offerings ?? new Map(),
+      include: [],
+      exclude: [],
+    });
+    lastPlan = plan;
+    const chosen = plan.bundles.fastest.courses;
+    if (chosen.length) {
+      const codes = new Set(chosen.map((c) => c.code));
+      remaining = remaining.filter((r) => !codes.has(r.code));
+      for (const c of chosen) passed.add(c.code);
+      terms.push({
+        label: `${t.season} ${t.academicYear}`,
+        season: t.season,
+        academicYear: t.academicYear,
+        semester,
+        allowance,
+        courses: chosen.map(({ code, name, creditHours, kind }) => ({ code, name, creditHours, kind })),
+        hours: plan.bundles.fastest.totalHours,
+        bachelorHumanities: plan.bundles.fastest.bachelorHumanities,
+      });
+      emptyRun = 0;
+    } else {
+      emptyRun += 1;
+      if (emptyRun >= 3) break; // a whole year (Winter, Spring, Summer) places nothing: stuck
+    }
+    prev = t;
+    t = nextTermOf(t);
+  }
+  const reasonOf = (code) => lastPlan?.notPossible.find((n) => n.code === code)?.reason ?? lastPlan?.bundles.fastest.leftOut.find((l) => l.code === code)?.reason ?? 'did not fit in the estimate';
+  return {
+    label: ESTIMATE_LABEL_TEXT,
+    terms,
+    graduationTerm: remaining.length ? null : terms.at(-1)?.label ?? null,
+    remaining: remaining.map((r) => ({ code: r.code, name: r.name, reason: reasonOf(r.code) })),
+    capped: remaining.length > 0 && steps >= maxTerms,
+  };
+}
+
+/** The ACCEPTED graduation plan of a student (req 114), or the estimate. Drafts and submitted plans are never read (reqs 106, 110). */
+export async function graduationOutlook(studentId, { viewer }) {
+  const student = await loadStudent(studentId, viewer);
+  const accepted = await GraduationPlan.findOne({ student: student._id, status: 'Accepted' }).sort({ decidedAt: -1 }).lean();
+  if (accepted) {
+    const terms = (accepted.terms ?? []).map((t) => ({ label: `${t.season} ${t.year}`, season: t.season, academicYear: t.year, courses: (t.plannedCourses ?? []).map((code) => ({ code })) }));
+    return { source: 'accepted_plan', label: 'Your graduation plan, accepted by the Coordinator.', terms, graduationTerm: terms.at(-1)?.label ?? null, remaining: [], exitExamCourse: accepted.exitExamCourse ?? null };
+  }
+  const ctx = await loadContext(student, { termId: null, include: [], exclude: [] });
+  const known = await Term.find().select('season academicYear').lean();
+  const offerings = await CourseOffering.find({ term: { $in: known.map((k) => k._id) } }).populate('course', 'code').select('term isPublished groups course').lean();
+  const byTerm = new Map(known.map((k) => [`${k.season}|${k.academicYear}`, { termKnown: false, offerings: new Map() }]));
+  const keyOf = new Map(known.map((k) => [String(k._id), `${k.season}|${k.academicYear}`]));
+  for (const o of offerings) {
+    const entry = byTerm.get(keyOf.get(String(o.term)));
+    if (!entry) continue;
+    entry.termKnown = true;
+    if (o.isPublished && o.course?.code) entry.offerings.set(o.course.code, { groups: o.groups ?? [] });
+  }
+  const est = graduationEstimate(ctx, (season, year) => byTerm.get(`${season}|${year}`));
+  return { source: 'estimate', ...est };
 }
 
 export { isHumanities, BACHELOR_PROJECT };
