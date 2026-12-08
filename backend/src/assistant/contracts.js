@@ -163,7 +163,13 @@ export const CARD = Object.freeze({
 export const CARD_TYPES = Object.freeze(Object.values(CARD));
 /**
  * Every card is { type, title?, ...fields }. Fields per type (the frontend renders these):
- * @typedef {{ type: 'workQueue', title?: string, items: { label: string, count: number, to?: string, tone?: string }[] }} WorkQueueCard
+ * @typedef {{ id: string, type: string, title: string, detail: string, student?: { _id?: string, name?: string, studentId?: string },
+ *   reference?: string, waitingSince?: string, waitingDays?: number, dueDate?: string, priority: 'high'|'normal'|'low',
+ *   reason: string, link: { label: string, to: string } }} WorkItem
+ *   One thing waiting for a staff member (Person B's work queue). reason = why it is in the queue / its priority, in
+ *   plain words; link.to is an app path. Dates are ISO strings.
+ * @typedef {{ type: 'workQueue', title?: string, role: 'advisor'|'coordinator'|'admin', items: WorkItem[], total: number }} WorkQueueCard
+ *   items is capped at LIST_CAP (25); total = how many there are in all. Validation only checks that items is an array.
  * @typedef {{ type: 'list', title?: string, items: { label: string, detail?: string, to?: string, status?: string }[], total?: number }} ListCard
  * @typedef {{ type: 'studentBrief', title?: string, student: { name: string, studentId: string, major?: string, semester?: number, gpa?: number, status?: string }, facts?: { label: string, value: string }[], to?: string }} StudentBriefCard
  * @typedef {{ type: 'draftText', title?: string, text: string, field?: string, to?: string }} DraftTextCard   always a DRAFT the user edits

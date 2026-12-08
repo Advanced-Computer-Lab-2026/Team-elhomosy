@@ -1,4 +1,5 @@
 import { ApiError } from '../utils/ApiError.js';
+import { requireActiveAdvisor } from '../middleware/auth.js';
 import { capResult, validateInput, validateResult } from './contracts.js';
 import studentTools from './tools/student/index.js';
 import staffTools from './tools/staff/index.js';
@@ -16,12 +17,34 @@ for (const tool of ALL_TOOLS) {
   BY_NAME.set(tool.name, tool);
 }
 
-/** Can this user run this tool? Role first, then (students only) the student type when the tool limits it. */
-function allowed(tool, user) {
-  if (!user || !tool.roles.includes(user.role)) return false;
-  if (user.role === 'student' && tool.studentTypes) return tool.studentTypes.includes(user.student?.studentType);
-  return true;
+/**
+ * Is this advisor still in the advising system (Module 5, req 12)? Runs the requireActiveAdvisor middleware itself
+ * (middleware/auth.js), so the rule lives in ONE place: it calls next(error) for a removed advisor.
+ */
+function isActiveAdvisor(user) {
+  let blocked = false;
+  requireActiveAdvisor({ user }, null, (err) => {
+    blocked = Boolean(err);
+  });
+  return !blocked;
 }
+
+const INACTIVE_ADVISOR = 'Your advisor access is not active';
+
+/**
+ * Why this user can't run this tool, or null when they can:
+ *   role not in tool.roles / (students) studentType not in tool.studentTypes -> 'role'
+ *   an advisor removed from the advising system, on a tool for advisors      -> 'inactive_advisor'
+ * Coordinators and admins are never affected by the advisor rule.
+ */
+function denial(tool, user) {
+  if (!user || !tool.roles.includes(user.role)) return 'role';
+  if (user.role === 'student' && tool.studentTypes && !tool.studentTypes.includes(user.student?.studentType)) return 'role';
+  if (user.role === 'advisor' && !isActiveAdvisor(user)) return 'inactive_advisor';
+  return null;
+}
+
+const allowed = (tool, user) => denial(tool, user) === null;
 
 /** The tools this user may use (what the model is offered). */
 export const toolsFor = (user) => ALL_TOOLS.filter((t) => allowed(t, user));
@@ -39,7 +62,9 @@ const fail = (status, message) => ({ error: { status, message } });
 export async function runTool(name, input, user) {
   const tool = getTool(name);
   if (!tool) return fail(404, `There is no tool called ${name}`);
-  if (!allowed(tool, user)) return fail(403, 'This tool is not available for your account');
+  const denied = denial(tool, user);
+  if (denied === 'inactive_advisor') return fail(403, INACTIVE_ADVISOR);
+  if (denied) return fail(403, 'This tool is not available for your account');
 
   const value = input ?? {};
   const problems = validateInput(tool.input, value);
