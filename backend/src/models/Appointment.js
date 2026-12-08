@@ -49,6 +49,25 @@ const appointmentSchema = new Schema(
     tickedPoints: { type: [String], default: [] },
 
     lastRemindedAt: { type: Date, default: null }, // the reminder job does not send twice
+
+    // the meeting itself (advisor): "Start meeting" sets startedAt; "End meeting & save" stores the plan with the note
+    startedAt: { type: Date, default: null },
+    endedAt: { type: Date, default: null },
+    plan: {
+      type: new Schema(
+        {
+          addedToDraft: { type: [String], default: [] }, // course codes added to the draft during the meeting
+          agreed: { type: [String], default: [] }, // picked in the meeting but not (yet) added to the draft
+          removalsRequested: { type: [String], default: [] }, // mandatory-removal requests sent during the meeting
+          hours: { type: Number, default: 0 }, // the term's hours with the plan
+          effort: { type: Number, default: 0 }, // hours + 3 for each course on a weak base (services/meetingPlan.js)
+          load: { type: String, default: '' }, // light | balanced | heavy
+          savedAt: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
   },
   { timestamps: true }
 );
