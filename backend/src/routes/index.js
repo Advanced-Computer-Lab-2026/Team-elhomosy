@@ -10,6 +10,8 @@ import m08 from './m08-templates.routes.js';
 import m09 from './m09-schedules.routes.js';
 import m10 from './m10-academic.routes.js';
 import m11 from './m11-appointments.routes.js';
+import assistant from '../assistant/assistant.routes.js'; // "Hey Slotify" (Person A)
+import workQueue from '../assistant/workQueue.routes.js'; // staff work queue (Person B)
 
 // Every module is already mounted here, so nobody needs to edit this file.
 const router = Router();
@@ -27,5 +29,7 @@ router.use('/templates', m08);
 router.use('/schedules', m09);
 router.use('/academic', m10);
 router.use('/appointments', m11);
+router.use('/assistant', assistant);
+router.use('/work-queue', workQueue);
 
 export default router;
