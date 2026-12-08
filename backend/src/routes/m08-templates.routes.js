@@ -1,14 +1,42 @@
-import { Router } from 'express';
-import { protect, authorize, requireActiveAdvisor, requireStudentType } from '../middleware/auth.js';
-import { ROLES, STUDENT_TYPES } from '../constants/enums.js';
+import { Router } from "express";
 import {
-  assignStudents, completeSwapRequest, createSwapRequest, createTemplate, getAvailableSwapRequests, getMyPreferences, getMySwapRequests, getStudentPreferences, getSwapDestinations, getTemplate, getTemplateOptions, listGroupStudents, listTemplates, saveMyPreferences, updateTemplate, withdrawSwapRequest,
-} from '../controllers/m08-templates.controller.js';
+  protect,
+  authorize,
+  requireActiveAdvisor,
+  requireStudentType,
+} from "../middleware/auth.js";
+import { ROLES, STUDENT_TYPES } from "../constants/enums.js";
 import {
-  createExtraHoursRequest, decideExtraHoursRequest, getExtraHoursOptions, getExtraHoursRequest, listExtraHoursRequests, listMyAdvisingStudents,
+  assignStudents,
+  completeSwapRequest,
+  createSwapRequest,
+  createTemplate,
+  getAvailableSwapRequests,
+  getMyPreferences,
+  getMySwapRequests,
+  getStudentPreferences,
+  getSwapDestinations,
+  getTemplate,
+  getTemplateOptions,
+  listGroupStudents,
+  listTemplates,
+  saveMyPreferences,
+  updateTemplate,
+  withdrawSwapRequest,
+} from "../controllers/m08-templates.controller.js";
+import {
+  createExtraHoursRequest,
+  decideExtraHoursRequest,
+  getExtraHoursOptions,
+  getExtraHoursRequest,
+  listExtraHoursRequests,
+  listMyAdvisingStudents,
   withdrawExtraHoursRequest,
-} from '../controllers/m08-extra-hours.controller.js';
-
+} from "../controllers/m08-extra-hours.controller.js";
+import {
+  listSwapChains,
+  approveSwapChain,
+} from "../controllers/m08-swap-chains.controller.js";
 /**
  * MODULE 8: Schedule Templates & Preferences  -  mounted at /api/templates
  * Only the Module 8 owner edits this file (avoids merge conflicts).
@@ -38,36 +66,131 @@ import {
  *   84 GET   /api/templates/extra-hours/:id   details
  *   87 PATCH /api/templates/extra-hours/:id/decision { decision: approve|reject, note }   (coordinator)
  */
+import {
+  listSwapChains,
+  approveSwapChain,
+} from "../controllers/m08-swap-chains.controller.js";
+
 const router = Router();
 
-router.get('/_ping', (_req, res) => res.json({ module: 8, ok: true }));
+router.get("/_ping", (_req, res) => res.json({ module: 8, ok: true }));
 
 // Keep the fixed paths ('/_ping', '/options', '/students', '/swap-destinations', '/swap-requests/...', '/extra-hours/...', '/preferences/...') above '/:id', otherwise they would be
 // read as a template id.
-router.get('/preferences/me', protect, requireStudentType(STUDENT_TYPES.ADVISING), getMyPreferences);
-router.put('/preferences/me', protect, requireStudentType(STUDENT_TYPES.ADVISING), saveMyPreferences);
-router.get('/preferences/:studentId', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMIN), requireActiveAdvisor, getStudentPreferences); // admin: read-only, on the student's page
+router.get(
+  "/preferences/me",
+  protect,
+  requireStudentType(STUDENT_TYPES.ADVISING),
+  getMyPreferences,
+);
+router.put(
+  "/preferences/me",
+  protect,
+  requireStudentType(STUDENT_TYPES.ADVISING),
+  saveMyPreferences,
+);
+router.get(
+  "/preferences/:studentId",
+  protect,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMIN),
+  requireActiveAdvisor,
+  getStudentPreferences,
+); // admin: read-only, on the student's page
 const advisorOnly = [protect, authorize(ROLES.ADVISOR), requireActiveAdvisor];
-const reviewers = [protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), requireActiveAdvisor];
-router.get('/extra-hours/students', ...advisorOnly, listMyAdvisingStudents);
-router.get('/extra-hours/options/:studentId', ...advisorOnly, getExtraHoursOptions);
-router.get('/extra-hours', ...reviewers, listExtraHoursRequests);
-router.post('/extra-hours', ...advisorOnly, createExtraHoursRequest);
-router.get('/extra-hours/:id', ...reviewers, getExtraHoursRequest);
-router.patch('/extra-hours/:id/withdraw', ...advisorOnly, withdrawExtraHoursRequest);
-router.patch('/extra-hours/:id/decision', protect, authorize(ROLES.COORDINATOR), decideExtraHoursRequest);
-router.get('/swap-destinations', protect, requireStudentType(STUDENT_TYPES.NORMAL), getSwapDestinations);
-router.get('/swap-requests/me', protect, requireStudentType(STUDENT_TYPES.NORMAL), getMySwapRequests);
-router.get('/swap-requests/available', protect, requireStudentType(STUDENT_TYPES.NORMAL), getAvailableSwapRequests);
-router.post('/swap-requests/:id/complete', protect, requireStudentType(STUDENT_TYPES.NORMAL), completeSwapRequest);
-router.post('/swap-requests', protect, requireStudentType(STUDENT_TYPES.NORMAL), createSwapRequest);
-router.patch('/swap-requests/:id/withdraw', protect, requireStudentType(STUDENT_TYPES.NORMAL), withdrawSwapRequest);
-router.get('/options', protect, authorize(ROLES.COORDINATOR), getTemplateOptions);
-router.get('/students', protect, authorize(ROLES.COORDINATOR), listGroupStudents);
-router.get('/', protect, authorize(ROLES.COORDINATOR), listTemplates);
-router.post('/', protect, authorize(ROLES.COORDINATOR), createTemplate);
-router.get('/:id', protect, authorize(ROLES.COORDINATOR), getTemplate);
-router.put('/:id', protect, authorize(ROLES.COORDINATOR), updateTemplate);
-router.patch('/:id/students', protect, authorize(ROLES.COORDINATOR), assignStudents);
+const reviewers = [
+  protect,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  requireActiveAdvisor,
+];
+router.get("/extra-hours/students", ...advisorOnly, listMyAdvisingStudents);
+router.get(
+  "/extra-hours/options/:studentId",
+  ...advisorOnly,
+  getExtraHoursOptions,
+);
+router.get("/extra-hours", ...reviewers, listExtraHoursRequests);
+router.post("/extra-hours", ...advisorOnly, createExtraHoursRequest);
+router.get("/extra-hours/:id", ...reviewers, getExtraHoursRequest);
+router.patch(
+  "/extra-hours/:id/withdraw",
+  ...advisorOnly,
+  withdrawExtraHoursRequest,
+);
+router.patch(
+  "/extra-hours/:id/decision",
+  protect,
+  authorize(ROLES.COORDINATOR),
+  decideExtraHoursRequest,
+);
+router.get(
+  "/swap-destinations",
+  protect,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  getSwapDestinations,
+);
+router.get(
+  "/swap-requests/me",
+  protect,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  getMySwapRequests,
+);
+router.get(
+  "/swap-requests/available",
+  protect,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  getAvailableSwapRequests,
+);
+router.post(
+  "/swap-requests/:id/complete",
+  protect,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  completeSwapRequest,
+);
+router.post(
+  "/swap-requests",
+  protect,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  createSwapRequest,
+);
+router.patch(
+  "/swap-requests/:id/withdraw",
+  protect,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  withdrawSwapRequest,
+);
+router.get(
+  "/swap-chains",
+  protect,
+  authorize(ROLES.COORDINATOR),
+  listSwapChains,
+);
+router.post(
+  "/swap-chains/approve",
+  protect,
+  authorize(ROLES.COORDINATOR),
+  approveSwapChain,
+);
+router.get(
+  "/options",
+  protect,
+  authorize(ROLES.COORDINATOR),
+  getTemplateOptions,
+);
+router.get(
+  "/students",
+  protect,
+  authorize(ROLES.COORDINATOR),
+  listGroupStudents,
+);
+router.get("/", protect, authorize(ROLES.COORDINATOR), listTemplates);
+router.post("/", protect, authorize(ROLES.COORDINATOR), createTemplate);
+router.get("/:id", protect, authorize(ROLES.COORDINATOR), getTemplate);
+router.put("/:id", protect, authorize(ROLES.COORDINATOR), updateTemplate);
+router.patch(
+  "/:id/students",
+  protect,
+  authorize(ROLES.COORDINATOR),
+  assignStudents,
+);
 
 export default router;
