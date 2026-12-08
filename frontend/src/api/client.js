@@ -27,10 +27,14 @@ export const onMutation = (cb) => {
   mutationListeners.add(cb);
   return () => mutationListeners.delete(cb);
 };
+/** Tells the sidebar counts and the bell to refresh now (the assistant calls it after a confirmed change). */
+export const notifyMutation = () => mutationListeners.forEach((cb) => cb());
 api.interceptors.response.use((res) => {
   const method = (res.config?.method ?? 'get').toLowerCase();
   const url = res.config?.url ?? '';
-  if (method !== 'get' && !url.includes('/auth/login') && !url.includes('/auth/logout')) mutationListeners.forEach((cb) => cb());
+  // a chat message with the assistant changes nothing by itself, so it doesn't refresh the counts (it calls notifyMutation
+  // when a confirmed change really happened)
+  if (method !== 'get' && !url.includes('/auth/login') && !url.includes('/auth/logout') && !url.includes('/assistant/')) notifyMutation();
   return res;
 });
 
