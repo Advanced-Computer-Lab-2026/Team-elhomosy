@@ -27,6 +27,7 @@ import seedM06 from "./modules/m06-draft-builder.js";
 import seedEvalRequests from "./modules/evaluation-requests.js";
 import seedEvalOfferings from "./modules/evaluation-offerings.js";
 import seedFinalize from "./modules/evaluation-finalize.js";
+import seedM11 from "./modules/m11-appointments.js";
 import seedAcademicRecords from "./modules/m10-academic.js";
 import { seedModule10Requests } from "./modules/m10-requests.seed.js";
 
@@ -220,6 +221,7 @@ async function run() {
     ["Evaluation data: requests of every type", seedEvalRequests], // before the offerings: an approved removal is known
     ["Evaluation data: mandatory-course offerings and templates with 4+ subjects", seedEvalOfferings],
     ["Evaluation data: swaps, seat counts, history, notifications", seedFinalize], // after every module: makes the data consistent and complete
+    ["Module 11 (office hours and meetings)", seedM11],
   ]) {
     await fn(ctx);
     console.log(`  ✓ ${name} seed`);
