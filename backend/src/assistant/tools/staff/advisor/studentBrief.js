@@ -34,10 +34,10 @@ async function part(handler, req) {
   }
 }
 
-/** The advising students matching a name or student ID (as the student lists search: ID, name or email). */
+/** The ACTIVE advising students matching a name or student ID (as the student lists search: ID, name or email). */
 function findStudents(query) {
   return User.find(
-    { role: ROLES.STUDENT, 'student.studentType': STUDENT_TYPES.ADVISING, ...studentSearch(query) },
+    { role: ROLES.STUDENT, 'student.studentType': STUDENT_TYPES.ADVISING, isActive: true, ...studentSearch(query) },
     'fullName student.studentId student.major student.currentSemester student.gpa student.academicStanding student.assignedAdvisor student.workflow'
   )
     .limit(MAX_MATCHES + 1)

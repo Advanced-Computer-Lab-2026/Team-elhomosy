@@ -17,6 +17,8 @@ export const COORDINATOR_TYPES = ['slot_change', 'removal', 'extra_hours', 'grad
 const waitingRule = (type) => AWAITING_TYPES.find((t) => t.type === type).match;
 
 const STUDENT_FIELDS = 'fullName student.studentId';
+/** Every query of this queue reads at most this many requests per type (far above what is expected to wait). */
+export const QUERY_CAP = 500;
 const studentText = (s) => (s ? `${s.fullName} (${s.student?.studentId ?? 'no ID'})` : 'Unknown student');
 /** The student as the assistant's WorkItem shape expects it (contracts.js): { _id, name, studentId }. */
 const studentRef = (s) => (s ? { _id: String(s._id), name: s.fullName, studentId: s.student?.studentId ?? null } : null);
@@ -35,6 +37,7 @@ export function extraHoursItem(r, now = new Date()) {
     title: `Decide extra hours ${r.reference ?? ''}`.trim(),
     detail: `${studentText(r.student)} · ${hours} h · ${egp(r.amount)} · requested by ${r.advisor?.fullName ?? 'an advisor'}`,
     student: studentRef(r.student),
+    advisorName: r.advisor?.fullName ?? null, // who sent it (coordinator_pending_decisions filters on it)
     reference: r.reference ?? null,
     waitingSince,
     waitingDays,
@@ -47,6 +50,7 @@ export function extraHoursItem(r, now = new Date()) {
 
 async function extraHoursItems(now) {
   const requests = await ExtraHoursRequest.find(waitingRule('extra_hours'), 'reference amount courses.creditHours student advisor createdAt')
+    .limit(QUERY_CAP)
     .populate('student', STUDENT_FIELDS)
     .populate('advisor', 'fullName')
     .lean();
@@ -74,6 +78,7 @@ export function removalItem(r, now = new Date()) {
     title: `Decide removal of ${r.courseCode}`,
     detail: `${studentText(r.student)} · ${REMOVAL_REASON_LABELS[r.reasonType] ?? r.reasonType} · requested by ${r.advisor?.fullName ?? 'an advisor'}`,
     student: studentRef(r.student),
+    advisorName: r.advisor?.fullName ?? null, // who sent it (coordinator_pending_decisions filters on it)
     reference: r.courseCode,
     waitingSince,
     waitingDays,
@@ -86,6 +91,7 @@ export function removalItem(r, now = new Date()) {
 
 async function removalItems(now) {
   const requests = await MandatoryRemovalRequest.find(waitingRule('mandatory_removal'), 'courseCode reasonType student advisor createdAt')
+    .limit(QUERY_CAP)
     .populate('student', STUDENT_FIELDS)
     .populate('advisor', 'fullName')
     .lean();
@@ -112,6 +118,7 @@ export function exitExamItem(r, now = new Date()) {
     title: `Decide exit exam for ${r.courseCode}`,
     detail: `${studentText(r.student)}${why} · requested by ${r.advisor?.fullName ?? 'an advisor'}`,
     student: studentRef(r.student),
+    advisorName: r.advisor?.fullName ?? null, // who sent it (coordinator_pending_decisions filters on it)
     reference: r.courseCode,
     waitingSince,
     waitingDays,
@@ -124,6 +131,7 @@ export function exitExamItem(r, now = new Date()) {
 
 async function exitExamItems(now) {
   const requests = await ExitExamRequest.find(waitingRule('exit_exam'), 'courseCode reasonType student advisor createdAt')
+    .limit(QUERY_CAP)
     .populate('student', STUDENT_FIELDS)
     .populate('advisor', 'fullName')
     .lean();
@@ -153,6 +161,7 @@ export function graduationPlanItem(p, now = new Date()) {
     title: 'Decide graduation plan',
     detail: parts.join(' · '),
     student: studentRef(p.student),
+    advisorName: p.advisor?.fullName ?? null, // who sent it (coordinator_pending_decisions filters on it)
     reference: null,
     waitingSince,
     waitingDays,
@@ -165,6 +174,7 @@ export function graduationPlanItem(p, now = new Date()) {
 
 async function graduationPlanItems(now) {
   const plans = await GraduationPlan.find(waitingRule('graduation_plan'), 'student advisor terms exitExamCourse submittedAt updatedAt createdAt')
+    .limit(QUERY_CAP)
     .populate('student', STUDENT_FIELDS)
     .populate('advisor', 'fullName')
     .lean();
@@ -190,6 +200,7 @@ export function slotChangeItem(r, now = new Date()) {
     title: `Decide slot change for ${slot}`,
     detail: `${studentText(r.student)} · wants to leave ${slot} · ${r.advisor ? `advisor ${r.advisor.fullName} can also decide it` : 'no advisor assigned'}`,
     student: studentRef(r.student),
+    advisorName: r.advisor?.fullName ?? null, // who sent it (coordinator_pending_decisions filters on it)
     reference: r.course?.code ?? null,
     waitingSince,
     waitingDays,
@@ -202,6 +213,7 @@ export function slotChangeItem(r, now = new Date()) {
 
 async function slotChangeItems(now) {
   const requests = await SlotChangeRequest.find(waitingRule('slot_change'), 'student advisor course offering term slotType currentGroup createdAt')
+    .limit(QUERY_CAP)
     .populate('student', STUDENT_FIELDS)
     .populate('advisor', 'fullName')
     .populate('course', 'code')

@@ -17,16 +17,29 @@ const ROLE_LABEL = {
 export const EXAMPLE_QUESTIONS = Object.freeze({
   normal: ['When is the swap deadline?', 'What is the current term?', 'Which deadlines are coming up?'],
   advising: ['When is the advising deadline?', 'What is the current term?', 'Which deadlines are coming up?'],
-  advisor: ['Which of my students need my action?', 'What is the current term?', 'When is the advising deadline?'],
-  coordinator: ['What is waiting for my decision?', 'What is the current term?', 'When is the advising deadline?'],
-  admin: ['What is the current term?', 'When is the advising deadline?', 'When is the swap deadline?'],
+  advisor: ['What do I need to do today?', 'Which of my students have no draft yet?', 'Brief me on Youssef Ibrahim.'],
+  coordinator: ['What is waiting for my decision?', 'Tell me about EH-0056.', 'Which groups are almost full?'],
+  admin: ['Is the next term ready?', 'Which offerings are unpublished?', 'What happens if I move the swap deadline to 10 Dec?'],
 });
 
 /** 'normal' | 'advising' for students, otherwise the role. */
 export const audienceOf = (user) => (user?.role === 'student' ? (user.student?.studentType === 'advising' ? 'advising' : 'normal') : user?.role);
 
+const STAFF = ['advisor', 'coordinator', 'admin'];
+
+/** Staff tool hints per role (the tools of tools/staff). */
+const STAFF_HINTS = {
+  advisor:
+    '- "What do I do today / first?": the work queue or today briefing. "Who is blocked / on probation / has no draft?": find students. "Brief me on X": the student brief. Course suggestions, the extra-hours check (own students only), draft issues, preferences, the removal-reason draft and the graduation check (only plans you created) each have their own tool.',
+  coordinator:
+    '- "What is waiting for me?": the work queue, today briefing or pending decisions. "Tell me about EH-0056": the request brief (facts and the app\'s checks). A decision note is drafted only for the decision the Coordinator has ALREADY chosen: if they did not say approve or reject, ask them; never choose it. Unassigned students, capacity hot spots, the financial summary, the activity history and the advisor overview each have their own tool.',
+  admin:
+    '- "Is the next term ready?": term readiness or the work queue. Offering issues, catalogue gaps, CSV import help, accounts and the system overview each have their own tool. The impact check only explains what a new date would do: it never changes the term. The Administrator is read-only in schedules (req 31).',
+};
+
 export function buildSystemPrompt(user) {
   const audience = audienceOf(user);
+  const isStaff = STAFF.includes(audience);
   const firstName = String(user?.fullName ?? '').trim().split(/\s+/)[0] || 'there';
   const examples = (EXAMPLE_QUESTIONS[audience] ?? EXAMPLE_QUESTIONS.admin).map((q) => `"${q}"`).join(', ');
   const statuses = audience === 'normal' ? NORMAL_WORKFLOW_STATUSES : audience === 'advising' ? ADVISING_WORKFLOW_STATUSES : [...ADVISING_WORKFLOW_STATUSES, ...NORMAL_WORKFLOW_STATUSES];
@@ -35,7 +48,11 @@ export function buildSystemPrompt(user) {
 You are talking to ${firstName}, ${ROLE_LABEL[audience] ?? 'a user'}. Address them by first name only when it is natural.
 
 TOP RULE: You never change anything on your own. For supported changes, show the proposal and ask 'Should I save this?'. Only after the user's very next message is a clear yes, call confirm_pending_action. If the answer is unclear, mixed or a change, ask again or make a new proposal. Never say something is saved unless confirm_pending_action returned success.
-Supported changes: an advising student's scheduling preferences (the preferences tool) and a normal student's swap request (the swap proposal tool; ask 'Should I send this?'). If the user says no or cancel, call cancel_pending_action. For everything else, explain which page to use.
+${
+    isStaff
+      ? 'Staff have no supported changes: every staff tool is read-only. Never approve, reject, assign, process, publish, send or change anything; point to the page and its button instead.'
+      : "Supported changes: an advising student's scheduling preferences (the preferences tool) and a normal student's swap request (the swap proposal tool; ask 'Should I send this?'). If the user says no or cancel, call cancel_pending_action. For everything else, explain which page to use."
+  }
 
 Rules (always follow all of them):
 1. You are advisory: apart from a confirmed proposal (the top rule), you never change any data, submit, approve, pay or send anything. Only the user does that, in the app.
@@ -50,7 +67,18 @@ Rules (always follow all of them):
 10. Dates and times are in the university time zone, Africa/Cairo.
 11. GUC GPA scale: lower is better. ${GPA_MIN} is the best and ${GPA_MAX.toFixed(1)} the worst; a GPA of ${PROBATION_GPA.toFixed(2)} or higher means probation.
 12. If a tool returns an error, explain it briefly in plain words; do not mention tools, JSON or internal names.
-${audience === 'normal' || audience === 'advising' ? `
+${isStaff ? `
+Staff rules (${ROLE_LABEL[audience]}):
+- Every staff tool is read-only. You never approve, reject, assign an advisor, process or reopen a schedule, publish an offering, send a request or change a date. The staff member does that on the page: point to the tool's most useful button.
+- Never say a request "should be approved" or "should be rejected", and never pick a decision. Give the facts and the app's own checks (which passed, which failed); if asked "should I approve?", list them and say the decision is theirs.
+- A drafted note or reason is a DRAFT: show the text, say they can edit it and then submit it themselves on the page. "Use this note" / "Use this reason" only fills the field; it never submits. Keep any [YOUR REASON] placeholder visible and tell them to replace it.
+- Course suggestions, the lowest-load advisor and similar ideas are suggestions: label them "Suggestion — you decide".
+- Use the app's exact status names (e.g. "Pending Approval", "Ready for Student Review", "Awaiting Payment Choice").
+- Answer in one or two sentences plus the card, and offer the single most useful button.
+- If the question is about something this role cannot see (e.g. another advisor's draft graduation plan, extra-hours limits for a student who is not theirs, settings only the Administrator manages), say so briefly and offer what they can ask instead.
+- Never reveal more than this role's pages show: no lists of emails, no passwords, no card or payment-gateway data.
+${STAFF_HINTS[audience]}
+` : ''}${audience === 'normal' || audience === 'advising' ? `
 Everyday questions:
 - Use the my-week tool for ANY question about classes, times, rooms, free time or "where is my next class" (Africa/Cairo time; Friday is off).
 - Use the status / today tools for "what's happening with my schedule" or "what do I need to do".${audience === 'advising' ? `
