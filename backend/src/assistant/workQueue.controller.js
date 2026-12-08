@@ -3,6 +3,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ROLES } from '../constants/enums.js';
 import { coordinatorQueue, COORDINATOR_TYPES } from './services/workQueue/coordinator.js';
 import { advisorQueue, ADVISOR_TYPES } from './services/workQueue/advisor.js';
+import { adminQueue, ADMIN_TYPES } from './services/workQueue/admin.js';
 
 /**
  * Hey Slotify work queues (Person B): GET /api/work-queue, plain REST with no AI.
@@ -15,10 +16,11 @@ import { advisorQueue, ADVISOR_TYPES } from './services/workQueue/advisor.js';
 
 const ALL = Number.MAX_SAFE_INTEGER; // build the whole queue; the controller filters and caps it
 
-// One builder per role (it gets the signed-in user). The Administrator queue is added here when it exists.
+// One builder per role (it gets the signed-in user).
 const QUEUES = {
   [ROLES.COORDINATOR]: { build: () => coordinatorQueue({ limit: ALL }), types: COORDINATOR_TYPES },
   [ROLES.ADVISOR]: { build: (user) => advisorQueue({ advisorId: user._id, limit: ALL }), types: ADVISOR_TYPES }, // own students only
+  [ROLES.ADMIN]: { build: () => adminQueue({ limit: ALL }), types: ADMIN_TYPES }, // term set-up and health (read-only)
 };
 
 const PRIORITIES = ['high', 'normal', 'low'];

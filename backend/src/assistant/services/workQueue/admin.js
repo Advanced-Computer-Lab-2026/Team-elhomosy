@@ -1,4 +1,5 @@
-import { Term, Course, CourseOffering } from '../../../models/index.js';
+import { Term, Course, CourseOffering, User } from '../../../models/index.js';
+import { priorityOf, sortItems } from './priority.js';
 import { findConflicts, assertCanPublish } from '../../../services/offeringRules.js';
 import { advisingState } from '../../../services/termDeadlines.js';
 
@@ -54,7 +55,7 @@ function deadlineCheck(term, now, running) {
 }
 
 /** Every group with a room or instructor clash in this term, using the offering form's own check. */
-function conflictsOf(offerings) {
+export function conflictsOf(offerings) {
   const out = [];
   for (const o of offerings) {
     for (const g of o.groups ?? []) {
@@ -62,6 +63,43 @@ function conflictsOf(offerings) {
     }
   }
   return out;
+}
+
+/**
+ * Courses missing what reqs 18-20 require (name, credit hours, course type, faculty, recommended semester, offering season)
+ * or naming a prerequisite that is not in the catalogue. [{ code, name, why: [text] }]
+ */
+export function catalogueGaps(courses) {
+  const known = new Set(courses.map((c) => normCode(c.code)));
+  const gaps = [];
+  for (const c of courses) {
+    const why = [];
+    if (!c.name) why.push('no name');
+    if (!c.courseType) why.push('no course type');
+    if (!c.faculty) why.push('no faculty');
+    if (!(c.offeringSeasons ?? []).length) why.push('no season');
+    if (!(c.recommendedFor ?? []).length) why.push('no recommended semester');
+    if (!c.creditHours) why.push('no credit hours');
+    const unknown = (c.prerequisites ?? []).filter((p) => !known.has(normCode(p)));
+    if (unknown.length) why.push(`unknown prerequisite ${unknown.join(', ')}`);
+    if (why.length) gaps.push({ code: c.code, name: c.name ?? '', why });
+  }
+  return gaps;
+}
+
+/**
+ * Problems of a term's offerings (reqs 22-27): unpublished, without groups (cannot be published), with a room or instructor
+ * clash (findConflicts, the offering form's own check), groups with 0 capacity, no instructor.
+ */
+export function offeringIssuesOf(offerings) {
+  const code = (o) => o.course?.code ?? '?';
+  return {
+    unpublished: offerings.filter((o) => !o.isPublished).map(code),
+    noGroups: offerings.filter((o) => !(o.groups ?? []).length).map(code),
+    conflicts: conflictsOf(offerings),
+    zeroCapacity: offerings.flatMap((o) => (o.groups ?? []).filter((g) => !(g.maxCapacity > 0)).map((g) => `${code(o)} ${g.type} ${g.groupNumber}`)),
+    noInstructor: offerings.filter((o) => !(o.instructors ?? []).filter(Boolean).length).map(code),
+  };
 }
 
 const canPublish = (o) => {
@@ -91,7 +129,7 @@ export async function termReadiness({ which = 'next', now = new Date() } = {}) {
 
   const [offerings, courses] = await Promise.all([
     CourseOffering.find({ term: term._id }, 'course isPublished instructors groups').populate('course', 'code').lean(),
-    Course.find({}, 'code courseType creditHours offeringSeasons recommendedFor prerequisites').lean(),
+    Course.find({}, 'code name faculty courseType creditHours offeringSeasons recommendedFor prerequisites').lean(),
   ]);
   const code = (o) => o.course?.code ?? '?';
 
@@ -120,17 +158,7 @@ export async function termReadiness({ which = 'next', now = new Date() } = {}) {
   const notOffered = needed.filter((c) => !offered.has(normCode(c.code))).map((c) => c.code);
   checks.push(check('missing_offerings', `Every ${term.season} course offered`, notOffered.length === 0, notOffered.length ? `${plural(notOffered.length, 'course')} usually taught in ${term.season} ${notOffered.length === 1 ? 'has' : 'have'} no offering: ${list(notOffered)}` : `All ${plural(needed.length, 'core and humanities course')} of ${term.season} have an offering`, LINKS.offerings, notOffered));
 
-  const known = new Set(courses.map((c) => normCode(c.code)));
-  const gaps = [];
-  for (const c of courses) {
-    const why = [];
-    if (!(c.offeringSeasons ?? []).length) why.push('no season');
-    if (!(c.recommendedFor ?? []).length) why.push('no recommended semester');
-    if (!c.creditHours) why.push('no credit hours');
-    const unknown = (c.prerequisites ?? []).filter((p) => !known.has(normCode(p)));
-    if (unknown.length) why.push(`unknown prerequisite ${unknown.join(', ')}`);
-    if (why.length) gaps.push(`${c.code} (${why.join(', ')})`);
-  }
+  const gaps = catalogueGaps(courses).map((g) => `${g.code} (${g.why.join(', ')})`);
   checks.push(check('catalogue_gaps', 'Catalogue complete', gaps.length === 0, gaps.length ? `${plural(gaps.length, 'course')} with missing information: ${list(gaps)}` : `All ${plural(courses.length, 'course')} are complete`, LINKS.courses, gaps));
 
   const passed = checks.filter((c) => c.ok).length;
@@ -142,4 +170,92 @@ export async function termReadiness({ which = 'next', now = new Date() } = {}) {
     total: checks.length,
     score: Math.round((passed / checks.length) * 100),
   };
+}
+
+// ---------------------------------------------------------------- the Administrator's work queue (brief 7.4)
+
+/** The item types of the Administrator's queue (for the ?type= filter of GET /api/work-queue). */
+export const ADMIN_TYPES = ['term_setup', 'unpublished_offering', 'offering_conflict', 'catalogue_gap', 'no_offering', 'deadline', 'accounts'];
+
+const CHECK_TYPE = {
+  term_dates: 'term_setup',
+  deadlines: 'deadline',
+  unpublished: 'unpublished_offering',
+  empty_offerings: 'unpublished_offering',
+  conflicts: 'offering_conflict',
+  missing_offerings: 'no_offering',
+  catalogue_gaps: 'catalogue_gap',
+};
+
+/**
+ * The Administrator's work queue, most urgent first: one item per failing readiness check of the next term (or the current
+ * one when no later term exists), the current term's deadlines in the next 7 days, and the deactivated accounts (info).
+ * Setup items are due when the checked term starts. Returns { role, generatedAt, counts, total, items }. READ-ONLY.
+ */
+export async function adminQueue({ limit = 50, now = new Date() } = {}) {
+  const readiness = await termReadiness({ which: 'next', now });
+  const due = readiness.term ? (await Term.findById(readiness.term._id, 'termStart').lean())?.termStart ?? null : null;
+  const items = [];
+  for (const c of readiness.checks.filter((x) => !x.ok)) {
+    const type = CHECK_TYPE[c.id] ?? 'term_setup';
+    const { priority, reason } = priorityOf({ dueDate: due }, now);
+    items.push({
+      id: `${type}:${readiness.term?._id ?? 'none'}:${c.id}`,
+      type,
+      title: `${readiness.term ? `${readiness.term.name}: ` : ''}${c.label}`,
+      detail: c.detail,
+      student: null,
+      reference: readiness.term?.name ?? null,
+      waitingSince: null,
+      waitingDays: null,
+      dueDate: due,
+      priority,
+      reason: due ? reason : 'Set up the term',
+      link: c.link,
+    });
+  }
+
+  const current = await Term.findOne({ isCurrent: true }).lean();
+  for (const [name, field] of [['advising', 'advisingDeadline'], ['swap', 'swapDeadline']]) {
+    const s = advisingState({ advisingDeadline: current?.[field] }, now); // the app's deadline rule (whole day, UTC)
+    if (!current?.[field] || s.level === 'passed' || s.daysLeft > 7) continue;
+    const { priority, reason } = priorityOf({ dueDate: current[field] }, now);
+    items.push({
+      id: `deadline:${current._id}:${name}`,
+      type: 'deadline',
+      title: `${current.season} ${current.academicYear}: ${name} deadline in ${plural(s.daysLeft, 'day')}`,
+      detail: `Extend it on Academic terms if needed (${s.daysLeft === 1 ? 'the deadline is today' : `${s.daysLeft} days left, counting that day`})`,
+      student: null,
+      reference: `${current.season} ${current.academicYear}`,
+      waitingSince: null,
+      waitingDays: null,
+      dueDate: current[field],
+      priority,
+      reason,
+      link: LINKS.terms,
+    });
+  }
+
+  const deactivated = await User.countDocuments({ isActive: false });
+  if (deactivated) {
+    items.push({
+      id: 'accounts:deactivated',
+      type: 'accounts',
+      title: `${plural(deactivated, 'deactivated account')}`,
+      detail: 'Deactivated accounts cannot log in; their history is kept (req 10). Information only.',
+      student: null,
+      reference: null,
+      waitingSince: null,
+      waitingDays: null,
+      dueDate: null,
+      priority: 'low',
+      reason: 'Information',
+      link: { label: 'Open user accounts', to: '/user-accounts' },
+    });
+  }
+
+  const all = sortItems(items);
+  const counts = { high: 0, normal: 0, low: 0, total: all.length };
+  for (const item of all) counts[item.priority] += 1;
+  return { role: 'admin', generatedAt: now.toISOString(), counts, total: all.length, items: all.slice(0, limit) };
 }
