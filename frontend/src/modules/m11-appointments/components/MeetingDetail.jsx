@@ -4,39 +4,49 @@ import { Badge, Button, Checkbox, ConfirmDialog, PageState, Skeleton, useToast }
 import { useApi } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { fetchMeeting, markMissed, saveMeetingNote } from '../meetingsApi';
-import { dayLabel, timeRange, topicLabel } from '../meetingFormat';
 import { meetingTag } from '../meetingTags';
+import { AcademicPicture, BriefRows } from './BriefParts';
+import { useAuth } from '../../../context/AuthContext';
+import { readDraft, saveDraft, setReturn } from '../returnToMeeting';
 
 /**
- * One meeting: who and when, what the student asked, the brief, the talking points (tick as you go), the note and the
+ * One meeting: who it is (the time and topic are on the list), what the student asked, the brief, the talking points (tick as you go), the note and the
  * actions. onChanged: reload the list after a note is saved or the meeting is marked missed.
  */
-export default function MeetingDetail({ id, todayDay, onChanged }) {
+export default function MeetingDetail({ id, onChanged }) {
   const q = useApi((signal) => fetchMeeting(id, signal), [id]);
   return (
     <PageState request={q} skeleton={<DetailSkeleton />} errorTitle="Could not open this meeting">
-      {(data) => <Detail key={id} data={data} todayDay={todayDay} onRefresh={q.retry} onChanged={onChanged} />}
+      {(data) => <Detail key={id} data={data} onRefresh={q.retry} onChanged={onChanged} />}
     </PageState>
   );
 }
 
-function Detail({ data, todayDay, onRefresh, onChanged }) {
+function Detail({ data, onRefresh, onChanged }) {
   const { meeting, brief } = data;
   const toast = useToast();
-  const [ticked, setTicked] = useState(meeting.tickedPoints ?? []);
-  const [note, setNote] = useState(meeting.advisorNote ?? '');
+  const { user } = useAuth();
+  // what was typed but not saved before leaving for another page comes back with the meeting
+  const [ticked, setTicked] = useState(() => readDraft(meeting._id)?.ticked ?? meeting.tickedPoints ?? []);
+  const [note, setNote] = useState(() => readDraft(meeting._id)?.note ?? meeting.advisorNote ?? '');
   const [status, setStatus] = useState(meeting.status);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
 
   useEffect(() => setStatus(meeting.status), [meeting.status]);
+  useEffect(() => saveDraft(meeting._id, { note, ticked }), [meeting._id, note, ticked]);
+
+  // any link that leaves the meeting (draft, history, a request page) remembers where to come back to
+  const rememberOnLeave = (e) => {
+    if (e.target.closest('a')) setReturn({ meetingId: meeting._id, name: meeting.student.fullName, userId: user?._id });
+  };
 
   // points ticked earlier stay listed even if the brief has moved on since
   const points = [...brief.points, ...ticked.filter((p) => !brief.points.includes(p))];
   const toggle = (point) => setTicked((t) => (t.includes(point) ? t.filter((p) => p !== point) : [...t, point]));
   const open = status === 'booked';
   const tag = meetingTag({ ...meeting, status, hasNote: Boolean(meeting.advisorNote || meeting.tickedPoints?.length) });
-  const { studentId, major, semester, gpa } = meeting.details;
+  const { studentId, major, semester } = meeting.details;
 
   const run = async (action, message) => {
     setBusy(true);
@@ -45,6 +55,7 @@ function Detail({ data, todayDay, onRefresh, onChanged }) {
       setStatus(result.meeting.status);
       toast(message);
       setAsking(false);
+      saveDraft(result.meeting._id, null); // what the server holds is now the truth
       onChanged();
     } catch (err) {
       toast(errorMessage(err), { tone: 'danger' });
@@ -54,19 +65,22 @@ function Detail({ data, todayDay, onRefresh, onChanged }) {
   };
 
   return (
-    <div className="ap-md">
+    <div className="ap-md" onClickCapture={rememberOnLeave}>
       <div className="ap-md__scroll">
         <header className="ap-md__head">
-          <h2 className="ap-md__name">{meeting.student.fullName}</h2>
-          <p className="ap-md__facts">
-            {[studentId, major, `semester ${semester}`, gpa != null && `GPA ${gpa.toFixed(2)}`, `${meeting.date === todayDay ? 'Today' : dayLabel(meeting.date)}, ${timeRange(meeting.start, meeting.end)}`, topicLabel(meeting.topic)]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
+          <div className="ap-md__titlerow">
+            <h2 className="ap-md__name">{meeting.student.fullName}</h2>
+            <Link className="ap-md__link" to={`/advising-students/${meeting.student._id}/academic-history`}>
+              Academic history
+            </Link>
+          </div>
+          <p className="ap-md__facts">{[studentId, major, `semester ${semester}`].filter(Boolean).join(' · ')}</p>
           {tag && <Badge tone={tag.tone}>{tag.label}</Badge>}
         </header>
 
         {meeting.studentNote && <blockquote className="ap-md__quote">“{meeting.studentNote}”</blockquote>}
+
+        <AcademicPicture academic={brief.academic} />
 
         <section aria-labelledby="ap-brief">
           <div className="ap-md__sechead">
@@ -76,15 +90,7 @@ function Detail({ data, todayDay, onRefresh, onChanged }) {
             </button>
           </div>
           <p className="ap-md__summary">{brief.summary}</p>
-          <dl className="ap-md__rows">
-            {brief.rows.map((r) => (
-              <div className="ap-md__row" key={r.key}>
-                <dt>{r.label}</dt>
-                <dd>{r.detail}</dd>
-                <Badge tone={r.tone}>{r.tag}</Badge>
-              </div>
-            ))}
-          </dl>
+          <BriefRows rows={brief.rows} />
         </section>
 
         <section aria-labelledby="ap-points">

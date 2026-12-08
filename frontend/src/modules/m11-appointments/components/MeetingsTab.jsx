@@ -78,7 +78,7 @@ export default function MeetingsTab({ q, search, onSearch, openId, onOpen, onCha
               </div>
             </aside>
             <div className="ap-meet__main">
-              {selected ? <MeetingDetail key={selected} id={selected} todayDay={data.todayDay} onChanged={onChanged} /> : <EmptyState icon="calendar" title="No meeting chosen" />}
+              {selected ? <MeetingDetail key={selected} id={selected} onChanged={onChanged} /> : <EmptyState icon="calendar" title="No meeting chosen" />}
             </div>
           </div>
         );
