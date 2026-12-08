@@ -1,15 +1,16 @@
 import { Router } from 'express';
-import { protect, authorize } from '../middleware/auth.js';
-import { ROLES } from '../constants/enums.js';
+import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js';
+import { STAFF_ROLES } from '../constants/enums.js';
+import { getMyWorkQueue } from './workQueue.controller.js';
 
 /**
- * Staff work queue (mounted at /api/work-queue in routes/index.js). STUB: Person B owns this file after the skeleton
- * PR merges and builds it with services/workQueue/.
+ * Hey Slotify work queues (Person B), mounted at /api/work-queue (the mount line is in routes/index.js).
+ *   GET /api/work-queue?type=&priority=&limit=   -> what is waiting on me, most urgent first (staff only)
+ * requireActiveAdvisor: an advisor removed from the advising system gets no queue (same rule as the advisor pages).
  */
 const router = Router();
 
-router.get('/', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMIN), (_req, res) => {
-  res.status(501).json({ message: 'Work queue not built yet' });
-});
+router.get('/_ping', (_req, res) => res.json({ module: 'work-queue', ok: true }));
+router.get('/', protect, authorize(...STAFF_ROLES), requireActiveAdvisor, getMyWorkQueue);
 
 export default router;
