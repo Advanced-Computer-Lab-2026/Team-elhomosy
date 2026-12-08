@@ -70,3 +70,10 @@ export const fetchExtraHoursRequest = (id) => api.get(`/templates/extra-hours/${
 export const withdrawExtraHoursRequest = (id) => api.patch(`/templates/extra-hours/${id}/withdraw`).then((r) => r.data.request);
 // Req 87: decision = 'approve' | 'reject'
 export const decideExtraHoursRequest = (id, decision, note) => api.patch(`/templates/extra-hours/${id}/decision`, { decision, note }).then((r) => r.data.request);
+
+// ---------------------------------------------------------------- swap chains (coordinator)
+// Loops of 2 to 4 students who can trade groups, worked out on every call (nothing is stored)
+// -> { items: [{ id, courseCodes, moves: [{ requestId, student: { _id, fullName, studentId }, from, to, requestedAt }] }], total, openRequests }
+export const fetchSwapChains = () => api.get('/templates/swap-chains').then((r) => r.data);
+// requestIds = the chain's moves in the order GET returned them; all students move, or none -> { moved }
+export const approveSwapChain = (requestIds) => api.post('/templates/swap-chains/approve', { requestIds }).then((r) => r.data);
