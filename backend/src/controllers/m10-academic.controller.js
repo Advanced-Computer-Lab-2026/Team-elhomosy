@@ -742,58 +742,14 @@ function projectedSemester(semester, fromIdx, toIdx) {
  */
 export const GRADUATION_PLAN_SEMESTER = 8;
 
-async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
-  const student = await resolveStudent(req);
-  if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
-    throw new ApiError(
-      403,
-      "You can only create a graduation plan for your own advising students",
-    );
-  if (mode === "create" && student.student.currentSemester !== GRADUATION_PLAN_SEMESTER) {
-    const n = student.student.currentSemester;
-    throw new ApiError(
-      409,
-      n > GRADUATION_PLAN_SEMESTER
-        ? `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, so ${student.fullName} (semester ${n}) should already have one.`
-        : `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, when three terms are left. ${student.fullName} is in semester ${n}: more than three terms remain.`,
-    );
-  }
-
-  const isDraft = req.body?.draft === true;
-  const bodyTerms = req.body?.terms;
-  if (!Array.isArray(bodyTerms) || bodyTerms.length === 0)
-    throw new ApiError(
-      400,
-      "Send at least one term: { terms: [{ season, year, courses }] }",
-    );
-  let existing = null; // the draft being updated (update mode only)
-  let updatingOwnDraft = false;
-  if (mode === "update") {
-    // Req 104: only my own plan, and only while it is still a draft.
-    existing = await GraduationPlan.findOne({
-      student: student._id,
-      advisor: req.user._id,
-    }).sort({ createdAt: -1 });
-    if (!existing)
-      throw new ApiError(404, "You have no graduation plan for this student");
-    if (existing.status !== "Draft")
-      throw new ApiError(409, "A submitted plan cannot be updated");
-    updatingOwnDraft = true;
-  } else {
-    const inProgress = await GraduationPlan.findOne({
-      student: student._id,
-      status: { $in: ["Draft", "Submitted", "Accepted"] },
-    });
-    if (inProgress)
-      throw new ApiError(
-        409,
-        String(inProgress.advisor) === String(req.user._id) &&
-          inProgress.status === "Draft"
-          ? "You already have a draft for this student. Update it instead"
-          : "This student already has a graduation plan in progress",
-      );
-  }
-
+/**
+ * The rules of a graduation plan (reqs 103, 107), read-only: what saveGraduationPlan checks before saving, as a plain
+ * function (the assistant's advisor_graduation_check uses it too, to list what blocks a submission).
+ *   bodyTerms: [{ season, year, courses: [planKey] }]   isDraft: a draft only warns about the rule violations
+ * Returns { errors (always block), problems (block a full plan), unassigned, terms, assignedAt, exitExamCode }.
+ * Throws 409 when the student's major is not declared.
+ */
+export async function graduationPlanChecks(student, bodyTerms, { isDraft = false } = {}) {
   const attempts = await loadAttempts(student._id);
   const { declared, items, knownTerms: knownTermList } = await loadRemaining(student, attempts);
   const knownTerms = new Set(knownTermList ?? []);
@@ -934,6 +890,63 @@ async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
       problems.push(
         `${item.planKey} (${item.courseName}) is not assigned to any term.`,
       );
+
+  return { errors, problems, unassigned, terms, assignedAt, exitExamCode };
+}
+
+async function saveGraduationPlan(req, res, mode, { submit = false } = {}) {
+  const student = await resolveStudent(req);
+  if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
+    throw new ApiError(
+      403,
+      "You can only create a graduation plan for your own advising students",
+    );
+  if (mode === "create" && student.student.currentSemester !== GRADUATION_PLAN_SEMESTER) {
+    const n = student.student.currentSemester;
+    throw new ApiError(
+      409,
+      n > GRADUATION_PLAN_SEMESTER
+        ? `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, so ${student.fullName} (semester ${n}) should already have one.`
+        : `A graduation plan is made in semester ${GRADUATION_PLAN_SEMESTER}, when three terms are left. ${student.fullName} is in semester ${n}: more than three terms remain.`,
+    );
+  }
+
+  const isDraft = req.body?.draft === true;
+  const bodyTerms = req.body?.terms;
+  if (!Array.isArray(bodyTerms) || bodyTerms.length === 0)
+    throw new ApiError(
+      400,
+      "Send at least one term: { terms: [{ season, year, courses }] }",
+    );
+  let existing = null; // the draft being updated (update mode only)
+  let updatingOwnDraft = false;
+  if (mode === "update") {
+    // Req 104: only my own plan, and only while it is still a draft.
+    existing = await GraduationPlan.findOne({
+      student: student._id,
+      advisor: req.user._id,
+    }).sort({ createdAt: -1 });
+    if (!existing)
+      throw new ApiError(404, "You have no graduation plan for this student");
+    if (existing.status !== "Draft")
+      throw new ApiError(409, "A submitted plan cannot be updated");
+    updatingOwnDraft = true;
+  } else {
+    const inProgress = await GraduationPlan.findOne({
+      student: student._id,
+      status: { $in: ["Draft", "Submitted", "Accepted"] },
+    });
+    if (inProgress)
+      throw new ApiError(
+        409,
+        String(inProgress.advisor) === String(req.user._id) &&
+          inProgress.status === "Draft"
+          ? "You already have a draft for this student. Update it instead"
+          : "This student already has a graduation plan in progress",
+      );
+  }
+
+  const { errors, problems, unassigned, terms, assignedAt, exitExamCode } = await graduationPlanChecks(student, bodyTerms, { isDraft });
 
   const blocking = isDraft ? errors : [...errors, ...problems];
   if (blocking.length)
