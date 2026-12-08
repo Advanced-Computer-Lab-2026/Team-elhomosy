@@ -27,7 +27,6 @@
 /* ---------------------------------------------------------------- empty state */
 .hs-empty { display: flex; flex-direction: column; gap: var(--space-2); }
 .hs-empty__title { margin: 0; font: 600 15px var(--font-sans); color: var(--text); }
-.hs-empty__hint { margin: 0; color: var(--muted); font-size: 13px; }
 .hs-examples { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
 .hs-example {
   text-align: left; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-list);
@@ -136,9 +135,41 @@
 .hs-bundle__head { display: flex; justify-content: space-between; gap: var(--space-2); }
 .hs-details summary { cursor: pointer; font: 600 12px var(--font-sans); color: var(--muted); }
 
+/* ---------------------------------------------------------------- voice (phase 2) */
+.hs-voice { display: inline-flex; align-items: center; gap: var(--space-1); }
+.hs-voice__langs { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-pill); overflow: hidden; }
+.hs-voice__lang { min-width: 28px; height: 24px; padding: 0 6px; border: none; background: var(--surface); color: var(--muted); font: 600 11px var(--font-sans); cursor: pointer; }
+.hs-voice__lang.is-on { background: var(--accent-soft); color: var(--primary); }
+.hs-voice__lang:disabled { cursor: default; opacity: .6; }
+.hs-voice__lang:focus-visible, .hs-voice__mic:focus-visible, .hs-speaker:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hs-voice__mic, .hs-speaker {
+  width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border);
+  border-radius: var(--radius-pill); background: var(--surface); color: var(--muted); cursor: pointer;
+}
+.hs-voice__mic:hover:not(:disabled), .hs-speaker:hover { color: var(--primary); border-color: var(--primary); }
+.hs-voice__mic.is-listening { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.hs-voice__mic:disabled { opacity: .5; cursor: default; }
+.hs-speaker.is-on { background: var(--accent-soft); border-color: var(--primary); color: var(--primary); }
+
+.hs-voicebar { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; border-top: 1px solid var(--border); }
+.hs-voicenote { display: flex; align-items: center; gap: var(--space-2); }
+.hs-voicenote > :first-child { flex: 1; }
+.hs-listening { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-size: 13px; color: var(--text); }
+.hs-listening__dot { width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--danger); animation: hs-pulse 1s infinite ease-in-out; }
+.hs-listening__label { font-weight: 600; }
+.hs-listening__text { flex-basis: 100%; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+@keyframes hs-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
+
+.hs-heard { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--primary); border-radius: var(--radius-list); background: var(--surface-alt); }
+.hs-heard__label { font: 600 12px var(--font-sans); color: var(--primary); }
+.hs-heard__input { resize: none; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font-size: 14px; line-height: 1.45; }
+.hs-heard__input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft); }
+.hs-heard__hint { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.hs-heard__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
+
 /* screen-reader only */
 .hs-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hs-panel, .hs-typing span { animation: none; }
+  .hs-panel, .hs-typing span, .hs-listening__dot { animation: none; }
 }
