@@ -15,6 +15,9 @@ const toInt = (value, fallback) => {
 export const assistantConfig = Object.freeze({
   apiKey: process.env.GEMINI_API_KEY || '', // Google AI Studio key (Gemini)
   model: process.env.ASSISTANT_MODEL || '', // a Gemini model id: NO default, empty = the assistant is off (logged once)
+  // optional second Gemini model id: tried ONCE for a call when the main model is still overloaded (503 / 429) after its
+  // retries. NO default: empty = no fallback.
+  fallbackModel: process.env.ASSISTANT_FALLBACK_MODEL || '',
   maxTokens: toInt(process.env.ASSISTANT_MAX_TOKENS, 1024),
   maxToolRounds: toInt(process.env.ASSISTANT_MAX_TOOL_ROUNDS, 5),
   rateLimitPerMin: toInt(process.env.ASSISTANT_RATE_LIMIT_PER_MIN, 20),
