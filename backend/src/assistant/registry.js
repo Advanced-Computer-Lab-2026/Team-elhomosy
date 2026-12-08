@@ -3,13 +3,14 @@ import { requireActiveAdvisor } from '../middleware/auth.js';
 import { capResult, validateInput, validateResult } from './contracts.js';
 import studentTools from './tools/student/index.js';
 import staffTools from './tools/staff/index.js';
+import systemTools from './tools/system/index.js';
 
 /**
  * "Hey Slotify" tool registry: every tool the assistant may call, and the ONE place that checks who may run it.
  * Students' tools: tools/student (Person A). Staff tools: tools/staff (Person B). Both default-export arrays of defineTool().
  */
 
-const ALL_TOOLS = [...studentTools, ...staffTools];
+const ALL_TOOLS = [...studentTools, ...staffTools, ...systemTools];
 const BY_NAME = new Map();
 for (const tool of ALL_TOOLS) {
   if (!tool?.name || typeof tool.run !== 'function') throw new Error('Assistant registry: every tool must come from defineTool()');
@@ -59,7 +60,7 @@ const fail = (status, message) => ({ error: { status, message } });
  *   404 no such tool · 403 not for this user's role / student type · 400 bad input · the tool's own ApiError
  *   500 the tool broke or returned a bad result (logged by tool name only)
  */
-export async function runTool(name, input, user) {
+export async function runTool(name, input, user, ctx = {}) {
   const tool = getTool(name);
   if (!tool) return fail(404, `There is no tool called ${name}`);
   const denied = denial(tool, user);
@@ -72,7 +73,7 @@ export async function runTool(name, input, user) {
 
   let result;
   try {
-    result = await tool.run(value, user);
+    result = await tool.run(value, user, ctx);
   } catch (err) {
     if (err instanceof ApiError) return fail(err.statusCode, err.message);
     console.error(`[assistant] tool ${name} failed: ${err?.name ?? 'Error'}`); // no message text: it could hold user data

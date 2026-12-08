@@ -19,6 +19,11 @@ import { ROLE_VALUES, STUDENT_TYPE_VALUES } from '../constants/enums.js';
 
 /** A tool name starts with who it is for. */
 export const TOOL_PREFIXES = Object.freeze(['student_', 'normal_', 'advising_', 'advisor_', 'coordinator_', 'admin_', 'staff_']);
+/**
+ * The two confirm-by-yes tools (tools/system): the only names allowed without a role prefix. confirm_pending_action is
+ * the only tool that can make a change happen, and only through actions/store.js confirmPending (every check is there).
+ */
+export const SYSTEM_TOOL_NAMES = Object.freeze(['confirm_pending_action', 'cancel_pending_action']);
 const NAME_REGEX = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/; // snake_case, at least two words
 const MAX_NAME = 64; // the model API's function-name limit
 
@@ -29,7 +34,9 @@ const MAX_NAME = 64; // the model API's function-name limit
  * @property {string[]} roles          subset of 'student' | 'advisor' | 'coordinator' | 'admin'
  * @property {string[]} [studentTypes] subset of 'normal' | 'advising' (students only; omitted = both)
  * @property {Object}   input          JSON Schema of the input (type 'object'); see validateInput for the supported keywords
- * @property {(input: Object, user: Object) => Promise<Result>} run   read-only: a tool NEVER changes data
+ * @property {(input: Object, user: Object, ctx?: { requestNo?: number, lastUserMessage?: string }) => Promise<Result>} run
+ *   read-only: a tool NEVER changes data. A proposal tool may record a pending action (actions/store.js createPending,
+ *   in memory); only confirm_pending_action can run one, after the user's clear yes in their very next message.
  */
 
 /** Checks a tool's shape and returns it (frozen). Throws at startup, so a bad tool never reaches a user. */
@@ -41,7 +48,7 @@ export function defineTool(spec) {
   if (typeof name !== 'string' || !NAME_REGEX.test(name) || name.length > MAX_NAME) {
     throw new Error(`${where}: the name must be snake_case (e.g. student_current_term), at most ${MAX_NAME} characters`);
   }
-  if (!TOOL_PREFIXES.some((p) => name.startsWith(p))) {
+  if (!SYSTEM_TOOL_NAMES.includes(name) && !TOOL_PREFIXES.some((p) => name.startsWith(p))) {
     throw new Error(`${where}: the name must start with one of ${TOOL_PREFIXES.join(', ')}`);
   }
   if (typeof description !== 'string' || !description.trim()) throw new Error(`${where}: a description is required`);
@@ -159,6 +166,7 @@ export const CARD = Object.freeze({
   STAT: 'stat',
   GPA_CALCULATOR: 'gpaCalculator',
   COURSE_PLAN: 'coursePlan',
+  CONFIRM_ACTION: 'confirmAction',
 });
 export const CARD_TYPES = Object.freeze(Object.values(CARD));
 /**
@@ -180,6 +188,9 @@ export const CARD_TYPES = Object.freeze(Object.values(CARD));
  *   courses: { code: string, creditHours: number, grade?: string, suggested?: string, locked?: boolean }[] }} GpaCalculatorCard
  *   GPA coach: grade = a grade the student gave (locked: true); suggested = the minimum grade the coach suggests.
  *   GUC scale, lower is better. bestGpa only when the outcome is 'impossible' (the best reachable GPA).
+ * @typedef {{ type: 'confirmAction', actionId: string, title: string, summary: string,
+ *   changes: { label: string, before: string, after: string }[], expiresAt: string }} ConfirmActionCard
+ *   A PROPOSED change (confirm-by-yes): nothing has happened. No button: the user answers in the chat ("yes" saves).
  * @typedef {{ type: 'coursePlan', title?: string, target?: string, estimated?: boolean, allowance?: number, semester?: number,
  *   estimateLabel?: string,
  *   terms: { label: string, hours: number, allowance?: number,
@@ -200,7 +211,7 @@ export const CARD_TYPES = Object.freeze(Object.values(CARD));
 /** gpaCalculator outcomes (GPA coach). */
 export const GPA_OUTCOMES = Object.freeze(['reachable', 'already_safe', 'impossible']);
 
-const CARD_LIST_FIELDS = { workQueue: 'items', list: 'items', checklist: 'items', stat: 'items', gpaCalculator: 'courses', coursePlan: 'terms' };
+const CARD_LIST_FIELDS = { confirmAction: 'changes', workQueue: 'items', list: 'items', checklist: 'items', stat: 'items', gpaCalculator: 'courses', coursePlan: 'terms' };
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isAppPath = (to) => typeof to === 'string' && to.startsWith('/') && !to.startsWith('//');
@@ -234,6 +245,9 @@ export function validateResult(result) {
         if (field && !Array.isArray(c[field])) problems.push(`cards[${i}] (${c.type}) needs an array "${field}"`);
         if (c.type === CARD.DRAFT_TEXT && typeof c.text !== 'string') problems.push(`cards[${i}] (draftText) needs "text"`);
         if (c.type === CARD.STUDENT_BRIEF && !isPlainObject(c.student)) problems.push(`cards[${i}] (studentBrief) needs "student"`);
+        if (c.type === CARD.CONFIRM_ACTION && !(typeof c.actionId === 'string' && Array.isArray(c.changes) && typeof c.expiresAt === 'string')) {
+          problems.push(`cards[${i}] (confirmAction) needs actionId, changes and expiresAt`);
+        }
         if (c.type === CARD.GPA_CALCULATOR && c.outcome !== undefined && !GPA_OUTCOMES.includes(c.outcome)) {
           problems.push(`cards[${i}] (gpaCalculator) outcome must be one of ${GPA_OUTCOMES.join(', ')}`);
         }

@@ -6,7 +6,10 @@ import { bachelorEligibilityOf } from '../../../controllers/m10-academic.control
 import { limitsFor } from '../../../controllers/m08-extra-hours.controller.js';
 import { findCurrentTerm } from '../../../services/termDeadlines.js';
 import { graduationOutlook, canonicalCode } from '../../services/coursePlanner.js';
-import { preferencesContext, validatePreferences } from '../../services/preferencesHelper.js';
+import { buildPreferencesProposal, flatten, itemText, preferencesContext, versionOf } from '../../services/preferencesHelper.js';
+import { cleanPreferences } from '../../../controllers/m08-templates.controller.js';
+import { createPending } from '../../actions/store.js';
+import { ApiError } from '../../../utils/ApiError.js';
 
 /** Advising students' tools (Person A). Read-only: "doing" something is a button the student presses. */
 
@@ -119,65 +122,52 @@ const advisingExtraHoursInfo = defineTool({
   },
 });
 
-// ---------------------------------------------------------------- advising_preferences_helper (req 57)
+// ---------------------------------------------------------------- advising_preferences_helper (req 57, confirm-by-yes)
+
+const prefItem = {
+  type: 'object',
+  properties: {
+    type: { type: 'string', enum: [...PREFERENCE_KEYS] },
+    day: { type: 'string', enum: [...DAYS, 'Any'] },
+    fromSlot: { type: 'integer', minimum: 1, maximum: 5 },
+    toSlot: { type: 'integer', minimum: 1, maximum: 5 },
+    group: { type: 'integer', minimum: 1, maximum: 50 },
+  },
+  required: ['type'],
+  additionalProperties: false,
+};
+const prefList = { type: 'array', minItems: 1, maxItems: 12, items: prefItem };
 
 const advisingPreferencesHelper = defineTool({
   ...ADVISING,
   name: 'advising_preferences_helper',
   description:
-    'Checks scheduling preferences the student described (e.g. "I work Thursday afternoons" -> avoidedTimeRanges Thursday slots 4-5) and returns them in the app\'s wording with a button that fills them in on Scheduling preferences. It NEVER saves: the student reviews and saves on the page. Types: desiredDaysOff, avoidedDays, preferredDays (need day), avoidedTimeRanges, preferredTimeRanges (need fromSlot / toSlot 1-5; day optional = any day), preferredGroups (need group number).',
+    'PROPOSES a change to the student\'s scheduling preferences (e.g. "I work Thursday afternoons" -> add avoidedTimeRanges Thursday slots 4-5). add / remove items, or replace = the saved items of the kinds it mentions become these; note replaces the note. Builds the full new set from what is saved, checks it with the Preferences page\'s own rules, and returns a before -> after proposal. NOTHING is saved: ask "Should I save this?"; it is saved only if the student\'s very next message is a clear yes (confirm_pending_action). Types: desiredDaysOff, avoidedDays, preferredDays (need day), avoidedTimeRanges, preferredTimeRanges (fromSlot / toSlot 1-5; day optional = any day), preferredGroups (group number).',
   input: {
     type: 'object',
-    properties: {
-      items: {
-        type: 'array',
-        minItems: 1,
-        maxItems: 12,
-        items: {
-          type: 'object',
-          properties: {
-            type: { type: 'string', enum: [...PREFERENCE_KEYS] },
-            day: { type: 'string', enum: [...DAYS, 'Any'] },
-            fromSlot: { type: 'integer', minimum: 1, maximum: 5 },
-            toSlot: { type: 'integer', minimum: 1, maximum: 5 },
-            group: { type: 'integer', minimum: 1, maximum: 50 },
-          },
-          required: ['type'],
-          additionalProperties: false,
-        },
-      },
-      note: { type: 'string', maxLength: 1000 },
-    },
-    required: ['items'],
+    properties: { add: prefList, remove: prefList, replace: prefList, note: { type: 'string', maxLength: 1000 } },
     additionalProperties: false,
   },
-  run: async (input, user) => {
-    const ctx = await preferencesContext(user);
-    if (!ctx.term) return { summary: 'No current term is set yet, so there are no preferences to fill in.', data: { ok: false } };
-    const r = validatePreferences(input.items, ctx);
-    const prefill = r.valid.map(({ text, ...item }) => item);
-    const ok = r.ok;
+  run: async (input, user, ctx) => {
+    if (!input.add && !input.remove && !input.replace && input.note === undefined) throw new ApiError(400, 'Give add, remove, replace or note');
+    const pctx = await preferencesContext(user);
+    if (!pctx.term) return { summary: 'No current term is set yet, so there are no preferences to change.', data: { proposed: false } };
+    const p = buildPreferencesProposal(input, pctx, cleanPreferences);
+    const saved = flatten(pctx.saved).map((x) => itemText(x.type, x.type === 'preferredGroups' ? x.group : ['desiredDaysOff', 'avoidedDays', 'preferredDays'].includes(x.type) ? x.day : x, Object.fromEntries(pctx.groups.map((g) => [g.groupNumber, g.label]))));
+    if (!p.ok) {
+      const why = p.nothingChanges && !p.problems.length && !p.conflicts.length ? 'This would not change anything.' : [...p.problems, ...p.conflicts].join('; ');
+      return {
+        summary: `Nothing was proposed: ${why}${pctx.deadlineOpen ? ' Tell me what to change.' : ''}`,
+        data: { proposed: false, problems: p.problems, conflicts: p.conflicts, currentlySaved: saved },
+        actions: [{ type: ACTION_TYPES.OPEN, label: 'Open Scheduling preferences', to: '/preferences' }],
+      };
+    }
+    const pending = createPending(user, 'save_preferences', { body: p.body, changes: p.changes }, versionOf(pctx.saved), ctx ?? {});
+    const summary = 'Not saved yet. Say yes to save it, or tell me what to change.';
     return {
-      summary: !ctx.deadlineOpen
-        ? r.problems[0]
-        : `${r.valid.length ? `Ready to fill in: ${r.valid.map((v) => v.text).join('; ')}.` : 'Nothing to fill in.'}${r.problems.length ? ` Problems: ${r.problems.join('; ')}.` : ''}${r.conflicts.length ? ` Conflicts: ${r.conflicts.join('; ')}.` : ''} These are suggestions until you save them on Scheduling preferences.`,
-      data: { ok, items: r.valid, problems: r.problems, conflicts: r.conflicts, saved: r.saved, note: input.note ?? null, deadlineOpen: ctx.deadlineOpen },
-      actions:
-        ctx.deadlineOpen && prefill.length && !r.conflicts.length
-          ? [{ type: ACTION_TYPES.PREFILL, label: 'Fill in on Scheduling preferences', to: '/preferences', prefill: { field: 'assistantSuggestions', value: JSON.stringify({ items: prefill, ...(input.note && { note: input.note }) }) } }]
-          : [{ type: ACTION_TYPES.OPEN, label: 'Open Scheduling preferences', to: '/preferences' }],
-      cards: [
-        {
-          type: CARD.CHECKLIST,
-          title: 'Preferences to review (not saved)',
-          items: [
-            ...r.valid.map((v) => ({ label: v.text, done: true })),
-            ...r.problems.map((p) => ({ label: p, done: false })),
-            ...r.conflicts.map((c) => ({ label: c, done: false })),
-            ...r.saved.map((s) => ({ label: `Saved: ${s}`, done: true })),
-          ],
-        },
-      ],
+      summary: `Proposed change to your scheduling preferences: ${p.changes.map((c) => `${c.label}: ${c.before} → ${c.after}`).join('; ')}. ${summary}`,
+      data: { proposed: true, actionId: pending.id, expiresAt: pending.expiresAt, changes: p.changes, currentlySaved: saved },
+      cards: [{ type: CARD.CONFIRM_ACTION, actionId: pending.id, title: 'Save your scheduling preferences?', summary, changes: p.changes, expiresAt: pending.expiresAt }],
     };
   },
 });
