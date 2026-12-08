@@ -5,7 +5,7 @@ import { runTool } from './registry.js';
 
 /**
  * POST /api/assistant/dev/tools/:name   body { input }   (DEVELOPMENT ONLY: ASSISTANT_DEV_TOOLS=true, otherwise 404)
- * Runs one tool exactly as the assistant would (same role / student-type / input checks) WITHOUT calling Claude,
+ * Runs one tool exactly as the assistant would (same role / student-type / input checks) WITHOUT calling the AI model,
  * so tools can be tested in Postman without an API key.
  * 200 the raw result · the tool's error status (403, 400, 404...) with { message } when runTool returns an error
  */

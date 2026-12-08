@@ -1,7 +1,7 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { assistantConfig } from './config.js';
-import { isConfigured, runConversation } from './claudeClient.js';
+import { isConfigured, runConversation } from './llmClient.js';
 
 /**
  * POST /api/assistant/chat   (any signed-in role)
@@ -47,7 +47,7 @@ function readMessages(body) {
     if (m.content.length > MAX_CHARS) throw new ApiError(400, `Each message can have at most ${MAX_CHARS} characters`);
   });
   if (messages.at(-1).role !== 'user') throw new ApiError(400, 'The last message must be from the user');
-  // the Claude API needs the conversation to start with a user message
+  // the model API needs the conversation to start with a user message
   const first = messages.findIndex((m) => m.role === 'user');
   return messages.slice(first).map((m) => ({ role: m.role, content: m.content.trim() }));
 }

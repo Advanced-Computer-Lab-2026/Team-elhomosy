@@ -20,7 +20,7 @@ import { ROLE_VALUES, STUDENT_TYPE_VALUES } from '../constants/enums.js';
 /** A tool name starts with who it is for. */
 export const TOOL_PREFIXES = Object.freeze(['student_', 'normal_', 'advising_', 'advisor_', 'coordinator_', 'admin_', 'staff_']);
 const NAME_REGEX = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/; // snake_case, at least two words
-const MAX_NAME = 64; // the Claude API's tool-name limit
+const MAX_NAME = 64; // the model API's function-name limit
 
 /**
  * @typedef {Object} Tool
