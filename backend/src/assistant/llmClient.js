@@ -161,6 +161,8 @@ export async function runConversation({ user, messages, requestNo = null }) {
   const config = {
     systemInstruction: buildSystemPrompt(user),
     maxOutputTokens: assistantConfig.maxTokens,
+    // Gemini 3 thinks at 'high' by default, which often ran past the 30s limit (504). 'low' answers fast; the app computes every number.
+    thinkingConfig: { thinkingLevel: 'low' },
     automaticFunctionCalling: { disable: true },
     ...(declarations.length && { tools: [{ functionDeclarations: declarations }] }),
   };
