@@ -1,6 +1,8 @@
 import { defineTool, ACTION_TYPES, CARD } from '../../contracts.js';
 import { DAYS } from '../../../constants/enums.js';
-import { swapOptions } from '../../services/swapHelper.js';
+import { buildSwapProposal, swapOptions } from '../../services/swapHelper.js';
+import { swapRequestChecks } from '../../../controllers/m08-templates.controller.js';
+import { createPending } from '../../actions/store.js';
 
 /** Normal students' tools (Person A). Read-only: the student sends any swap request on Swap groups (reqs 34, 35). */
 
@@ -36,4 +38,31 @@ const normalSwapHelper = defineTool({
   },
 });
 
-export default [normalSwapHelper];
+// ---------------------------------------------------------------- normal_swap_propose (reqs 34, 35, confirm-by-yes)
+
+const normalSwapPropose = defineTool({
+  name: 'normal_swap_propose',
+  description:
+    "PROPOSES a swap request to the study groups the student picked (group numbers, e.g. 2 for 7CS2). Checks the Swap groups page's own rules (each group has exactly their courses, no Open request, swap deadline open, they have a processed group) and returns the proposal with what happens next. NOTHING is sent: ask \"Should I send this?\"; it is sent only if the student's very next message is a clear yes (confirm_pending_action).",
+  roles: ['student'],
+  studentTypes: ['normal'],
+  input: {
+    type: 'object',
+    properties: { groups: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'integer', minimum: 1, maximum: 50 } } },
+    required: ['groups'],
+    additionalProperties: false,
+  },
+  run: async (input, user, ctx) => {
+    const groups = [...new Set(input.groups)];
+    const p = await buildSwapProposal(user, groups, swapRequestChecks);
+    const pending = createPending(user, 'send_swap_request', { templateIds: p.templateIds, changes: p.changes }, null, ctx ?? {});
+    const summary = 'Not sent yet. Say yes to send it, or tell me what to change.';
+    return {
+      summary: `Proposed swap request from ${p.current.studyGroup} to ${p.desired.map((g) => g.studyGroup).join(', ')}. ${p.changes[2].after} ${summary}`,
+      data: { proposed: true, actionId: pending.id, expiresAt: pending.expiresAt, changes: p.changes },
+      cards: [{ type: CARD.CONFIRM_ACTION, actionId: pending.id, title: 'Send this swap request?', summary, changes: p.changes, expiresAt: pending.expiresAt }],
+    };
+  },
+});
+
+export default [normalSwapHelper, normalSwapPropose];

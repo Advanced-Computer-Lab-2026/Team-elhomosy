@@ -2,6 +2,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { assistantConfig } from './config.js';
 import { isConfigured, runConversation } from './llmClient.js';
+import { makeRateLimiter } from './rateLimit.js';
 
 /**
  * POST /api/assistant/chat   (any signed-in role)
@@ -15,26 +16,19 @@ import { isConfigured, runConversation } from './llmClient.js';
 
 const MAX_MESSAGES = 20;
 const MAX_CHARS = 2000;
-const WINDOW_MS = 60_000;
+// ---------------------------------------------------------------- rate limit + request counter (in memory, per user)
+const limiter = makeRateLimiter(() => assistantConfig.rateLimitPerMin);
 
-// ---------------------------------------------------------------- rate limit (in memory, per user, per server process)
-const hits = new Map(); // userId -> timestamps (ms) in the last minute
-
-function takeSlot(userId, now = Date.now()) {
-  const recent = (hits.get(userId) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (recent.length >= assistantConfig.rateLimitPerMin) {
-    hits.set(userId, recent);
-    return Math.ceil((WINDOW_MS - (now - recent[0])) / 1000); // seconds until a slot frees up
-  }
-  recent.push(now);
-  hits.set(userId, recent);
-  return 0;
-}
-// forget idle users so the map doesn't grow forever
-setInterval(() => {
-  const now = Date.now();
-  for (const [id, list] of hits) if (!list.some((t) => now - t < WINDOW_MS)) hits.delete(id);
-}, 5 * WINDOW_MS).unref();
+/**
+ * Confirm-by-yes: every chat request of a user gets the next number (in memory, per server process). A proposal records
+ * the number of the request that made it, and can only be confirmed by request number + 1 (actions/store.js).
+ */
+const requestCounter = new Map();
+const nextRequestNo = (userId) => {
+  const n = (requestCounter.get(userId) ?? 0) + 1;
+  requestCounter.set(userId, n);
+  return n;
+};
 
 // ---------------------------------------------------------------- body
 function readMessages(body) {
@@ -56,17 +50,19 @@ export const chat = asyncHandler(async (req, res) => {
   const messages = readMessages(req.body);
   const userId = String(req.user._id);
 
-  const wait = takeSlot(userId);
+  const wait = limiter.take(userId);
   if (wait) {
     res.set('Retry-After', String(wait));
     throw new ApiError(429, `You're sending messages too fast. Please wait ${wait} seconds.`);
   }
 
+  const requestNo = nextRequestNo(userId); // counted for every accepted message, so any message in between drops a proposal
+
   if (!(await isConfigured())) {
     return res.json({ reply: { text: "The assistant isn't set up on this server yet.", actions: [], cards: [] }, configured: false });
   }
 
-  const { text, actions, cards, toolsUsed, usage } = await runConversation({ user: req.user, messages });
+  const { text, actions, cards, toolsUsed, usage } = await runConversation({ user: req.user, messages, requestNo });
   console.info(`[assistant] chat user=${userId} tools=${toolsUsed.join(',') || '-'} tokens_in=${usage.input} tokens_out=${usage.output}`);
   res.json({ reply: { text, actions, cards }, toolsUsed });
 });

@@ -79,7 +79,7 @@ function declarationOf(tool) {
  * One chat turn: the model may call this user's tools for up to maxToolRounds rounds.
  *   messages: [{ role: 'user' | 'assistant', content: string }] (checked by the controller; the last one is 'user')
  */
-export async function runConversation({ user, messages }) {
+export async function runConversation({ user, messages, requestNo = null }) {
   const client = await loadClient();
   const toolsUsed = [];
   const actions = [];
@@ -114,7 +114,7 @@ export async function runConversation({ user, messages }) {
       const parts = [];
       for (const call of calls) {
         toolsUsed.push(call.name);
-        const result = await runTool(call.name, call.args ?? {}, user);
+        const result = await runTool(call.name, call.args ?? {}, user, { requestNo, lastUserMessage: messages.at(-1)?.content ?? '' });
         if (!result.error) {
           actions.push(...(result.actions ?? []));
           cards.push(...(result.cards ?? []));

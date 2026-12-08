@@ -1,5 +1,6 @@
 import { CourseOffering, ScheduleTemplate, StudentSchedule, SwapRequest, SWAP_STATUSES } from '../../models/index.js';
 import { studyGroupLabel } from '../../controllers/m08-templates.controller.js';
+import { ApiError } from '../../utils/ApiError.js';
 import { findCurrentTerm } from '../../services/termDeadlines.js';
 import { TEACHING_DAYS, deadlineView, slotOf } from './studentContext.js';
 
@@ -133,3 +134,60 @@ export async function swapOptions(user, filters) {
   }
   return { blocked, message, current, groups, total: shapes.length, swapDeadline: deadline };
 }
+
+// ---------------------------------------------------------------- the proposal (confirm-by-yes)
+
+/** The real consequence of sending a swap request (createSwapRequestFor in m08; reqs 35-39), for the confirm card. */
+export function swapConsequence(deadlineLabel) {
+  return [
+    'Your request becomes Open and your status becomes "Swap Request Open"; you get a "Swap request sent" notification.',
+    'Nothing changes in your schedule yet: you move only if a student in one of these groups, who has asked for your group, accepts it (reqs 36, 37); then you exchange groups.',
+    "You can withdraw it on Swap groups until it's accepted.",
+    `It expires at the swap deadline${deadlineLabel ? ` (${deadlineLabel})` : ''} if nobody accepts it.`,
+  ].join(' ');
+}
+
+/** Pure: the confirm-card rows. */
+export function swapChanges(current, desired, deadlineLabel) {
+  const shapeLine = (g) => `${g.studyGroup}: ${g.daysOff.length ? `${g.daysOff.join(', ')} off` : 'no day off'}, slots ${g.firstSlot ?? '-'}–${g.lastSlot ?? '-'}`;
+  return [
+    { label: 'Current group', before: shapeLine(current), after: `${current.studyGroup} (until a swap is accepted)` },
+    { label: 'Desired groups', before: 'none', after: desired.map(shapeLine).join(' · ') },
+    { label: 'What happens', before: 'No swap request', after: swapConsequence(deadlineLabel) },
+  ];
+}
+
+/**
+ * Builds a swap-request PROPOSAL for the logged-in normal student (nothing is sent): maps the chosen group numbers to
+ * the eligible study groups, runs the Swap groups page's own checks (swapRequestChecks in m08, read-only), and returns
+ * { templateIds, changes, current, desired, deadlineLabel }. Throws the page's ApiErrors (400 / 403 / 409).
+ */
+export async function buildSwapProposal(user, groupNumbers, checks) {
+  const term = await findCurrentTerm().lean();
+  if (!term) throw new ApiError(409, 'No current term is set yet');
+  const { schedule, eligible } = await swapContext(user._id, term);
+  if (!schedule) throw new ApiError(400, "You're not in a study group yet, so there is nothing to swap");
+  const byNumber = new Map(eligible.map((t) => [t.groupNumber, t]));
+  const own = schedule.template.groupNumber;
+  const wrong = groupNumbers.filter((n) => !byNumber.has(n));
+  if (wrong.length) {
+    const label = (n) => `${schedule.template.semester}${schedule.template.major}${n}`;
+    throw new ApiError(
+      400,
+      wrong.includes(own)
+        ? `${label(own)} is your own group`
+        : `${wrong.map(label).join(', ')} ${wrong.length === 1 ? 'is' : 'are'} not a group you can swap to (exactly your courses, req 34). You can choose: ${[...byNumber.keys()].map(label).join(', ') || 'none'}`
+    );
+  }
+  const templateIds = groupNumbers.map((n) => String(byNumber.get(n)._id));
+  await checks(user, templateIds); // the page's own rules: deadline, processed group, no Open request, every group eligible
+  const mine = await ScheduleTemplate.findById(schedule.template._id).lean();
+  const current = groupShape({ ...mine, studyGroup: mine.studyGroup || studyGroupLabel(mine) }, await sessionsOf(mine));
+  const desired = await Promise.all(groupNumbers.map(async (n) => {
+    const t = byNumber.get(n);
+    return groupShape({ ...t, studyGroup: t.studyGroup || studyGroupLabel(t) }, await sessionsOf(t));
+  }));
+  const deadlineLabel = deadlineView(term, 'swap').label;
+  return { templateIds, current, desired, deadlineLabel, changes: swapChanges(current, desired, deadlineLabel) };
+}
+

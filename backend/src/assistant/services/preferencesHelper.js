@@ -148,3 +148,89 @@ export async function preferencesContext(user) {
   const label = term.advisingDeadline ? new Date(term.advisingDeadline).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : null;
   return { term, deadlineOpen: !isDeadlinePassed(term, 'advising'), deadlineLabel: label, saved, groups };
 }
+
+// ---------------------------------------------------------------- the proposal (confirm-by-yes, pure)
+
+/** The saved preferences' version for confirm-by-yes: "none" when nothing is saved yet, else updatedAt (ISO). */
+export const versionOf = (saved) => (saved?.updatedAt ? new Date(saved.updatedAt).toISOString() : 'none');
+
+const KINDS_ORDER = ['desiredDaysOff', 'avoidedDays', 'preferredDays', 'avoidedTimeRanges', 'preferredTimeRanges', 'preferredGroups'];
+const sameItem = (a, b) =>
+  a.type === b.type &&
+  (DAY_KINDS.includes(a.type) ? a.day === b.day : RANGE_KINDS.includes(a.type) ? a.day === b.day && a.start === b.start && a.end === b.end : a.group === b.group);
+const valueText = (x, labels) => itemText(x.type, x.type === 'preferredGroups' ? x.group : DAY_KINDS.includes(x.type) ? x.day : x, labels).replace(`${KIND_TITLE[x.type]} · `, '');
+
+/** Conflicts inside one full preference set (flat items): the same rules as validatePreferences. */
+export function conflictsIn(items, labels = {}) {
+  const out = [];
+  const text = (x) => itemText(x.type, x.type === 'preferredGroups' ? x.group : DAY_KINDS.includes(x.type) ? x.day : x, labels);
+  for (const p of items.filter((x) => x.type === 'preferredDays')) {
+    for (const x of items.filter((y) => (y.type === 'avoidedDays' || y.type === 'desiredDaysOff') && y.day === p.day)) out.push(`${text(p)} conflicts with ${text(x)}`);
+  }
+  for (const p of items.filter((x) => x.type === 'preferredTimeRanges')) {
+    for (const x of items.filter((y) => y.type === 'avoidedTimeRanges' && overlaps(p, y))) out.push(`${text(p)} overlaps ${text(x)}`);
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * The FULL new preference set = saved + changes (req 57), validated, with before -> after rows in the page's wording.
+ *   change: { add?: [item], remove?: [item], replace?: [item], note? }  (item: { type, day?, fromSlot?, toSlot?, group? })
+ *           replace = the saved items of the kinds it mentions are replaced by its items; other kinds are kept
+ *   ctx:    { deadlineOpen, deadlineLabel, saved, groups }
+ *   clean:  the page's own cleanPreferences (m08), used as a dry run so the proposal follows the exact Save rules
+ * -> { ok, body (what the page's Save receives), changes: [{ label, before, after }], problems, conflicts, nothingChanges }
+ */
+export function buildPreferencesProposal(change, ctx, clean) {
+  const labels = Object.fromEntries((ctx.groups ?? []).map((g) => [g.groupNumber, g.label]));
+  if (!ctx.deadlineOpen) {
+    return { ok: false, body: null, changes: [], problems: [`The advising deadline${ctx.deadlineLabel ? ` (${ctx.deadlineLabel})` : ''} has passed, so preferences can no longer be changed (req 57).`], conflicts: [] };
+  }
+  const parse = (list) => validatePreferences(list ?? [], { ...ctx, saved: null });
+  const add = parse(change.add);
+  const remove = parse(change.remove);
+  const replace = parse(change.replace);
+  const problems = [...add.problems.map((p) => `Add: ${p}`), ...remove.problems.map((p) => `Remove: ${p}`), ...replace.problems.map((p) => `Replace: ${p}`)];
+
+  const before = flatten(ctx.saved);
+  let after = [...before];
+  const replacedKinds = new Set((change.replace ?? []).map((i) => i.type));
+  after = after.filter((x) => !replacedKinds.has(x.type));
+  for (const r of replace.valid) if (!after.some((x) => sameItem(x, r))) after.push(r);
+  for (const r of remove.valid) {
+    if (!after.some((x) => sameItem(x, r))) problems.push(`Remove: ${itemText(r.type, r.type === 'preferredGroups' ? r.group : DAY_KINDS.includes(r.type) ? r.day : r, labels)} is not saved`);
+    after = after.filter((x) => !sameItem(x, r));
+  }
+  for (const r of add.valid) if (!after.some((x) => sameItem(x, r))) after.push(r);
+
+  const conflicts = conflictsIn(after, labels);
+  const strip = ({ text, saved, ...x }) => x;
+  const listsOf = (items) => ({
+    desiredDaysOff: items.filter((x) => x.type === 'desiredDaysOff').map((x) => x.day),
+    avoidedDays: items.filter((x) => x.type === 'avoidedDays').map((x) => x.day),
+    preferredDays: items.filter((x) => x.type === 'preferredDays').map((x) => x.day),
+    avoidedTimeRanges: items.filter((x) => x.type === 'avoidedTimeRanges').map(({ day, start, end }) => ({ day, start, end })),
+    preferredTimeRanges: items.filter((x) => x.type === 'preferredTimeRanges').map(({ day, start, end }) => ({ day, start, end })),
+    preferredGroups: items.filter((x) => x.type === 'preferredGroups').map((x) => x.group),
+  });
+  const savedNote = ctx.saved?.note ?? '';
+  const note = change.note !== undefined ? String(change.note) : savedNote;
+  const body = { ...listsOf(after.map(strip)), note, priorityOrder: ctx.saved?.priorityOrder ?? [] };
+  if (clean) {
+    try {
+      clean(body); // the page's own rules, dry run (it never writes)
+    } catch (err) {
+      problems.push(err?.message ?? 'These preferences would not be accepted');
+    }
+  }
+
+  const changes = [];
+  for (const kind of KINDS_ORDER) {
+    const b = before.filter((x) => x.type === kind).map((x) => valueText(x, labels));
+    const a = after.filter((x) => x.type === kind).map((x) => valueText(x, labels));
+    if (b.join('|') !== a.join('|')) changes.push({ label: KIND_TITLE[kind], before: b.join(', ') || 'none', after: a.join(', ') || 'none' });
+  }
+  if (note !== savedNote) changes.push({ label: 'Note', before: savedNote || 'none', after: note || 'none' });
+  const nothingChanges = changes.length === 0;
+  return { ok: problems.length === 0 && conflicts.length === 0 && !nothingChanges, body, changes, problems, conflicts, nothingChanges };
+}
