@@ -61,7 +61,7 @@ const GRADE_POINTS = {
 const UNATTENDED_POINTS = 5.0;
 
 // Transcript sections of one academic year, in display order (there is no Summer makeup).
-const SECTIONS = [
+export const SECTIONS = [
   { key: "winter", label: "Winter" },
   { key: "winter_makeup", label: "Winter makeup" },
   { key: "spring", label: "Spring" },
@@ -211,7 +211,7 @@ const termLabel = (a) =>
     : `${a.season} ${a.academicYear}`;
 
 /** All attempts of a student, placed and sorted oldest first. */
-async function loadAttempts(studentId) {
+export async function loadAttempts(studentId) {
   const records = await AcademicRecord.find({ student: studentId })
     .populate(
       "course",
@@ -268,7 +268,7 @@ async function activatedExtraHours(studentId, season, year) {
   return requests.reduce((sum, r) => sum + (r.courses ?? []).reduce((h, c) => h + (c.creditHours ?? 0), 0), 0);
 }
 
-async function loadRemaining(student, attempts) {
+export async function loadRemaining(student, attempts) {
   const { major } = student.student;
   if (major === UNDECLARED_MAJOR) return { declared: false, items: [] };
 
@@ -403,7 +403,7 @@ const YEAR_REGEX = /^\d{4}\/\d{4}$/;
 
 /** Grade shown on the transcript: unattended courses always show "F". */
 const displayGrade = (a) => (a.status === "unattended" ? "F" : a.grade);
-const gradePoints = (a) =>
+export const gradePoints = (a) =>
   a.status === "unattended" ? UNATTENDED_POINTS : GRADE_POINTS[a.grade];
 
 /**
@@ -1372,7 +1372,7 @@ const REMOVAL_REASONS = [
 ];
 
 /** The problem with a removal reason, or null when it holds. The restricted-pair case cannot be verified. */
-function removalReasonProblem(student, reasonType, entry, candidateCount) {
+export function removalReasonProblem(student, reasonType, entry, candidateCount) {
   if (reasonType === "deferral_over_157_hours") {
     const hours = student.student.completedHours ?? 0;
     return hours > 157
