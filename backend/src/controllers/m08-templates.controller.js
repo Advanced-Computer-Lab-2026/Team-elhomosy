@@ -976,20 +976,31 @@ export const getMySwapRequests = asyncHandler(async (req, res) => {
  * current schedule are copied by the server from the processed schedule: nothing about them comes from the browser.
  */
 export const createSwapRequest = asyncHandler(async (req, res) => {
-  const term = await resolveTerm();
-  await expireOverdue(term);
+  const created = await createSwapRequestFor(req.user, req.body?.desiredGroups);
+  const [item] = await presentSwapRequests([created.toObject()]);
+  res.status(201).json({ request: item });
+});
+
+/**
+ * The read-only checks of a swap request (req 35), in the same order as before: before the swap deadline; at least one
+ * valid group id; the student is in a group with a PROCESSED standard schedule; no Open request already; every desired
+ * group is eligible (req 34). Throws the same ApiErrors; returns { term, schedule, eligibleById, desiredIds }.
+ * It never writes (the assistant uses it to check a proposal); createSwapRequestFor expires overdue requests first.
+ */
+export async function swapRequestChecks(user, rawDesired, term = null) {
+  term = term ?? (await resolveTerm());
   if (!swapOpen(term)) throw new ApiError(403, 'The swap deadline has passed, so swap requests can no longer be submitted');
 
-  const raw = req.body?.desiredGroups;
+  const raw = rawDesired;
   if (!Array.isArray(raw) || raw.length === 0) throw new ApiError(400, 'Choose at least one desired group');
   const desiredIds = [...new Set(raw.map(String))];
   if (desiredIds.some((id) => !isId(id))) throw new ApiError(400, 'Invalid group');
 
-  const { schedule, eligible } = await swapContext(req.user._id, term);
+  const { schedule, eligible } = await swapContext(user._id, term);
   if (!schedule) throw new ApiError(400, "You're not in a study group yet, so there is nothing to swap");
   if (schedule.status !== 'processed') throw new ApiError(400, 'Your schedule is not processed yet, so it cannot be swapped');
 
-  if (await SwapRequest.exists({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN })) {
+  if (await SwapRequest.exists({ student: user._id, term: term._id, status: SWAP_STATUSES.OPEN })) {
     throw new ApiError(409, 'You already have an open swap request. Withdraw it first to send a new one');
   }
 
@@ -999,6 +1010,18 @@ export const createSwapRequest = asyncHandler(async (req, res) => {
     if (notEligible.includes(String(schedule.template._id))) throw new ApiError(400, `${schedule.template.studyGroup} is your own group`);
     throw new ApiError(400, 'You can only choose groups with exactly your courses in your major and semester');
   }
+  return { term, schedule, eligibleById, desiredIds };
+}
+
+/**
+ * POST /swap-requests as a plain function (the handler above and the assistant's confirmed send_swap_request action
+ * both use it): expires overdue requests, runs swapRequestChecks, creates the Open request, sets the workflow to
+ * "Swap Request Open" and notifies the student. Returns the created SwapRequest document.
+ */
+export async function createSwapRequestFor(user, rawDesired) {
+  const term = await resolveTerm();
+  await expireOverdue(term);
+  const { schedule, eligibleById, desiredIds } = await swapRequestChecks(user, rawDesired, term);
 
   const courses = await Course.find({ _id: { $in: schedule.entries.map((e) => e.course) } }).select('code').lean();
   const group = (t) => ({ template: t._id, studyGroup: t.studyGroup, groupNumber: t.groupNumber });
@@ -1006,7 +1029,7 @@ export const createSwapRequest = asyncHandler(async (req, res) => {
   let created;
   try {
     created = await SwapRequest.create({
-      student: req.user._id,
+      student: user._id,
       term: term._id,
       schedule: schedule._id,
       currentGroup: group(schedule.template),
@@ -1019,18 +1042,16 @@ export const createSwapRequest = asyncHandler(async (req, res) => {
     if (err.code === 11000) throw new ApiError(409, 'You already have an open swap request. Withdraw it first to send a new one');
     throw err;
   }
-  await setWorkflow([req.user._id], 'Swap Request Open', 'Waiting for a student in a desired group to accept the swap');
+  await setWorkflow([user._id], 'Swap Request Open', 'Waiting for a student in a desired group to accept the swap');
   await createNotification({
-    userId: req.user._id,
+    userId: user._id,
     type: NOTIFICATION_TYPES.SWAP_REQUEST_OPEN,
     title: 'Swap request sent',
     message: `Your request to move from ${created.currentGroup.studyGroup} to ${created.desiredGroups.map((g) => g.studyGroup).join(', ')} is open.`,
     link: '/swap-groups',
   }).catch(() => {}); // a failed notification never undoes the request
-
-  const [item] = await presentSwapRequests([created.toObject()]);
-  res.status(201).json({ request: item });
-});
+  return created;
+}
 
 /**
  * PATCH /swap-requests/:id/withdraw (req 39): the logged-in student withdraws their OWN Open request.
@@ -1304,7 +1325,7 @@ const listOf = (body, key) => {
  *  - priorityOrder has no repeats and only known kinds; empty kinds are dropped and filled kinds missing
  *    from it are added at the end, so the order always covers exactly what was submitted
  */
-function cleanPreferences(body) {
+export function cleanPreferences(body) {
   const clean = {};
 
   for (const key of DAY_LISTS) {
@@ -1374,16 +1395,26 @@ export const getMyPreferences = asyncHandler(async (req, res) => {
  * Refused after the term's advising deadline. Preferences are wishes: nothing here changes a schedule.
  */
 export const saveMyPreferences = asyncHandler(async (req, res) => {
+  const { term, prefs } = await savePreferencesFor(req.user, req.body ?? {});
+  res.json({ term: preferenceTerm(term), open: true, preferences: presentPreferences(prefs), groups: await preferenceGroups(req.user, term) });
+});
+
+/**
+ * The Save of the Preferences page as a plain function (the PUT handler above and the assistant's confirmed
+ * save_preferences action both use it): refused after the advising deadline, cleaned by cleanPreferences, upserted.
+ * Returns { term, prefs }.
+ */
+export async function savePreferencesFor(user, body) {
   const term = await resolveTerm();
   if (!preferencesOpen(term)) throw new ApiError(403, 'The advising deadline has passed, so preferences can no longer be changed');
-  const clean = cleanPreferences(req.body ?? {});
+  const clean = cleanPreferences(body ?? {});
   const prefs = await SchedulingPreference.findOneAndUpdate(
-    { student: req.user._id, term: term._id },
+    { student: user._id, term: term._id },
     { $set: clean },
     { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
   ).lean();
-  res.json({ term: preferenceTerm(term), open: true, preferences: presentPreferences(prefs), groups: await preferenceGroups(req.user, term) });
-});
+  return { term, prefs };
+}
 
 // ---------------------------------------------------------------- GET /api/templates/preferences/:studentId   (req 58)
 
