@@ -1,0 +1,5 @@
+/* Module 11: the "Back to meeting notes" bar above a page opened from a meeting. Tokens only. */
+.ap-return { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 6px 8px 6px 14px; background: var(--accent-soft); border: 1px solid var(--primary); border-radius: var(--radius-control); }
+.ap-return__link { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font: 700 13px var(--font-sans); color: var(--primary); text-decoration: none; }
+.ap-return__link:hover { text-decoration: underline; }
+.ap-return__link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

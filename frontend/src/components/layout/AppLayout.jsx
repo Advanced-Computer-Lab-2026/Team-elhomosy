@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { NAV_BY_ROLE, navRoleOf } from '../../config/navigation';
 import NavTrail from './NavTrail';
 import PageErrorBoundary from './PageErrorBoundary';
+import ReturnToMeeting from '../../modules/m11-appointments/components/ReturnToMeeting';
 
 const APP_NAME = 'Slotify';
 
@@ -66,6 +67,8 @@ export default function AppLayout() {
         />
       }
     >
+      {/* a page opened from a meeting's brief offers the way back to the notes (Module 11) */}
+      <ReturnToMeeting />
       {/* remembers where each page was opened from, for the breadcrumbs (hooks/useCameFrom.js) */}
       <NavTrail items={NAV_BY_ROLE[navRoleOf(user)] ?? []} />
       {/* a page that throws shows its error here instead of blanking the whole app (the sidebar stays) */}
