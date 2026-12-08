@@ -2,20 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, EmptyState, Icon, IconButton, Spinner } from '../../../components/ui';
 import { DAYS } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
-import { fetchAutoArrange } from '../api';
-import { sampleAutoArrange } from '../autoArrangeSample';
+import { USE_SAMPLE, loadOptions } from '../autoArrange';
 import { shortDay } from '../groupText';
 import '../auto-arrange.css';
 
 /**
  * MODULE 7, Sprint 3 "Auto-arrange": up to three clash-free weeks for an advising student's draft, best first, each with the
  * preferences it meets and misses. It takes the place of the course list in step 2 (Assign groups), so the student's week
- * stays visible beside it. Opening it changes nothing in the draft.
+ * stays visible beside it. The selected option is previewed on that week (the best one at first); nothing is saved until
+ * "Use this week".
  *   schedule   the draft (fetchDraft) · name  the student's first name · onClose()  back to the course list
+ *   selected   the previewed option · onSelect(option | null) (a stable function) · onUse(option) · applying
  */
-
-const USE_SAMPLE = true; // TEMPORARY: false (and delete autoArrangeSample.js) once the auto-arrange endpoint is merged
-const loadOptions = (schedule) => (USE_SAMPLE ? sampleAutoArrange(schedule) : fetchAutoArrange(schedule._id));
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -34,13 +32,18 @@ function DayStrip({ sessions }) {
   );
 }
 
-function OptionCard({ option, number }) {
+function OptionCard({ option, number, selected, onSelect, onUse, applying }) {
   const wishes = option.satisfied.length + option.missed.length;
   const gaps = option.gaps === 0 ? 'no gaps' : plural(option.gaps, 'gap');
   return (
-    <li className="m07-aa-card">
+    <li className={`m07-aa-card${selected ? ' is-selected' : ''}`}>
       <div className="m07-aa-card__head">
-        <h3>{`Option ${number}`}</h3>
+        <h3>
+          {/* the whole card is the click target (its ::after) */}
+          <button type="button" className="m07-aa-pick" aria-pressed={selected} disabled={applying} onClick={onSelect}>
+            {`Option ${number}`}
+          </button>
+        </h3>
         {number === 1 && <span className="m07-aa-best">Best match</span>}
         <span className="m07-aa-sum">{wishes ? `${option.satisfied.length} of ${plural(wishes, 'preference')} · ${gaps}` : gaps}</span>
       </div>
@@ -61,11 +64,18 @@ function OptionCard({ option, number }) {
           ))}
         </ul>
       )}
+      {selected && (
+        <div className="m07-aa-use">
+          <Button size="sm" variant="primary" icon="check" loading={applying} onClick={onUse}>
+            Use this week
+          </Button>
+        </div>
+      )}
     </li>
   );
 }
 
-export default function AutoArrangePanel({ schedule, name, onClose }) {
+export default function AutoArrangePanel({ schedule, name, selected, onSelect, onUse, applying = false, onClose }) {
   const [result, setResult] = useState(null); // { options, stoppedEarly, reason }
   const [error, setError] = useState('');
   const headRef = useRef(null);
@@ -77,13 +87,16 @@ export default function AutoArrangePanel({ schedule, name, onClose }) {
     const mine = ++latest.current;
     setResult(null);
     setError('');
+    onSelect(null);
     try {
       const data = await loadOptions(scheduleRef.current);
-      if (mine === latest.current) setResult(data);
+      if (mine !== latest.current) return;
+      setResult(data);
+      onSelect(data.options[0] ?? null);
     } catch (err) {
       if (mine === latest.current) setError(errorMessage(err));
     }
-  }, []);
+  }, [onSelect]);
 
   useEffect(() => {
     headRef.current?.focus(); // the panel replaced the button that opened it
@@ -101,10 +114,9 @@ export default function AutoArrangePanel({ schedule, name, onClose }) {
         <h2 id="m07-aa-title" className="m08-ed-h2" tabIndex={-1} ref={headRef}>
           Auto-arrange
         </h2>
-        <IconButton icon="x" label="Back to the courses" onClick={onClose} />
+        <IconButton icon="x" label="Back to the courses" disabled={applying} onClick={onClose} />
       </div>
 
-      {USE_SAMPLE && <p className="m08-ed-muted">Sample ranking, until the auto-arrange API is ready.</p>}
       {error && (
         <Alert tone="danger" title="Could not arrange the week">
           {error}{' '}
@@ -119,12 +131,12 @@ export default function AutoArrangePanel({ schedule, name, onClose }) {
       {options.length > 0 && (
         <>
           <p className="m08-ed-muted">
-            {ranked ? `Clash-free weeks, ranked by ${name}'s preferences.` : `Clash-free weeks, ranked by fewest gaps. ${name} saved no preferences.`}
+            {USE_SAMPLE ? `Clash-free weeks. Sample ranking, not ${name}'s preferences yet.` : ranked ? `Clash-free weeks, ranked by ${name}'s preferences.` : `Clash-free weeks, ranked by fewest gaps. ${name} saved no preferences.`}
             {result.stoppedEarly && ' These are the best found so far.'}
           </p>
           <ol className="m07-aa-list">
             {options.map((o, i) => (
-              <OptionCard key={i} option={o} number={i + 1} />
+              <OptionCard key={i} option={o} number={i + 1} selected={selected === o} onSelect={() => onSelect(o)} onUse={() => onUse(o)} applying={applying} />
             ))}
           </ol>
         </>

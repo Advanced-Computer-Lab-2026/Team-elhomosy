@@ -1,11 +1,13 @@
 import { DAYS, GUC_SLOTS } from '../../constants/enums';
 import { overlaps } from '../m08-templates/schedule';
-import { fetchCourseGroups } from './api';
+import { fetchCourseGroups, setCourseGroups } from './api';
 
 /**
- * TEMPORARY, development only: stands in for GET /offerings/drafts/:scheduleId/auto-arrange until that endpoint is merged.
- * Delete this file and USE_SAMPLE in AutoArrangePanel.jsx then. It returns the agreed response shape with the draft's REAL
- * groups (clash-free, free seats), but ranks by three fixed wishes, not by the student's saved preferences.
+ * TEMPORARY, development only: stands in for GET and PUT /offerings/drafts/:scheduleId/auto-arrange until they are merged.
+ * Delete this file and USE_SAMPLE in autoArrange.js then.
+ *   sampleAutoArrange  the agreed response with the draft's REAL groups (clash-free, free seats), but ranked by three fixed
+ *                      wishes, not by the student's saved preferences
+ *   sampleApply        REALLY saves, one course at a time through reqs 76-78's endpoint (the real one is a single transaction)
  */
 
 const TYPES = ['lecture', 'tutorial', 'lab'];
@@ -73,4 +75,26 @@ export async function sampleAutoArrange(schedule) {
     if (options.length === 3) break;
   }
   return { options, stoppedEarly: weeks.length >= MAX_WEEKS, reason: options.length ? null : 'These courses have no groups that fit together.' };
+}
+
+const FIELDS = ['lectureGroup', 'tutorialGroup', 'labGroup'];
+
+export async function sampleApply(schedule, groups) {
+  const before = new Map(schedule.entries.map((e) => [e.course._id, { lectureGroup: e.lecture?._id ?? null, tutorialGroup: e.tutorial?._id ?? null, labGroup: e.lab?._id ?? null }]));
+  const changed = groups.filter((g) => FIELDS.some((f) => g[f] !== before.get(g.courseId)?.[f]));
+  const write = (courseId, g) => setCourseGroups(schedule._id, courseId, Object.fromEntries(FIELDS.map((f) => [f, g[f]])));
+  const none = { lectureGroup: null, tutorialGroup: null, labGroup: null };
+  const replace = async (list) => {
+    let updated = schedule;
+    // free every changed course first, so the new groups can't clash with the old ones on the way
+    for (const g of list) await write(g.courseId, none);
+    for (const g of list) updated = await write(g.courseId, g);
+    return updated;
+  };
+  try {
+    return await replace(changed);
+  } catch (err) {
+    await replace(changed.map((g) => ({ courseId: g.courseId, ...before.get(g.courseId) }))); // put the old groups back
+    throw err;
+  }
 }

@@ -20,7 +20,7 @@
 .m07-aa {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
 }
 .m07-aa__head {
@@ -35,16 +35,18 @@
 .m07-aa-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* a card: click anywhere on it to preview the option on the week */
 .m07-aa-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 6px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-list);
   background: var(--surface);
@@ -59,6 +61,45 @@
   margin: 0;
   font: 700 15px var(--font-sans);
   color: var(--text);
+}
+.m07-aa-card:hover {
+  border-color: var(--border-strong);
+}
+.m07-aa-card.is-selected {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.m07-aa-pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.m07-aa-pick::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.m07-aa-pick:focus-visible {
+  outline: none;
+}
+.m07-aa-card:has(.m07-aa-pick:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.m07-aa-use {
+  position: relative; /* above the card's click area */
+  z-index: 1;
+  align-self: flex-start;
+}
+/* beside "Yara's week" while an option is previewed */
+.m07-aa-tag {
+  margin-left: 10px;
+  font: 600 13px var(--font-sans);
+  color: var(--warning);
 }
 .m07-aa-best {
   font: 600 13px var(--font-sans);
@@ -88,10 +129,11 @@
   font: 400 13px var(--font-sans);
   color: var(--muted);
 }
+/* the preferences met and not met, side by side (they wrap), so three options fit a laptop screen */
 .m07-aa-why {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   margin: 0;
   padding: 0;
   list-style: none;

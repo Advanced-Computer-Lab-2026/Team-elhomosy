@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, useToast } from '../../../components/ui';
+import { Alert, Button, ConfirmDialog, useToast } from '../../../components/ui';
 import { saveDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
 import { errorMessage } from '../../../api/client';
 import { fetchDraft } from '../api';
+import { applyGroups, groupsOf, sameGroups } from '../autoArrange';
 import CourseGroupsRow from './CourseGroupsRow';
 import AutoArrangePanel from './AutoArrangePanel';
 // the template editor's Groups step, reused: its week grid, its week summary and its m08-ed-* styles (one look on both pages)
@@ -20,7 +21,8 @@ import '../assign-groups.css';
  *             "Courses", one course open at a time (CourseGroupsRow: each group a toggle, click again to deselect;
  *             full or clashing groups disabled with their reason, so no clash can be made here);
  *             right "<Name>'s week" + "n courses · h credit hours · no clashes", the group picked last dashed
- *   Auto-arrange (Sprint 3, drafts only): the button beside "Courses" swaps the course list for three clash-free weeks (AutoArrangePanel)
+ *   Auto-arrange (Sprint 3, drafts only): the button beside "Courses" swaps the course list for three clash-free weeks (AutoArrangePanel);
+ *             the selected one is previewed on the week (dashed), "Use this week" saves all its groups and the toast has Undo
  *   footer    Back (Choose courses) · Saved · Save draft · Next: review
  * Marking ready (req 80) is the next step's action. A schedule that is no longer a draft shows ONE alert and
  * read-only courses. reload(): the journey reloads its draft after a save (the stepper follows).
@@ -70,6 +72,11 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
   const [openCourse, setOpenCourse] = useState(null); // course id open in place
   const guard = useEditGuard(); // a coordinator is asked once before changing an advisor's draft
   const [arranging, setArranging] = useState(false); // Auto-arrange is open in place of the course list
+  const [option, setOption] = useState(null); // the Auto-arrange option previewed on the week (nothing is saved)
+  const [replacing, setReplacing] = useState(null); // the option waiting for "Replace the current groups?"
+  const [applying, setApplying] = useState(false);
+  const live = useRef(null); // the schedule on the page now (Undo may run after the advisor opened another student)
+  live.current = schedule;
   const [picked, setPicked] = useState(null); // the group picked last: dashed on the week until the next pick
 
   useEffect(() => {
@@ -78,6 +85,8 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
     setError('');
     setOpenCourse(null);
     setArranging(false);
+    setOption(null);
+    setReplacing(null);
     fetchDraft(scheduleId)
       .then((s) => {
         if (cancelled) return;
@@ -123,6 +132,50 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
     if (change.picked) setPicked(change.picked);
   };
 
+  // ---- Auto-arrange: save a whole set of groups (an option, or the previous ones for Undo)
+  const saveGroups = async (base, groups) => {
+    const updated = await applyGroups(base, groups);
+    if (live.current?._id === updated._id) {
+      setSchedule(updated);
+      setPicked(null);
+      setOpenCourse(updated.entries.find((e) => !e.complete)?.course._id ?? null);
+    }
+    reload?.();
+    return updated;
+  };
+  const undoWeek = async (applied, before) => {
+    const now = live.current?._id === applied._id ? live.current : applied;
+    if (!sameGroups(groupsOf(now), groupsOf(applied))) {
+      toast('The groups were changed since, so nothing was undone', { tone: 'danger' }); // never overwrite a later choice
+      return;
+    }
+    try {
+      await saveGroups(now, before);
+      toast('Previous groups restored');
+    } catch (err) {
+      toast(errorMessage(err), { tone: 'danger' });
+    }
+  };
+  const applyWeek = async (chosen) => {
+    const before = groupsOf(schedule);
+    setReplacing(null);
+    setApplying(true);
+    try {
+      const applied = await saveGroups(schedule, chosen.groups);
+      if (live.current?._id === applied._id) {
+        setArranging(false);
+        setOption(null);
+      }
+      toast('Week applied', { duration: 10000, action: { label: 'Undo', onClick: () => undoWeek(applied, before) } });
+    } catch (err) {
+      toast(errorMessage(err), { tone: 'danger' });
+    } finally {
+      setApplying(false);
+    }
+  };
+  // a draft that already has groups is asked about first; an empty one is not
+  const chooseWeek = (chosen) => guard(() => (entries.some((e) => TYPES.some((t) => e[t])) ? setReplacing(chosen) : applyWeek(chosen)));
+
   // slots still without a group (step 3 lists them as issues): shown in the Next button's title, the button stays enabled
   const missing = entries.reduce((n, e) => n + TYPES.filter((t) => e.needs?.[t] && !e[t]).length, 0);
   const nextTitle = isDraft && !finished ? `${missing} slot${missing === 1 ? '' : 's'} missing` : undefined;
@@ -138,6 +191,12 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
       g.sessions.forEach((x) => weekSessions.push({ ...x, code: e.course.code, name: e.course.name, type: t, groupNumber: g.groupNumber, color: i % 5, groupKey: String(g._id) }));
     })
   );
+  // the previewed option's week, with each course's own colour
+  const previewing = arranging && isDraft ? option : null;
+  const optionSessions = (previewing?.sessions ?? []).map((x) => {
+    const i = entries.findIndex((e) => e.course._id === x.courseId);
+    return { ...x, code: x.courseCode, name: entries[i]?.course.name, color: Math.max(i, 0) % 5, groupKey: 'option' };
+  });
   const firstName = data?.student?.fullName?.split(' ')[0] ?? schedule.student?.fullName?.split(' ')[0] ?? 'The student';
   return (
     <>
@@ -155,7 +214,18 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
         <div className="m08-ed-split">
           <div className="m08-ed-pick">
             {arranging && isDraft ? (
-              <AutoArrangePanel schedule={schedule} name={firstName} onClose={() => setArranging(false)} />
+              <AutoArrangePanel
+                schedule={schedule}
+                name={firstName}
+                selected={option}
+                onSelect={setOption}
+                onUse={chooseWeek}
+                applying={applying}
+                onClose={() => {
+                  setArranging(false);
+                  setOption(null);
+                }}
+              />
             ) : (
               <>
                 <div className="m07-aa-open">
@@ -191,23 +261,36 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
 
           <div className="m08-ed-week">
             <div className="m08-ed-week__head">
-              <h2 className="m08-ed-h2">{`${firstName}'s week`}</h2>
-              <WeekSummary ed={{ fullRows: entries, creditHours, clashes: preview?.state === 'swap' ? [...clashes, { type: 'clash' }] : clashes }} />{/* a previewed clashing group counts while it is shown */}
+              <h2 className="m08-ed-h2">
+                {`${firstName}'s week`}
+                {previewing && <span className="m07-aa-tag">Preview, not saved</span>}
+              </h2>
+              <WeekSummary ed={{ fullRows: entries, creditHours, clashes: previewing ? [] : preview?.state === 'swap' ? [...clashes, { type: 'clash' }] : clashes }} />{/* a previewed clashing group counts while it is shown */}
             </div>
             <WeekGrid
-              sessions={weekBlocks(weekSessions).map((x) => (preview?.dimKey && x.groupKey === preview.dimKey ? { ...x, className: 'm07-ag-dim' } : preview?.hlKey && x.groupKey === preview.hlKey ? { ...x, className: 'm07-ag-hl' } : x))}
+              sessions={weekBlocks(previewing ? optionSessions : weekSessions).map((x) => (preview?.dimKey && x.groupKey === preview.dimKey ? { ...x, className: 'm07-ag-dim' } : preview?.hlKey && x.groupKey === preview.hlKey ? { ...x, className: 'm07-ag-hl' } : x))}
               ghosts={preview?.ghost?.map((x) => ({ ...x, state: preview.state })) ?? []}
               stackClashes
               compact
               twoLine
               rowHeight={64}
-              highlightKeys={picked ? [picked] : undefined}
+              highlightKeys={previewing ? ['option'] : picked ? [picked] : undefined}
             />
-            <p className="m08-ed-muted">The dashed block is the group you just picked. It updates as you choose.</p>
+            <p className="m08-ed-muted">{previewing ? 'Dashed blocks are the option you selected. Nothing changes until you use it.' : 'The dashed block is the group you just picked. It updates as you choose.'}</p>
           </div>
         </div>
       </section>
 
+      <ConfirmDialog
+        open={Boolean(replacing)}
+        onClose={() => setReplacing(null)}
+        onConfirm={() => applyWeek(replacing)}
+        title="Replace the Current Groups?"
+        confirmLabel="Use this week"
+        tone="primary"
+      >
+        {`The groups chosen now for ${firstName} are replaced by this week's.`}
+      </ConfirmDialog>
       {saveError && (
         <Alert tone="danger" title="Could not save the draft">
           {saveError}

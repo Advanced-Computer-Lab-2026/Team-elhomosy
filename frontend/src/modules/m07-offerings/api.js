@@ -149,6 +149,12 @@ export async function fetchAutoArrange(scheduleId) {
   return data;
 }
 
+/** Sprint 3, Auto-arrange: set the groups of all these courses at once, or none (409 when a seat was just taken). null = no group. Returns the updated schedule. */
+export async function applyAutoArrange(scheduleId, groups) {
+  const { data } = await api.put(`/offerings/drafts/${scheduleId}/auto-arrange`, { groups });
+  return data.schedule;
+}
+
 // ---------------------------------------------------------------- slot change requests of an advising student (reqs 40-42)
 
 /** Req 41: the whole "Schedule changes" page. Returns { schedule: { status, term, canRequest, reason } | null, groups, requests }. */
