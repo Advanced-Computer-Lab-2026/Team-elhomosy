@@ -66,10 +66,6 @@ import {
  *   84 GET   /api/templates/extra-hours/:id   details
  *   87 PATCH /api/templates/extra-hours/:id/decision { decision: approve|reject, note }   (coordinator)
  */
-import {
-  listSwapChains,
-  approveSwapChain,
-} from "../controllers/m08-swap-chains.controller.js";
 
 const router = Router();
 
