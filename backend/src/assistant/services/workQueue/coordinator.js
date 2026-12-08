@@ -18,6 +18,8 @@ const waitingRule = (type) => AWAITING_TYPES.find((t) => t.type === type).match;
 
 const STUDENT_FIELDS = 'fullName student.studentId';
 const studentText = (s) => (s ? `${s.fullName} (${s.student?.studentId ?? 'no ID'})` : 'Unknown student');
+/** The student as the assistant's WorkItem shape expects it (contracts.js): { _id, name, studentId }. */
+const studentRef = (s) => (s ? { _id: String(s._id), name: s.fullName, studentId: s.student?.studentId ?? null } : null);
 const egp = (n) => `EGP ${Number(n ?? 0).toLocaleString('en-US')}`;
 
 // ---------------------------------------------------------------- extra hours (reqs 84-87)
@@ -32,7 +34,7 @@ export function extraHoursItem(r, now = new Date()) {
     type: 'extra_hours',
     title: `Decide extra hours ${r.reference ?? ''}`.trim(),
     detail: `${studentText(r.student)} · ${hours} h · ${egp(r.amount)} · requested by ${r.advisor?.fullName ?? 'an advisor'}`,
-    student: r.student ? { _id: r.student._id, fullName: r.student.fullName, studentId: r.student.student?.studentId ?? null } : null,
+    student: studentRef(r.student),
     reference: r.reference ?? null,
     waitingSince,
     waitingDays,
@@ -71,7 +73,7 @@ export function removalItem(r, now = new Date()) {
     type: 'removal',
     title: `Decide removal of ${r.courseCode}`,
     detail: `${studentText(r.student)} · ${REMOVAL_REASON_LABELS[r.reasonType] ?? r.reasonType} · requested by ${r.advisor?.fullName ?? 'an advisor'}`,
-    student: r.student ? { _id: r.student._id, fullName: r.student.fullName, studentId: r.student.student?.studentId ?? null } : null,
+    student: studentRef(r.student),
     reference: r.courseCode,
     waitingSince,
     waitingDays,
@@ -109,7 +111,7 @@ export function exitExamItem(r, now = new Date()) {
     type: 'exit_exam',
     title: `Decide exit exam for ${r.courseCode}`,
     detail: `${studentText(r.student)}${why} · requested by ${r.advisor?.fullName ?? 'an advisor'}`,
-    student: r.student ? { _id: r.student._id, fullName: r.student.fullName, studentId: r.student.student?.studentId ?? null } : null,
+    student: studentRef(r.student),
     reference: r.courseCode,
     waitingSince,
     waitingDays,
@@ -150,7 +152,7 @@ export function graduationPlanItem(p, now = new Date()) {
     type: 'graduation_plan',
     title: 'Decide graduation plan',
     detail: parts.join(' · '),
-    student: p.student ? { _id: p.student._id, fullName: p.student.fullName, studentId: p.student.student?.studentId ?? null } : null,
+    student: studentRef(p.student),
     reference: null,
     waitingSince,
     waitingDays,
@@ -187,7 +189,7 @@ export function slotChangeItem(r, now = new Date()) {
     type: 'slot_change',
     title: `Decide slot change for ${slot}`,
     detail: `${studentText(r.student)} · wants to leave ${slot} · ${r.advisor ? `advisor ${r.advisor.fullName} can also decide it` : 'no advisor assigned'}`,
-    student: r.student ? { _id: r.student._id, fullName: r.student.fullName, studentId: r.student.student?.studentId ?? null } : null,
+    student: studentRef(r.student),
     reference: r.course?.code ?? null,
     waitingSince,
     waitingDays,
