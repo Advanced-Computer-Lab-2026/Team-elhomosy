@@ -139,6 +139,16 @@ export async function setCourseGroups(scheduleId, courseId, groups) {
   return data.schedule;
 }
 
+/**
+ * Sprint 3, Auto-arrange: up to three clash-free weeks for a draft, best first. Saves nothing. Returns { options: [{ satisfied, missed, gaps,
+ * groups: [{ courseId, lectureGroup, tutorialGroup, labGroup }], sessions: [{ courseId, courseCode, type, groupNumber, day, startTime, endTime, room }] }],
+ * stoppedEarly, reason } (reason = why there is no option).
+ */
+export async function fetchAutoArrange(scheduleId) {
+  const { data } = await api.get(`/offerings/drafts/${scheduleId}/auto-arrange`);
+  return data;
+}
+
 // ---------------------------------------------------------------- slot change requests of an advising student (reqs 40-42)
 
 /** Req 41: the whole "Schedule changes" page. Returns { schedule: { status, term, canRequest, reason } | null, groups, requests }. */

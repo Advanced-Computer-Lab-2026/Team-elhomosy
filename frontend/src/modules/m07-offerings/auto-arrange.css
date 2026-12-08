@@ -1,0 +1,115 @@
+/* Module 7, Sprint 3: Auto-arrange, in the left column of step 2 (Assign groups). Tokens only. */
+
+/* the course list's head: the title and the count on the left, the Auto-arrange button on the right */
+.m07-aa-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.m07-aa-open__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m07-aa-open .ot-btn {
+  flex: none;
+}
+
+.m07-aa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.m07-aa__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.m07-aa__head h2:focus {
+  outline: none; /* focused by code when the panel opens, not a control */
+}
+
+.m07-aa-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m07-aa-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-list);
+  background: var(--surface);
+}
+.m07-aa-card__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.m07-aa-card__head h3 {
+  margin: 0;
+  font: 700 15px var(--font-sans);
+  color: var(--text);
+}
+.m07-aa-best {
+  font: 600 13px var(--font-sans);
+  color: var(--success);
+}
+
+.m07-aa-days {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.m07-aa-day {
+  padding: 4px 0;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  font: 500 12px var(--font-sans);
+  color: var(--muted);
+  text-align: center;
+}
+.m07-aa-day.is-busy {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.m07-aa-sum {
+  margin-left: auto;
+  font: 400 13px var(--font-sans);
+  color: var(--muted);
+}
+.m07-aa-why {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 13px/1.4 var(--font-sans);
+  color: var(--muted);
+}
+.m07-aa-why li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.m07-aa-why svg {
+  flex: none;
+  margin-top: 2px;
+}
+.m07-aa-why .is-met {
+  color: var(--text);
+}
+.m07-aa-why .is-met svg {
+  color: var(--success);
+}

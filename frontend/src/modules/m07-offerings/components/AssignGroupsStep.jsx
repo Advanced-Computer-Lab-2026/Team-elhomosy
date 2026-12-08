@@ -5,6 +5,7 @@ import { saveDraftSchedule } from '../../m06-catalogue/draftScheduleApi';
 import { errorMessage } from '../../../api/client';
 import { fetchDraft } from '../api';
 import CourseGroupsRow from './CourseGroupsRow';
+import AutoArrangePanel from './AutoArrangePanel';
 // the template editor's Groups step, reused: its week grid, its week summary and its m08-ed-* styles (one look on both pages)
 import WeekGrid from '../../m08-templates/components/WeekGrid';
 import { WeekSummary, weekBlocks } from '../../m08-templates/components/GroupsStep';
@@ -19,6 +20,7 @@ import '../assign-groups.css';
  *             "Courses", one course open at a time (CourseGroupsRow: each group a toggle, click again to deselect;
  *             full or clashing groups disabled with their reason, so no clash can be made here);
  *             right "<Name>'s week" + "n courses · h credit hours · no clashes", the group picked last dashed
+ *   Auto-arrange (Sprint 3, drafts only): the button beside "Courses" swaps the course list for three clash-free weeks (AutoArrangePanel)
  *   footer    Back (Choose courses) · Saved · Save draft · Next: review
  * Marking ready (req 80) is the next step's action. A schedule that is no longer a draft shows ONE alert and
  * read-only courses. reload(): the journey reloads its draft after a save (the stepper follows).
@@ -67,6 +69,7 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
   const [error, setError] = useState('');
   const [openCourse, setOpenCourse] = useState(null); // course id open in place
   const guard = useEditGuard(); // a coordinator is asked once before changing an advisor's draft
+  const [arranging, setArranging] = useState(false); // Auto-arrange is open in place of the course list
   const [picked, setPicked] = useState(null); // the group picked last: dashed on the week until the next pick
 
   useEffect(() => {
@@ -74,6 +77,7 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
     setSchedule(null);
     setError('');
     setOpenCourse(null);
+    setArranging(false);
     fetchDraft(scheduleId)
       .then((s) => {
         if (cancelled) return;
@@ -150,26 +154,39 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
         {/* the template editor's Groups layout: courses (one open at a time) | the student's week */}
         <div className="m08-ed-split">
           <div className="m08-ed-pick">
-            <div className="m08-ed-courses__head">
-              <h2 className="m08-ed-h2">Courses</h2>
-              <span className="m08-ed-muted">{`${plural(entries.length, 'course')} · ${creditHours} credit hours`}</span>
-            </div>
-            <ul className="m08-ed-acc">
-              {entries.map((e) => (
-                <CourseGroupsRow
-                  key={e.course._id}
-                  scheduleId={schedule._id}
-                  entry={e}
-                  entries={entries}
-                  onPreview={(p) => setPreview(p ? { ...p, color: entries.indexOf(e) % 5 } : null)}
-                  open={openCourse === e.course._id}
-                  readOnly={!isDraft}
-                  onToggle={() => setOpenCourse((c) => (c === e.course._id ? null : e.course._id))}
-                  onSaved={afterSave}
-                  guard={guard}
-                />
-              ))}
-            </ul>
+            {arranging && isDraft ? (
+              <AutoArrangePanel schedule={schedule} name={firstName} onClose={() => setArranging(false)} />
+            ) : (
+              <>
+                <div className="m07-aa-open">
+                  <div className="m07-aa-open__text">
+                    <h2 className="m08-ed-h2">Courses</h2>
+                    <span className="m08-ed-muted">{`${plural(entries.length, 'course')} · ${creditHours} credit hours`}</span>
+                  </div>
+                  {isDraft && entries.length > 0 && (
+                    <Button size="sm" variant="secondary" icon="calendar" onClick={() => setArranging(true)}>
+                      Auto-arrange
+                    </Button>
+                  )}
+                </div>
+                <ul className="m08-ed-acc">
+                  {entries.map((e) => (
+                    <CourseGroupsRow
+                      key={e.course._id}
+                      scheduleId={schedule._id}
+                      entry={e}
+                      entries={entries}
+                      onPreview={(p) => setPreview(p ? { ...p, color: entries.indexOf(e) % 5 } : null)}
+                      open={openCourse === e.course._id}
+                      readOnly={!isDraft}
+                      onToggle={() => setOpenCourse((c) => (c === e.course._id ? null : e.course._id))}
+                      onSaved={afterSave}
+                      guard={guard}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
 
           <div className="m08-ed-week">
