@@ -66,7 +66,7 @@ const hoursOf = (r) => (r.courses ?? []).reduce((sum, c) => sum + (c.creditHours
  *  - extra hours already requested this term (pending, approved or paid) use part of that room
  * `exceptId` leaves one request out of "already requested" (when the Coordinator re-checks it, req 87).
  */
-async function limitsFor(student, term, exceptId = null) {
+export async function limitsFor(student, term, exceptId = null) {
   const onProbation = isOnProbation(student);
   const standardAllowance = getCreditAllowance(student.student.currentSemester, student.student.academicStanding);
   const graduatingWithinYear = Boolean(await GraduationPlan.exists({ student: student._id, status: 'Accepted' }));
