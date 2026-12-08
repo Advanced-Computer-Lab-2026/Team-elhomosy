@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Alert, Button, EmptyState, Icon, IconButton, Spinner } from '../../../components/ui';
 import { DAYS } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
@@ -13,6 +14,8 @@ import '../auto-arrange.css';
  * "Use this week".
  *   schedule   the draft (fetchDraft) · name  the student's first name · onClose()  back to the course list
  *   selected   the previewed option · onSelect(option | null) (a stable function) · onUse(option) · applying
+ *   notice     why the last "Use this week" failed: { tone, title, text } · searches  a new number searches again
+ *   coursesTo  step 1 (Choose courses), offered when the courses have no clash-free week
  */
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -75,7 +78,7 @@ function OptionCard({ option, number, selected, onSelect, onUse, applying }) {
   );
 }
 
-export default function AutoArrangePanel({ schedule, name, selected, onSelect, onUse, applying = false, onClose }) {
+export default function AutoArrangePanel({ schedule, name, selected, onSelect, onUse, applying = false, notice, searches = 0, coursesTo, onClose }) {
   const [result, setResult] = useState(null); // { options, stoppedEarly, reason }
   const [error, setError] = useState('');
   const headRef = useRef(null);
@@ -104,7 +107,7 @@ export default function AutoArrangePanel({ schedule, name, selected, onSelect, o
     return () => {
       latest.current += 1;
     };
-  }, [schedule._id, search]);
+  }, [schedule._id, searches, search]);
 
   const options = result?.options ?? [];
   const ranked = options.some((o) => o.satisfied.length + o.missed.length > 0);
@@ -117,6 +120,11 @@ export default function AutoArrangePanel({ schedule, name, selected, onSelect, o
         <IconButton icon="x" label="Back to the courses" disabled={applying} onClick={onClose} />
       </div>
 
+      {notice && (
+        <Alert tone={notice.tone} title={notice.title}>
+          {notice.text}
+        </Alert>
+      )}
       {error && (
         <Alert tone="danger" title="Could not arrange the week">
           {error}{' '}
@@ -126,7 +134,24 @@ export default function AutoArrangePanel({ schedule, name, selected, onSelect, o
         </Alert>
       )}
       {!result && !error && <Spinner label="Trying combinations…" />}
-      {result && options.length === 0 && <EmptyState icon="calendar" title="No clash-free week" description={result.reason ?? 'These courses have no groups that fit together.'} />}
+      {result && options.length === 0 && (
+        <EmptyState
+          icon="calendar"
+          title={result.stoppedEarly ? 'No week found in time' : 'No clash-free week'}
+          description={result.reason ?? (result.stoppedEarly ? 'There are too many combinations to try them all.' : 'These courses have no groups that fit together.')}
+          action={
+            result.stoppedEarly ? (
+              <Button size="sm" variant="secondary" onClick={search}>
+                Try again
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" as={Link} to={coursesTo}>
+                Change the courses
+              </Button>
+            )
+          }
+        />
+      )}
 
       {options.length > 0 && (
         <>

@@ -26,6 +26,20 @@ const gapsOf = (sessions) =>
     return total + (at.length ? at[at.length - 1] - at[0] + 1 - at.length : 0);
   }, 0);
 
+/** Why no week exists: a part with no free seat, or two parts that clash whichever groups are chosen. */
+function whyNone(slots) {
+  const label = (s) => `${s.course.code} ${s.type}`;
+  const full = slots.find((s) => s.groups.length === 0);
+  if (full) return `Every ${label(full)} group is full.`;
+  const apart = (a, b) => a.groups.some((g) => b.groups.some((h) => !g.sessions.some((x) => h.sessions.some((y) => overlaps(x, y)))));
+  for (let i = 0; i < slots.length; i++) {
+    for (let j = i + 1; j < slots.length; j++) {
+      if (!apart(slots[i], slots[j])) return `${label(slots[i])} clashes with ${label(slots[j])} in every group.`;
+    }
+  }
+  return 'These courses have no groups that all fit together.';
+}
+
 export async function sampleAutoArrange(schedule) {
   const courses = await Promise.all(schedule.entries.map((e) => fetchCourseGroups(schedule._id, e.course._id)));
   const slots = courses
@@ -74,7 +88,7 @@ export async function sampleAutoArrange(schedule) {
     options.push(o);
     if (options.length === 3) break;
   }
-  return { options, stoppedEarly: weeks.length >= MAX_WEEKS, reason: options.length ? null : 'These courses have no groups that fit together.' };
+  return { options, stoppedEarly: weeks.length >= MAX_WEEKS, reason: options.length ? null : whyNone(slots) };
 }
 
 const FIELDS = ['lectureGroup', 'tutorialGroup', 'labGroup'];

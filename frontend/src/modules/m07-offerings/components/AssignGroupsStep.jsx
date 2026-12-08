@@ -75,6 +75,8 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
   const [option, setOption] = useState(null); // the Auto-arrange option previewed on the week (nothing is saved)
   const [replacing, setReplacing] = useState(null); // the option waiting for "Replace the current groups?"
   const [applying, setApplying] = useState(false);
+  const [notice, setNotice] = useState(null); // why the last "Use this week" did not work: { tone, title, text }
+  const [searches, setSearches] = useState(0); // goes up to make Auto-arrange search again
   const live = useRef(null); // the schedule on the page now (Undo may run after the advisor opened another student)
   live.current = schedule;
   const [picked, setPicked] = useState(null); // the group picked last: dashed on the week until the next pick
@@ -87,6 +89,7 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
     setArranging(false);
     setOption(null);
     setReplacing(null);
+    setNotice(null);
     fetchDraft(scheduleId)
       .then((s) => {
         if (cancelled) return;
@@ -143,6 +146,14 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
     reload?.();
     return updated;
   };
+  /** After a failed save: show the draft as it really is now. Returns it, or null when it can't be read or another student is open. */
+  const refreshDraft = async (id) => {
+    const fresh = await fetchDraft(id).catch(() => null);
+    if (!fresh || live.current?._id !== id) return null;
+    setSchedule(fresh);
+    reload?.();
+    return fresh;
+  };
   const undoWeek = async (applied, before) => {
     const now = live.current?._id === applied._id ? live.current : applied;
     if (!sameGroups(groupsOf(now), groupsOf(applied))) {
@@ -153,12 +164,14 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
       await saveGroups(now, before);
       toast('Previous groups restored');
     } catch (err) {
-      toast(errorMessage(err), { tone: 'danger' });
+      toast(`The previous groups could not be restored: ${errorMessage(err)}`, { tone: 'danger', duration: 8000 });
+      refreshDraft(now._id);
     }
   };
   const applyWeek = async (chosen) => {
     const before = groupsOf(schedule);
     setReplacing(null);
+    setNotice(null);
     setApplying(true);
     try {
       const applied = await saveGroups(schedule, chosen.groups);
@@ -168,7 +181,17 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
       }
       toast('Week applied', { duration: 10000, action: { label: 'Undo', onClick: () => undoWeek(applied, before) } });
     } catch (err) {
-      toast(errorMessage(err), { tone: 'danger' });
+      const message = errorMessage(err);
+      const fresh = await refreshDraft(schedule._id);
+      if (live.current?._id !== schedule._id || (fresh && fresh.status !== 'draft')) {
+        toast(message, { tone: 'danger' }); // another student is open, or the draft was locked meanwhile: the panel is gone
+      } else if (err?.response?.status === 409) {
+        // somebody took a seat (or changed a group) after the options were found: say so and search again
+        setNotice({ tone: 'warning', title: 'That week is no longer available', text: `${message.replace(/(\. Choose another group)?\.?$/, '')}. Nothing was changed, and the options were updated.` });
+        setSearches((n) => n + 1);
+      } else {
+        setNotice({ tone: 'danger', title: 'The week was not applied', text: message });
+      }
     } finally {
       setApplying(false);
     }
@@ -221,7 +244,11 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
                 onSelect={setOption}
                 onUse={chooseWeek}
                 applying={applying}
+                notice={notice}
+                searches={searches}
+                coursesTo={links[0]}
                 onClose={() => {
+                  setNotice(null);
                   setArranging(false);
                   setOption(null);
                 }}
