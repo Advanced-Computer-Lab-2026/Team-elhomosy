@@ -1,7 +1,7 @@
 // MODULE 7, Sprint 2: unit tests for the auto-arrange service (no database). Run: node --test "backend/test/*.test.js"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findValidWeeks } from '../src/services/m07-auto-arrange.js';
+import { findValidWeeks, rankWeeks } from '../src/services/m07-auto-arrange.js';
 import { sessionsOverlap } from '../src/services/offeringRules.js';
 
 // ---------------------------------------------------------------- small hand-made offerings
@@ -139,4 +139,111 @@ test('time limit: stops and marks the result partial', () => {
 
 test('an empty draft has no week', () => {
   assert.deepEqual(findValidWeeks([]), { weeks: [], partial: false, reason: 'The draft has no courses yet' });
+});
+
+// ---------------------------------------------------------------- commit 2: ranking by preferences
+
+// a week made by hand: one course per group given, e.g. weekOf(['lecture', 1, [at('Sunday', 1)]], ...)
+const weekOf = (...specs) =>
+  specs.map(([type, groupNumber, sessions], i) => ({
+    courseId: `c${i}`,
+    code: `C${i}`,
+    offeringId: `o${i}`,
+    lecture: null,
+    tutorial: null,
+    lab: null,
+    [type]: group(`C${i}`, type, groupNumber, sessions),
+  }));
+
+test('days off: a week without Thursday classes wins, with a satisfied / missed list', () => {
+  const busyThursday = weekOf(['lecture', 1, [at('Sunday', 1)]], ['tutorial', 1, [at('Thursday', 1)]]);
+  const freeThursday = weekOf(['lecture', 1, [at('Sunday', 1)]], ['tutorial', 2, [at('Monday', 1)]]);
+  const { options, rankedBy } = rankWeeks([busyThursday, freeThursday], { desiredDaysOff: ['Thursday'], priorityOrder: ['desiredDaysOff'] });
+  assert.equal(rankedBy, 'preferences');
+  assert.equal(options[0].courses, freeThursday);
+  assert.deepEqual(options[0].satisfied, ['Thursday off']);
+  assert.deepEqual(options[0].missed, []);
+  assert.equal(options[0].metCount, 1);
+  assert.equal(options[0].totalCount, 1);
+  assert.equal(options[0].score, 7); // first in priorityOrder: 6 kinds + 1 - 0
+  assert.deepEqual(options[1].missed, ['Thursday off']);
+  assert.equal(options[1].score, 0);
+});
+
+test('priorityOrder decides which week wins', () => {
+  const thursdayOff = weekOf(['lecture', 1, [at('Sunday', 1)]]); // Thursday off, but not group 2
+  const group2 = weekOf(['lecture', 2, [at('Thursday', 1)]]); // group 2, but classes on Thursday
+  const prefs = { desiredDaysOff: ['Thursday'], preferredGroups: [2] };
+  const a = rankWeeks([thursdayOff, group2], { ...prefs, priorityOrder: ['desiredDaysOff', 'preferredGroups'] });
+  const b = rankWeeks([thursdayOff, group2], { ...prefs, priorityOrder: ['preferredGroups', 'desiredDaysOff'] });
+  assert.equal(a.options[0].courses, thursdayOff);
+  assert.equal(b.options[0].courses, group2);
+  assert.deepEqual(b.options[0].satisfied, ['Group 2']);
+  assert.deepEqual(b.options[0].missed, ['Thursday off']);
+});
+
+test('a kind missing from priorityOrder weighs the least', () => {
+  const thursdayOff = weekOf(['lecture', 1, [at('Sunday', 1)]]);
+  const group2 = weekOf(['lecture', 2, [at('Thursday', 1)]]);
+  const { options } = rankWeeks([thursdayOff, group2], { desiredDaysOff: ['Thursday'], preferredGroups: [2], priorityOrder: ['preferredGroups'] });
+  assert.equal(options[0].courses, group2);
+  assert.equal(options[0].score, 7);
+  assert.equal(options[1].score, 1);
+});
+
+test('same score: fewer gaps wins', () => {
+  const withGap = weekOf(['lecture', 1, [at('Sunday', 1)]], ['tutorial', 1, [at('Sunday', 3)]]); // slot 2 free between
+  const noGap = weekOf(['lecture', 1, [at('Sunday', 1)]], ['tutorial', 1, [at('Sunday', 2)]]);
+  const { options } = rankWeeks([withGap, noGap], { desiredDaysOff: ['Thursday'] });
+  assert.equal(options[0].score, options[1].score);
+  assert.equal(options[0].courses, noGap);
+  assert.equal(options[0].gaps, 0);
+  assert.equal(options[1].gaps, 1);
+});
+
+test('no preferences: ranked by fewest gaps only', () => {
+  const twoGaps = weekOf(['lecture', 1, [at('Sunday', 1)]], ['tutorial', 1, [at('Sunday', 4)]]);
+  const oneGap = weekOf(['lecture', 1, [at('Monday', 1)]], ['tutorial', 1, [at('Monday', 3)]]);
+  const noGap = weekOf(['lecture', 1, [at('Tuesday', 1)]], ['tutorial', 1, [at('Wednesday', 5)]]);
+  for (const pref of [null, { preferredDays: [], desiredDaysOff: [], priorityOrder: [] }]) {
+    const { options, rankedBy } = rankWeeks([twoGaps, oneGap, noGap], pref);
+    assert.equal(rankedBy, 'gaps');
+    assert.deepEqual(options.map((o) => o.gaps), [0, 1, 2]);
+    assert.ok(options.every((o) => o.score === 0 && o.totalCount === 0 && o.satisfied.length === 0));
+  }
+});
+
+test('never more than 3 options', () => {
+  const { weeks } = findValidWeeks([A(), B()]);
+  assert.equal(weeks.length, 4);
+  assert.equal(rankWeeks(weeks, null).options.length, 3);
+});
+
+test('fewer than 3 weeks: returns what exists', () => {
+  const { weeks } = findValidWeeks([A()]);
+  assert.equal(rankWeeks(weeks, { desiredDaysOff: ['Thursday'] }).options.length, 2);
+  assert.deepEqual(rankWeeks([], { desiredDaysOff: ['Thursday'] }).options, []);
+});
+
+test('time ranges: avoided and preferred, with plain-English text', () => {
+  const early = weekOf(['lecture', 1, [at('Sunday', 1)]]); // 08:15-09:45
+  const late = weekOf(['lecture', 2, [at('Sunday', 2)]]); // 10:00-11:30
+  const pref = {
+    avoidedTimeRanges: [{ day: 'Any', start: '08:15', end: '10:00' }],
+    preferredTimeRanges: [{ day: 'Sunday', start: '10:00', end: '15:15' }],
+  };
+  const { options } = rankWeeks([early, late], pref);
+  assert.equal(options[0].courses, late);
+  assert.deepEqual(options[0].satisfied, ['No classes before 10:00', 'Classes between 10:00 and 15:15 on Sunday']);
+  assert.equal(options[0].metCount, 2);
+  assert.deepEqual(options[1].missed, ['No classes before 10:00', 'Classes between 10:00 and 15:15 on Sunday']);
+});
+
+test('preferred and avoided days', () => {
+  const sunday = weekOf(['lecture', 1, [at('Sunday', 1)]]);
+  const saturday = weekOf(['lecture', 1, [at('Saturday', 1)]]);
+  const { options } = rankWeeks([saturday, sunday], { preferredDays: ['Sunday'], avoidedDays: ['Saturday'] });
+  assert.equal(options[0].courses, sunday);
+  assert.deepEqual(options[0].satisfied, ['No classes on Saturday', 'Classes on Sunday']);
+  assert.deepEqual(options[1].missed, ['No classes on Saturday', 'Classes on Sunday']);
 });
