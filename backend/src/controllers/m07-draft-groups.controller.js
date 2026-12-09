@@ -30,7 +30,7 @@ const sessionText = (s) => `${s.day} ${s.startTime}-${s.endTime}`;
 const STUDENT_FIELDS = 'fullName email student.studentId student.major student.currentSemester student.assignedAdvisor';
 
 /** The advising schedule, if this user may work on it (an advisor only on their own students). */
-async function loadSchedule(scheduleId, user, session = null) {
+export async function loadSchedule(scheduleId, user, session = null) {
   if (!mongoose.isValidObjectId(scheduleId)) throw new ApiError(404, 'Schedule not found');
   const schedule = await StudentSchedule.findById(scheduleId).populate('student', STUDENT_FIELDS).session(session);
   if (!schedule || schedule.kind !== 'advising') throw new ApiError(404, 'Schedule not found');
@@ -41,7 +41,7 @@ async function loadSchedule(scheduleId, user, session = null) {
 }
 
 /** The offerings used by the schedule, by id (with course code / name / credit hours). */
-async function loadOfferings(schedule, session = null) {
+export async function loadOfferings(schedule, session = null) {
   const ids = schedule.entries.map((e) => e.offering);
   const offerings = await CourseOffering.find({ _id: { $in: ids } }).populate('course', 'code name creditHours').session(session).lean();
   return new Map(offerings.map((o) => [String(o._id), o]));
