@@ -6,7 +6,7 @@ import { RETURN_EVENT, readReturn, setReturn } from '../returnToMeeting';
 import '../return-to-meeting.css';
 
 /**
- * The bar above any page opened from a meeting's brief: "Back to meeting notes · <student>". It follows the advisor
+ * The bar above any page opened from a meeting (its brief or the planning page): "Back to the meeting · <student>". It follows the advisor
  * from page to page until they go back (the Appointments page clears it) or close it.
  */
 export default function ReturnToMeeting() {
@@ -21,15 +21,15 @@ export default function ReturnToMeeting() {
   }, []);
 
   useEffect(() => {
-    if (pathname === '/appointments' && readReturn()) setReturn(null); // arrived back
+    if (pathname.startsWith('/appointments') && readReturn()) setReturn(null); // arrived back (the calendar or the meeting)
   }, [pathname]);
 
-  if (!back || back.userId !== user?._id || pathname === '/appointments') return null;
+  if (!back || back.userId !== user?._id || pathname.startsWith('/appointments')) return null;
   return (
     <div className="ap-return">
-      <Link to={`/appointments?meeting=${back.meetingId}`} className="ap-return__link">
+      <Link to={`/appointments/meetings/${back.meetingId}${back.plan ? '/plan' : ''}`} className="ap-return__link">
         <Icon name="arrowLeft" size={15} />
-        Back to meeting notes · {back.name}
+        Back to the meeting · {back.name}
       </Link>
       <IconButton icon="x" label="Hide this bar" onClick={() => setReturn(null)} />
     </div>

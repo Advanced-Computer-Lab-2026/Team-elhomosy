@@ -6,12 +6,15 @@ import { SECTIONS, loadAttempts, loadRemaining, gradePoints, removalReasonProble
 import { mandatoryCandidates } from './m09-schedule-rules.js'; // req 61: the one rule for mandatory courses
 import { sessionsOverlap } from './offeringRules.js';
 import { SLOT_TYPES, RESULT_SEASONS } from '../constants/enums.js';
+import { loadLevel, REMOVAL_REASONS } from './meetingPlan.js';
 
 /**
  * Module 11: the advising brief an advisor reads before a meeting. Written from the app's own rules (no AI, nothing
  * leaves the server). Computed live, so it is never out of date.
  *
- *   buildBrief(student, term, { topic }) -> { summary, academic, rows: [{ key, label, detail, tag, tone, why }], points }
+ *   buildBrief(student, term, { topic }) -> { summary, academic, rows: [{ key, label, detail, tag, tone, why }], points,
+ *                                            highlights: [{ key, tone, icon, title, detail }], facts }
+ * facts: the raw numbers and courses behind it (the meeting's planning page builds its timeline from them).
  *
  * why: [{ text, to?, linkLabel? }] the records behind a line, each with the page that shows them.
  */
@@ -163,7 +166,7 @@ function suggestCourses({ offerings, curriculum, passed, excluded, major, semest
       c.elective ? 'elective' : c.from < semester ? `still open from semester ${c.from}` : `on the semester ${semester} plan`,
       c.unlocks.length ? `unlocks ${plural(c.unlocks.length, 'later course')} (${c.unlocks.slice(0, 3).join(', ')}${c.unlocks.length > 3 ? '…' : ''})` : null,
     ].filter(Boolean);
-    picked.push({ code: c.code, hours: c.hours, reason: reasons.join('; ') });
+    picked.push({ courseId: c.offering.course._id, code: c.code, name: c.offering.course.name, hours: c.hours, reason: reasons.join('; ') });
     left -= c.hours;
   }
   return { picked, skipped: skipped.slice(0, 3) };
@@ -180,11 +183,11 @@ export async function buildBrief(student, term, { topic } = {}) {
 
   const [limits, schedule, offerings, attempts, mandatory, removals, slotChanges, extraHours, exitExams, plan, curriculum] = await Promise.all([
     limitsFor(student, term),
-    StudentSchedule.findOne({ student: student._id, term: term._id, kind: 'advising' }).populate('entries.course', 'code creditHours prerequisites').lean(),
-    CourseOffering.find({ term: term._id, isPublished: true }).populate('course', 'code creditHours prerequisites recommendedFor courseType').lean(),
+    StudentSchedule.findOne({ student: student._id, term: term._id, kind: 'advising' }).populate('entries.course', 'code name creditHours prerequisites').lean(),
+    CourseOffering.find({ term: term._id, isPublished: true }).populate('course', 'code name creditHours prerequisites recommendedFor courseType').lean(),
     loadAttempts(student._id),
     mandatoryCandidates(student._id),
-    MandatoryRemovalRequest.find({ student: student._id, term: term._id }).select('courseCode status').lean(),
+    MandatoryRemovalRequest.find({ student: student._id, term: term._id }).select('courseCode status reviewedAt createdAt').sort({ createdAt: 1 }).lean(),
     SlotChangeRequest.countDocuments({ student: student._id, status: 'pending' }),
     ExtraHoursRequest.find(forTerm).select('reference status settlementStatus').lean(),
     ExitExamRequest.countDocuments({ student: student._id, status: 'Pending' }),
@@ -278,6 +281,29 @@ export async function buildBrief(student, term, { topic } = {}) {
     }
   }
   if (musts.length) removalWhy.push({ text: `Completed hours: ${s.completedHours ?? 0}. Deferral by hours needs more than 157.` });
+
+  // every mandatory course that could still be removed, with each reason of req 64 checked the way Module 10's form does
+  const reasonWhy = {
+    wrong_designation_makeup: () => 'Not possible: no makeup left',
+    deferral_over_157_hours: () => `Not possible: needs more than 157 completed hours (has ${s.completedHours ?? 0})`,
+  };
+  const removable = musts
+    .filter((m) => !pendingRemovals.includes(m.courseCode))
+    .map((m) => {
+      const entry = { attempts: attempts.filter((a) => a.courseCode === m.courseCode) };
+      const offering = byCode.get(m.courseCode);
+      return {
+        code: m.courseCode,
+        name: offering?.course?.name ?? null,
+        hours: offering?.course?.creditHours ?? null,
+        line: `${m.result} in ${m.whenLabel}${inDraft.has(m.courseCode) ? ' · in the draft' : ''}`,
+        reasons: REMOVAL_REASONS.map(({ key, label }) => {
+          const problem = removalReasonProblem(student, key, entry, mandatory.length);
+          const note = key === 'deferral_restricted_pair' ? 'The Coordinator checks the pair' : key === 'other' ? 'Explain it in the note' : null;
+          return { key, label, allowed: !problem, why: problem ? reasonWhy[key]?.() ?? problem : note };
+        }),
+      };
+    });
   for (const code of excused) removalWhy.push({ text: `${code}: removal already approved.` });
 
   const removal = pendingRemovals.length
@@ -413,5 +439,74 @@ export async function buildBrief(student, term, { topic } = {}) {
 
   const caution = risks.length && !processed ? ` Keep the load light: ${list(riskCourses.slice(0, 3))} may be hard.` : '';
 
-  return { summary: `${first} is ${standing} and ${load}. ${next}${caution}`, academic, rows, points };
+  // ---- facts for the planning page, and the four short points of the meeting page
+  const weakCodes = riskCourses;
+  const draftCourses = entries.map((e) => ({
+    courseId: e.course._id,
+    code: e.course.code,
+    name: e.course.name ?? null,
+    hours: e.course.creditHours ?? 0,
+    mandatory: Boolean(e.isMandatory),
+    weakBase: weakCodes.includes(e.course.code),
+  }));
+  const mustByCode = new Map(musts.map((m) => [m.courseCode, m]));
+  const canAdd = [
+    ...offeredMissing.map((code) => {
+      const course = byCode.get(code).course;
+      const m = mustByCode.get(code);
+      return { courseId: course._id, code, name: course.name ?? null, hours: course.creditHours ?? 0, mandatory: true, weakBase: weakCodes.includes(code), why: `Must take: ${m.result} in ${m.whenLabel}` };
+    }),
+    ...picked.map((c) => ({ courseId: c.courseId, code: c.code, name: c.name ?? null, hours: c.hours, mandatory: false, weakBase: weakCodes.includes(c.code), why: c.reason.charAt(0).toUpperCase() + c.reason.slice(1) })),
+  ];
+  const draftLoad = loadLevel(draftHours, draftCourses.filter((c) => c.weakBase).length);
+  const facts = {
+    allowance,
+    maxWithExtra: Math.max(limits.maxAllowed, allowance),
+    extraAvailable: limits.available,
+    onProbation: limits.onProbation,
+    // req 83's limit in words for the meeting plan: how many hours above the allowance, and why
+    extraLimit: { maxExtra: Math.max(0, limits.maxAllowed - allowance), alreadyRequested: limits.alreadyRequested, graduatingWithinYear: limits.graduatingWithinYear, reason: limits.reason },
+    hasDraft: Boolean(schedule),
+    draftStatus: schedule?.status ?? null,
+    draftHours,
+    free,
+    draftCourses,
+    canAdd,
+    weak: risks,
+    removals: removals.map((r) => ({ code: r.courseCode, status: r.status, decidedAt: r.reviewedAt ?? null, requestedAt: r.createdAt })),
+    removable,
+    load: draftLoad,
+  };
+
+  const firstRisk = risks[0];
+  const highlights = [
+    limits.onProbation
+      ? { key: 'extra', tone: 'danger', icon: 'alert', title: 'No extra hours allowed.', detail: `On probation (GPA ${s.gpa?.toFixed(2)}).` }
+      : free > 0 || draftHours <= allowance
+        ? { key: 'extra', tone: 'success', icon: 'check', title: 'No extra hours needed.', detail: `${free} h still free in the ${allowance} h allowance.` }
+        : { key: 'extra', tone: 'warning', icon: 'alert', title: `Needs ${draftHours - allowance} extra hours.`, detail: extra.detail + '.' },
+    firstRisk
+      ? {
+          key: 'load',
+          tone: 'warning',
+          icon: 'alert',
+          title: `${firstRisk.course} may be hard.`,
+          detail: `It builds on ${firstRisk.prerequisite}, ${firstRisk.why}.${risks.length > 1 ? ` ${list(riskCourses.filter((c) => c !== firstRisk.course))} too.` : ''}`,
+        }
+      : { key: 'load', tone: 'success', icon: 'check', title: 'No weak foundations.', detail: 'No course this term builds on a weak grade.' },
+    pendingRemovals.length
+      ? { key: 'removal', tone: 'info', icon: 'outArrow', title: `${list(pendingRemovals)} removal is waiting`, detail: `for the Coordinator.${excused.length ? ` ${list(excused)} was already removed.` : ''}` }
+      : removable.some((r) => r.reasons.some((x) => x.allowed && x.key !== 'other' && x.key !== 'deferral_restricted_pair'))
+        ? { key: 'removal', tone: 'info', icon: 'outArrow', title: `${list(removable.filter((r) => r.reasons.some((x) => x.allowed && ['wrong_designation_makeup', 'deferral_over_157_hours'].includes(x.key))).map((r) => r.code))} may be removable.`, detail: 'Request it with a reason; the Coordinator decides.' }
+        : excused.length
+          ? { key: 'removal', tone: 'info', icon: 'outArrow', title: `${list(excused)} was removed.`, detail: 'The Coordinator approved the removal.' }
+          : { key: 'removal', tone: 'info', icon: 'outArrow', title: 'No removal in play.', detail: musts.length ? 'No removal reason applies right now.' : 'No mandatory course this term.' },
+    offeredMissing.length
+      ? { key: 'add', tone: 'primary', icon: 'calendar', title: 'Must add:', detail: `${list(offeredMissing.map((c) => `${c} (${byCode.get(c).course.creditHours ?? 0} h)`))}. Failed or unattended courses come first.` }
+      : picked.length
+        ? { key: 'add', tone: 'primary', icon: 'calendar', title: 'Can add:', detail: `${list(picked.map((c) => `${c.code} (${c.hours} h)`))}. ${picked.length === 1 ? 'It is' : 'All are'} on the semester ${s.currentSemester} plan, with no clash.` }
+        : { key: 'add', tone: 'primary', icon: 'calendar', title: 'Nothing else to add.', detail: free ? `${free} h free, but nothing on the plan fits without a clash.` : 'The allowance is full.' },
+  ];
+
+  return { summary: `${first} is ${standing} and ${load}. ${next}${caution}`, academic, rows, points, highlights, facts };
 }
