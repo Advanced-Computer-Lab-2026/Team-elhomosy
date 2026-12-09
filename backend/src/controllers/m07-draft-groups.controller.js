@@ -63,7 +63,7 @@ function studentSessions(schedule, offerings, exceptCourseId) {
 }
 
 /** "Sunday 10:00-11:30 clashes with CSEN 703 lecture 1" for every overlap of `group` with `sessions`. */
-const clashesOf = (group, sessions) =>
+export const clashesOf = (group, sessions) =>
   group.sessions.flatMap((s) => sessions.filter((t) => sessionsOverlap(s, t)).map((t) => `${sessionText(s)} clashes with ${t.label} (${sessionText(t)})`));
 
 /** One course row of the draft: which group of each type is chosen, and whether anything is missing. */
@@ -86,7 +86,7 @@ function shapeEntry(entry, offering, linked = new Map()) {
   return row;
 }
 
-function shapeSchedule(schedule, offerings, linked) {
+export function shapeSchedule(schedule, offerings, linked) {
   const s = schedule.student;
   const entries = schedule.entries.map((e) => shapeEntry(e, offerings.get(String(e.offering)), linked));
   return {
