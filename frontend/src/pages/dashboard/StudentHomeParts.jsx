@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Icon } from '../../components/ui';
+import { Icon, PageHeaderExtra } from '../../components/ui';
 import { AllClear, dayMonth, plural } from './HomeParts';
 import { Timeline } from './CoordinatorDashboard';
 import './coordinator-dashboard.css';
@@ -22,6 +22,7 @@ export function StudentBand({ name, line, unread, points }) {
           <p className="cd-band__term">{line}</p>
         </div>
         <div className="cd-band__side">
+          <PageHeaderExtra />
           <Link to="/notifications" className="cd-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
             <Icon name="bell" size={17} />
             {unread > 0 && <span className="cd-bell__dot" />}

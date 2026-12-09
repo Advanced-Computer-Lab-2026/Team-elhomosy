@@ -19,10 +19,18 @@ export function useAssistantHotkey() {
   }, [toggle]);
 }
 
-/** The floating "Hey Slotify" button (bottom right), shown while the panel is closed. */
+/** The hotkey while the panel is closed (the open panel listens for it itself). Renders nothing. */
+export function AssistantHotkey() {
+  useAssistantHotkey();
+  return null;
+}
+
+/**
+ * The "Hey Slotify" button, shown while the panel is closed. It sits in each page's header just before the bell
+ * (PageHeaderExtraContext, given by AssistantFrame), so it never covers a page's own buttons.
+ */
 export default function AssistantLauncher() {
   const { openPanel } = useAssistant();
-  useAssistantHotkey();
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
   return (
     <button type="button" className="hs-launcher" onClick={openPanel} aria-label={`Open Hey Slotify (${mac ? '⌘' : 'Ctrl'} + /)`} title={`Hey Slotify (${mac ? '⌘' : 'Ctrl'} + /)`}>

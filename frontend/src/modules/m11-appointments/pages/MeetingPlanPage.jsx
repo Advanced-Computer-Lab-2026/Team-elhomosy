@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { Badge, BackLink, Button, ConfirmDialog, NotificationBell, PageState, Skeleton, useToast } from '../../../components/ui';
+import { Badge, BackLink, Button, ConfirmDialog, NotificationBell, PageHeaderExtra, PageState, Skeleton, useToast } from '../../../components/ui';
 import { parallel, useApi } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
@@ -64,7 +64,10 @@ export default function MeetingPlanPage() {
     <>
       <div className="pl-top">
         <BackLink to={`/appointments/meetings/${id}`} label="Student Brief" />
-        <NotificationBell />
+        <span className="ot-row" style={{ gap: 'var(--space-2)', flexWrap: 'nowrap' }}>
+          <PageHeaderExtra />
+          <NotificationBell />
+        </span>
       </div>
       <h1 className="ot-sr-only">{m ? `Meeting with ${m.student.fullName}` : 'Meeting'}</h1>
       <PageState request={q} skeleton={<PlanSkeleton />} errorTitle="Could not open this meeting">

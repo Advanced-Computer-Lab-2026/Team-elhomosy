@@ -74,13 +74,16 @@
 .hs-composer__mic:empty { display: none; }
 .hs-composer__count { position: absolute; left: var(--space-4); top: 2px; font-size: 11px; color: var(--muted); }
 
-/* ---------------------------------------------------------------- launcher */
+/* ---------------------------------------------------------------- launcher: in the page header, before the bell (as tall as it) */
 .hs-launcher {
-  position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 45; display: inline-flex; align-items: center; gap: var(--space-2);
-  padding: var(--space-2) var(--space-4); border: none; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary);
-  font: 600 14px var(--font-sans); box-shadow: var(--shadow-popover); cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--space-2); flex: none; height: 36px;
+  padding: 0 var(--space-4); border: none; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary);
+  font: 600 14px var(--font-sans); white-space: nowrap; cursor: pointer;
 }
 .hs-launcher:hover { background: var(--primary-hover); }
+/* on the home pages' teal band: white, like the band's bell */
+.cd-band .hs-launcher { height: 40px; background: var(--on-primary); color: var(--primary-hover); }
+.cd-band .hs-launcher:hover { background: color-mix(in srgb, var(--on-primary) 88%, transparent); }
 .hs-launcher:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
 /* ---------------------------------------------------------------- cards (compact, no inner scroll bars) */

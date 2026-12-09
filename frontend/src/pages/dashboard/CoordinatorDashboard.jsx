@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Icon, PageState } from '../../components/ui';
+import { Icon, PageHeaderExtra, PageState } from '../../components/ui';
 import { parallel, useApi } from '../../hooks';
 import { AllClear, HomeSkeleton, dayMonth, daysUntil, plural } from './HomeParts';
 import { get, readCurrentTerm, readUnread, soft } from './homeData';
@@ -306,6 +306,7 @@ function CoordinatorHome({ user, data }) {
             </p>
           </div>
           <div className="cd-band__side">
+            <PageHeaderExtra />
             <Link to="/notifications" className="cd-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
               <Icon name="bell" size={17} />
               {unread > 0 && <span className="cd-bell__dot" />}

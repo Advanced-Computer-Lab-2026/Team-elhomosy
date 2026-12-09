@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Icon } from '../../components/ui';
+import { Icon, PageHeaderExtra } from '../../components/ui';
 import api from '../../api/client';
 import { dayMonth, daysUntil, plural } from './HomeParts';
 import './coordinator-dashboard.css'; // the teal band and its timeline (cd-band, cd-tl): the Coordinator Home's styles
@@ -112,10 +112,13 @@ export function HomeBand({ user, term, unread = 0, points }) {
             <b>{term ?? 'No current term'}</b>
           </p>
         </div>
-        <Link to="/notifications" className="cd-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
-          <Icon name="bell" size={17} />
-          {unread > 0 && <span className="cd-bell__dot" />}
-        </Link>
+        <div className="cd-band__side">
+          <PageHeaderExtra />
+          <Link to="/notifications" className="cd-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+            <Icon name="bell" size={17} />
+            {unread > 0 && <span className="cd-bell__dot" />}
+          </Link>
+        </div>
       </div>
       {points && <Timeline points={points} />}
     </header>
