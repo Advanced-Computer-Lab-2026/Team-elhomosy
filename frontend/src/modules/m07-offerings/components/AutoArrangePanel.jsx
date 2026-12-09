@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Button, EmptyState, Icon, IconButton, Spinner } from '../../../components/ui';
 import { DAYS } from '../../../constants/enums';
 import { errorMessage } from '../../../api/client';
-import { USE_SAMPLE, loadOptions } from '../autoArrange';
+import { loadOptions } from '../autoArrange';
 import { shortDay } from '../groupText';
 import '../auto-arrange.css';
 
@@ -79,7 +79,7 @@ function OptionCard({ option, number, selected, onSelect, onUse, applying }) {
 }
 
 export default function AutoArrangePanel({ schedule, name, selected, onSelect, onUse, applying = false, notice, searches = 0, coursesTo, onClose }) {
-  const [result, setResult] = useState(null); // { options, stoppedEarly, reason }
+  const [result, setResult] = useState(null); // { options, rankedBy, stoppedEarly, reason }
   const [error, setError] = useState('');
   const headRef = useRef(null);
   const latest = useRef(0); // only the newest search may set the result
@@ -110,7 +110,7 @@ export default function AutoArrangePanel({ schedule, name, selected, onSelect, o
   }, [schedule._id, searches, search]);
 
   const options = result?.options ?? [];
-  const ranked = options.some((o) => o.satisfied.length + o.missed.length > 0);
+  const ranked = result?.rankedBy === 'preferences';
   return (
     <section className="m07-aa" aria-labelledby="m07-aa-title">
       <div className="m07-aa__head">
@@ -156,7 +156,7 @@ export default function AutoArrangePanel({ schedule, name, selected, onSelect, o
       {options.length > 0 && (
         <>
           <p className="m08-ed-muted">
-            {USE_SAMPLE ? `Clash-free weeks. Sample ranking, not ${name}'s preferences yet.` : ranked ? `Clash-free weeks, ranked by ${name}'s preferences.` : `Clash-free weeks, ranked by fewest gaps. ${name} saved no preferences.`}
+            {ranked ? `Clash-free weeks, ranked by ${name}'s preferences.` : `Clash-free weeks, ranked by fewest gaps. ${name} saved no preferences.`}
             {result.stoppedEarly && ' These are the best found so far.'}
           </p>
           <ol className="m07-aa-list">

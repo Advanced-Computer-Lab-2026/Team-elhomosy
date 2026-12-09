@@ -187,7 +187,7 @@ export default function AssignGroupsStep({ scheduleId, reload, links, data, stud
         toast(message, { tone: 'danger' }); // another student is open, or the draft was locked meanwhile: the panel is gone
       } else if (err?.response?.status === 409) {
         // somebody took a seat (or changed a group) after the options were found: say so and search again
-        setNotice({ tone: 'warning', title: 'That week is no longer available', text: `${message.replace(/(\. Choose another group)?\.?$/, '')}. Nothing was changed, and the options were updated.` });
+        setNotice({ tone: 'warning', title: 'That week is no longer available', text: `${message.replace(/(, so this option is no longer available.*|\. Choose another group)?\.?$/, '')}. Nothing was changed, and the options were updated.` });
         setSearches((n) => n + 1);
       } else {
         setNotice({ tone: 'danger', title: 'The week was not applied', text: message });

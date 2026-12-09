@@ -140,18 +140,20 @@ export async function setCourseGroups(scheduleId, courseId, groups) {
 }
 
 /**
- * Sprint 3, Auto-arrange: up to three clash-free weeks for a draft, best first. Saves nothing. Returns { options: [{ satisfied, missed, gaps,
- * groups: [{ courseId, lectureGroup, tutorialGroup, labGroup }], sessions: [{ courseId, courseCode, type, groupNumber, day, startTime, endTime, room }] }],
- * stoppedEarly, reason } (reason = why there is no option).
+ * Sprint 3, Auto-arrange: up to three clash-free weeks for a draft, best first. Saves nothing. Returns { options: [{ courses: [{ courseId, code,
+ * name, lecture, tutorial, lab }], score, gaps, metCount, totalCount, satisfied, missed }], rankedBy, partial, reason } (autoArrange.js reshapes it).
  */
 export async function fetchAutoArrange(scheduleId) {
   const { data } = await api.get(`/offerings/drafts/${scheduleId}/auto-arrange`);
   return data;
 }
 
-/** Sprint 3, Auto-arrange: set the groups of all these courses at once, or none (409 when a seat was just taken). null = no group. Returns the updated schedule. */
+/**
+ * Sprint 3, Auto-arrange: set the groups of every course of the draft at once, or none (409 when a seat was just taken).
+ * groups = [{ courseId, lectureGroup, tutorialGroup, labGroup }], every needed type chosen. Returns the updated schedule.
+ */
 export async function applyAutoArrange(scheduleId, groups) {
-  const { data } = await api.put(`/offerings/drafts/${scheduleId}/auto-arrange`, { groups });
+  const { data } = await api.post(`/offerings/drafts/${scheduleId}/auto-arrange/apply`, { courses: groups });
   return data.schedule;
 }
 
