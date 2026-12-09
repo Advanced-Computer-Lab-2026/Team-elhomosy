@@ -151,7 +151,9 @@ export const LIST_CAP = 25;
 
 export const ACTION_TYPES = Object.freeze({ OPEN: 'open', PREFILL: 'prefill' });
 /**
- * @typedef {{ type: 'open', label: string, to: string }} OpenAction                       go to an app page ("/my-schedule")
+ * @typedef {{ type: 'open', label: string, to: string, highlight?: string }} OpenAction      go to an app page ("/my-schedule");
+ *          highlight = the target id the panel points at once the page is open (a page's data-assist="<id>", see
+ *          frontend/src/assistant/targets.md): lowercase letters, digits, "." and "-", at most 80 characters
  * @typedef {{ type: 'prefill', label: string, to: string, prefill: { field: string, value: string } }} PrefillAction
  *          go to a page and fill one field (e.g. a drafted note); the USER reviews and submits it
  * @typedef {OpenAction | PrefillAction} Action
@@ -178,7 +180,8 @@ export const CARD_TYPES = Object.freeze(Object.values(CARD));
  *   plain words; link.to is an app path. Dates are ISO strings.
  * @typedef {{ type: 'workQueue', title?: string, role: 'advisor'|'coordinator'|'admin', items: WorkItem[], total: number }} WorkQueueCard
  *   items is capped at LIST_CAP (25); total = how many there are in all. Validation only checks that items is an array.
- * @typedef {{ type: 'list', title?: string, items: { label: string, detail?: string, to?: string, status?: string }[], total?: number }} ListCard
+ * @typedef {{ type: 'list', title?: string, items: { label: string, detail?: string, to?: string, highlight?: string, status?: string }[], total?: number }} ListCard
+ *   highlight (optional, any item / card / work-queue link with a `to`): the target id to point at on that page
  * @typedef {{ type: 'studentBrief', title?: string, student: { name: string, studentId: string, major?: string, semester?: number, gpa?: number, status?: string }, facts?: { label: string, value: string }[], to?: string }} StudentBriefCard
  * @typedef {{ type: 'draftText', title?: string, text: string, field?: string, to?: string }} DraftTextCard   always a DRAFT the user edits
  * @typedef {{ type: 'checklist', title?: string, items: { label: string, done: boolean, detail?: string }[] }} ChecklistCard
@@ -216,6 +219,22 @@ const CARD_LIST_FIELDS = { confirmAction: 'changes', workQueue: 'items', list: '
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isAppPath = (to) => typeof to === 'string' && to.startsWith('/') && !to.startsWith('//');
 
+/** A "take me there and show me" target id: <page>.<thing>[.<id>], lowercase (frontend/src/assistant/targets.md). */
+export const HIGHLIGHT_REGEX = /^[a-z0-9.-]{1,80}$/;
+export const isHighlightId = (id) => typeof id === 'string' && HIGHLIGHT_REGEX.test(id);
+
+/**
+ * Problems with the optional `highlight` of something that links somewhere (an open action, a card item, a work-queue
+ * item's link, a card): it must be a valid id and needs a `to` next to it.
+ */
+function highlightProblems(obj, where) {
+  if (!isPlainObject(obj) || obj.highlight === undefined) return [];
+  const out = [];
+  if (!isHighlightId(obj.highlight)) out.push(`${where}.highlight must be lowercase letters, digits, "." or "-" (at most 80)`);
+  if (!isAppPath(obj.to)) out.push(`${where}.highlight needs an app path in ${where}.to`);
+  return out;
+}
+
 /** Checks a run() result. Returns a list of problems ([] = valid). The registry refuses an invalid result. */
 export function validateResult(result) {
   const problems = [];
@@ -233,6 +252,8 @@ export function validateResult(result) {
         if (a.type === ACTION_TYPES.PREFILL && !(isPlainObject(a.prefill) && typeof a.prefill.field === 'string' && typeof a.prefill.value === 'string')) {
           problems.push(`actions[${i}].prefill must be { field, value } (strings)`);
         }
+        if (a.type === ACTION_TYPES.PREFILL && a.highlight !== undefined) problems.push(`actions[${i}].highlight is only for open actions`);
+        else problems.push(...highlightProblems(a, `actions[${i}]`));
       }
     });
   }
@@ -247,6 +268,15 @@ export function validateResult(result) {
         if (c.type === CARD.STUDENT_BRIEF && !isPlainObject(c.student)) problems.push(`cards[${i}] (studentBrief) needs "student"`);
         if (c.type === CARD.CONFIRM_ACTION && !(typeof c.actionId === 'string' && Array.isArray(c.changes) && typeof c.expiresAt === 'string')) {
           problems.push(`cards[${i}] (confirmAction) needs actionId, changes and expiresAt`);
+        }
+        // optional highlight targets: on the card (studentBrief / draftText `to`), on list / checklist items with `to`,
+        // and on a work-queue item's link
+        problems.push(...highlightProblems(c, `cards[${i}]`));
+        if (field && Array.isArray(c[field])) {
+          c[field].forEach((item, j) => {
+            problems.push(...highlightProblems(item, `cards[${i}].${field}[${j}]`));
+            if (isPlainObject(item?.link)) problems.push(...highlightProblems(item.link, `cards[${i}].${field}[${j}].link`));
+          });
         }
         if (c.type === CARD.GPA_CALCULATOR && c.outcome !== undefined && !GPA_OUTCOMES.includes(c.outcome)) {
           problems.push(`cards[${i}] (gpaCalculator) outcome must be one of ${GPA_OUTCOMES.join(', ')}`);
