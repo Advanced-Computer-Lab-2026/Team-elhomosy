@@ -1,30 +1,43 @@
-import mongoose from 'mongoose';
+import mongoose from "mongoose";
 
 const { Schema } = mongoose;
 
-export const SWAP_STATUSES = Object.freeze({ OPEN: 'Open', COMPLETED: 'Completed', WITHDRAWN: 'Withdrawn', EXPIRED: 'Expired' });
+export const SWAP_STATUSES = Object.freeze({
+  OPEN: "Open",
+  COMPLETED: "Completed",
+  WITHDRAWN: "Withdrawn",
+  EXPIRED: "Expired",
+});
 export const SWAP_STATUS_VALUES = Object.values(SWAP_STATUSES);
 
 // A study group as the student saw it when submitting (labels kept even if the template changes later)
 const groupSchema = new Schema(
   {
-    template: { type: Schema.Types.ObjectId, ref: 'ScheduleTemplate', required: true },
+    template: {
+      type: Schema.Types.ObjectId,
+      ref: "ScheduleTemplate",
+      required: true,
+    },
     studyGroup: { type: String, required: true }, // "7CS2"
     groupNumber: { type: Number, required: true },
   },
-  { _id: false }
+  { _id: false },
 );
 
 // One course of the requester's current schedule, copied from their processed schedule (never typed by the student)
 const entrySchema = new Schema(
   {
-    offering: { type: Schema.Types.ObjectId, ref: 'CourseOffering', required: true },
-    course: { type: Schema.Types.ObjectId, ref: 'Course', required: true },
+    offering: {
+      type: Schema.Types.ObjectId,
+      ref: "CourseOffering",
+      required: true,
+    },
+    course: { type: Schema.Types.ObjectId, ref: "Course", required: true },
     lectureGroup: { type: Schema.Types.ObjectId, default: null },
     tutorialGroup: { type: Schema.Types.ObjectId, default: null },
     labGroup: { type: Schema.Types.ObjectId, default: null },
   },
-  { _id: false }
+  { _id: false },
 );
 
 /**
@@ -35,27 +48,39 @@ const entrySchema = new Schema(
  */
 const swapRequestSchema = new Schema(
   {
-    student: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    term: { type: Schema.Types.ObjectId, ref: 'Term', required: true },
-    schedule: { type: Schema.Types.ObjectId, ref: 'StudentSchedule', required: true },
+    student: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    term: { type: Schema.Types.ObjectId, ref: "Term", required: true },
+    schedule: {
+      type: Schema.Types.ObjectId,
+      ref: "StudentSchedule",
+      required: true,
+    },
     currentGroup: { type: groupSchema, required: true },
     currentEntries: { type: [entrySchema], default: [] },
     courseCodes: [{ type: String }], // the registered course-code set, sorted (req 36/37 match on it)
+    wantedGroup: { type: groupSchema, default: null },
     desiredGroups: {
       type: [groupSchema],
-      validate: [(v) => v.length > 0, 'Choose at least one desired group'],
+      validate: [(v) => v.length > 0, "Choose at least one desired group"],
     },
-    status: { type: String, enum: SWAP_STATUS_VALUES, default: SWAP_STATUSES.OPEN },
+    status: {
+      type: String,
+      enum: SWAP_STATUS_VALUES,
+      default: SWAP_STATUSES.OPEN,
+    },
     withdrawnAt: { type: Date, default: null },
     withdrawnReason: { type: String, default: null }, // e.g. the coordinator moved the student to another group
     expiredAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },
-    completedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null }, // req 37: the student who accepted
+    completedBy: { type: Schema.Types.ObjectId, ref: "User", default: null }, // req 37: the student who accepted
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
-swapRequestSchema.index({ student: 1, term: 1 }, { unique: true, partialFilterExpression: { status: SWAP_STATUSES.OPEN } });
+swapRequestSchema.index(
+  { student: 1, term: 1 },
+  { unique: true, partialFilterExpression: { status: SWAP_STATUSES.OPEN } },
+);
 swapRequestSchema.index({ term: 1, status: 1 });
 
-export const SwapRequest = mongoose.model('SwapRequest', swapRequestSchema);
+export const SwapRequest = mongoose.model("SwapRequest", swapRequestSchema);

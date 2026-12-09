@@ -69,3 +69,19 @@ export function notifyMeetingCancelledByStudent({ appointment, slot, student }) 
     });
   });
 }
+
+/** The student: their advisor cancelled the meeting (the time is free again; they can book another one). */
+export function notifyMeetingCancelledByAdvisor({ appointment, slot, advisor }) {
+  return safely('appointment_cancelled_by_advisor', () => {
+    const when = slotText(slot.start, slot.end);
+    return createNotification({
+      userId: appointment.student,
+      type: NOTIFICATION_TYPES.GENERAL,
+      title: 'Your advising meeting was cancelled',
+      message: `${advisor.fullName} cancelled your meeting on ${when}.`,
+      details: `${advisor.fullName} cancelled your advising meeting on ${when}. You can book another time on Appointments.`,
+      sender: senderOf(advisor),
+      link: '/appointments',
+    });
+  });
+}

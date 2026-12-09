@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { protect, authorize, requireActiveAdvisor } from '../middleware/auth.js';
 import { ROLES } from '../constants/enums.js';
 import { addOfficeHours, listOfficeHours, removeOfficeHour } from '../controllers/m11-appointments.controller.js';
-import { listMeetings, getMeeting, saveMeetingNote, markMissed } from '../controllers/m11-meetings.controller.js'; // slice 4
+import { listMeetings, getMeeting, saveMeetingNote, markMissed, startMeeting, getMeetingPlan, endMeeting, cancelMeetingByAdvisor } from '../controllers/m11-meetings.controller.js'; // slice 4 + redesign
 import studentAppointments from './m11-student-appointments.routes.js'; // slice 2: the advising student's meetings
 import coordinatorAppointments from './m11-appointments-coordinator.routes.js'; // slice 3: the coordinator's overview + Remind
 
@@ -23,6 +23,12 @@ import coordinatorAppointments from './m11-appointments-coordinator.routes.js'; 
  *   GET    /api/appointments/meetings/:id          -> { meeting, brief }
  *   PATCH  /api/appointments/meetings/:id/note     { advisorNote, tickedPoints }
  *   PATCH  /api/appointments/meetings/:id/missed
+ *
+ * Advisor redesign (week calendar, meeting page, "meeting started"):
+ *   PATCH  /api/appointments/meetings/:id/start    -> { meeting, brief }   (booked; early too)
+ *   GET    /api/appointments/meetings/:id/plan     -> { draftCourses, canAdd, removals, removable, allowance, maxWithExtra, loadRule, ... }
+ *   PATCH  /api/appointments/meetings/:id/end      { advisorNote, plan } -> { meeting, brief }   (met + note + plan)
+ *   PATCH  /api/appointments/meetings/:id/cancel   -> { cancelled }   (before it starts; the student is notified)
  */
 const router = Router();
 
@@ -38,6 +44,10 @@ router.get('/meetings', ...advisor, listMeetings);
 router.get('/meetings/:id', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), getMeeting);
 router.patch('/meetings/:id/note', ...advisor, saveMeetingNote);
 router.patch('/meetings/:id/missed', ...advisor, markMissed);
+router.patch('/meetings/:id/start', ...advisor, startMeeting);
+router.get('/meetings/:id/plan', protect, authorize(ROLES.ADVISOR, ROLES.COORDINATOR), getMeetingPlan);
+router.patch('/meetings/:id/end', ...advisor, endMeeting);
+router.patch('/meetings/:id/cancel', ...advisor, cancelMeetingByAdvisor);
 router.use(studentAppointments);
 router.use(coordinatorAppointments);
 

@@ -27,10 +27,10 @@ const SLOT_STATES = Object.freeze({ FREE: 'free', BOOKED: 'booked', PAST: 'past'
 async function takenSlots(slotIds) {
   if (slotIds.length === 0) return new Map();
   const meetings = await Appointment.find({ slot: { $in: slotIds }, status: { $in: SLOT_TAKING_STATUSES } })
-    .select('slot student')
+    .select('slot student topic status')
     .populate('student', 'fullName')
     .lean();
-  return new Map(meetings.map((m) => [String(m.slot), m.student]));
+  return new Map(meetings.map((m) => [String(m.slot), m]));
 }
 
 /** The place the advisor typed last time (the pop-up's default). */
@@ -115,9 +115,10 @@ export const listOfficeHours = asyncHandler(async (req, res) => {
 
   const counts = { total: slots.length, booked: 0, free: 0, past: 0 };
   const items = slots.map((s) => {
-    const student = taken.get(String(s._id));
+    const meeting = taken.get(String(s._id));
+    const student = meeting?.student;
     let status = SLOT_STATES.FREE;
-    if (student) status = SLOT_STATES.BOOKED;
+    if (meeting) status = SLOT_STATES.BOOKED;
     else if (s.start <= now) status = SLOT_STATES.PAST;
     counts[status] += 1;
     return {
@@ -130,8 +131,13 @@ export const listOfficeHours = asyncHandler(async (req, res) => {
       place: s.place,
       status,
       ...(student && { student: { _id: student._id, fullName: student.fullName } }),
+      // the week calendar opens the meeting from its block (a past one too, to read its note)
+      ...(meeting && { meeting: { _id: meeting._id, topic: meeting.topic, status: meeting.status } }),
     };
   });
+  // the calendar's "3 meetings · 9 free times": meetings still to come (or running), free times still bookable
+  counts.meetings = items.filter((i) => i.meeting && i.meeting.status === 'booked' && new Date(i.end) > now).length;
+  counts.freeTimes = items.filter((i) => i.status === SLOT_STATES.FREE).length;
 
   const term = await findCurrentTerm();
   res.json({

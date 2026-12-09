@@ -40,6 +40,6 @@ export function remindAdvisorToAddOfficeHours({ student, advisor, deadlineText, 
       `${student.fullName}${id} needs an advising meeting with you, but you have no free office hours before advising closes on ${deadlineText}.\n\n` +
       'Open Appointments, then "Add office hours" to add times your students can book.',
     sender: senderOf(coordinator),
-    link: '/appointments?tab=office-hours',
+    link: '/appointments',
   });
 }
