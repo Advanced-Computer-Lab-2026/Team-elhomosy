@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Avatar, Icon, Skeleton } from '../../components/ui';
+import { Avatar, Icon, PageHeaderExtra, Skeleton } from '../../components/ui';
 import api from '../../api/client';
 import { daysLeft } from './widgets';
 import './home-dashboard.css';
@@ -75,10 +75,13 @@ function HomeBell() {
     };
   }, []);
   return (
-    <Link to="/notifications" className="ot-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
-      <Icon name="bell" size={17} />
-      {unread > 0 && <span className="ot-bell__dot" />}
-    </Link>
+    <span className="ot-row" style={{ gap: 'var(--space-2)', flexWrap: 'nowrap' }}>
+      <PageHeaderExtra />
+      <Link to="/notifications" className="ot-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+        <Icon name="bell" size={17} />
+        {unread > 0 && <span className="ot-bell__dot" />}
+      </Link>
+    </span>
   );
 }
 
