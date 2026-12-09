@@ -1,5 +1,6 @@
 import { Icon } from '../../components/ui';
 import { CardShell } from './Shell';
+import ClampText from './ClampText';
 
 /** checklist: { title?, items: [{ label, done, detail? }] } */
 export default function ChecklistCard({ card }) {
@@ -11,7 +12,7 @@ export default function ChecklistCard({ card }) {
             <Icon name={i.done ? 'checkCircle' : 'alert'} size={14} />
             <div>
               <span className="hs-row__label">{i.label}</span>
-              {i.detail && <span className="hs-row__detail">{i.detail}</span>}
+              {i.detail && <ClampText className="hs-row__detail">{i.detail}</ClampText>}
             </div>
           </li>
         ))}

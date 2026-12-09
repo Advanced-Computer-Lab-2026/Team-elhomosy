@@ -1,7 +1,8 @@
 import { StatusBadge } from '../../components/ui';
 import { CardShell, MaybeLink } from './Shell';
+import ClampText from './ClampText';
 
-/** list: { title?, items: [{ label, detail?, to?, status? }], total? } */
+/** list: { title?, items: [{ label, detail?, to?, highlight?, status? }], total? } */
 export default function ListCard({ card }) {
   const items = card.items ?? [];
   return (
@@ -10,10 +11,10 @@ export default function ListCard({ card }) {
         {items.map((i, k) => (
           <li key={k} className="hs-row">
             <div className="hs-row__main">
-              <MaybeLink to={i.to}>
+              <MaybeLink to={i.to} highlight={i.highlight}>
                 <span className="hs-row__label">{i.label}</span>
               </MaybeLink>
-              {i.detail && <span className="hs-row__detail">{i.detail}</span>}
+              {i.detail && <ClampText className="hs-row__detail">{i.detail}</ClampText>}
             </div>
             {i.status && <StatusBadge status={String(i.status)} />}
           </li>

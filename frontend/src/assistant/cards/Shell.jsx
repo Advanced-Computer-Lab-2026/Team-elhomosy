@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom';
 import { isAppPath } from '../actions';
+import { usePlay } from '../driver/DriverProvider';
 
 /** The frame every card shares: a compact block with an optional title. */
 export function CardShell({ title, tag, children, className = '' }) {
@@ -16,9 +16,18 @@ export function CardShell({ title, tag, children, className = '' }) {
   );
 }
 
-/** A label that links to an app page when `to` is an app path, plain text otherwise. */
-export function MaybeLink({ to, children }) {
-  return isAppPath(to) ? <Link to={to} className="hs-link">{children}</Link> : <>{children}</>;
+/**
+ * A label that opens an app page when `to` is an app path (plain text otherwise). It goes through play like the OPEN
+ * buttons: the ghost cursor glides there and rings the optional `highlight` target. A button styled as a link.
+ */
+export function MaybeLink({ to, highlight, children }) {
+  const play = usePlay();
+  if (!isAppPath(to)) return <>{children}</>;
+  return (
+    <button type="button" className="hs-link hs-link--button" onClick={() => play({ to, highlight })}>
+      {children}
+    </button>
+  );
 }
 
 /** Badge tone for the work-queue priorities. */
