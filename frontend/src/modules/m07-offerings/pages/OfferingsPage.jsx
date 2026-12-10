@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Select, SearchBar, EmptyState, TriageLayout, useTriageSelection, fitPageSize } from '../../../components/ui';
 import useUrlFilters from '../../../hooks/useUrlFilters';
-import { FILTER_KEYS, SEAT_FILTER, STATUS_FILTER, offeringRow, useOfferingsView } from '../components/OfferingsList';
-import '../components/seat-outlook.css';
+import { FILTER_KEYS, STATUS_FILTER, offeringRow, useOfferingsView } from '../components/OfferingsList';
 import OfferingDetail from '../components/OfferingDetail';
 import NewOfferingModal from '../components/NewOfferingModal';
 import CopyOfferingsModal from '../components/CopyOfferingsModal';
@@ -93,7 +92,7 @@ export default function OfferingsPage() {
   // setFilters replaces ALL filter keys, so the term is always passed along.
   const keepTerm = (next) => setFilters({ ...next, term: filters.term ?? [] });
   const setTerm = (value) => setFilters({ ...filters, term: [value] });
-  const hasFilters = Boolean(search) || Boolean(filters.status?.length) || Boolean(filters.seats?.length);
+  const hasFilters = Boolean(search) || Boolean(filters.status?.length);
   const clearSearchAndFilters = () => {
     setSearch('');
     keepTerm({});
@@ -129,8 +128,8 @@ export default function OfferingsPage() {
           />
         }
         search={<SearchBar value={search} onSearch={setSearch} placeholder="Search by Code or Name" label="Search offerings by course code or name" shortcut={false} />}
-        filters={{ defs: [STATUS_FILTER, SEAT_FILTER], values: filters, onChange: keepTerm }}
-        activeFilters={(filters.status?.length ? 1 : 0) + (filters.seats?.length ? 1 : 0)}
+        filters={{ defs: [STATUS_FILTER], values: filters, onChange: keepTerm }}
+        activeFilters={filters.status?.length ? 1 : 0}
         items={items}
         loading={!q.ready && !q.error}
         refreshing={q.refreshing}
@@ -190,14 +189,7 @@ export default function OfferingsPage() {
         )}
       </TriageLayout>
 
-      <CopyOfferingsModal
-        open={copyOpen}
-        terms={terms}
-        target={targetTerm}
-        onClose={() => setCopyOpen(false)}
-        onCopied={refreshList}
-        onReviewSeats={() => keepTerm({ seats: ['short', 'tight'] })}
-      />
+      <CopyOfferingsModal open={copyOpen} terms={terms} target={targetTerm} onClose={() => setCopyOpen(false)} onCopied={refreshList} />
 
       <NewOfferingModal
         open={creating}

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Select, Checkbox, Tag, Alert, Note, Spinner, EmptyState, Icon, useToast } from '../../../components/ui';
+import { Button, Select, Checkbox, Tag, Alert, Note, Spinner, EmptyState, useToast } from '../../../components/ui';
 import M7Modal from './M7Modal';
 import { errorMessage } from '../../../api/client';
-import { fetchCopyPreview, copyOfferings, fetchForecast } from '../api';
-import './seat-outlook.css';
+import { fetchCopyPreview, copyOfferings } from '../api';
 
 /**
  * MODULE 7, req 24: copy a previous term's offerings into the term chosen on the page.
@@ -25,43 +24,9 @@ function groupSummary({ lecture, tutorial, lab }) {
   return parts.length ? parts.join(' · ') : 'No groups';
 }
 
-/**
- * Demand Forecast: after copying, how many of the copied courses look short of seats (an estimate), with a way to review just those.
- * Quiet when everything looks fine or when the forecast can't be loaded.
- */
-function SeatLook({ termId, copiedCodes, onReview }) {
-  const [look, setLook] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    fetchForecast(termId)
-      .then((f) => {
-        if (!alive) return;
-        const mine = f.courses.filter((c) => copiedCodes.has(c.code) && c.outlook);
-        setLook({ short: mine.filter((c) => c.outlook.status === 'short').length, tight: mine.filter((c) => c.outlook.status === 'tight').length, total: mine.length });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [termId, copiedCodes]);
-  if (!look || look.short + look.tight === 0) return null;
-  return (
-    <p className="m07-demandhint">
-      <Icon name="users" size={15} />
-      <span>
-        {`${look.short + look.tight} of the ${look.total} copied courses may need more seats this term (${look.short} short, ${look.tight} tight). It's an estimate from the students' records. `}
-        <Button size="sm" variant="ghost" onClick={onReview}>
-          Review them
-        </Button>
-      </span>
-    </p>
-  );
-}
-
 /** What happened after copying. */
-function CopyResult({ result, termId, onReviewSeats }) {
+function CopyResult({ result }) {
   const { copied, skipped, conflicts, target } = result;
-  const copiedCodes = useMemo(() => new Set(copied.map((c) => c.course?.code ?? c.course)), [copied]);
   return (
     <div className="ot-col">
       <Alert tone={conflicts.length ? 'warning' : 'success'} title={`${plural(copied.length, 'offering')} copied as drafts into ${target.name}`}>
@@ -93,14 +58,12 @@ function CopyResult({ result, termId, onReviewSeats }) {
         </div>
       )}
 
-      {termId && <SeatLook termId={termId} copiedCodes={copiedCodes} onReview={onReviewSeats} />}
-
       <Note>The copies are drafts, so they can't be used for schedules yet. Open each one, fix any clashes, then publish it.</Note>
     </div>
   );
 }
 
-export default function CopyOfferingsModal({ open, onClose, terms = [], target, onCopied, onReviewSeats }) {
+export default function CopyOfferingsModal({ open, onClose, terms = [], target, onCopied }) {
   const toast = useToast();
   const [year, setYear] = useState('');
   const [season, setSeason] = useState('');
@@ -210,14 +173,7 @@ export default function CopyOfferingsModal({ open, onClose, terms = [], target, 
       {error && <Alert tone="danger">{error}</Alert>}
 
       {result ? (
-        <CopyResult
-          result={result}
-          termId={target?._id}
-          onReviewSeats={() => {
-            onReviewSeats?.();
-            onClose?.();
-          }}
-        />
+        <CopyResult result={result} />
       ) : previous.length === 0 ? (
         <Note>There is no earlier term to copy from.</Note>
       ) : (
