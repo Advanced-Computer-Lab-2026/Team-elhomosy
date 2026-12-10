@@ -381,7 +381,7 @@ export default function SwapGroupsPage() {
           </span>
           <span className="m08-findmsg__status">
             <span className="m08-pulse" aria-hidden="true" />
-            Waiting for a match · Sent {formatDate(openRequest.submittedAt)}
+            Waiting for a swap · Sent {formatDate(openRequest.submittedAt)}
           </span>
           <span>You can only have one request at a time. To pick different groups, withdraw this one first.</span>
         </span>
