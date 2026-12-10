@@ -23,7 +23,9 @@ export const TOOL_PREFIXES = Object.freeze(['student_', 'normal_', 'advising_', 
  * The two confirm-by-yes tools (tools/system): the only names allowed without a role prefix. confirm_pending_action is
  * the only tool that can make a change happen, and only through actions/store.js confirmPending (every check is there).
  */
-export const SYSTEM_TOOL_NAMES = Object.freeze(['confirm_pending_action', 'cancel_pending_action']);
+export const SYSTEM_TOOL_NAMES = Object.freeze(['confirm_pending_action', 'cancel_pending_action', 'open_page']);
+/** The ONLY tool whose open action may carry auto: true (the panel plays it by itself); registry.runTool strips it from all others. */
+export const AUTO_OPEN_TOOL = 'open_page';
 const NAME_REGEX = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/; // snake_case, at least two words
 const MAX_NAME = 64; // the model API's function-name limit
 
@@ -43,7 +45,7 @@ const MAX_NAME = 64; // the model API's function-name limit
 export function defineTool(spec) {
   const where = `Assistant tool "${spec?.name ?? '?'}"`;
   if (!spec || typeof spec !== 'object') throw new Error('defineTool needs an object');
-  const { name, description, roles, studentTypes, input, run } = spec;
+  const { name, description, roles, studentTypes, input, inputFor, run } = spec;
 
   if (typeof name !== 'string' || !NAME_REGEX.test(name) || name.length > MAX_NAME) {
     throw new Error(`${where}: the name must be snake_case (e.g. student_current_term), at most ${MAX_NAME} characters`);
@@ -67,8 +69,10 @@ export function defineTool(spec) {
   const schemaProblem = checkSchema(input, 'input');
   if (schemaProblem) throw new Error(`${where}: ${schemaProblem}`);
   if (typeof run !== 'function' || run.constructor?.name !== 'AsyncFunction') throw new Error(`${where}: run must be an async function`);
+  // optional inputFor(user) -> a per-user input schema (e.g. an enum of the pages THIS user may open); checked per call
+  if (inputFor !== undefined && typeof inputFor !== 'function') throw new Error(`${where}: inputFor must be a function (user) => schema`);
 
-  return Object.freeze({ name, description: description.trim(), roles: [...roles], studentTypes: studentTypes ? [...studentTypes] : undefined, input, run });
+  return Object.freeze({ name, description: description.trim(), roles: [...roles], studentTypes: studentTypes ? [...studentTypes] : undefined, input, ...(inputFor && { inputFor }), run });
 }
 
 // ---------------------------------------------------------------- input validation (a small JSON Schema subset)
@@ -252,6 +256,7 @@ export function validateResult(result) {
         if (a.type === ACTION_TYPES.PREFILL && !(isPlainObject(a.prefill) && typeof a.prefill.field === 'string' && typeof a.prefill.value === 'string')) {
           problems.push(`actions[${i}].prefill must be { field, value } (strings)`);
         }
+        if (a.auto !== undefined && !(a.auto === true && a.type === ACTION_TYPES.OPEN)) problems.push(`actions[${i}].auto may only be true, on an open action`);
         if (a.type === ACTION_TYPES.PREFILL && a.highlight !== undefined) problems.push(`actions[${i}].highlight is only for open actions`);
         else problems.push(...highlightProblems(a, `actions[${i}]`));
       }
@@ -296,4 +301,13 @@ export function capResult(result) {
     return field && Array.isArray(c[field]) && c[field].length > LIST_CAP ? { ...c, [field]: cut(c[field]), truncated: true } : c;
   });
   return { ...result, data, ...(cards && { cards }), ...(result.actions && { actions: result.actions }) };
+}
+
+/** The schema this user's input is checked against (and the model is offered): the tool's inputFor(user) or its input. */
+export function inputSchemaFor(tool, user) {
+  if (typeof tool.inputFor !== 'function') return tool.input;
+  const schema = tool.inputFor(user);
+  const problem = checkSchema(schema, 'input');
+  if (problem || schema?.type !== 'object') throw new Error(`Assistant tool "${tool.name}": inputFor returned a bad schema`);
+  return schema;
 }

@@ -1,16 +1,17 @@
 import { ApiError } from '../utils/ApiError.js';
 import { requireActiveAdvisor } from '../middleware/auth.js';
-import { capResult, validateInput, validateResult } from './contracts.js';
+import { AUTO_OPEN_TOOL, capResult, inputSchemaFor, validateInput, validateResult } from './contracts.js';
 import studentTools from './tools/student/index.js';
 import staffTools from './tools/staff/index.js';
 import systemTools from './tools/system/index.js';
+import openPageTools from './tools/system/openPage.js';
 
 /**
  * "Hey Slotify" tool registry: every tool the assistant may call, and the ONE place that checks who may run it.
  * Students' tools: tools/student (Person A). Staff tools: tools/staff (Person B). Both default-export arrays of defineTool().
  */
 
-const ALL_TOOLS = [...studentTools, ...staffTools, ...systemTools];
+const ALL_TOOLS = [...studentTools, ...staffTools, ...systemTools, ...openPageTools];
 const BY_NAME = new Map();
 for (const tool of ALL_TOOLS) {
   if (!tool?.name || typeof tool.run !== 'function') throw new Error('Assistant registry: every tool must come from defineTool()');
@@ -68,7 +69,14 @@ export async function runTool(name, input, user, ctx = {}) {
   if (denied) return fail(403, 'This tool is not available for your account');
 
   const value = input ?? {};
-  const problems = validateInput(tool.input, value);
+  let schema;
+  try {
+    schema = inputSchemaFor(tool, user);
+  } catch {
+    console.error(`[assistant] tool ${name} has a bad input schema for this user`);
+    return fail(500, 'Something went wrong running that tool');
+  }
+  const problems = validateInput(schema, value);
   if (problems.length) return fail(400, `Invalid input: ${problems.slice(0, 5).join('; ')}`);
 
   let result;
@@ -85,5 +93,11 @@ export async function runTool(name, input, user, ctx = {}) {
     console.error(`[assistant] tool ${name} returned a bad result: ${bad.slice(0, 3).join('; ')}`);
     return fail(500, 'Something went wrong running that tool');
   }
-  return capResult(result);
+  // auto: true (the panel plays it by itself) is allowed ONLY on open_page's action: stripped from every other tool's,
+  // including actions confirm_pending_action passes through
+  const capped = capResult(result);
+  if (name !== AUTO_OPEN_TOOL && capped.actions?.some((a) => 'auto' in a)) {
+    capped.actions = capped.actions.map(({ auto, ...rest }) => rest); // eslint-disable-line no-unused-vars
+  }
+  return capped;
 }

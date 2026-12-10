@@ -1,6 +1,8 @@
 import { assistantConfig } from './config.js';
 import { buildSystemPrompt } from './systemPrompt.js';
 import { runTool, toolsFor } from './registry.js';
+import { inputSchemaFor } from './contracts.js';
+import { replaceKnownPaths } from './tools/system/pages.js';
 
 /**
  * "Hey Slotify" model client (Google Gemini through @google/genai). Provider-neutral exports:
@@ -139,11 +141,29 @@ const textOf = (content) =>
     .join('')
     .trim();
 
-/** Our tool -> a Gemini function declaration. Our JSON Schema goes as is in parametersJsonSchema; no inputs = no schema. */
-function declarationOf(tool) {
-  const hasParams = Object.keys(tool.input.properties ?? {}).length > 0;
-  return { name: tool.name, description: tool.description, ...(hasParams && { parametersJsonSchema: tool.input }) };
+/** Our tool -> a Gemini function declaration, with THIS user's schema (inputFor). No inputs = no schema. */
+function declarationOf(tool, user) {
+  const schema = inputSchemaFor(tool, user);
+  const hasParams = Object.keys(schema.properties ?? {}).length > 0;
+  return { name: tool.name, description: tool.description, ...(hasParams && { parametersJsonSchema: schema }) };
 }
+
+/** At most ONE auto action per reply (the first); a later one keeps its button but loses `auto`. */
+export function oneAutoAction(actions) {
+  let seen = false;
+  return actions.map((a) => {
+    if (a.auto !== true) return a;
+    if (!seen) {
+      seen = true;
+      return a;
+    }
+    const { auto, ...rest } = a; // eslint-disable-line no-unused-vars
+    return rest;
+  });
+}
+
+/** The reply as sent: raw paths of this user's pages become page names (pages.js), one auto action at most. */
+const finish = (reply, user) => ({ ...reply, text: replaceKnownPaths(reply.text, user), actions: oneAutoAction(reply.actions) });
 
 /**
  * One chat turn: the model may call this user's tools for up to maxToolRounds rounds.
@@ -157,7 +177,7 @@ export async function runConversation({ user, messages, requestNo = null }) {
   const usage = { input: 0, output: 0 };
   if (!client) return { text: "The assistant isn't set up on this server yet.", actions, cards, toolsUsed, usage };
 
-  const declarations = toolsFor(user).map(declarationOf);
+  const declarations = toolsFor(user).map((t) => declarationOf(t, user));
   const config = {
     systemInstruction: buildSystemPrompt(user),
     maxOutputTokens: assistantConfig.maxTokens,
@@ -184,10 +204,10 @@ export async function runConversation({ user, messages, requestNo = null }) {
       const turn = response.candidates?.[0]?.content;
       const calls = response.functionCalls ?? [];
       if (calls.length === 0) {
-        return { text: textOf(turn) || "I don't have an answer for that.", actions, cards, toolsUsed, usage };
+        return finish({ text: textOf(turn) || "I don't have an answer for that.", actions, cards, toolsUsed, usage }, user);
       }
       if (round >= assistantConfig.maxToolRounds) {
-        return { text: textOf(turn) || 'That needed too many steps. Please ask a narrower question.', actions, cards, toolsUsed, usage };
+        return finish({ text: textOf(turn) || 'That needed too many steps. Please ask a narrower question.', actions, cards, toolsUsed, usage }, user);
       }
 
       const parts = [];
@@ -211,6 +231,6 @@ export async function runConversation({ user, messages, requestNo = null }) {
     }
   } catch (err) {
     console.error(`[assistant] model API error: ${err?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''} (after retries)`); // the attempts were logged above
-    return { text: friendlyError(err), actions, cards, toolsUsed, usage, failed: true };
+    return { ...finish({ text: friendlyError(err), actions, cards, toolsUsed, usage }, user), failed: true };
   }
 }
