@@ -20,6 +20,7 @@ import {
 } from '../controllers/m07-offerings.controller.js';
 import { getMySlotChanges, createSlotChangeRequest, withdrawSlotChangeRequest } from '../controllers/m07-slot-change-requests.controller.js';
 import { listDrafts, getDraft, listCourseGroups, setCourseGroups } from '../controllers/m07-draft-groups.controller.js';
+import { getAutoArrangeOptions, applyAutoArrange } from '../controllers/m07-auto-arrange.controller.js';
 
 /**
  * MODULE 7: Course Offerings  -  mounted at /api/offerings
@@ -56,6 +57,8 @@ router.get('/drafts', protect, authorize(...SCHEDULERS), listDrafts);
 router.get('/drafts/:scheduleId', protect, authorize(...SCHEDULERS), getDraft);
 router.get('/drafts/:scheduleId/courses/:courseId/groups', protect, authorize(...SCHEDULERS), listCourseGroups); // req 75
 router.put('/drafts/:scheduleId/courses/:courseId/groups', protect, authorize(...SCHEDULERS), setCourseGroups); // reqs 76-78
+router.get('/drafts/:scheduleId/auto-arrange', protect, authorize(...SCHEDULERS), getAutoArrangeOptions); // auto-arrange: best 3 weeks
+router.post('/drafts/:scheduleId/auto-arrange/apply', protect, authorize(...SCHEDULERS), applyAutoArrange); // auto-arrange: apply one, all or nothing
 // Sprint 2, reqs 40-42: an advising student's slot-change requests (view, send, withdraw). Must stay above '/:id'.
 router.get('/my-slot-changes', protect, authorize(ROLES.STUDENT), getMySlotChanges); // req 41
 router.post('/my-slot-changes', protect, authorize(ROLES.STUDENT), createSlotChangeRequest); // req 40

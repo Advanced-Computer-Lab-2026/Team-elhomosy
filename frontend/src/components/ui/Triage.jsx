@@ -8,6 +8,7 @@ import { invalidateShared, putShared } from "../../api/sharedRead";
 import Modal from "./Modal";
 import Button from "./Button";
 import NotificationBell from "./NotificationBell";
+import { PageHeaderExtra } from "./PageHeader";
 import cx from "./cx";
 import { FilterButton } from "./FilterMenu";
 import "./triage.css";
@@ -270,7 +271,10 @@ export default function TriageLayout({
   return (
     <TriageContext.Provider value={context}>
       <div className={cx("ot-triage", openId && "has-open", filtering && "is-filtering", firstLoad && "is-loading")}>
-        <NotificationBell className="ot-triage__bell" />
+        <div className="ot-triage__bell">
+          <PageHeaderExtra />
+          <NotificationBell />
+        </div>
         <aside className="ot-triage__list" aria-label={title}>
           <div className="ot-triage__head">
             <h1 className="ot-triage__title">{title}</h1>

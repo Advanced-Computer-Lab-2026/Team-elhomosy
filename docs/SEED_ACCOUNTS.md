@@ -3,14 +3,14 @@
 Every account of the evaluation seed (`npm run seed`). **Password for all of them: the value of `SEED_PASSWORD` (default `Password123!`).**
 Generated from the seeded data (re-generated after the Sprint 2 evaluation seed changes), so names, IDs and statuses are what the database holds right after the seed. **Workflow statuses of students in the review phase are DERIVED by the app** (a pending request, an unpaid approval, a deferral...), so they follow the records.
 
-**Evaluation-list accounts** (see `DEMO_GUIDE.md`, section "TA evaluation list"): `nadine.farouk` (bachelor project), `dina.wahdan` (incomplete draft + clashing group), `zeina.ashour` and `hagar.samy` (pending extra hours EH-0048 / EH-0049), `farah.nasser` (free for a live extra-hours request), `hana.gaber`, `lujain.hamed` and `tasneem.ayman` (review-phase status demos), `laila.hosny` (no schedule, no request).
+**Evaluation-list accounts** (see `DEMO_GUIDE.md`, section "TA evaluation list"): `nadine.farouk` (bachelor project), `dina.wahdan` (incomplete draft + clashing group), `zeina.ashour` and `hagar.samy` (pending extra hours EH-0048 / EH-0049), `farah.nasser` (free for a live extra-hours request), `hana.gaber`, `lujain.hamed` and `tasneem.ayman` (review-phase status demos), `laila.hosny` (no schedule, no request), `mayar.sabry` (Auto-arrange: 5 courses, no groups chosen, preferences saved).
 
 ## Staff
 
 | Role | Name | Email | Notes |
 |---|---|---|---|
 | Administrator | Nour El-Din Hassan | `admin@guc.edu.eg` | terms, catalogue, offerings, accounts, financial records, history |
-| Advisor | Dr. Ahmed Mansour | `ahmed.mansour@guc.edu.eg` | in the advising system, 10 advising student(s) |
+| Advisor | Dr. Ahmed Mansour | `ahmed.mansour@guc.edu.eg` | in the advising system, 11 advising student(s) |
 | Advisor | Dr. Heba Youssef | `heba.youssef@guc.edu.eg` | in the advising system, 2 advising student(s) |
 | Advisor | Dr. Karim Adel | `karim.adel@guc.edu.eg` | in the advising system, 7 advising student(s) |
 | Advisor | Dr. Laila Samir | `laila.samir@guc.edu.eg` | removed from the advising system (their past actions stay in the history, req 12) |
@@ -38,6 +38,7 @@ Generated from the seeded data (re-generated after the Sprint 2 evaluation seed 
 | Malak Hany | 58-11420 | `malak.hany@student.guc.edu.eg` | DMET 7 | 2.95 good | 28 h | Dr. Ahmed Mansour | Change Request Pending | ready_for_review v1 |
 | Malek Fawzy | 55-30106 | `malek.fawzy@student.guc.edu.eg` | CS 8 | 2.62 good | 24 h | Dr. Ahmed Mansour | Awaiting Payment Choice | ready_for_review v1 |
 | Mariam Fathy | 55-27705 | `mariam.fathy@student.guc.edu.eg` | CS 8 | 2.7 good | 24 h | Dr. Omar Sherif | Not Started | none |
+| Mayar Sabry | 55-30116 | `mayar.sabry@student.guc.edu.eg` | CS 8 | 2.62 good | 24 h | Dr. Ahmed Mansour | Draft | draft v1 |
 | Mazen Khaled (ACCOUNT DEACTIVATED, enrollment inactive) | 55-27706 | `mazen.khaled@student.guc.edu.eg` | CS 8 | 2.7 good | 24 h | Dr. Omar Sherif | Not Started | none |
 | Mostafa Gamal | 61-22503 | `mostafa.gamal@student.guc.edu.eg` | CS 5 | 3.3 good | 30 h | Dr. Ahmed Mansour | Draft | draft v1 |
 | Nada Essam (enrollment inactive) | 64-11789 | `nada.essam@student.guc.edu.eg` | DMET 3 | 3.4 good | 34 h | none | Not Started | none |
