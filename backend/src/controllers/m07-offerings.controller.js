@@ -16,6 +16,7 @@ import {
   assertGroupNotInTemplates,
   assertOfferingNotInTemplates,
 } from '../services/offeringRules.js';
+import { outlooksForOffering, compactOutlook, forecastForTerm, planningTerm } from '../services/demandForecast.js';
 
 /**
  * MODULE 7: Course Offerings.
@@ -122,9 +123,25 @@ function conflictsByGroup(offerings, termOfferings) {
   return result;
 }
 
+/**
+ * The Demand Forecast's "outlook" (expected students against seats) of these offerings of one term: Map(offering id -> outlook).
+ * It only ADDS information to the offerings screens, so a problem in the forecast must never break them: on any error the
+ * outlooks are simply left out (an empty Map) and the offering shows as before.
+ */
+async function softOutlooks(term, offerings) {
+  try {
+    return await outlooksForOffering(term, offerings);
+  } catch (err) {
+    console.error('[demand forecast] left out:', err.message);
+    return new Map();
+  }
+}
+
 /** Sends one offering to the screen, marking which templates use it and which of its groups clash. */
 async function sendOffering(res, offering, status = 200) {
   const data = shapeOffering(offering);
+  // seats are read fresh from this offering, so the gauge changes the moment a group is added, edited or deleted
+  data.outlook = (await softOutlooks(offering.term, [offering])).get(String(offering._id)) ?? null;
   const [usagesByOffering, termOfferings] = await Promise.all([templateUsages([offering._id]), loadTermOfferings(offering.term._id ?? offering.term)]);
   const usages = usagesByOffering.get(String(offering._id)) ?? [];
   const self = termOfferings.find((o) => String(o._id) === String(offering._id));
@@ -171,8 +188,13 @@ export const listOfferings = asyncHandler(async (req, res) => {
 
   // 4) Load, sort by course code, and cut out the requested page.
   //    One term has only a few dozen offerings, so sorting and paging here in JavaScript is simple and fast enough.
-  const offerings = (await CourseOffering.find(filter).populate('course', 'code name').lean()).filter((o) => o.course); // skip offerings whose course was deleted
+  let offerings = (await CourseOffering.find(filter).populate('course', 'code name courseType lectureHours tutorialHours labHours').lean()).filter((o) => o.course); // skip offerings whose course was deleted
   offerings.sort((a, b) => a.course.code.localeCompare(b.course.code, undefined, { numeric: true }));
+
+  // 3b) Demand Forecast: each offering's seat outlook, and the "Seat outlook" filter (?seats=short,tight)
+  const outlooks = await softOutlooks(term, offerings);
+  const wantedSeats = String(req.query.seats ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+  if (wantedSeats.length) offerings = offerings.filter((o) => wantedSeats.includes(outlooks.get(String(o._id))?.status));
 
   // how many groups of each offering clash with something in the term (shown on the cards)
   const termOfferings = await loadTermOfferings(term._id);
@@ -183,6 +205,7 @@ export const listOfferings = asyncHandler(async (req, res) => {
     isPublished: o.isPublished,
     groupCounts: countGroups(o.groups),
     conflictCount: (o.groups ?? []).filter((g) => clashes.has(String(g._id))).length,
+    outlook: outlooks.has(String(o._id)) ? compactOutlook(outlooks.get(String(o._id))) : null,
   }));
 
   res.json({
@@ -192,6 +215,20 @@ export const listOfferings = asyncHandler(async (req, res) => {
     limit,
     term: termSummary(term),
   });
+});
+
+// ---------------------------------------------------------------- GET /api/offerings/forecast   (Demand Forecast)
+
+/**
+ * Expected demand against seats for every course of one term: the Admin Home, the "New offering" hint and the "Copy" summary use it.
+ *   GET /api/offerings/forecast?term=<termId>     (without term: the term being prepared, see planningTerm)
+ * Returns { term, live, semesterShift, totals: { short, tight, enough }, courses: [...], notOffered: [...], assumptions }.
+ * An ESTIMATE: see services/demandForecast.js for what is counted and how sure each part is. Read-only.
+ */
+export const getForecast = asyncHandler(async (req, res) => {
+  const term = req.query.term ? await findTerm(req.query.term) : await planningTerm();
+  if (!term) throw new ApiError(404, 'No term to forecast yet');
+  res.json(await forecastForTerm(term));
 });
 
 // ---------------------------------------------------------------- GET /api/offerings/terms   (req 23)
