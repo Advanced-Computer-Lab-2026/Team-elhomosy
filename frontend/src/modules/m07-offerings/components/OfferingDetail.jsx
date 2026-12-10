@@ -6,6 +6,8 @@ import { sessionRows } from '../groupText';
 import GroupFormModal from './GroupFormModal';
 import EditOfferingModal from './EditOfferingModal';
 import AddGroupsModal from './AddGroupsModal';
+import SeatOutlook from './SeatOutlook';
+import { checklistText } from '../seatOutlook';
 
 /**
  * MODULE 7: the RIGHT side of the Course offerings page (inside TriageLayout). One offering and all its groups.
@@ -48,6 +50,20 @@ function ReadyToPublish({ offering, onEditDetails, onAddGroups }) {
       fix: offering.groups.length === 0 || missing.length ? ['Add groups', () => onAddGroups(missing[0] ?? 'lecture')] : null,
     },
     { ok: !offering.conflictCount, text: offering.conflictCount ? 'Some groups clash (see above)' : 'No room or lecturer clashes' },
+    // Demand Forecast: only when the seats look short or tight. A warning, never a block: the forecast is an estimate.
+    ...(offering.outlook?.suggestion && (offering.outlook.status === 'short' || offering.outlook.status === 'tight')
+      ? [
+          {
+            ok: false,
+            text: checklistText(offering.outlook),
+            hint: 'You can still publish: this is an estimate',
+            fix: [
+              `Add ${offering.outlook.suggestion.groups} ${TYPE_LABEL[offering.outlook.suggestion.type].toLowerCase()} group${offering.outlook.suggestion.groups === 1 ? '' : 's'}`,
+              () => onAddGroups(offering.outlook.suggestion.type, offering.outlook.suggestion),
+            ],
+          },
+        ]
+      : []),
   ];
   if (items.every((i) => i.ok)) return null; // ready: the Publish button below says the rest
   return (
@@ -57,7 +73,10 @@ function ReadyToPublish({ offering, onEditDetails, onAddGroups }) {
         {items.map((i) => (
           <li key={i.text} className={i.ok ? 'is-ok' : 'is-todo'}>
             <Icon name={i.ok ? 'check' : 'alert'} size={13} />
-            <span className="m07-ready__text">{i.text}</span>
+            <span className="m07-ready__text">
+              {i.text}
+              {i.hint && <small className="m07-ready__hint">{i.hint}</small>}
+            </span>
             {i.fix && (
               <Button size="sm" variant="ghost" onClick={i.fix[1]}>
                 {i.fix[0]}
@@ -152,7 +171,7 @@ export default function OfferingDetail({ offeringId, initial = null, onInitialUs
 
   const [groupForm, setGroupForm] = useState({ open: false, group: null });
   const [editOpen, setEditOpen] = useState(false);
-  const [add, setAdd] = useState({ open: false, type: null }); // the "add groups" pop-up and its preset type
+  const [add, setAdd] = useState({ open: false, type: null, suggest: null }); // the "add groups" pop-up, its preset type and the forecast's suggestion
   const [confirm, setConfirm] = useState(null); // { kind: 'offering' }
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(''); // e.g. "cannot be unpublished: students already have it"
@@ -277,7 +296,11 @@ export default function OfferingDetail({ offeringId, initial = null, onInitialUs
       ),
     };
   });
-  const openAdd = (type) => setAdd({ open: true, type });
+  // suggest = the forecast's { type, groups, capacity }: "Add groups" opens with that many cards of that size already filled in
+  const openAdd = (type, suggest = null) => {
+    if (type) setTab(type);
+    setAdd({ open: true, type, suggest });
+  };
 
   // What the confirm dialog says. An offering with students or in a template can't be deleted, so we say so right away.
   let dialog = null;
@@ -366,6 +389,9 @@ export default function OfferingDetail({ offeringId, initial = null, onInitialUs
           </Alert>
         )}
 
+        {/* Demand Forecast: seats against the students expected. Quiet when enough, a card with a one-click fix when short or tight. */}
+        <SeatOutlook outlook={offering.outlook} onAdd={(suggestion) => openAdd(suggestion.type, suggestion)} />
+
         {!offering.isPublished && <ReadyToPublish offering={offering} onEditDetails={() => setEditOpen(true)} onAddGroups={openAdd} />}
 
         <div className="m07-tabbar">
@@ -404,7 +430,14 @@ export default function OfferingDetail({ offeringId, initial = null, onInitialUs
         onClose={() => setGroupForm({ open: false, group: null })}
         onSaved={applyUpdate}
       />
-      <AddGroupsModal open={add.open} offering={offering} type={add.type} onClose={() => setAdd({ open: false, type: null })} onSaved={applyUpdate} />
+      <AddGroupsModal
+        open={add.open}
+        offering={offering}
+        type={add.type}
+        suggest={add.suggest}
+        onClose={() => setAdd({ open: false, type: null, suggest: null })}
+        onSaved={applyUpdate}
+      />
       <EditOfferingModal open={editOpen} offering={offering} onClose={() => setEditOpen(false)} onSaved={applyUpdate} />
       <ConfirmDialog
         open={Boolean(dialog)}
