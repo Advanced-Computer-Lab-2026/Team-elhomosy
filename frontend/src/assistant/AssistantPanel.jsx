@@ -113,7 +113,7 @@ export default function AssistantPanel() {
         <span className="hs-panel__logo" aria-hidden="true">
           <Icon name="send" size={15} />
         </span>
-        <h2 className="hs-panel__title">Hey Slotify</h2>
+        <h2 className="hs-panel__title" data-assist="hs.panel.title">Hey Slotify</h2>
         {canReadAloud() && (
           <button
             type="button"

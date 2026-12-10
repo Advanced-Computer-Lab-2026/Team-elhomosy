@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui';
 import Markdown from './Markdown';
 import Cards from './cards';
 import { isAppPath, runAction } from './actions';
+import { usePlay } from './driver/DriverProvider';
 
 /** The conversation: user messages on the right, the assistant's on the left with its cards and buttons. */
 export default function MessageList({ messages, sending }) {
-  const navigate = useNavigate();
+  const play = usePlay();
   const end = useRef(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
@@ -31,7 +31,7 @@ export default function MessageList({ messages, sending }) {
                 {m.actions
                   .filter((a) => isAppPath(a.to))
                   .map((a, i) => (
-                    <Button key={i} size="sm" variant={i === 0 ? 'primary' : 'secondary'} icon={a.type === 'prefill' ? 'pencil' : 'arrowRight'} onClick={() => runAction(a, navigate)}>
+                    <Button key={i} size="sm" variant={i === 0 ? 'primary' : 'secondary'} icon={a.type === 'prefill' ? 'pencil' : 'arrowRight'} onClick={() => runAction(a, play)}>
                       {a.label}
                     </Button>
                   ))}

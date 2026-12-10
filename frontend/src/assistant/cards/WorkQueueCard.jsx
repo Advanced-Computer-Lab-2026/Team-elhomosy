@@ -10,7 +10,7 @@ export default function WorkQueueCard({ card }) {
         {items.map((i) => (
           <li key={i.id ?? i.title} className="hs-row">
             <div className="hs-row__main">
-              <MaybeLink to={i.link?.to}>
+              <MaybeLink to={i.link?.to} highlight={i.link?.highlight}>
                 <span className="hs-row__label">{i.title}</span>
               </MaybeLink>
               {i.detail && <span className="hs-row__detail">{i.detail}</span>}
