@@ -20,7 +20,9 @@ function ChainDiagram({ chain }) {
   const c = size / 2;
   const r = 100;
   const point = (i) => ({ x: c + r * Math.sin((2 * Math.PI * i) / n), y: c - r * Math.cos((2 * Math.PI * i) / n) });
-  const NODE = 24; // node radius
+  const NODE = 27;
+  const NODE_CLEARANCE = 12;
+  const LABEL_HEIGHT = 26;
   return (
     <svg className="m08-chains__diagram" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Chain: ${names(chain).join(', ')}`}>
       <defs>
@@ -34,13 +36,30 @@ function ChainDiagram({ chain }) {
         const len = Math.hypot(b.x - a.x, b.y - a.y);
         const ux = (b.x - a.x) / len;
         const uy = (b.y - a.y) / len;
+        const x1 = a.x + ux * (NODE + NODE_CLEARANCE);
+        const y1 = a.y + uy * (NODE + NODE_CLEARANCE);
+        const x2 = b.x - ux * (NODE + NODE_CLEARANCE);
+        const y2 = b.y - uy * (NODE + NODE_CLEARANCE);
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        // push the student's name outwards from the centre so it doesn't sit on the arrow
-        const out = { x: mid.x + ((mid.x - c) / r) * 16, y: mid.y + ((mid.y - c) / r) * 16 };
+        const labelWidth = Math.min(140, Math.max(92, m.student.fullName.length * 6.2 + 20));
+        const midRadius = Math.hypot(mid.x - c, mid.y - c) || 1;
+        const out =
+          n === 2
+            ? { x: i === 0 ? labelWidth / 2 + 8 : size - labelWidth / 2 - 8, y: c }
+            : { x: mid.x + ((mid.x - c) / midRadius) * 24, y: mid.y + ((mid.y - c) / midRadius) * 24 };
+        const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+        const labelAngle = n === 2 ? 0 : angle > 90 ? angle - 180 : angle < -90 ? angle + 180 : angle;
         return (
           <g key={m.requestId}>
-            <line className="arrow" x1={a.x + ux * NODE} y1={a.y + uy * NODE} x2={b.x - ux * (NODE + 4)} y2={b.y - uy * (NODE + 4)} markerEnd="url(#m08-arrowhead)" />
-            <text className="who" x={out.x} y={out.y} textAnchor="middle" dominantBaseline="middle">{first(m.student.fullName)}</text>
+            <line className="arrow" x1={x1} y1={y1} x2={x2} y2={y2} markerEnd="url(#m08-arrowhead)" />
+            <circle className="arrow-traveler" r="3.5" aria-hidden="true">
+              <animateMotion dur="2.4s" begin={`${i * 0.4}s`} path={`M ${x1} ${y1} L ${x2} ${y2}`} repeatCount="indefinite" />
+              <animate attributeName="opacity" begin={`${i * 0.4}s`} dur="2.4s" keyTimes="0;0.12;0.88;1" repeatCount="indefinite" values="0;1;1;0" />
+            </circle>
+            <g transform={`translate(${out.x} ${out.y}) rotate(${labelAngle})`}>
+              <rect className="who-pill" x={-labelWidth / 2} y={-LABEL_HEIGHT / 2} width={labelWidth} height={LABEL_HEIGHT} rx={LABEL_HEIGHT / 2} />
+              <text className="who" x="0" y="0" textAnchor="middle" dominantBaseline="middle">{m.student.fullName}</text>
+            </g>
           </g>
         );
       })}
