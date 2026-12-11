@@ -189,3 +189,30 @@
   .m08-sendbar { margin: 0 -18px -26px; padding: 12px 18px; }
   .m08-openreq__withdraw.ot-btn { margin-left: 0; }
 }
+
+/* Chains tab: each chain is a loop of circles (filled = accepted, dashed = waiting) with its actions beside it */
+.m08-chain { display: grid; grid-template-columns: minmax(280px, 470px) minmax(0, 1fr); align-items: center; gap: var(--space-6); padding: 8px 0; }
+.m08-chain__side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.m08-chain__titles { display: flex; flex-direction: column; gap: 6px; }
+.m08-chain__titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.m08-chain__move { margin: 0; font: 400 16px var(--font-sans); color: var(--text); }
+.m08-chain__facts { margin: 0; font: 400 13px var(--font-sans); }
+.m08-chain__status { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font: 400 13px var(--font-sans); }
+.m08-chain__legend { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.m08-chain__legend i { width: 12px; height: 12px; border-radius: 50%; border: 2px dashed var(--primary); box-sizing: border-box; }
+.m08-chain__legend i.is-on { background: var(--primary); border-style: solid; }
+.m08-chain__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.m08-loop { width: 100%; height: auto; }
+.m08-loop__arrow { fill: none; stroke: var(--primary); stroke-width: 2; opacity: .75; }
+.m08-loop__dot { fill: var(--primary); stroke: var(--surface); stroke-width: 1.5; pointer-events: none; }
+.m08-loop__circle { fill: var(--surface); stroke: var(--primary); stroke-width: 2.5; stroke-dasharray: 5 4; }
+.m08-loop__node text { font: 700 16px var(--font-sans); fill: var(--text); }
+.m08-loop__node.is-accepted .m08-loop__circle { fill: var(--primary); stroke-dasharray: none; }
+.m08-loop__node.is-accepted text:not(.m08-loop__who) { fill: var(--on-primary); }
+.m08-loop__me { fill: none; stroke: var(--accent-soft); stroke-width: 5; }
+.m08-loop__tick { fill: var(--surface); stroke: var(--primary); stroke-width: 2; }
+.m08-loop__tickmark { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.m08-loop .m08-loop__who { font: 600 11px var(--font-sans); letter-spacing: .08em; fill: var(--muted); }
+.m08-loop__node.is-me .m08-loop__who { fill: var(--primary); }
+@media (max-width: 760px) { .m08-chain { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .m08-loop__dot { display: none; } }
