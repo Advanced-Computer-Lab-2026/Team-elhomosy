@@ -1411,15 +1411,34 @@ export function removalReasonProblem(student, reasonType, entry, candidateCount)
  * 201 { request } · 400 · 403 · 409 · 422 { message, errors }
  */
 export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
-  const student = await resolveStudent(req);
-  if (String(student.student.assignedAdvisor?._id) !== String(req.user._id))
+  try {
+    const request = await createMandatoryRemovalRequestFor(req.user, req.params.studentId, req.body ?? {});
+    res.status(201).json({ request });
+  } catch (err) {
+    // the two "does not apply" answers keep their shape: 422 { message, errors }
+    if (err instanceof ApiError && err.statusCode === 422 && Array.isArray(err.details?.errors))
+      return res.status(422).json({ message: err.message, errors: err.details.errors });
+    throw err;
+  }
+});
+
+/**
+ * Every check of POST /:studentId/mandatory-removal (req 64), in the same order with the same messages, READ-ONLY:
+ * the student's own advisor; a valid reason type; a reason of at least 10 characters; a failed or unattended course of
+ * this student (422); not already approved / no pending request (409); removalReasonProblem (422); a current term.
+ * The two 422s throw ApiError(422, message, { errors }). The assistant's request_mandatory_removal uses it to propose
+ * and to re-check. -> { student, code, reasonType, reason, term }
+ */
+export async function mandatoryRemovalChecks(user, studentId, body = {}) {
+  const student = await resolveStudent({ user, params: { studentId } });
+  if (String(student.student.assignedAdvisor?._id) !== String(user._id))
     throw new ApiError(
       403,
       "You can only request removals for your own advising students",
     );
 
-  const { courseCode, reasonType } = req.body ?? {};
-  const reason = String(req.body?.reason ?? "").trim();
+  const { courseCode, reasonType } = body ?? {};
+  const reason = String(body?.reason ?? "").trim();
   if (!REMOVAL_REASONS.includes(reasonType))
     throw new ApiError(400, "Choose a valid reason for the removal");
   if (reasonType === "other" && reason.length < 10)
@@ -1436,8 +1455,7 @@ export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
     (c) => normCode(c.item.courseCode) === normCode(courseCode),
   );
   if (!entry)
-    return res.status(422).json({
-      message: "That course is not a mandatory-course candidate",
+    throw new ApiError(422, "That course is not a mandatory-course candidate", {
       errors: [
         `${courseCode} is not a failed or unattended course of this student.`,
       ],
@@ -1474,19 +1492,28 @@ export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
     candidates.length,
   );
   if (problem)
-    return res.status(422).json({
-      message: "This reason does not apply to the student",
+    throw new ApiError(422, "This reason does not apply to the student", {
       errors: [problem],
     });
 
   const term = await Term.findOne({ isCurrent: true });
   if (!term) throw new ApiError(409, "No current academic term is set");
+  return { student, code, reasonType, reason, term };
+}
+
+/**
+ * POST /:studentId/mandatory-removal as a plain function (the handler above and the assistant's confirmed
+ * request_mandatory_removal action both use it): mandatoryRemovalChecks, then the Pending request and the
+ * coordinators' notification (req 120). Returns the created request.
+ */
+export async function createMandatoryRemovalRequestFor(user, studentId, body = {}) {
+  const { student, code, reasonType, reason, term } = await mandatoryRemovalChecks(user, studentId, body);
 
   let request;
   try {
     request = await MandatoryRemovalRequest.create({
       student: student._id,
-      advisor: req.user._id,
+      advisor: user._id,
       courseCode: code,
       reasonType,
       reason,
@@ -1500,6 +1527,6 @@ export const createMandatoryRemovalRequest = asyncHandler(async (req, res) => {
       );
     throw err;
   }
-  await notifyMandatoryRemovalRequested(request, req.user); // req 120
-  res.status(201).json({ request });
-});
+  await notifyMandatoryRemovalRequested(request, user); // req 120
+  return request;
+}
