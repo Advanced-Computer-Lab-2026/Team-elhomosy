@@ -13,6 +13,7 @@ import { buildWeek } from '../myWeek';
 import { RequestsModal, RequestChangeNote, groupOf } from '../components/AdvisingScheduleParts';
 import { fetchMySlotChanges } from '../../m07-offerings/api';
 import RequestChangeModal from '../../m07-offerings/components/RequestChangeModal';
+import { assistTarget } from '../../../assistant/driver/assistId';
 import '../my-week.css';
 
 /**
@@ -346,19 +347,19 @@ export default function MySchedulePage() {
               {/* Advising (reqs 41-42): before processing, Pending + Past requests; once processed only Past requests
                   (req 81: no new requests after processing). Each opens its own pop-up. */}
               {isAdvising && !processed && (
-                <Button variant="secondary" icon="clock" onClick={() => setRequestsOpen('pending')}>
+                <Button variant="secondary" icon="clock" onClick={() => setRequestsOpen('pending')} {...assistTarget('week.pending')}>
                   {counted('Pending requests', pendingCount)}
                 </Button>
               )}
               {isAdvising && (
-                <Button variant="secondary" icon="file" onClick={() => setRequestsOpen('past')}>
+                <Button variant="secondary" icon="file" onClick={() => setRequestsOpen('past')} {...assistTarget('week.past')}>
                   {counted('Past requests', pastCount)}
                 </Button>
               )}
               {processed && (
                 <>
                   {/* Req 116: syncing is an action on the schedule, not a place of its own */}
-                  <Button variant="secondary" icon="upDown" onClick={() => setCalendarOpen(true)}>
+                  <Button variant="secondary" icon="upDown" onClick={() => setCalendarOpen(true)} {...assistTarget('week.calendar')}>
                     Sync calendar
                   </Button>
                   <Button onClick={handlePrint} variant="secondary" icon="printer">
@@ -384,7 +385,7 @@ export default function MySchedulePage() {
             </div>
           )}
           <div className="m09-weekcard__grid">
-            <WeekGrid sessions={gridSessions} showRooms highlightKeys={selectedId ? [selectedId] : []} />
+            <WeekGrid sessions={gridSessions} showRooms highlightKeys={selectedId ? [selectedId] : []} assistPrefix="week.slot" />
           </div>
         </div>
         <div className="m09-weekcard__side">

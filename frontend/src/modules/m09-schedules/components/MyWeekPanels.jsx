@@ -1,5 +1,6 @@
 import { Card, EmptyState, Icon } from '../../../components/ui';
 import { TYPE_LABELS, groupCode } from '../myWeek';
+import { assistTarget } from '../../../assistant/driver/assistId';
 
 /**
  * MODULE 9 (reqs 32, 33): the panels around the student's week.
@@ -67,7 +68,7 @@ export function RegisteredCoursesCard({ courses, selectedId, onSelect, note, pla
               </>
             );
             return (
-              <li key={c.id}>
+              <li key={c.id} {...assistTarget('week.course', c.code)}>
                 {onSelect ? (
                   <button
                     type="button"
