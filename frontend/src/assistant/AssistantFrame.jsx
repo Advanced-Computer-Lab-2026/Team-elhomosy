@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { PageHeaderExtraContext } from '../components/ui';
 import { AssistantProvider, useAssistant } from './AssistantProvider';
 import AssistantPanel from './AssistantPanel';
@@ -7,6 +8,7 @@ import { resetPrefill } from './prefill';
 import { DriverProvider } from './driver/DriverProvider';
 import GhostLayer from './driver/GhostLayer';
 import useAutoRun from './driver/useAutoRun';
+import { ASSISTANT_PATH } from './routes';
 import './assistant.css';
 
 /**
@@ -19,13 +21,15 @@ import './assistant.css';
  */
 function Frame({ children }) {
   const { open, messages } = useAssistant();
+  const onPage = useLocation().pathname === ASSISTANT_PATH; // the full page (AssistantPage) IS the chat: no panel, no header button
+  const showPanel = open && !onPage;
   useAutoRun(messages); // "show me …" replies glide to the page by themselves (driver/useAutoRun.js)
   return (
-    <PageHeaderExtraContext.Provider value={open ? null : <AssistantLauncher />}>
-      <div className={`hs-frame${open ? ' hs-frame--open' : ''}`}>
+    <PageHeaderExtraContext.Provider value={open || onPage ? null : <AssistantLauncher />}>
+      <div className={`hs-frame${showPanel ? ' hs-frame--open' : ''}`}>
         {children}
-        {open && <AssistantPanel />}
-        {!open && <AssistantHotkey />}
+        {showPanel && <AssistantPanel />}
+        {!open && !onPage && <AssistantHotkey />}
         <GhostLayer />
       </div>
     </PageHeaderExtraContext.Provider>

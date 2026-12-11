@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Alert, Button, Icon, IconButton, Note } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useAssistant } from './AssistantProvider';
@@ -12,6 +13,7 @@ import VoiceButton from './voice/VoiceButton';
 import HeardBox from './voice/HeardBox';
 import { SpeakerIcon } from './voice/icons';
 import { normalize } from './voice/normalize';
+import { ASSISTANT_PATH } from './routes';
 
 /**
  * The "Hey Slotify" panel: docked on the right on a wide screen, over the page below 1100px. New replies are announced
@@ -26,6 +28,7 @@ const memory = { lang: 'en-US', voiceNoteSeen: false, readAloud: false };
 export default function AssistantPanel() {
   const { user } = useAuth();
   const { close, messages, status, error, sending, send, retry, newChat } = useAssistant();
+  const navigate = useNavigate();
   const input = useRef(null);
   const [lang, setLang] = useState(memory.lang);
   const [heard, setHeard] = useState(null); // { raw, normalized, text, changed }
@@ -126,6 +129,14 @@ export default function AssistantPanel() {
             <SpeakerIcon size={16} off={!readAloud} />
           </button>
         )}
+        <IconButton
+          icon="panelOpen"
+          label="Open full page"
+          onClick={() => {
+            close();
+            navigate(ASSISTANT_PATH); // the same chat, full page (AssistantPage)
+          }}
+        />
         {messages.length > 0 && <IconButton icon="plus" label="New chat" onClick={newChat} disabled={sending} />}
         <IconButton icon="x" label="Close Hey Slotify (Escape)" onClick={close} />
       </header>

@@ -48,6 +48,13 @@ const home = {
   to: "/",
   end: true,
 };
+// "Hey Slotify" as a full page (assistant/routes.jsx), right under Home for every role
+const assistantPage = {
+  id: "assistant",
+  label: "Hey Slotify",
+  icon: "send",
+  to: "/assistant",
+};
 const section = (label) => ({ section: label });
 const STUDENT_PAGES = ["/students", "/advising-students"]; // a student's details, draft, preferences, history
 // The work queue + the schedule journey (reqs 62-82); the bubble = the students in the viewer's to-do groups
@@ -109,6 +116,7 @@ export const NAV_BY_ROLE = {
   [ROLES.ADMIN]: [
     section("Overview"),
     home, // term readiness checklist
+    assistantPage,
     section("Term Setup"), // in the order the work is done
     { id: "terms", label: "Academic Terms", icon: "calendar", to: "/terms" }, // reqs 16-17
     {
@@ -143,6 +151,7 @@ export const NAV_BY_ROLE = {
   [ROLES.COORDINATOR]: [
     section("Overview"),
     home, // pending work (req 122)
+    assistantPage,
     section("People"),
     // one Students entry for the coordinator: the advising-only directory (/advising-students) is covered by the
     // Student type filter here, and its pages (preferences, academic history) still highlight this entry
@@ -203,6 +212,7 @@ export const NAV_BY_ROLE = {
   [ROLES.ADVISOR]: [
     // top level (no section header): Home · Advising students · Advising scheduling
     home, // my students, sorted by what needs my action
+    assistantPage,
     {
       id: "my-students",
       label: "Advising Students",
@@ -227,6 +237,7 @@ export const NAV_BY_ROLE = {
   [ROLES.NORMAL_STUDENT]: [
     section("Overview"),
     home, // today's classes, swap deadline, my swap request
+    assistantPage,
     section("My Schedule"),
     {
       id: "week",
@@ -239,6 +250,7 @@ export const NAV_BY_ROLE = {
   [ROLES.ADVISING_STUDENT]: [
     section("Overview"),
     home,
+    assistantPage,
     {
       id: "appointments",
       label: "Appointments",
