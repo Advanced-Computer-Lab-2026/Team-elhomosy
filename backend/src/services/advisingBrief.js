@@ -166,7 +166,7 @@ function suggestCourses({ offerings, curriculum, passed, excluded, major, semest
       c.elective ? 'elective' : c.from < semester ? `still open from semester ${c.from}` : `on the semester ${semester} plan`,
       c.unlocks.length ? `unlocks ${plural(c.unlocks.length, 'later course')} (${c.unlocks.slice(0, 3).join(', ')}${c.unlocks.length > 3 ? '…' : ''})` : null,
     ].filter(Boolean);
-    picked.push({ courseId: c.offering.course._id, code: c.code, name: c.offering.course.name, hours: c.hours, reason: reasons.join('; ') });
+    picked.push({ courseId: c.offering.course._id, code: c.code, name: c.offering.course.name, hours: c.hours, unlocks: c.unlocks, reason: reasons.join('; ') });
     left -= c.hours;
   }
   return { picked, skipped: skipped.slice(0, 3) };
@@ -456,7 +456,7 @@ export async function buildBrief(student, term, { topic } = {}) {
       const m = mustByCode.get(code);
       return { courseId: course._id, code, name: course.name ?? null, hours: course.creditHours ?? 0, mandatory: true, weakBase: weakCodes.includes(code), why: `Must take: ${m.result} in ${m.whenLabel}` };
     }),
-    ...picked.map((c) => ({ courseId: c.courseId, code: c.code, name: c.name ?? null, hours: c.hours, mandatory: false, weakBase: weakCodes.includes(c.code), why: c.reason.charAt(0).toUpperCase() + c.reason.slice(1) })),
+    ...picked.map((c) => ({ courseId: c.courseId, code: c.code, name: c.name ?? null, hours: c.hours, mandatory: false, weakBase: weakCodes.includes(c.code), unlocks: c.unlocks ?? [], why: c.reason.charAt(0).toUpperCase() + c.reason.slice(1) })),
   ];
   const draftLoad = loadLevel(draftHours, draftCourses.filter((c) => c.weakBase).length);
   const facts = {
