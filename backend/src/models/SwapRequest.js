@@ -73,6 +73,11 @@ const swapRequestSchema = new Schema(
     expiredAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },
     completedBy: { type: Schema.Types.ObjectId, ref: "User", default: null }, // req 37: the student who accepted
+    // Swap chains (loops of 2-4 students): the chain this student accepted (its key, see services/swapChains.js) and the
+    // chains they declined. When every member of a chain has accepted it, the swap runs by itself.
+    chainAcceptedKey: { type: String, default: null },
+    chainAcceptedAt: { type: Date, default: null },
+    declinedChains: { type: [String], default: [] },
   },
   { timestamps: true },
 );

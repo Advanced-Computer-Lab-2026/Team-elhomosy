@@ -2,6 +2,7 @@ import { AcademicRecord, AdvisorAssignment, Course, ExitExamRequest, GraduationP
 import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
 import { extraHoursChecks, passesChecks } from '../extraHoursChecks.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
+import { findSwapChains } from '../../services/swapChains.js';
 import { env } from '../../config/env.js';
 // Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
 import { clashes, studyGroupLabel } from '../../controllers/m08-templates.controller.js';
@@ -80,19 +81,21 @@ const PREFERENCES = {
 };
 
 // Whole-schedule swap requests (reqs 35-39). Ziad (7CS1) and Salma (7CS2) have a two-way match for reqs 36/37.
-// Habiba (7DMET1), Karim (7DMET2), and Nadine (7DMET3) form a three-student loop for the swap-chain demo.
+// Habiba (7DMET1), Hana (7DMET2), and Nadine (7DMET3) form a three-student loop for the swap-chain demo
+// (Karim Fathy is a deactivated account, so he cannot take part).
 // Omar Khalil (7CS1) has no request on purpose: he is the account to demo submitting one.
 const SWAP_REQUESTS = [
   { student: 'Ziad Hisham', desired: ['7CS2', '7CS3'], status: 'Open', daysAgo: 2 },
   { student: 'Salma Adel', desired: ['7CS1'], status: 'Open', daysAgo: 1 },
   { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Withdrawn', daysAgo: 9, withdrawnDaysAgo: 6 },
   { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Open', daysAgo: 2 },
-  { student: 'Karim Fathy', desired: ['7DMET3'], status: 'Open', daysAgo: 1 },
+  { student: 'Hana Mostafa', desired: ['7DMET3'], status: 'Open', daysAgo: 1 },
   { student: 'Nadine Ibrahim', desired: ['7DMET1'], status: 'Open', daysAgo: 1 },
 ];
 
 const SWAP_CHAIN_STUDENTS = [
   { fullName: 'Nadine Ibrahim', studentId: '58-18947', major: 'DMET', semester: 7, studyGroup: '7DMET3', gpa: 2.2 },
+  { fullName: 'Hana Mostafa', studentId: '58-18953', major: 'DMET', semester: 7, studyGroup: '7DMET2', gpa: 2.4 },
 ];
 
 // Extra-hours requests (reqs 83-87, 96), on top of Module 3's EH-0021..EH-0026 (pending / approved / paid / deferred),
@@ -363,6 +366,18 @@ export default async function seed(ctx) {
     if (row.status === 'Open') openIds.push(student._id);
   }
   await SwapRequest.insertMany(swapDocs, { timestamps: false });
+
+  // Swap chains are found from the open requests above. For the demo, Ziad has already accepted the 7CS1 <-> 7CS2 chain
+  // (he waits for Salma), and Habiba has accepted the 7DMET loop (she waits for Hana and Nadine).
+  const { chains } = await findSwapChains(term._id);
+  for (const name of ['Ziad Hisham', 'Habiba Walid']) {
+    const chain = chains.find((c) => c.moves.some((m) => m.student.fullName === name));
+    if (!chain) continue;
+    await SwapRequest.updateOne(
+      { _id: chain.moves.find((m) => m.student.fullName === name).requestId },
+      { $set: { chainAcceptedKey: chain.key, chainAcceptedAt: new Date() } }
+    );
+  }
   // ---- Extra-hours requests (reqs 83-87, 96) ----
   const extraDocs = [];
   for (const row of EXTRA_HOURS) {

@@ -189,13 +189,6 @@ export const NAV_BY_ROLE = {
       icon: "users",
       to: "/student-groups",
     },
-    {
-      id: "swap-chains",
-      label: "Swap Chains",
-      icon: "swap",
-      to: "/swap-chains",
-      count: total("/templates/swap-chains"),
-    }, // 3. approve loops of group swaps
     // // 2. put students into groups (req 30)
     section("Advising Scheduling"), // one link, right below Normal scheduling: the queue of advising schedules still open (reqs 79-82)
     advisingScheduling,

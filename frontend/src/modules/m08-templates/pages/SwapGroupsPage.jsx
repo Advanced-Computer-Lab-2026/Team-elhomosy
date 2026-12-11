@@ -6,7 +6,7 @@ import { parallel, useApi } from '../../../hooks';
 import { useDismiss } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { DAYS } from '../../../constants/enums';
-import { completeSwapRequest, fetchAvailableSwapRequests, fetchMySwapRequests, fetchSwapDestinations, submitSwapRequest, withdrawSwapRequest } from '../api';
+import { acceptSwapChain, declineSwapChain, fetchMySwapChains, fetchMySwapRequests, fetchSwapDestinations, submitSwapRequest, withdrawChainAccept, withdrawSwapRequest } from '../api';
 import { GROUP_FIELDS, slotIndexOf } from '../schedule';
 import WeekGrid from '../components/WeekGrid';
 import SwapWeekThumb from '../components/SwapWeekThumb';
@@ -23,13 +23,14 @@ import '../swap-groups.css';
  *  Find a group: a slim "Your group: 7DMET1 · … · See my schedule" line (req 35: filled in from the processed schedule,
  *           can't be edited; the confirm pop-up repeats it), then ONLY the groups I can move to. With an open request,
  *           or after the deadline, a centred message instead (View request / Withdraw, or View requests).
- *  Tabs     (?tab=find|requests|mine; default: My requests while I have an open request, else Find a group; old links
- *           with ?tab=open land on Requests for my group when there is a match, else on My requests)
+ *  Tabs     (?tab=find|chains|mine; default: My requests while I have an open request, else Find a group; old links
+ *           with ?tab=open or ?tab=requests land on Chains when there is one, else on My requests)
  *   - Find a group (req 34): the groups with exactly my courses, each with its complete week, sortable. Req 35: tick
  *     every group I'd accept and send ONE request (one open request at a time; the groups are hidden while one is open).
- *   - Requests for my group (reqs 36-37): open requests that want my group and come from a group I asked for. Their
- *     current group, complete schedule and the groups they'd accept, never who they are. "Take group" exchanges both
- *     students' groups and every slot; if someone else was faster it says so and nothing changes.
+ *   - Chains (reqs 36-37, and loops of 3 or 4): every loop of students who can trade groups with me, 2-person swaps and
+ *     longer loops in one list. Each card shows who moves where (groups only, never names), my week now and after, and who
+ *     has accepted. I Accept or Decline; when EVERY student in the loop has accepted, the swap runs by itself (one
+ *     transaction, everyone moves or nobody). Declining cancels the loop for everybody; my request stays open for others.
  *   - My requests (reqs 38-39): my open request (Withdraw), then my completed / withdrawn / expired ones, each as a
  *     table like Financial records: Request · Sent · Status (a badge) · Date (when the status changed).
  * After the swap deadline the groups can still be compared, but no request can be sent or taken.
@@ -46,7 +47,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const TABS = [
   { value: 'find', label: 'Find a Group' },
-  { value: 'requests', label: 'Requests for My Group' },
+  { value: 'chains', label: 'Chains' },
   { value: 'mine', label: 'My Requests' },
 ];
 
@@ -151,22 +152,23 @@ export default function SwapGroupsPage() {
   const [chosen, setChosen] = useState(() => new Set()); // desired group ids for a new request
   const [fullWeek, setFullWeek] = useState(null); // { title, description, sessions } shown in a modal
   const [confirmSend, setConfirmSend] = useState(false);
-  const [toAccept, setToAccept] = useState(null);
+  const [toAccept, setToAccept] = useState(null); // the chain I am about to accept
+  const [toDecline, setToDecline] = useState(null);
   const [toWithdraw, setToWithdraw] = useState(null);
-  const [gone, setGone] = useState({}); // request id -> why taking it failed ("no longer available")
+  const [gone, setGone] = useState({}); // chain key -> why accepting it failed ("no longer works")
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [findMotion, setFindMotion] = useState(null); // 'leaving' | 'entering' | null: the Withdraw transition
 
   // The three reads start together and the page appears once all three have answered; each one that failed is reported where
-  // it is used (not the whole page): the groups (Find a group), my requests (My requests), the requests for my group.
+  // it is used (not the whole page): the groups (Find a group), my requests (My requests), my chains (Chains).
   const settled = (p) => p.then((value) => ({ value }), (err) => ({ error: errorMessage(err) }));
   const readAll = useCallback(
     () =>
       parallel({
         dest: () => settled(fetchSwapDestinations()), // swap destinations (req 34)
         requests: () => settled(fetchMySwapRequests()), // my swap requests (req 38)
-        available: () => settled(fetchAvailableSwapRequests()), // requests I can take (req 36)
+        chains: () => settled(fetchMySwapChains()), // the swap chains I can accept (reqs 36-37)
       }),
     []
   );
@@ -183,10 +185,10 @@ export default function SwapGroupsPage() {
   };
   const data = src?.dest.value ?? null;
   const requests = src?.requests.value ?? null;
-  const available = src?.available.value?.items ?? null;
+  const chains = src?.chains.value?.items ?? null;
   const destError = src?.dest.error ?? '';
   const requestsError = src?.requests.error ?? '';
-  const availableError = src?.available.error ?? '';
+  const chainsError = src?.chains.error ?? '';
 
   const current = data?.current;
   const courses = useMemo(() => current?.entries.map((e) => e.course) ?? [], [current]);
@@ -203,7 +205,7 @@ export default function SwapGroupsPage() {
   const pastRequests = requests?.items.filter((r) => r.status !== 'Open') ?? [];
   const canChoose = !closed && !openRequest;
   const chosenGroups = groups.filter((g) => chosen.has(g._id));
-  const wantsMine = new Set((available ?? []).map((a) => a.fromGroup.studyGroup)); // groups with a two-way matching request
+  const wantsMine = new Set((chains ?? []).map((c) => c.myTo)); // groups I would move into through a chain
 
   // Hey Slotify, "watch it fill it in" (frontend/src/assistant/targets.md): it ticks the proposed groups in THIS selection only;
   // nothing is sent from here (a request is sent only through the assistant's confirm-by-yes, or Send swap request).
@@ -244,9 +246,9 @@ export default function SwapGroupsPage() {
   // Old links (?tab=open, from Home or a notification): Requests for my group when there is a match, else My requests.
   const raw = params.get('tab');
   const tab =
-    raw === 'open'
-      ? available?.length
-        ? 'requests'
+    raw === 'open' || raw === 'requests'
+      ? chains?.length
+        ? 'chains'
         : 'mine'
       : TABS.some((t) => t.value === raw)
         ? raw
@@ -263,7 +265,7 @@ export default function SwapGroupsPage() {
       { replace: true }
     );
   // With an open request or after the deadline Find a group lists no groups (only a message), so its tab has no count
-  const counts = { find: canChoose ? groups.length : null, requests: available ? available.length : null, mine: requests ? requests.items.length : null };
+  const counts = { find: canChoose ? groups.length : null, chains: chains ? chains.length : null, mine: requests ? requests.items.length : null };
 
   const toggle = (id) =>
     setChosen((cur) => {
@@ -323,15 +325,44 @@ export default function SwapGroupsPage() {
   const accept = async () => {
     setBusy(true);
     try {
-      const res = await completeSwapRequest(toAccept._id);
-      toast(`Swap completed: you are now in ${res.studyGroup}`);
+      const res = await acceptSwapChain(toAccept.key);
       setToAccept(null);
-      setChosen(new Set());
+      if (res.completed) {
+        setChosen(new Set());
+        toast(`Swap completed: you are now in ${res.myGroup}`);
+      } else {
+        toast(`You accepted. ${res.acceptedCount} of ${res.size} students have accepted so far`);
+      }
       await load();
     } catch (err) {
-      // e.g. another student took it first: the request says so; nothing changed in this student's schedule
-      setGone((g) => ({ ...g, [toAccept._id]: errorMessage(err) }));
+      // e.g. a student withdrew their request meanwhile: the chain no longer works and nothing changed in this schedule
+      setGone((g) => ({ ...g, [toAccept.key]: errorMessage(err) }));
       setToAccept(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undoAccept = async (chain) => {
+    try {
+      await withdrawChainAccept(chain.key);
+      toast('You took your answer back');
+      await load();
+    } catch (err) {
+      toast(errorMessage(err), { tone: 'danger' });
+    }
+  };
+
+  const decline = async () => {
+    setBusy(true);
+    try {
+      await declineSwapChain(toDecline.key);
+      toast('Chain declined. Your swap request is still open');
+      setToDecline(null);
+      await load();
+    } catch (err) {
+      setGone((g) => ({ ...g, [toDecline.key]: errorMessage(err) }));
+      setToDecline(null);
     } finally {
       setBusy(false);
     }
@@ -340,6 +371,7 @@ export default function SwapGroupsPage() {
   const closeDialogs = () => {
     setConfirmSend(false);
     setToAccept(null);
+    setToDecline(null);
     setToWithdraw(null);
     setActionError('');
   };
@@ -559,39 +591,39 @@ export default function SwapGroupsPage() {
               </section>
             )}
 
-            {/* ---------- Requests for my group (reqs 36-37): only two-way matches ---------- */}
-            {tab === 'requests' && (
-              <section id="m08-panel-requests" role="tabpanel" aria-label="Requests for my group" className="m08-reqs">
-                {availableError && (
-                  <Alert tone="danger" title="Could not load the requests for your group">
-                    {availableError}{' '}
+            {/* ---------- Chains (reqs 36-37): every loop of students who can trade groups with me ---------- */}
+            {tab === 'chains' && (
+              <section id="m08-panel-chains" role="tabpanel" aria-label="Chains" className="m08-reqs">
+                {chainsError && (
+                  <Alert tone="danger" title="Could not load your chains">
+                    {chainsError}{' '}
                     <Button size="sm" variant="secondary" onClick={load}>
                       Try again
                     </Button>
                   </Alert>
                 )}
-                {available && available.length > 0 ? (
-                  available.map((a) => (
-                    <RequestForMe
-                      key={a._id}
-                      request={a}
-                      current={current}
+                {chains && chains.length > 0 ? (
+                  chains.map((c) => (
+                    <ChainCard
+                      key={c.key}
+                      chain={c}
                       currentSummary={currentSummary}
-                      toneOf={toneOf}
-                      failed={gone[a._id]}
+                      failed={gone[c.key]}
                       closed={closed}
-                      onTake={() => setToAccept(a)}
+                      onAccept={() => setToAccept(c)}
+                      onDecline={() => setToDecline(c)}
+                      onUndo={() => undoAccept(c)}
                       onRefresh={load}
-                      onFullWeek={(summary) => showWeek(`Group ${a.fromGroup.studyGroup}`, summary)}
+                      onFullWeek={(summary) => showWeek(`Group ${c.myTo}`, summary)}
                     />
                   ))
-                ) : availableError ? null : (
+                ) : chainsError ? null : (
                   <p className="m08-x-muted">
                     {closed
-                      ? 'No open requests for your group.'
+                      ? 'No chains.'
                       : openRequest
-                        ? `No match yet. When a student in ${groupsText(openRequest.desiredGroups, ' or ')} asks for your group, their request appears here.`
-                        : 'Send a swap request with the groups you want. Only requests from those groups that want your group appear here.'}
+                        ? `No chain yet. When students in other groups want to trade places with you and ${groupsText(openRequest.desiredGroups, ' or ')}, the loop appears here for everyone in it to accept.`
+                        : 'Send a swap request with the groups you want. When a loop of students can trade places, it appears here.'}
                   </p>
                 )}
               </section>
@@ -690,10 +722,17 @@ export default function SwapGroupsPage() {
         </div>
       </ConfirmDialog>
 
-      <ConfirmDialog open={Boolean(toAccept)} onClose={closeDialogs} onConfirm={accept} loading={busy} tone="primary" title="Take This Group?" confirmLabel={`Take group ${toAccept?.fromGroup.studyGroup ?? ''}`}>
+      <ConfirmDialog open={Boolean(toAccept)} onClose={closeDialogs} onConfirm={accept} loading={busy} tone="primary" title="Accept This Chain?" confirmLabel="Accept chain">
         <span>
-          You'll move to <strong>{toAccept?.fromGroup.studyGroup}</strong> with all its slots, and the other student moves to {current?.studyGroup}.
+          You'll move from <strong>{toAccept?.myFrom}</strong> to <strong>{toAccept?.myTo}</strong> with all its slots.{' '}
+          {toAccept && toAccept.acceptedCount === toAccept.size - 1
+            ? 'You are the last one: the swap runs as soon as you accept.'
+            : 'The swap runs when every student in the chain has accepted.'}
         </span>
+      </ConfirmDialog>
+
+      <ConfirmDialog open={Boolean(toDecline)} onClose={closeDialogs} onConfirm={decline} loading={busy} title="Decline This Chain?" confirmLabel="Decline chain">
+        <span>The chain is cancelled for everyone in it. Your swap request stays open, so other chains can still form.</span>
       </ConfirmDialog>
 
       <ConfirmDialog open={Boolean(toWithdraw)} onClose={closeDialogs} onConfirm={withdraw} loading={busy} title="Withdraw Swap Request?" confirmLabel="Withdraw">
@@ -778,76 +817,135 @@ function Change({ label, before, after }) {
 }
 
 /**
- * Reqs 36-37: a request that wants my group. Their current group, the groups they'd accept, their complete schedule
- * (= my week after), what changes for me, and "Take group". Who sent it is never shown.
+ * The chain drawn as a loop: one circle per student (their current group), an arrow from each to the group they move into.
+ * A filled circle has accepted, a dashed empty one is still waiting; "YOU" marks me. The middle says how many have accepted.
  */
-function RequestForMe({ request: a, current, currentSummary, toneOf, failed, closed, onTake, onRefresh, onFullWeek }) {
-  const theirs = useMemo(() => weekSummary(a.schedule), [a.schedule]);
-  const others = (a.desiredGroups ?? []).filter((g) => g.studyGroup !== current.studyGroup);
+function ChainLoop({ chain: c }) {
+  const n = c.size;
+  const W = 420;
+  const H = 320;
+  const cx = W / 2;
+  const cy = H / 2;
+  const R = 112;
+  const NODE = 40;
+  const angle = (i) => (n === 2 ? [Math.PI, 0][i] : (2 * Math.PI * i) / n - Math.PI / 2);
+  const at = (i) => ({ x: cx + (n === 2 ? 150 : R) * Math.cos(angle(i)), y: cy + (n === 2 ? 150 : R) * Math.sin(angle(i)) });
+  const bend = n === 2 ? 38 : 20; // arrows curve the same way round, so two students swapping get two separate arrows
   return (
-    <article className="m08-req" aria-label={`A request from a student in ${a.fromGroup.studyGroup}`} {...assistTarget('swap.offer', a.fromGroup.studyGroup)}>
-      <div className="m08-req__head">
-        <h2 className="m08-req__title">
-          A student in <span className="m08-req__group">{a.fromGroup.studyGroup}</span> wants to swap
-        </h2>
-        <span className={`m08-x-status ${failed ? 'is-neutral' : 'is-open'}`}>{failed ? 'No longer available' : 'Open'}</span>
-      </div>
-      <p className="m08-req__meta">
-        <span className="m08-x-muted">They'd accept:</span> <strong>{current.studyGroup}</strong> <span className="m08-x-muted">(your group)</span>
-        {others.map((g) => (
-          <span key={g.studyGroup}>
-            <span className="m08-x-muted"> · </span>
-            {g.studyGroup}
-          </span>
-        ))}
-        <span className="m08-x-muted"> · sent {shortDate(a.submittedAt)} · you won't see who they are</span>
-      </p>
-
-      {failed ? (
-        <div className="m08-req__gone">
-          <Alert tone="danger" title="Another student already took this swap.">
-            {failed} Nothing changed in your schedule.
-          </Alert>
-          <div>
-            <Button size="sm" icon="upDown" onClick={onRefresh}>
-              Refresh requests
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="m08-req__weeks">
-            <div className="m08-req__week">
-              <span className="m08-req__weeklabel">Your week now · {current.studyGroup}</span>
-              <SwapWeekThumb sessions={currentSummary.sessions} toneOf={toneOf} label={`Your week now · ${current.studyGroup}`} />
-            </div>
-            <span className="m08-req__arrow" aria-hidden="true">
-              <Icon name="arrowRight" size={18} />
-            </span>
-            <div className="m08-req__week is-after">
-              <span className="m08-req__weeklabel">Your week after · {a.fromGroup.studyGroup} (their schedule)</span>
-              <SwapWeekThumb sessions={theirs.sessions} toneOf={toneOf} label={`Week of group ${a.fromGroup.studyGroup}`} />
-            </div>
-            <div className="m08-req__changes">
-              <span className="m08-req__weeklabel">What changes</span>
-              <Change label="Days off" before={daysOffShort(currentSummary)} after={daysOffShort(theirs)} />
-              <Change label="On campus" before={onCampus(currentSummary)} after={onCampus(theirs)} />
-              <Change label="Classes" before={classCount(currentSummary)} after={classCount(theirs)} />
-            </div>
-          </div>
-          <div className="m08-req__foot">
-            <button type="button" className="m08-link" onClick={() => onFullWeek(theirs)}>
-              See their full schedule
-            </button>
-            <span className="m08-x-muted m08-req__note">They move into {current.studyGroup}. Your courses stay the same.</span>
-            {!closed && (
-              <Button variant="primary" onClick={onTake} {...assistTarget('swap.accept', a.fromGroup.studyGroup)}>
-                Take group {a.fromGroup.studyGroup}
-              </Button>
+    <svg className="m08-loop" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Chain of ${n} students, ${c.acceptedCount} accepted`}>
+      <defs>
+        <marker id={`m08-head-${c.key}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0 L10 5 L0 10 z" fill="var(--primary)" />
+        </marker>
+      </defs>
+      {c.members.map((_, i) => {
+        const a = at(i);
+        const b = at((i + 1) % n);
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        const ux = (b.x - a.x) / len;
+        const uy = (b.y - a.y) / len;
+        const pad = NODE + 5;
+        const p1 = { x: a.x + ux * pad, y: a.y + uy * pad };
+        const p2 = { x: b.x - ux * (pad + 3), y: b.y - uy * (pad + 3) };
+        const ctrl = { x: (p1.x + p2.x) / 2 - uy * bend, y: (p1.y + p2.y) / 2 + ux * bend };
+        const d = `M ${p1.x} ${p1.y} Q ${ctrl.x} ${ctrl.y} ${p2.x} ${p2.y}`;
+        return (
+          <g key={`e${i}`}>
+            <path className="m08-loop__arrow" d={d} markerEnd={`url(#m08-head-${c.key})`} />
+            <circle className="m08-loop__dot" r="3.2" aria-hidden="true">
+              <animateMotion dur="2.6s" begin={`${i * 0.5}s`} path={d} repeatCount="indefinite" />
+            </circle>
+          </g>
+        );
+      })}
+      {c.members.map((m, i) => {
+        const p = at(i);
+        return (
+          <g key={`n${i}`} className={`m08-loop__node${m.accepted ? ' is-accepted' : ''}${m.isMe ? ' is-me' : ''}`}>
+            {m.isMe && <circle className="m08-loop__me" cx={p.x} cy={p.y} r={NODE + 6} />}
+            <circle className="m08-loop__circle" cx={p.x} cy={p.y} r={NODE} />
+            <text x={p.x} y={p.y} textAnchor="middle" dominantBaseline="central">{m.from}</text>
+            {m.accepted && (
+              <g transform={`translate(${p.x + NODE * 0.72} ${p.y - NODE * 0.72})`}>
+                <circle className="m08-loop__tick" r="9" />
+                <path d="M-4 0.5 L-1 3.5 L4.5 -3" className="m08-loop__tickmark" />
+              </g>
             )}
+            <text className="m08-loop__who" x={p.x} y={p.y + NODE + 15} textAnchor="middle">{m.isMe ? 'YOU' : m.accepted ? 'ACCEPTED' : 'WAITING'}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/**
+ * Reqs 36-37, and loops of 3 or 4: one swap chain, drawn as a loop (see ChainLoop). Groups only, never names. Next to it:
+ * where I move, what my new week looks like in one line, "See my new schedule", and Accept / Decline (or Undo once I accepted).
+ */
+function ChainCard({ chain: c, currentSummary, failed, closed, onAccept, onDecline, onUndo, onRefresh, onFullWeek }) {
+  const after = useMemo(() => weekSummary(c.schedule), [c.schedule]);
+  const waiting = c.size - c.acceptedCount;
+  return (
+    <article className="m08-req m08-chain" aria-label={`A swap chain of ${c.size} students`} {...assistTarget('swap.offer', c.myTo)}>
+      <ChainLoop chain={c} />
+      <div className="m08-chain__side">
+        <div className="m08-chain__titles">
+          <div className="m08-chain__titlerow">
+            <h2 className="m08-req__title">{c.size === 2 ? 'A swap with another student' : `A chain of ${c.size} students`}</h2>
+            <span className={`m08-x-status ${failed ? 'is-neutral' : 'is-open'}`}>{failed ? 'No longer available' : `${c.acceptedCount} of ${c.size} accepted`}</span>
           </div>
-        </>
-      )}
+          <p className="m08-chain__move">
+            You move from <strong>{c.myFrom}</strong> <span aria-hidden="true">→</span> <strong className="m08-req__group">{c.myTo}</strong>
+          </p>
+        </div>
+
+        {failed ? (
+          <div className="m08-req__gone">
+            <Alert tone="danger" title="This chain no longer works.">
+              {failed} Nothing changed in your schedule.
+            </Alert>
+            <div>
+              <Button size="sm" icon="upDown" onClick={onRefresh}>
+                Refresh chains
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="m08-x-muted m08-chain__facts">
+              Your new week: {factsLine(after)}
+            </p>
+            <p className="m08-chain__status">
+              <span className="m08-chain__legend"><i className="is-on" /> Accepted</span>
+              <span className="m08-chain__legend"><i /> Waiting</span>
+              <span className="m08-x-muted">
+                {c.iAccepted ? `You accepted. Waiting for ${waiting} more.` : waiting === 1 ? 'You are the last one: it runs when you accept.' : 'It runs when everyone accepts.'}
+              </span>
+            </p>
+            <div className="m08-chain__actions">
+              <Button variant="secondary" icon="calendar" onClick={() => onFullWeek(after)}>
+                See my new schedule
+              </Button>
+              {!closed &&
+                (c.iAccepted ? (
+                  <Button variant="secondary" onClick={onUndo}>
+                    Undo
+                  </Button>
+                ) : (
+                  <>
+                    <Button variant="secondary" onClick={onDecline}>
+                      Decline
+                    </Button>
+                    <Button variant="primary" icon="check" onClick={onAccept} {...assistTarget('swap.accept', c.myTo)}>
+                      Accept chain
+                    </Button>
+                  </>
+                ))}
+            </div>
+          </>
+        )}
+      </div>
     </article>
   );
 }
