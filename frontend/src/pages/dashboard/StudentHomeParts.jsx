@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Icon, PageHeaderExtra } from '../../components/ui';
 import { AllClear, dayMonth, plural } from './HomeParts';
 import { Timeline } from './CoordinatorDashboard';
+import { assistTarget } from '../../assistant/driver/assistId';
 import './coordinator-dashboard.css';
 import './student-home.css';
 
@@ -15,7 +16,7 @@ import './student-home.css';
 
 export function StudentBand({ name, line, unread, points }) {
   return (
-    <header className="cd-band">
+    <header className="cd-band" {...assistTarget('home.deadlines')}>
       <div className="cd-band__top">
         <div>
           <h1>{name ? `Welcome, ${name}` : 'Welcome'}</h1>
@@ -156,7 +157,7 @@ export const Chip = ({ children }) => <span className="cd-chip is-purple">{child
 /** Needs your attention: a heading with the item count, then the two columns (an "all clear" line when both are empty). */
 export function Attention({ count, left, right }) {
   return (
-    <section className="cd-attn" aria-labelledby="sh-attn-title">
+    <section className="cd-attn" aria-labelledby="sh-attn-title" {...assistTarget('home.attention')}>
       <div className="cd-attn__head">
         <h2 id="sh-attn-title">Needs your attention</h2>
         {count > 0 && <span>{plural(count, 'item')}</span>}
