@@ -7,6 +7,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, paging, studentSearch, toArray } from '../utils/query.js';
 import { createNotification, NOTIFICATION_TYPES } from '../utils/notify.js';
+import { notifyNewChains } from './m08-swap-chains.controller.js';
 
 /**
  * MODULE 8: Schedule Templates & Preferences.
@@ -242,7 +243,7 @@ const plainEntry = (e) => ({
 });
 
 /** A template with its courses and chosen groups spelled out (sessions, rooms, seats) for the UI. */
-async function presentTemplate(id) {
+export async function presentTemplate(id) {
   const template = await ScheduleTemplate.findById(id)
     .populate('term')
     .populate({ path: 'entries.offering', populate: { path: 'course', select: 'code name creditHours' } })
@@ -833,7 +834,7 @@ export const assignStudents = asyncHandler(async (req, res) => {
 // ---------------------------------------------------------------- GET /api/templates/swap-destinations   (req 34)
 
 /** Student-visible group details, including whether any course section is full but not its seat counts. */
-const forStudent = (t) => ({
+export const forStudent = (t) => ({
   _id: t._id,
   studyGroup: t.studyGroup,
   major: t.major,
@@ -1051,6 +1052,7 @@ export async function createSwapRequestFor(user, rawDesired) {
     message: `Your request to move from ${created.currentGroup.studyGroup} to ${created.desiredGroups.map((g) => g.studyGroup).join(', ')} is open.`,
     link: '/swap-groups',
   }).catch(() => {}); // a failed notification never undoes the request
+  await notifyNewChains(term._id, user).catch(() => {}); // tell the students a new swap chain just became possible
   return created;
 }
 

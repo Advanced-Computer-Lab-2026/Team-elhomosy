@@ -183,7 +183,6 @@ export const PAGES_BY_KIND = Object.freeze({
     exit_exams: SHARED.exit_exams,
     templates: page('/templates', 'Templates'),
     study_groups: page('/student-groups', 'Study Groups'),
-    swap_chains: page('/swap-chains', 'Swap Chains'),
     advising_scheduling: SHARED.advising_scheduling,
     appointments: SHARED.appointments,
     probation_warnings: SHARED.probation_warnings,

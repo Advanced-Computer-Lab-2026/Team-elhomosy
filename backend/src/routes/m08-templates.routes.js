@@ -34,8 +34,10 @@ import {
   withdrawExtraHoursRequest,
 } from "../controllers/m08-extra-hours.controller.js";
 import {
-  listSwapChains,
-  approveSwapChain,
+  listMySwapChains,
+  acceptSwapChain,
+  declineSwapChain,
+  withdrawChainAccept,
 } from "../controllers/m08-swap-chains.controller.js";
 /**
  * MODULE 8: Schedule Templates & Preferences  -  mounted at /api/templates
@@ -155,16 +157,28 @@ router.patch(
   withdrawSwapRequest,
 );
 router.get(
-  "/swap-chains",
+  "/swap-chains/mine",
   protect,
-  authorize(ROLES.COORDINATOR),
-  listSwapChains,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  listMySwapChains,
 );
 router.post(
-  "/swap-chains/approve",
+  "/swap-chains/:key/accept",
   protect,
-  authorize(ROLES.COORDINATOR),
-  approveSwapChain,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  acceptSwapChain,
+);
+router.post(
+  "/swap-chains/:key/withdraw-accept",
+  protect,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  withdrawChainAccept,
+);
+router.post(
+  "/swap-chains/:key/decline",
+  protect,
+  requireStudentType(STUDENT_TYPES.NORMAL),
+  declineSwapChain,
 );
 router.get(
   "/options",
