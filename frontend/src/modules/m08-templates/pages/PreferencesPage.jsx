@@ -6,6 +6,8 @@ import { fetchMyPreferences, saveMyPreferences } from '../api';
 import { shortDay } from '../schedule';
 import { KIND, KIND_TITLE, emptyPreferences, itemText, rankedKinds } from '../preferences';
 import InlinePicker from '../components/InlinePicker';
+import { assistTarget } from '../../../assistant/driver/assistId';
+import useAssistDirty from '../../../assistant/driver/useAssistDirty';
 import '../preferences.css';
 
 const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
@@ -125,6 +127,7 @@ export default function PreferencesPage() {
   const open = data?.open;
   const ranked = rankedKinds(draft);
   const dirty = useMemo(() => data && JSON.stringify(bodyOf(draft)) !== JSON.stringify(bodyOf(toDraft(data.preferences))), [data, draft]);
+  useAssistDirty(dirty); // unsaved changes: Hey Slotify never navigates away by itself
 
   // ---- the add form
   const pickKind = (key) => {
@@ -347,7 +350,7 @@ export default function PreferencesPage() {
               <div className="pf-list__titles">
                 <h2 id="pf-list-title">My ranked list</h2>
                 {/* the advising deadline, on the card: "Open until 11 Dec 2026" / "Closed on 11 Dec 2026" */}
-                <p className={`pf-deadline${open ? '' : ' is-closed'}`}>
+                <p className={`pf-deadline${open ? '' : ' is-closed'}`} {...assistTarget('pref.deadline')}>
                   {open ? (
                     <>
                       Open until <b>{deadline}</b>
@@ -374,6 +377,7 @@ export default function PreferencesPage() {
                 {ranked.map((key, i) => (
                   <li
                     key={key}
+                    {...assistTarget('pref', key)}
                     className={`pf-rail__item${dragOver === key && dragging !== key ? ' is-over' : ''}${dragging === key ? ' is-dragging' : ''}`}
                     draggable={open}
                     onDragStart={() => setDragging(key)}
@@ -416,7 +420,7 @@ export default function PreferencesPage() {
             )}
 
             {open ? (
-              <div className="pf-note">
+              <div className="pf-note" {...assistTarget('pref.note')}>
                 <label htmlFor="pref-note">
                   Note to your advisor
                 </label>
@@ -434,7 +438,7 @@ export default function PreferencesPage() {
               </div>
             ) : (
               draft.note && (
-                <div className="pf-note pf-note--read">
+                <div className="pf-note pf-note--read" {...assistTarget('pref.note')}>
                   <span className="pf-note__label">Note to your advisor</span>
                   <p>{draft.note}</p>
                 </div>
@@ -446,7 +450,7 @@ export default function PreferencesPage() {
             {open && (
               <div className="pf-save">
                 {dirty && <span className="pf-save__dirty">Unsaved changes</span>}
-                <Button variant="primary" icon="check" onClick={save} loading={saving} disabled={!dirty || saving}>
+                <Button variant="primary" icon="check" onClick={save} loading={saving} disabled={!dirty || saving} {...assistTarget('pref.save')}>
                   Save preferences
                 </Button>
               </div>

@@ -10,6 +10,7 @@ import { completeSwapRequest, fetchAvailableSwapRequests, fetchMySwapRequests, f
 import { GROUP_FIELDS, slotIndexOf } from '../schedule';
 import WeekGrid from '../components/WeekGrid';
 import SwapWeekThumb from '../components/SwapWeekThumb';
+import { assistTarget } from '../../../assistant/driver/assistId';
 import '../swap-groups.css';
 
 /**
@@ -468,7 +469,7 @@ export default function SwapGroupsPage() {
                     {groups.map((g, i) => {
                       const isChosen = chosen.has(g._id);
                       return (
-                        <li key={g._id} className={`m08-grp${isChosen ? ' is-chosen' : ''}`} style={{ '--m08-i': i }}>
+                        <li key={g._id} className={`m08-grp${isChosen ? ' is-chosen' : ''}`} style={{ '--m08-i': i }} {...assistTarget('swap.group', g.studyGroup)}>
                           <div className="m08-grp__head">
                             <span className="m08-grp__who">
                               <span className="m08-grp__label">Swap to</span>
@@ -576,7 +577,7 @@ export default function SwapGroupsPage() {
                   </p>
                 ) : (
                   <>
-                    <div className="m08-mine__open">
+                    <div className="m08-mine__open" {...assistTarget('swap.myrequest')}>
                       <h2 className="m08-x-h3">Open request</h2>
                       {openRequest ? (
                         <DataTable
