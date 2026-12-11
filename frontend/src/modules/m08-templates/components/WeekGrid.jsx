@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { Icon } from '../../../components/ui';
 import { DAYS, GUC_SLOTS } from '../../../constants/enums';
 import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
+import { assistTarget } from '../../../assistant/driver/assistId';
 
 /**
  * Weekly timetable for Module 8 (templates, swap groups): days down the side, the five GUC slots across,
@@ -27,13 +28,15 @@ import { TYPE_SHORT, shortDay, slotIndexOf } from '../schedule';
  *   - className (on a session): an extra class on its block, e.g. a fade-in / fade-out / ghost (Module 7's step 2)
  * ghosts (optional, display only; Module 7's step 2 hover preview): [{ day, startTime, endTime, room, code, tag, state }] drawn OVER
  *   their slot (position: absolute, so nothing moves), aria-hidden, state = a class suffix (is-free | is-swap | is-blocked).
+ * assistPrefix (optional; Module 9's Weekly Schedule): each cell gets data-assist "<prefix>.<day>.<slot>" for Hey Slotify
+ *   (frontend/src/assistant/targets.md); left out, nothing changes.
  * stackClashes (optional; Module 7's step 2): a slot with two or more groups in it (a real clash, or a hovered clashing ghost)
  *   shows them stacked in equal parts of the SAME cell (never overlapping, the row does not grow), a red "Clash" flag, and
  *   "+n more" after the second. Without it, clashes look as before.
  * compact: smaller cells (the template pop-up); rooms are hidden unless showRooms
  * rowHeight / showRooms: fine-tune (e.g. a tight full schedule that still shows rooms)
  */
-export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover, rowHeight, showRooms, highlightKeys, twoLine = false, ghosts = [], stackClashes = false }) {
+export default function WeekGrid({ sessions = [], compact = false, hoverKey = null, onHover, rowHeight, showRooms, highlightKeys, twoLine = false, ghosts = [], stackClashes = false, assistPrefix }) {
   const minHeight = rowHeight ?? (compact ? 44 : 66); // compact (pop-ups): 6 rows fit a 768px-high laptop screen
   const rooms = showRooms ?? !compact;
 
@@ -76,7 +79,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
                   const more = clashItems.length - shown.length;
                   const line = (s) => `${s.code} ${s.tag ?? TYPE_SHORT[s.type]}${s.room ? ` · ${s.room}` : ''}`;
                   return (
-                    <div key={slot.slot} className="ot-sched__cell" role="cell" style={{ height: 'auto', minHeight, ...firstRow, position: 'relative' }}>
+                    <div key={slot.slot} className="ot-sched__cell" role="cell" style={{ height: 'auto', minHeight, ...firstRow, position: 'relative' }} {...(assistPrefix && assistTarget(assistPrefix, day, slot.slot))}>
                       <div className="ot-sched__clash" role="group" aria-label={`Clash: ${clashItems.map(line).join(' and ')}`}>
                         {shown.map((s, k) => (
                           <div key={k} className={`ot-sched__clashitem${s.ghost ? ' is-ghost' : ''}`} title={line(s)}>
@@ -98,6 +101,7 @@ export default function WeekGrid({ sessions = [], compact = false, hoverKey = nu
                     className="ot-sched__cell"
                     role="cell"
                     style={{ height: 'auto', minHeight, ...firstRow, display: 'flex', flexDirection: 'column', gap: 3, position: 'relative' }}
+                    {...(assistPrefix && assistTarget(assistPrefix, day, slot.slot))}
                   >
                     {here.map((s, k) => (
                       <Block

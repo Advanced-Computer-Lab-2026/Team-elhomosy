@@ -1,5 +1,6 @@
 import { defineTool, ACTION_TYPES, CARD } from '../../contracts.js';
 import { DAYS } from '../../../constants/enums.js';
+import { openAction, targetId } from '../system/pages.js';
 import { cairoNow, classesOn, freeSlots, nextClass, openItems, resolveDay, upcomingDeadlines, visibleSchedule, weekOf } from '../../services/studentContext.js';
 
 /**
@@ -39,7 +40,8 @@ const studentMyWeek = defineTool({
       return {
         summary: next ? `Your next class is ${next.when === 'today' || next.when === 'tomorrow' ? next.when : `on ${next.when}`}: ${next.name ? `${next.name} · ` : ''}${classText(next)}.` : 'There are no classes in your schedule.',
         data: { visible: true, now: { day: now.day, time: `${String(Math.floor(now.minutes / 60)).padStart(2, '0')}:${String(now.minutes % 60).padStart(2, '0')}`, timeZone: 'Africa/Cairo' }, next },
-        actions: [scheduleAction],
+        // the next class's cell on Weekly Schedule (week.slot.<day>.<slot>)
+        actions: [next?.slot ? openAction(user, 'weekly_schedule', scheduleAction.label, targetId('week.slot', next.day, next.slot), {}, scheduleAction) : scheduleAction],
       };
     }
     if (day === 'Friday') return { summary: 'Friday is off: there are no classes on Fridays.', data: { visible: true, day, classes: [], free: [] }, actions: [scheduleAction] };
@@ -84,7 +86,7 @@ const studentMyStatus = defineTool({
     return {
       summary: `Status: ${status}${s.workflow.blockingStep ? ` (${s.workflow.blockingStep})` : ''}. ${s.items.length ? `Waiting for you: ${s.items.map((i) => i.label).join('; ')}.` : 'Nothing is waiting for you.'}${s.schedule ? '' : ` ${s.why}`}`,
       data: { status, blockingStep: s.workflow.blockingStep, scheduleVisible: Boolean(s.schedule), items: s.items, unreadNotifications: s.unread },
-      actions: s.items.slice(0, 1).map((i) => ({ type: ACTION_TYPES.OPEN, label: `Open ${i.label}`, to: i.to })),
+      actions: s.items.slice(0, 1).map((i) => ({ type: ACTION_TYPES.OPEN, label: `Open ${i.label}`, to: i.to, ...(i.highlight && { highlight: i.highlight }) })),
       cards: [{ type: CARD.CHECKLIST, title: `Status: ${status}`, items: s.items.map((i) => ({ label: i.label, done: false, detail: i.detail })) }],
     };
   },
@@ -113,7 +115,7 @@ const studentTodayBriefing = defineTool({
         deadlines.length ? `Deadlines this week: ${deadlines.map((d) => `${d.name} on ${d.label}`).join(', ')}.` : 'No deadline in the next 7 days.'
       } ${items.length ? `To do: ${items.map((i) => i.label).join('; ')}.` : 'Nothing waiting for you.'}`,
       data: { today, classes, deadlines, items },
-      actions: items.length ? [{ type: ACTION_TYPES.OPEN, label: `Open ${items[0].label}`, to: items[0].to }] : [scheduleAction],
+      actions: items.length ? [{ type: ACTION_TYPES.OPEN, label: `Open ${items[0].label}`, to: items[0].to, ...(items[0].highlight && { highlight: items[0].highlight }) }] : [scheduleAction],
       cards: [{ type: CARD.CHECKLIST, title: `Today, ${today}`, items: lines }],
     };
   },

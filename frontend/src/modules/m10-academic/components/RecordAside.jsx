@@ -2,6 +2,7 @@ import { Tooltip } from '../../../components/ui';
 import GpaSparkline from './GpaSparkline';
 import { REGULAR_SECTION_KEYS } from '../useStudentRecord';
 import { PROBATION_GPA, STANDING_LABELS, formatGpa } from '../recordLabels';
+import { assistTarget } from '../../../assistant/driver/assistId';
 
 /** "Winter 2024/2025" -> "Win 24/25" */
 export const shortLabel = (label) => {
@@ -80,7 +81,7 @@ export default function RecordStrip({ student, standing, sections, current }) {
   // standing are then red.
   const probation = standing === 'probation' || (student.gpa != null && student.gpa >= PROBATION_GPA);
   const facts = [
-    ['Cumulative GPA', <span className={probation ? 'm10-x-strip__gpa-big is-probation' : 'm10-x-strip__gpa-big'}>{formatGpa(student.gpa)}</span>],
+    ['Cumulative GPA', <span className={probation ? 'm10-x-strip__gpa-big is-probation' : 'm10-x-strip__gpa-big'} {...assistTarget('history.gpa')}>{formatGpa(student.gpa)}</span>],
     ...(standing
       ? [
           [

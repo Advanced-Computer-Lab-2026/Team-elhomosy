@@ -1,5 +1,6 @@
 import { Icon } from '../../../components/ui';
 import { formatMoney as money } from '../../../utils/format';
+import { assistTarget } from '../../../assistant/driver/assistId';
 
 
 const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
@@ -52,7 +53,7 @@ export default function WalletBalanceCard({ balance, latest, credits, debits, pa
   }
 
   return (
-    <section style={styles.section} aria-label="Wallet balance">
+    <section style={styles.section} aria-label="Wallet balance" {...assistTarget('wallet.balance')}>
       <div className="ot-row" style={{ justifyContent: 'space-between', gap: 'var(--space-6)' }}>
         <div className="ot-row" style={{ gap: 'var(--space-4)', flexWrap: 'nowrap', minWidth: 0 }}>
           <span className="ot-cardhead__icon" style={{ width: 48, height: 48, borderRadius: 14 }} aria-hidden="true">

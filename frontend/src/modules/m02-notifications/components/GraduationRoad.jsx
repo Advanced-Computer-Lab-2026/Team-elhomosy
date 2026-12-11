@@ -1,4 +1,5 @@
 import { Icon } from '../../../components/ui';
+import { assistTarget } from '../../../assistant/driver/assistId';
 import '../graduation-plan.css';
 
 /**
@@ -92,7 +93,7 @@ export default function GraduationRoad({ terms, nowLabel, exams = [], viewer = '
         </li>
 
         {terms.map((t, i) => (
-          <li key={`${t.season}-${t.year}`} className="m02-gp-stop" style={tone(t.season)}>
+          <li key={`${t.season}-${t.year}`} className="m02-gp-stop" style={tone(t.season)} {...assistTarget('gradplan.term', `${t.season}-${t.year}`)}>
             <span className="m02-gp-stop__track">
               <span className="m02-gp-stop__dot" title={t.season}>{SEASON_SHORT[t.season] ?? i + 1}</span>
               <span className="m02-gp-stop__line" />

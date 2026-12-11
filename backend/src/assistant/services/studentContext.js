@@ -1,3 +1,4 @@
+import { locate, targetId } from '../tools/system/pages.js';
 import { Notification, SchedulingPreference, SlotChangeRequest, StudentSchedule, SwapRequest, ExtraHoursRequest, SETTLEMENT_STATUSES, SLOT_CHANGE_STATUSES, SWAP_STATUSES } from '../../models/index.js';
 import { DAYS, GUC_SLOTS } from '../../constants/enums.js';
 import { findCurrentTerm, isDeadlinePassed } from '../../services/termDeadlines.js';
@@ -171,7 +172,7 @@ export async function openItems(user, term) {
         key: 'swap',
         label: 'Your swap request is Open',
         detail: `From ${swap.currentGroup?.studyGroup ?? 'your group'} to ${(swap.desiredGroups ?? []).map((g) => g.studyGroup).join(', ')}${d.date ? `; swaps close ${d.label}` : ''}`,
-        to: '/swap-groups',
+        ...at(user, 'swap_groups', 'swap.myrequest', {}, '/swap-groups'),
       });
     }
   }
@@ -187,14 +188,20 @@ export async function openItems(user, term) {
         key: `extra-${r.reference}`,
         label: r.settlementStatus === SETTLEMENT_STATUSES.FAILED ? `${r.reference}: the payment failed` : `${r.reference}: choose how to pay`,
         detail: `Approved extra hours, EGP ${Number(r.amount).toLocaleString('en-US')}; the course appears after you pay or defer`,
-        to: '/my-extra-hours',
+        ...at(user, 'extra_hours', targetId('eh.request', r.reference), { awaiting: r.settlementStatus === SETTLEMENT_STATUSES.AWAITING_CHOICE }, '/my-extra-hours'),
       });
     }
-    if (slotChanges) items.push({ key: 'slot-changes', label: `${slotChanges} slot change request${slotChanges === 1 ? '' : 's'} pending`, detail: 'Waiting for your advisor', to: '/schedule-changes' });
+    if (slotChanges) items.push({ key: 'slot-changes', label: `${slotChanges} slot change request${slotChanges === 1 ? '' : 's'} pending`, detail: 'Waiting for your advisor', ...at(user, 'weekly_schedule', 'week.pending', {}, '/schedule-changes') });
     const adv = deadlineView(term, 'advising');
-    if (!prefs && adv.open) items.push({ key: 'preferences', label: 'Scheduling preferences not sent yet', detail: adv.date ? `Open until ${adv.label}` : 'Still open', to: '/preferences' });
+    if (!prefs && adv.open) items.push({ key: 'preferences', label: 'Scheduling preferences not sent yet', detail: adv.date ? `Open until ${adv.label}` : 'Still open', ...at(user, 'preferences', 'pref.save', {}, '/preferences') });
   }
   const unread = await Notification.countDocuments({ user: user._id, isRead: false });
   if (unread) items.push({ key: 'notifications', label: `${unread} unread notification${unread === 1 ? '' : 's'}`, detail: '', to: '/notifications' });
   return { items, workflow: { status: wf.status ?? null, blockingStep: wf.blockingStep ?? null }, unread };
+}
+
+/** An open item's link: { to, highlight? } on the page that shows it (tools/system/pages.js), or { to: fallback }. */
+function at(user, pageKey, id, facts, fallback) {
+  const place = locate(user, pageKey, id, facts);
+  return place ? { to: place.to, ...(place.highlight && { highlight: place.highlight }) } : { to: fallback };
 }

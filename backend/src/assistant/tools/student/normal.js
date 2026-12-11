@@ -3,11 +3,17 @@ import { DAYS } from '../../../constants/enums.js';
 import { buildSwapProposal, swapOptions } from '../../services/swapHelper.js';
 import { swapRequestChecks } from '../../../controllers/m08-templates.controller.js';
 import { createPending } from '../../actions/store.js';
+import { openAction, targetId } from '../system/pages.js';
 
 /** Normal students' tools (Person A). Read-only: the student sends any swap request on Swap groups (reqs 34, 35). */
 
 const findAction = { type: ACTION_TYPES.OPEN, label: 'Open Swap groups · Find a group', to: '/swap-groups?tab=find' };
 const slotRange = { type: 'integer', minimum: 1, maximum: 5 };
+/** A group's link: Swap Groups · Find a Group, ringing that group's card. */
+const groupLink = (user, studyGroup) => {
+  const a = openAction(user, 'swap_groups', 'open', targetId('swap.group', studyGroup));
+  return a ? { to: a.to, ...(a.highlight && { highlight: a.highlight }) } : {};
+};
 const shapeText = (g) => `${g.studyGroup}: ${g.daysOff.length ? `${g.daysOff.join(', ')} off` : 'no day off'}, slots ${g.firstSlot ?? '-'}–${g.lastSlot ?? '-'}, ${g.teachingDays} days`;
 
 const normalSwapHelper = defineTool({
@@ -30,9 +36,10 @@ const normalSwapHelper = defineTool({
     return {
       summary: `${r.message ? `${r.message} ` : ''}Your group ${shapeText(r.current)}. ${found}`,
       data: { blocked: r.blocked, current: r.current, groups: r.groups, total: r.total, swapDeadline: r.swapDeadline, filters: input },
-      actions: [findAction],
+      // the best matching group's card on Swap Groups · Find a Group (swap.group.<label>); each listed group links to its own
+      actions: [r.groups.length ? openAction(user, 'swap_groups', findAction.label, targetId('swap.group', r.groups[0].studyGroup), {}, findAction) : findAction],
       cards: r.groups.length
-        ? [{ type: CARD.LIST, title: 'Groups you could swap to', total: r.groups.length, items: r.groups.map((g) => ({ label: g.studyGroup, detail: shapeText(g).replace(`${g.studyGroup}: `, '') })) }]
+        ? [{ type: CARD.LIST, title: 'Groups you could swap to', total: r.groups.length, items: r.groups.map((g) => ({ label: g.studyGroup, detail: shapeText(g).replace(`${g.studyGroup}: `, ''), ...groupLink(user, g.studyGroup) })) }]
         : undefined,
     };
   },

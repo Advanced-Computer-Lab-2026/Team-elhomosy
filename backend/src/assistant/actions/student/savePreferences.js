@@ -5,6 +5,7 @@ import { findCurrentTerm, isDeadlinePassed } from '../../../services/termDeadlin
 import { savePreferencesFor } from '../../../controllers/m08-templates.controller.js';
 import { defineAction } from '../defineAction.js';
 import { versionOf } from '../../services/preferencesHelper.js';
+import { openAction, targetId } from '../../tools/system/pages.js';
 
 /**
  * save_preferences (advising students, req 57): saves the FULL preference set the student said yes to, through the
@@ -30,7 +31,8 @@ export default defineAction({
     await savePreferencesFor(user, payload.body);
     return {
       summary: 'Saved. Your advisor can see your preferences now.',
-      actions: [{ type: ACTION_TYPES.OPEN, label: 'Open Scheduling preferences', to: '/preferences' }],
+      // the first changed preference's row on the page (pref.<kind>, or pref.note), saved now so it exists
+      actions: [openAction(user, 'preferences', 'Open Scheduling preferences', targetId('pref', payload.changes?.[0]?.kind ?? ''), {}, { type: ACTION_TYPES.OPEN, label: 'Open Scheduling preferences', to: '/preferences' })],
     };
   },
 });

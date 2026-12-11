@@ -228,9 +228,9 @@ export function buildPreferencesProposal(change, ctx, clean) {
   for (const kind of KINDS_ORDER) {
     const b = before.filter((x) => x.type === kind).map((x) => valueText(x, labels));
     const a = after.filter((x) => x.type === kind).map((x) => valueText(x, labels));
-    if (b.join('|') !== a.join('|')) changes.push({ label: KIND_TITLE[kind], before: b.join(', ') || 'none', after: a.join(', ') || 'none' });
+    if (b.join('|') !== a.join('|')) changes.push({ kind, label: KIND_TITLE[kind], before: b.join(', ') || 'none', after: a.join(', ') || 'none' });
   }
-  if (note !== savedNote) changes.push({ label: 'Note', before: savedNote || 'none', after: note || 'none' });
+  if (note !== savedNote) changes.push({ kind: 'note', label: 'Note', before: savedNote || 'none', after: note || 'none' });
   const nothingChanges = changes.length === 0;
   return { ok: problems.length === 0 && conflicts.length === 0 && !nothingChanges, body, changes, problems, conflicts, nothingChanges };
 }

@@ -3,6 +3,7 @@ import { Badge, Button, DataTable, EmptyState, Icon, useToast } from '../../../c
 import { errorMessage } from '../../../api/client';
 import TermPicker from './TermPicker';
 import { gradeTone, formatGpa, PROBATION_GPA } from '../recordLabels';
+import { assistTarget } from '../../../assistant/driver/assistId';
 
 /**
  * MODULE 10 (reqs 54-56): the Terms tab of the advising student's Academic history.
@@ -69,7 +70,7 @@ export function termGroups(sections, current) {
 /** One course row, shared by the Terms and Mandatory subjects tabs. */
 export function CourseRow({ row, note, flat = false }) {
   return (
-    <li className={`m10-x-row${isFailed(row) && !flat ? ' is-failed' : ''}`}>
+    <li className={`m10-x-row${isFailed(row) && !flat ? ' is-failed' : ''}`} {...assistTarget('history.course', row.courseCode)}>
       <span className="m10-x-row__code">{row.courseCode}</span>
       <span className="m10-x-row__main">
         <span className="m10-x-row__name">{row.displayName ?? row.courseName}</span>
