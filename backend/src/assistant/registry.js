@@ -5,6 +5,7 @@ import studentTools from './tools/student/index.js';
 import staffTools from './tools/staff/index.js';
 import systemTools from './tools/system/index.js';
 import openPageTools from './tools/system/openPage.js';
+import { stepTargetProblems } from './tools/system/pages.js';
 
 /**
  * "Hey Slotify" tool registry: every tool the assistant may call, and the ONE place that checks who may run it.
@@ -88,7 +89,12 @@ export async function runTool(name, input, user, ctx = {}) {
     return fail(500, 'Something went wrong running that tool');
   }
 
+  // steps ("watch it fill it in") only from proposal tools, and only with targets of the pages they open
   const bad = validateResult(result);
+  if (result?.steps !== undefined) {
+    if (!tool.proposal) bad.push('only proposal tools may return steps');
+    else if (!bad.length) bad.push(...stepTargetProblems(user, result.steps));
+  }
   if (bad.length) {
     console.error(`[assistant] tool ${name} returned a bad result: ${bad.slice(0, 3).join('; ')}`);
     return fail(500, 'Something went wrong running that tool');

@@ -45,7 +45,7 @@ const MAX_NAME = 64; // the model API's function-name limit
 export function defineTool(spec) {
   const where = `Assistant tool "${spec?.name ?? '?'}"`;
   if (!spec || typeof spec !== 'object') throw new Error('defineTool needs an object');
-  const { name, description, roles, studentTypes, input, inputFor, run } = spec;
+  const { name, description, roles, studentTypes, input, inputFor, proposal, run } = spec;
 
   if (typeof name !== 'string' || !NAME_REGEX.test(name) || name.length > MAX_NAME) {
     throw new Error(`${where}: the name must be snake_case (e.g. student_current_term), at most ${MAX_NAME} characters`);
@@ -71,8 +71,10 @@ export function defineTool(spec) {
   if (typeof run !== 'function' || run.constructor?.name !== 'AsyncFunction') throw new Error(`${where}: run must be an async function`);
   // optional inputFor(user) -> a per-user input schema (e.g. an enum of the pages THIS user may open); checked per call
   if (inputFor !== undefined && typeof inputFor !== 'function') throw new Error(`${where}: inputFor must be a function (user) => schema`);
+  // optional proposal: true = a confirm-by-yes proposal tool; ONLY these may return `steps` ("watch it fill it in")
+  if (proposal !== undefined && proposal !== true) throw new Error(`${where}: proposal must be true when given`);
 
-  return Object.freeze({ name, description: description.trim(), roles: [...roles], studentTypes: studentTypes ? [...studentTypes] : undefined, input, ...(inputFor && { inputFor }), run });
+  return Object.freeze({ name, description: description.trim(), roles: [...roles], studentTypes: studentTypes ? [...studentTypes] : undefined, input, ...(inputFor && { inputFor }), ...(proposal && { proposal: true }), run });
 }
 
 // ---------------------------------------------------------------- input validation (a small JSON Schema subset)
@@ -240,6 +242,52 @@ function highlightProblems(obj, where) {
 }
 
 /** Checks a run() result. Returns a list of problems ([] = valid). The registry refuses an invalid result. */
+// ---------------------------------------------------------------- steps ("watch it fill it in", phase 4)
+
+/**
+ * A proposal's steps, played in order by the panel (frontend driver/playSteps.js):
+ *   { op: 'open', to, highlight? }   go to an app page (playOpen)
+ *   { op: 'highlight', target }      glide to a target and ring it
+ *   { op: 'fill', target, value }    glide to the target, then the page's OWN filler puts value into its unsaved draft
+ * Shape only here; registry.runTool checks that every target exists on that page (tools/system/pages.js) and that the tool
+ * is a proposal tool.
+ */
+export const STEP_OPS = Object.freeze(['open', 'highlight', 'fill']);
+export const MAX_STEPS = 30;
+const MAX_FILL_BYTES = 4096;
+const MAX_FILL_DEPTH = 3;
+const STEP_KEYS = { open: ['op', 'to', 'highlight'], highlight: ['op', 'target'], fill: ['op', 'target', 'value'] };
+
+/** A fill value is plain JSON: a string, or arrays / plain objects of strings, numbers, booleans and null, <= 3 deep, <= 4 KB. */
+function jsonSafe(v, depth = 0) {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return true;
+  if (depth >= MAX_FILL_DEPTH) return false;
+  if (Array.isArray(v)) return v.every((x) => jsonSafe(x, depth + 1));
+  return isPlainObject(v) && Object.getPrototypeOf(v) === Object.prototype && Object.values(v).every((x) => jsonSafe(x, depth + 1));
+}
+
+export function stepProblems(steps) {
+  if (!Array.isArray(steps)) return ['steps must be an array'];
+  if (steps.length === 0 || steps.length > MAX_STEPS) return [`steps must have 1 to ${MAX_STEPS} items`];
+  const out = [];
+  steps.forEach((s, i) => {
+    const where = `steps[${i}]`;
+    if (!isPlainObject(s) || !STEP_OPS.includes(s.op)) return out.push(`${where}.op must be one of ${STEP_OPS.join(', ')}`);
+    const extra = Object.keys(s).filter((k) => !STEP_KEYS[s.op].includes(k));
+    if (extra.length) out.push(`${where} has unknown keys: ${extra.join(', ')}`);
+    if (s.op === 'open') {
+      if (!isAppPath(s.to)) out.push(`${where}.to must be an app path`);
+      if (s.highlight !== undefined && !isHighlightId(s.highlight)) out.push(`${where}.highlight must be a target id`);
+    } else if (!isHighlightId(s.target)) out.push(`${where}.target must be a target id`);
+    if (s.op === 'fill') {
+      if (!(typeof s.value === 'string' || Array.isArray(s.value) || isPlainObject(s.value)) || !jsonSafe(s.value)) out.push(`${where}.value must be a string or plain JSON (<= ${MAX_FILL_DEPTH} deep)`);
+      else if (JSON.stringify(s.value).length > MAX_FILL_BYTES) out.push(`${where}.value is too big`);
+    }
+  });
+  if (steps[0]?.op !== 'open') out.push('steps must start with an open step');
+  return out;
+}
+
 export function validateResult(result) {
   const problems = [];
   if (!isPlainObject(result)) return ['the result must be an object { summary, data }'];
@@ -262,6 +310,7 @@ export function validateResult(result) {
       }
     });
   }
+  if (result.steps !== undefined) problems.push(...stepProblems(result.steps));
   if (result.cards !== undefined) {
     if (!Array.isArray(result.cards)) problems.push('cards must be an array');
     else result.cards.forEach((c, i) => {
@@ -300,7 +349,7 @@ export function capResult(result) {
     const field = CARD_LIST_FIELDS[c.type];
     return field && Array.isArray(c[field]) && c[field].length > LIST_CAP ? { ...c, [field]: cut(c[field]), truncated: true } : c;
   });
-  return { ...result, data, ...(cards && { cards }), ...(result.actions && { actions: result.actions }) };
+  return { ...result, data, ...(cards && { cards }), ...(result.actions && { actions: result.actions }), ...(result.steps && { steps: result.steps }) };
 }
 
 /** The schema this user's input is checked against (and the model is offered): the tool's inputFor(user) or its input. */

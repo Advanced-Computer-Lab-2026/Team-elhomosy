@@ -49,6 +49,7 @@ const normalSwapHelper = defineTool({
 
 const normalSwapPropose = defineTool({
   name: 'normal_swap_propose',
+  proposal: true,
   description:
     "PROPOSES a swap request to the study groups the student picked (group numbers, e.g. 2 for 7CS2). Checks the Swap groups page's own rules (each group has exactly their courses, no Open request, swap deadline open, they have a processed group) and returns the proposal with what happens next. NOTHING is sent: ask \"Should I send this?\"; it is sent only if the student's very next message is a clear yes (confirm_pending_action).",
   roles: ['student'],
@@ -68,6 +69,14 @@ const normalSwapPropose = defineTool({
       summary: `Proposed swap request from ${p.current.studyGroup} to ${p.desired.map((g) => g.studyGroup).join(', ')}. ${p.changes[2].after} ${summary}`,
       data: { proposed: true, actionId: pending.id, expiresAt: pending.expiresAt, changes: p.changes },
       cards: [{ type: CARD.CONFIRM_ACTION, actionId: pending.id, title: 'Send this swap request?', summary, changes: p.changes, expiresAt: pending.expiresAt }],
+      // "watch it fill it in" (phase 4b): ring each desired group on Find a Group, tick them in the page's OWN selection
+      // (nothing is sent from the page), then ring the send bar. Sent only by confirm-by-yes (the send_swap_request action).
+      steps: [
+        { op: 'open', to: '/swap-groups?tab=find' },
+        ...p.desired.map((g) => ({ op: 'highlight', target: targetId('swap.group', g.studyGroup) })),
+        { op: 'fill', target: 'swap.desired', value: p.desired.map((g) => g.studyGroup) },
+        { op: 'highlight', target: 'swap.send' },
+      ],
     };
   },
 });

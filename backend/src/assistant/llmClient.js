@@ -162,8 +162,26 @@ export function oneAutoAction(actions) {
   });
 }
 
-/** The reply as sent: raw paths of this user's pages become page names (pages.js), one auto action at most. */
-const finish = (reply, user) => ({ ...reply, text: replaceKnownPaths(reply.text, user), actions: oneAutoAction(reply.actions) });
+/**
+ * The reply as sent: raw paths of this user's pages become page names (pages.js), one auto action at most, and (phase 4)
+ *   steps   the LAST proposal's steps of this reply (a new proposal replaces the pending one), for the panel to play
+ *   events  'refresh' after a confirm that saved (pages refetch), 'reset' after a cancel or a refused confirm (pages drop
+ *           the assistant's filled values)
+ */
+const finish = ({ steps, events, ...reply }, user) => ({
+  ...reply,
+  text: replaceKnownPaths(reply.text, user),
+  actions: oneAutoAction(reply.actions),
+  ...(steps?.length && { steps }),
+  ...(events?.length && { events: [...new Set(events)] }),
+});
+
+/** The page event a confirm / cancel call leads to (phase 4), or null. */
+export function eventOf(name, result) {
+  if (name === 'confirm_pending_action') return result?.data?.confirmed === true && !result.error ? 'refresh' : 'reset';
+  if (name === 'cancel_pending_action') return 'reset';
+  return null;
+}
 
 /**
  * One chat turn: the model may call this user's tools for up to maxToolRounds rounds.
@@ -174,6 +192,8 @@ export async function runConversation({ user, messages, requestNo = null }) {
   const toolsUsed = [];
   const actions = [];
   const cards = [];
+  const events = [];
+  let steps = null;
   const usage = { input: 0, output: 0 };
   if (!client) return { text: "The assistant isn't set up on this server yet.", actions, cards, toolsUsed, usage };
 
@@ -204,10 +224,10 @@ export async function runConversation({ user, messages, requestNo = null }) {
       const turn = response.candidates?.[0]?.content;
       const calls = response.functionCalls ?? [];
       if (calls.length === 0) {
-        return finish({ text: textOf(turn) || "I don't have an answer for that.", actions, cards, toolsUsed, usage }, user);
+        return finish({ text: textOf(turn) || "I don't have an answer for that.", actions, cards, steps, events, toolsUsed, usage }, user);
       }
       if (round >= assistantConfig.maxToolRounds) {
-        return finish({ text: textOf(turn) || 'That needed too many steps. Please ask a narrower question.', actions, cards, toolsUsed, usage }, user);
+        return finish({ text: textOf(turn) || 'That needed too many steps. Please ask a narrower question.', actions, cards, steps, events, toolsUsed, usage }, user);
       }
 
       const parts = [];
@@ -217,7 +237,10 @@ export async function runConversation({ user, messages, requestNo = null }) {
         if (!result.error) {
           actions.push(...(result.actions ?? []));
           cards.push(...(result.cards ?? []));
+          if (result.steps) steps = result.steps; // only proposal tools have steps (registry)
         }
+        const event = eventOf(call.name, result);
+        if (event) events.push(event);
         parts.push({
           functionResponse: {
             ...(call.id && { id: call.id }),
@@ -231,6 +254,6 @@ export async function runConversation({ user, messages, requestNo = null }) {
     }
   } catch (err) {
     console.error(`[assistant] model API error: ${err?.name ?? 'Error'}${err?.status ? ` ${err.status}` : ''} (after retries)`); // the attempts were logged above
-    return { ...finish({ text: friendlyError(err), actions, cards, toolsUsed, usage }, user), failed: true };
+    return { ...finish({ text: friendlyError(err), actions, cards, steps, events, toolsUsed, usage }, user), failed: true };
   }
 }

@@ -89,6 +89,28 @@ function requestLink(user, r) {
   return place ? { to: place.to, ...(place.highlight && { highlight: place.highlight }) } : { to: '/my-extra-hours' };
 }
 
+/**
+ * "Watch it fill it in" (phase 4a): open Scheduling Preferences, then for each changed kind fill the page's DRAFT with that
+ * kind's full new list and ring its row (a kind left empty has no row: no ring), the note the same way, then ring Save.
+ * The page never saves from a fill: the change is saved only by confirm-by-yes (actions/student/savePreferences.js).
+ */
+function preferenceSteps(p) {
+  const steps = [{ op: 'open', to: '/preferences' }];
+  for (const c of p.changes) {
+    if (c.kind === 'note') {
+      steps.push({ op: 'fill', target: 'pref.note', value: String(p.body.note ?? '') });
+      if (p.body.note) steps.push({ op: 'highlight', target: 'pref.note' });
+    } else if (c.kind) {
+      const target = targetId('pref', c.kind);
+      const items = p.body[c.kind] ?? [];
+      steps.push({ op: 'fill', target, value: items });
+      if (items.length) steps.push({ op: 'highlight', target });
+    }
+  }
+  steps.push({ op: 'highlight', target: 'pref.save' });
+  return steps;
+}
+
 const advisingExtraHoursInfo = defineTool({
   ...ADVISING,
   name: 'advising_extra_hours_info',
@@ -148,6 +170,7 @@ const prefList = { type: 'array', minItems: 1, maxItems: 12, items: prefItem };
 const advisingPreferencesHelper = defineTool({
   ...ADVISING,
   name: 'advising_preferences_helper',
+  proposal: true,
   description:
     'PROPOSES a change to the student\'s scheduling preferences (e.g. "I work Thursday afternoons" -> add avoidedTimeRanges Thursday slots 4-5). add / remove items, or replace = the saved items of the kinds it mentions become these; note replaces the note. Builds the full new set from what is saved, checks it with the Preferences page\'s own rules, and returns a before -> after proposal. NOTHING is saved: ask "Should I save this?"; it is saved only if the student\'s very next message is a clear yes (confirm_pending_action). Types: desiredDaysOff, avoidedDays, preferredDays (need day), avoidedTimeRanges, preferredTimeRanges (fromSlot / toSlot 1-5; day optional = any day), preferredGroups (group number).',
   input: {
@@ -175,6 +198,7 @@ const advisingPreferencesHelper = defineTool({
       summary: `Proposed change to your scheduling preferences: ${p.changes.map((c) => `${c.label}: ${c.before} → ${c.after}`).join('; ')}. ${summary}`,
       data: { proposed: true, actionId: pending.id, expiresAt: pending.expiresAt, changes: p.changes, currentlySaved: saved },
       cards: [{ type: CARD.CONFIRM_ACTION, actionId: pending.id, title: 'Save your scheduling preferences?', summary, changes: p.changes, expiresAt: pending.expiresAt }],
+      steps: preferenceSteps(p),
     };
   },
 });

@@ -35,13 +35,48 @@ const PREF_KINDS = ['desireddaysoff', 'avoideddays', 'preferreddays', 'avoidedti
 export const TARGETS = Object.freeze({
   weekly_schedule: [new RegExp(`^week\\.slot\\.${DAY}\\.[1-5]$`), new RegExp(`^week\\.course\\.${CODE}$`), 'week.pending', 'week.past', 'week.calendar'],
   preferences: [new RegExp(`^pref\\.(${PREF_KINDS.join('|')})$`), 'pref.note', 'pref.save', 'pref.deadline'],
-  swap_groups: [/^swap\.tab\.(find|requests|mine)$/, /^swap\.group\.[a-z0-9-]{1,20}$/, 'swap.myrequest'],
+  swap_groups: [/^swap\.tab\.(find|requests|mine)$/, /^swap\.group\.[a-z0-9-]{1,20}$/, 'swap.myrequest', 'swap.send'],
   extra_hours: [/^eh\.tab\.(topay|past)$/, /^eh\.request\.eh-[0-9]{4}$/],
   wallet: ['wallet.balance', 'wallet.history'],
   academic_history: ['history.gpa', new RegExp(`^history\\.course\\.${CODE}$`)],
   graduation_plan: [/^gradplan\.term\.(winter|spring|summer)-[0-9]{4}-[0-9]{4}$/],
   home: ['home.deadlines', 'home.attention'],
 });
+
+/**
+ * Fill targets (phase 4, "watch it fill it in"): what a proposal's `fill` steps may write into, per page. A page registers
+ * a filler for each with useAssistFill (frontend driver/fill.js) that only changes its OWN unsaved draft.
+ *   pref.<kind> = that kind's full new item list, pref.note = the note; swap.desired = the desired groups' labels
+ * (fill-only: no element of its own; the group cards and swap.send are ringed around it).
+ */
+export const FILLS = Object.freeze({
+  preferences: [new RegExp(`^pref\\.(${PREF_KINDS.join('|')}|note)$`)],
+  swap_groups: ['swap.desired'],
+});
+
+/**
+ * Do a proposal's steps only use targets of the pages they open, for this user? -> problems ([] = fine).
+ * The page is the one the latest `open` step goes to (its path without ?tab=); highlight targets must be that page's
+ * TARGETS, fill targets its FILLS.
+ */
+export function stepTargetProblems(user, steps) {
+  const pages = Object.entries(pagesFor(user));
+  const out = [];
+  let key = null;
+  (steps ?? []).forEach((s, i) => {
+    if (s.op === 'open') {
+      const path = String(s.to).split(/[?#]/)[0];
+      key = pages.find(([, pg]) => pg.to === path)?.[0] ?? null;
+      if (!key) out.push(`steps[${i}] opens a page this user can't open`);
+      else if (s.highlight !== undefined && !matchesTarget(pagesFor(user)[key], s.highlight)) out.push(`steps[${i}].highlight is not a target of ${key}`);
+      return;
+    }
+    if (!key) return;
+    const ok = s.op === 'fill' ? (FILLS[key] ?? []).some((t) => (typeof t === 'string' ? t === s.target : t.test(s.target))) : matchesTarget(pagesFor(user)[key], s.target);
+    if (!ok) out.push(`steps[${i}].target ${s.target} is not a ${s.op === 'fill' ? 'fill' : 'ring'} target of ${key}`);
+  });
+  return out;
+}
 
 /** Swap Groups: a group is on Find a Group, my open request on My Requests; a tab id names its tab. */
 const swapTab = (id) => (id.startsWith('swap.tab.') ? id.slice('swap.tab.'.length) : id.startsWith('swap.group.') ? 'find' : id === 'swap.myrequest' ? 'mine' : null);

@@ -8,7 +8,7 @@ import { makeRateLimiter } from './rateLimit.js';
  * POST /api/assistant/chat   (any signed-in role)
  * Body: { messages: [{ role: 'user' | 'assistant', content: string }] }   the last 20 are kept; each at most 2000
  *       characters; the last one must be from the user.
- * 200 { reply: { text, actions, cards }, toolsUsed }
+ * 200 { reply: { text, actions, cards, steps?, events? }, toolsUsed }   steps / events: phase 4 (llmClient finish)
  * 200 { reply: { text: "The assistant isn't set up on this server yet.", actions: [], cards: [] }, configured: false }
  * 400 bad body · 429 more than ASSISTANT_RATE_LIMIT_PER_MIN messages a minute
  * Logs only the user id, the tool names and the token usage: never the message text.
@@ -62,7 +62,7 @@ export const chat = asyncHandler(async (req, res) => {
     return res.json({ reply: { text: "The assistant isn't set up on this server yet.", actions: [], cards: [] }, configured: false });
   }
 
-  const { text, actions, cards, toolsUsed, usage } = await runConversation({ user: req.user, messages, requestNo });
+  const { text, actions, cards, steps, events, toolsUsed, usage } = await runConversation({ user: req.user, messages, requestNo });
   console.info(`[assistant] chat user=${userId} tools=${toolsUsed.join(',') || '-'} tokens_in=${usage.input} tokens_out=${usage.output}`);
-  res.json({ reply: { text, actions, cards }, toolsUsed });
+  res.json({ reply: { text, actions, cards, ...(steps && { steps }), ...(events && { events }) }, toolsUsed });
 });
