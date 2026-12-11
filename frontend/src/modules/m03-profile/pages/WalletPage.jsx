@@ -7,6 +7,7 @@ import WalletBalanceCard from '../components/WalletBalanceCard';
 import WaitingPaymentNotice from '../components/WaitingPaymentNotice';
 import PaymentDocumentModal from '../components/PaymentDocumentModal';
 import { formatMoney as money } from '../../../utils/format';
+import { assistTarget } from '../../../assistant/driver/assistId';
 
 const PAGE_SIZE = 20;
 const AWAITING_CHOICE = 'Awaiting Payment Choice'; // same status text the Extra hours page uses
@@ -167,7 +168,7 @@ export default function WalletPage() {
 
         <div style={{ borderTop: '1px solid var(--border)' }} aria-hidden="true" />
 
-        <div className="ot-col" style={{ gap: 'var(--space-3)' }}>
+        <div className="ot-col" style={{ gap: 'var(--space-3)' }} {...assistTarget('wallet.history')}>
           <CardHeader
             title="Transaction history"
             icon="file"
