@@ -42,6 +42,35 @@ that shows the target, with the `?tab=` the page already reads:
 | `eh.request.*` | `/my-extra-hours?tab=topay` while it awaits a payment choice, else `?tab=past` |
 | `eh.tab.topay` / `eh.tab.past` | that tab (no ring) |
 
+## Watch it fill it in (phase 4): fill targets
+
+A proposal (confirm-by-yes) may carry `steps` the panel plays right after the reply: `open`, `highlight` (ring) and
+`fill`. A `fill` glides to its target (when it is on the page) and calls the page's FILLER, which puts the value into the
+page's OWN unsaved draft. **A filler never saves and never calls the API** (a load check scans them). The change is saved
+only by the assistant's confirm-by-yes, or by the page's own Save.
+
+| Page | Fill target | Value | What the filler does |
+| --- | --- | --- | --- |
+| Scheduling Preferences | `pref.<kind>` | that kind's full new item list (the draft's own shape) | `draft[kind] = value` (a new kind gets its row, so it can be ringed) |
+| Scheduling Preferences | `pref.note` | the new note | `draft.note = value` |
+| Swap Groups | `swap.desired` | the desired groups' labels (`["7CS2"]`) | ticks those groups in the page's own selection |
+
+```jsx
+import useAssistFill from '../../../assistant/driver/fill';
+import useAssistEvents from '../../../assistant/driver/events';
+import SuggestedTag from '../../../assistant/driver/SuggestedTag';
+
+useAssistFill('pref.note', data ? (value) => { setDraft((d) => ({ ...d, note: value })); setSuggested(...); } : null); // null until loaded
+useAssistDirty(dirty && !assistOnly);      // the assistant's fill is NOT the user's unsaved edit
+useAssistEvents({ onRefresh: refetch, onReset: dropWhatTheAssistantFilledAndTheUserDidNotChange });
+<li className={`row${isSuggested(key) ? ' hs-suggested' : ''}`}>… {isSuggested(key) && <SuggestedTag />}</li>
+```
+
+- `assistant:refresh` (window event): a confirm-by-yes SAVED. Refetch and show the saved data.
+- `assistant:reset`: cancelled, or the confirm was refused. Put back what the assistant filled, unless the user changed it since.
+- With the user's own unsaved edits (`useAssistDirty`) nothing is filled: the reply says so and keeps "Show me on the page".
+- Fill targets are listed per page in `pages.js` `FILLS`; a proposal's steps may only use that page's targets and fills.
+
 ## Registered ids
 
 | Page | Id | Element | File | Owner |
@@ -57,6 +86,7 @@ that shows the target, with the `?tab=` the page already reads:
 | Scheduling Preferences | `pref.deadline` | "Open until … / Closed on …" | same | Habiba Wael (m08) |
 | Swap Groups | `swap.group.<group>` | a group card on Find a Group | `m08-templates/pages/SwapGroupsPage.jsx` | Habiba Wael (m08) |
 | Swap Groups | `swap.myrequest` | my open request on My Requests | same | Habiba Wael (m08) |
+| Swap Groups | `swap.send` | the selection bar with "Send swap request" (Find a Group) | same | Habiba Wael (m08) |
 | My Extra Hours | `eh.request.eh-<4 digits>` | a To Pay request card / a past request's reference | `m03-profile/pages/MyExtraHoursPage.jsx` | Salma (m03) |
 | Wallet | `wallet.balance` | the balance summary | `m03-profile/components/WalletBalanceCard.jsx` | Salma (m03) |
 | Wallet | `wallet.history` | the transaction history | `m03-profile/pages/WalletPage.jsx` | Salma (m03) |
