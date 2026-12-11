@@ -1,5 +1,5 @@
 import { defineTool, ACTION_TYPES, CARD } from '../../contracts.js';
-import { AcademicRecord, Course, ExtraHoursRequest, WalletTransaction, EXTRA_HOUR_PRICES } from '../../../models/index.js';
+import { AcademicRecord, Course, ExtraHoursRequest, WalletTransaction, EXTRA_HOUR_PRICES, SETTLEMENT_STATUSES } from '../../../models/index.js';
 import { DAYS } from '../../../constants/enums.js';
 import { PREFERENCE_KEYS } from '../../../models/SchedulingPreference.js';
 import { bachelorEligibilityOf } from '../../../controllers/m10-academic.controller.js';
@@ -8,6 +8,7 @@ import { findCurrentTerm } from '../../../services/termDeadlines.js';
 import { graduationOutlook, canonicalCode } from '../../services/coursePlanner.js';
 import { buildPreferencesProposal, flatten, itemText, preferencesContext, versionOf } from '../../services/preferencesHelper.js';
 import { cleanPreferences } from '../../../controllers/m08-templates.controller.js';
+import { locate, openAction, targetId } from '../system/pages.js';
 import { createPending } from '../../actions/store.js';
 import { ApiError } from '../../../utils/ApiError.js';
 
@@ -82,6 +83,12 @@ export const extraHoursRule = (limits) =>
     ? 'You are on probation, so you cannot receive extra hours (req 83).'
     : `You can have up to ${limits.available} more extra hour${limits.available === 1 ? '' : 's'} (allowance ${limits.standardAllowance} h, at most ${limits.maxAllowed} h in total: ${limits.reason.toLowerCase()}${limits.alreadyRequested ? `; ${limits.alreadyRequested} h already requested` : ''}).`;
 
+/** A request's link on My Extra Hours: To Pay while it awaits a payment choice, else Past Requests, ringing that request. */
+function requestLink(user, r) {
+  const place = r.reference ? locate(user, 'extra_hours', targetId('eh.request', r.reference), { awaiting: r.settlementStatus === SETTLEMENT_STATUSES.AWAITING_CHOICE }) : null;
+  return place ? { to: place.to, ...(place.highlight && { highlight: place.highlight }) } : { to: '/my-extra-hours' };
+}
+
 const advisingExtraHoursInfo = defineTool({
   ...ADVISING,
   name: 'advising_extra_hours_info',
@@ -116,7 +123,7 @@ const advisingExtraHoursInfo = defineTool({
       },
       actions: [{ type: ACTION_TYPES.OPEN, label: 'Open Extra hours', to: '/my-extra-hours' }],
       cards: requests.length
-        ? [{ type: CARD.LIST, title: 'Your extra-hours requests', items: requests.map((r) => ({ label: r.reference ?? 'Request', detail: `${egp(r.amount)}${r.settlementStatus ? ` · ${r.settlementStatus}` : ''}`, status: r.status, to: '/my-extra-hours' })) }]
+        ? [{ type: CARD.LIST, title: 'Your extra-hours requests', items: requests.map((r) => ({ label: r.reference ?? 'Request', detail: `${egp(r.amount)}${r.settlementStatus ? ` · ${r.settlementStatus}` : ''}`, status: r.status, ...requestLink(user, r) })) }]
         : undefined,
     };
   },
@@ -192,7 +199,7 @@ const advisingWallet = defineTool({
     return {
       summary: `Your wallet balance is ${egp(balance)}.${list.length ? ` Last: ${list[0].type === 'credit' ? '+' : '−'}${egp(list[0].amount)} on ${list[0].date}${list[0].related ? ` (${list[0].related})` : ''}.` : ' No transactions yet.'}`,
       data: { balance, transactions: list },
-      actions: [{ type: ACTION_TYPES.OPEN, label: 'Open Wallet', to: '/wallet' }],
+      actions: [openAction(user, 'wallet', 'Open Wallet', 'wallet.history', {}, { type: ACTION_TYPES.OPEN, label: 'Open Wallet', to: '/wallet' })],
       cards: [
         {
           type: CARD.LIST,
