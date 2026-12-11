@@ -8,7 +8,8 @@ import { cancelMeetingAsAdvisor, fetchMeeting, startMeeting } from '../meetingsA
 import { dayLabel, timeRange } from '../meetingFormat';
 import { firstNameOf, meetingStatusTag, useNow } from '../meetingHelpers';
 import { setReturn } from '../returnToMeeting';
-import { AppointmentPanel, BriefSection, SavedMeeting, StudentNote, StudentRow } from '../components/MeetingParts';
+import { SavedMeeting } from '../components/MeetingParts';
+import { AppointmentSide, BriefHeader, TalkingPoints, TopicSection } from '../components/MeetingBrief';
 import '../appointments.css';
 import '../advisor-meetings.css';
 
@@ -60,6 +61,9 @@ export default function MeetingPage() {
     }
   };
 
+  // leaving through one of the brief's links: remember the meeting, so the next page offers "Back to the meeting"
+  const leave = (m) => () => setReturn({ meetingId: m._id, name: m.student.fullName, userId: user?._id });
+
   const actions =
     isAdvisor && open ? (
       <>
@@ -83,18 +87,16 @@ export default function MeetingPage() {
       <PageHeader title="Student Brief" actions={actions} />
       <PageState request={q} skeleton={<MeetingSkeleton />} errorTitle="Could not open this meeting">
         {({ meeting: m, brief }) => (
-          <div className="mp-surface">
-            <div className="mp-main">
-              <StudentRow meeting={m} academic={brief.academic} />
-              <StudentNote meeting={m} />
-              {m.status !== 'booked' && <SavedMeeting meeting={m} />}
-              <BriefSection brief={brief} />
+          <div className="mb-page">
+            <BriefHeader meeting={m} brief={brief} />
+            <div className="mb-cols">
+              <div className="mb-main">
+                {m.status !== 'booked' && <SavedMeeting meeting={m} />}
+                <TopicSection meeting={m} brief={brief} />
+                <TalkingPoints meeting={m} brief={brief} onLeave={leave(m)} />
+              </div>
+              <AppointmentSide meeting={m} tag={meetingStatusTag(m, now)} onLeave={leave(m)} />
             </div>
-            <AppointmentPanel
-              meeting={m}
-              tag={meetingStatusTag(m, now)}
-              onLeave={() => setReturn({ meetingId: m._id, name: m.student.fullName, userId: user?._id })}
-            />
           </div>
         )}
       </PageState>
@@ -130,16 +132,18 @@ export default function MeetingPage() {
 
 function MeetingSkeleton() {
   return (
-    <div className="mp-surface" role="status" aria-busy="true" aria-label="Loading the meeting">
-      <div className="mp-main">
-        <Skeleton width={320} height={44} />
-        <Skeleton width="100%" height={10} />
-        <Skeleton width="80%" height={16} />
-        <Skeleton width="100%" height={200} />
-      </div>
-      <div className="mp-side">
-        <Skeleton width={120} height={12} />
-        <Skeleton width="100%" height={220} />
+    <div className="mb-page" role="status" aria-busy="true" aria-label="Loading the meeting">
+      <Skeleton width="100%" height={84} />
+      <div className="mb-cols">
+        <div className="mb-main">
+          <Skeleton width={320} height={24} />
+          <Skeleton width="100%" height={48} />
+          <Skeleton width="100%" height={180} />
+        </div>
+        <div className="mb-side">
+          <Skeleton width={120} height={12} />
+          <Skeleton width="100%" height={160} />
+        </div>
       </div>
     </div>
   );
