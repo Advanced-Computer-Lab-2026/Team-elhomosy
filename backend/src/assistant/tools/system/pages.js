@@ -55,24 +55,45 @@ export const FILLS = Object.freeze({
 });
 
 /**
+ * Pages with a record id in their path (phase 4g): never in open_page's enum, only for a proposal's steps. Per user kind:
+ *   key -> { match (the whole path, no ?query), label, targets, fills }
+ */
+export const STEP_PAGES = Object.freeze({
+  advisor: Object.freeze({
+    // the schedule builder's Choose courses step of one advising student (Module 6 ChooseCoursesStep + RemovalRequestModal)
+    advising_builder: Object.freeze({
+      match: /^\/advising-scheduling\/[0-9a-f]{24}\/courses$/,
+      label: 'Choose courses',
+      targets: Object.freeze([new RegExp(`^builder\\.course\\.${CODE}$`), 'removal.send']),
+      fills: Object.freeze(['removal.form']),
+    }),
+  }),
+});
+
+/**
  * Do a proposal's steps only use targets of the pages they open, for this user? -> problems ([] = fine).
  * The page is the one the latest `open` step goes to (its path without ?tab=); highlight targets must be that page's
  * TARGETS, fill targets its FILLS.
  */
 export function stepTargetProblems(user, steps) {
   const pages = Object.entries(pagesFor(user));
+  const stepPages = Object.entries(STEP_PAGES[pageKindOf(user)] ?? {});
   const out = [];
   let key = null;
+  let pg = null; // { targets, fills }
+  const fits = (list, id) => (list ?? []).some((t) => (typeof t === 'string' ? t === id : t.test(id)));
   (steps ?? []).forEach((s, i) => {
     if (s.op === 'open') {
       const path = String(s.to).split(/[?#]/)[0];
-      key = pages.find(([, pg]) => pg.to === path)?.[0] ?? null;
+      const plain = pages.find(([, p]) => p.to === path);
+      const pattern = plain ? null : stepPages.find(([, p]) => p.match.test(path));
+      [key, pg] = plain ? [plain[0], { targets: plain[1].targets, fills: FILLS[plain[0]] }] : pattern ? [pattern[0], pattern[1]] : [null, null];
       if (!key) out.push(`steps[${i}] opens a page this user can't open`);
-      else if (s.highlight !== undefined && !matchesTarget(pagesFor(user)[key], s.highlight)) out.push(`steps[${i}].highlight is not a target of ${key}`);
+      else if (s.highlight !== undefined && !fits(pg.targets, s.highlight)) out.push(`steps[${i}].highlight is not a target of ${key}`);
       return;
     }
     if (!key) return;
-    const ok = s.op === 'fill' ? (FILLS[key] ?? []).some((t) => (typeof t === 'string' ? t === s.target : t.test(s.target))) : matchesTarget(pagesFor(user)[key], s.target);
+    const ok = s.op === 'fill' ? fits(pg.fills, s.target) : fits(pg.targets, s.target);
     if (!ok) out.push(`steps[${i}].target ${s.target} is not a ${s.op === 'fill' ? 'fill' : 'ring'} target of ${key}`);
   });
   return out;

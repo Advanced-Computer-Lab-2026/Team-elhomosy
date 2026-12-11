@@ -56,6 +56,7 @@ only by the assistant's confirm-by-yes, or by the page's own Save.
 | Scheduling Preferences | `pref.<kind>` | that kind's full new item list (the draft's own shape) | `draft[kind] = value` (a new kind gets its row, so it can be ringed) |
 | Scheduling Preferences | `pref.note` | the new note | `draft.note = value` |
 | Swap Groups | `swap.desired` | the desired groups' labels (`["7CS2"]`) | ticks those groups in the page's own selection |
+| Schedule builder · Choose courses (advisor) | `removal.form` | `{ courseCode, reasonType, reason }` | opens THAT course's removal pop-up with the reason type and note as its starting values (`suggested` prop); the pop-up sends only on its own Send request |
 
 ```jsx
 import useAssistFill from '../../../assistant/driver/fill';
@@ -72,6 +73,16 @@ useAssistEvents({ onRefresh: refetch, onReset: dropWhatTheAssistantFilledAndTheU
 - `assistant:reset`: cancelled, or the confirm was refused. Put back what the assistant filled, unless the user changed it since.
 - With the user's own unsaved edits (`useAssistDirty`) nothing is filled: the reply says so and keeps "Show me on the page".
 - Fill targets are listed per page in `pages.js` `FILLS`; a proposal's steps may only use that page's targets and fills.
+
+## Pages with a record id in the path (STEP_PAGES)
+
+Some pages exist once per record (`/advising-scheduling/<student id>/courses`). They are not in `open_page`'s list; only
+a proposal's steps open them. `pages.js` `STEP_PAGES` lists them per role with a path pattern, their ring targets and
+their fills:
+
+| Role | Page | Path pattern | Ring targets | Fills |
+| --- | --- | --- | --- | --- |
+| Advisor | Choose courses (`advising_builder`) | `/advising-scheduling/<24-hex id>/courses` | `builder.course.<code>`, `removal.send` | `removal.form` |
 
 ## Registered ids
 
@@ -100,6 +111,8 @@ useAssistEvents({ onRefresh: refetch, onReset: dropWhatTheAssistantFilledAndTheU
 | Graduation Plan | `gradplan.term.<season>-<yyyy>-<yyyy>` | a term on the road | `m02-notifications/components/GraduationRoad.jsx` | Module 2 owner |
 | Home (students) | `home.deadlines` | the welcome band with the deadline timeline | `pages/dashboard/StudentHomeParts.jsx` | Module 1 owner |
 | Home (students) | `home.attention` | "Needs your attention" | same | Module 1 owner |
+| Choose courses (advisor) | `builder.course.<code>` | a course row of the builder (In this draft / You can add / Not offered) | `m06-catalogue/components/ChooseCoursesStep.jsx` | malakanwarr (m06 builder) |
+| Choose courses (advisor) | `removal.send` | the removal pop-up's "Send request" button | `m06-catalogue/components/RemovalRequestModal.jsx` | malakanwarr (m06 builder) |
 
 `AcademicHistoryView`, `SemesterCards`, `GraduationRoad`, `RecordAside` and the Attention block also show on staff and
 coordinator pages; the tags do nothing there (staff pages list no targets in `pages.js`).
