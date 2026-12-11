@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Alert, Badge, Button, DataTable, EmptyState, Modal, PageHeader, PageState, Skeleton, useToast } from '../../../components/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Badge, Button, DataTable, EmptyState, Modal, PageHeader, PageState, Skeleton, Tooltip, useToast } from '../../../components/ui';
 import { useApi } from '../../../hooks';
 import { errorMessage } from '../../../api/client';
 import { cancelMeeting, downloadMeetingIcs, fetchMyAppointments } from '../studentApi';
@@ -10,13 +10,16 @@ import '../student-appointments.css';
 
 /**
  * The advising student's Appointments page: the upcoming meeting with their advisor, past meetings, and the
- * "Book a meeting" pop-up. Booking is off (button disabled + the reason under the header) while the student already
- * has a meeting, has no advisor, advising closed or the advisor has no free times.
+ * "Book a meeting" pop-up. The button is always there: when booking is off (a meeting already booked, no advisor,
+ * advising closed, no free times) pressing it says why in a small pop-up instead of a permanent banner.
  */
 export default function StudentAppointmentsPage() {
   const toast = useToast();
   const q = useApi((signal) => fetchMyAppointments(signal), []);
   const [booking, setBooking] = useState(false);
+  const [blocked, setBlocked] = useState(false); // the "why not" pop-up
+  const [rebook, setRebook] = useState(false); // cancelled the old meeting to pick another time
+  const [cancelling, setCancelling] = useState(false);
   const upcomingRef = useRef(null);
   const data = q.data;
   const advisorName = data?.advisor?.fullName;
@@ -24,6 +27,31 @@ export default function StudentAppointmentsPage() {
   const subtitle = advisorName
     ? `Meetings with your advisor, ${advisorName}${data.advisor.place ? `, in ${data.advisor.place}` : ''}. Each meeting is ${data.meetingMinutes} minutes.`
     : 'Meetings with your advisor.';
+
+  // after cancelling the old meeting from the pop-up, the booking pop-up opens as soon as booking is possible again
+  useEffect(() => {
+    if (rebook && data?.canBook) {
+      setRebook(false);
+      setBooking(true);
+    }
+  }, [rebook, data?.canBook]);
+
+  const pressBook = () => (data?.canBook ? setBooking(true) : setBlocked(true));
+  const cancelOld = async () => {
+    setCancelling(true);
+    try {
+      await cancelMeeting(data.upcoming._id);
+      toast('Meeting cancelled');
+      setBlocked(false);
+      setRebook(true);
+      q.retry();
+    } catch (err) {
+      toast(errorMessage(err), { tone: 'danger' });
+    } finally {
+      setCancelling(false);
+    }
+  };
+  const canCancelOld = Boolean(data?.upcoming) && new Date(data.upcoming.cancelUntil) > new Date();
 
   const onBooked = (result) => {
     setBooking(false);
@@ -40,19 +68,22 @@ export default function StudentAppointmentsPage() {
         title="Appointments"
         subtitle={subtitle}
         actions={
-          <Button variant="primary" icon="plus" disabled={!data?.canBook} onClick={() => setBooking(true)}>
-            Book a meeting
-          </Button>
+          <Tooltip text={data && !data.canBook ? data.cannotBookReason : ''} align="end" placement="bottom">
+            <Button
+              variant="primary"
+              icon="plus"
+              onClick={pressBook}
+              className={data && !data.canBook ? 'sa-book--off' : undefined}
+              aria-disabled={data && !data.canBook ? 'true' : undefined}
+            >
+              Book a meeting
+            </Button>
+          </Tooltip>
         }
       />
       <PageState request={q} skeleton={<StudentSkeleton />}>
         {(d) => (
           <>
-            {!d.canBook && d.cannotBookReason && (
-              <div className="sa-reason">
-                <Alert tone="info">{d.cannotBookReason}</Alert>
-              </div>
-            )}
             <div className="ap-panel sa-panel">
               {!d.upcoming && d.past.length === 0 ? (
                 <EmptyState
@@ -60,11 +91,9 @@ export default function StudentAppointmentsPage() {
                   title="No meetings yet"
                   description={advisorName ? `Book 20 minutes with ${advisorName} to talk about your schedule, extra hours or graduation plan.` : 'You can book meetings once you have an advisor.'}
                   action={
-                    d.canBook && (
-                      <Button variant="primary" icon="plus" onClick={() => setBooking(true)}>
-                        Book a meeting
-                      </Button>
-                    )
+                    <Button variant="primary" icon="plus" onClick={pressBook}>
+                      Book a meeting
+                    </Button>
                   }
                 />
               ) : (
@@ -88,6 +117,27 @@ export default function StudentAppointmentsPage() {
           </>
         )}
       </PageState>
+      <Modal
+        open={blocked}
+        onClose={() => setBlocked(false)}
+        icon="info"
+        title={data?.upcoming ? 'You Already Have a Meeting' : "Booking Isn't Available"}
+        width={440}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setBlocked(false)}>
+              {canCancelOld ? 'Keep it' : 'Close'}
+            </Button>
+            {canCancelOld && (
+              <Button variant="primary" loading={cancelling} onClick={cancelOld}>
+                Cancel it and pick another time
+              </Button>
+            )}
+          </>
+        }
+      >
+        <p className="sa-blocked">{data?.cannotBookReason}</p>
+      </Modal>
       {data?.canBook && (
         <BookMeetingModal open={booking} onClose={() => setBooking(false)} onBooked={onBooked} advisor={data.advisor} meetingMinutes={data.meetingMinutes} />
       )}
