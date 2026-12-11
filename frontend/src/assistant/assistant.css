@@ -176,6 +176,15 @@
 /* screen-reader only */
 .hs-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
+/* ---- "watch it fill it in" (phase 4): what Hey Slotify filled, until saved or reset; the "Show me" row under a proposal ---- */
+.hs-suggested { outline: 2px dashed var(--primary); outline-offset: 2px; border-radius: var(--radius-control); }
+.hs-suggested__tag {
+  display: inline-flex; align-items: center; margin-left: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-pill);
+  background: var(--accent-soft); color: var(--primary); font-size: 0.6875rem; font-weight: 600; line-height: 1.6; white-space: nowrap; vertical-align: middle;
+}
+.hs-showme { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-2); }
+.hs-showme__note { margin: 0; font-size: 0.8125rem; color: var(--text); }
+
 /* ---- "Show more" for long card text (cards/ClampText.jsx) ---- */
 .hs-clamp { display: flex; flex-direction: column; align-items: flex-start; }
 .hs-clamp__text--clamped { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

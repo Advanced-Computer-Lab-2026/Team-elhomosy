@@ -4,6 +4,7 @@ import Markdown from './Markdown';
 import Cards from './cards';
 import { isAppPath, runAction } from './actions';
 import { usePlay } from './driver/DriverProvider';
+import ShowMe from './driver/ShowMe';
 
 /** The conversation: user messages on the right, the assistant's on the left with its cards and buttons. */
 export default function MessageList({ messages, sending }) {
@@ -26,6 +27,7 @@ export default function MessageList({ messages, sending }) {
               <Markdown text={m.content} />
             </div>
             {m.cards?.length > 0 && <Cards cards={m.cards} />}
+            {m.steps?.length > 0 && <ShowMe id={m.id} steps={m.steps} />}
             {m.actions?.filter((a) => isAppPath(a.to)).length > 0 && (
               <div className="hs-actions">
                 {m.actions

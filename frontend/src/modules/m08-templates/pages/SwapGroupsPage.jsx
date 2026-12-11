@@ -11,6 +11,10 @@ import { GROUP_FIELDS, slotIndexOf } from '../schedule';
 import WeekGrid from '../components/WeekGrid';
 import SwapWeekThumb from '../components/SwapWeekThumb';
 import { assistTarget } from '../../../assistant/driver/assistId';
+import useAssistDirty from '../../../assistant/driver/useAssistDirty';
+import useAssistFill from '../../../assistant/driver/fill';
+import useAssistEvents from '../../../assistant/driver/events';
+import SuggestedTag from '../../../assistant/driver/SuggestedTag';
 import '../swap-groups.css';
 
 /**
@@ -200,6 +204,41 @@ export default function SwapGroupsPage() {
   const canChoose = !closed && !openRequest;
   const chosenGroups = groups.filter((g) => chosen.has(g._id));
   const wantsMine = new Set((available ?? []).map((a) => a.fromGroup.studyGroup)); // groups with a two-way matching request
+
+  // Hey Slotify, "watch it fill it in" (frontend/src/assistant/targets.md): it ticks the proposed groups in THIS selection only;
+  // nothing is sent from here (a request is sent only through the assistant's confirm-by-yes, or Send swap request).
+  const [suggestedIds, setSuggestedIds] = useState(null); // the ids it ticked, until sent or reset
+  const [before, setBefore] = useState(null); // the selection before it ticked them
+  const sameIds = (set, ids) => Boolean(ids) && set.size === ids.length && ids.every((id) => set.has(id));
+  useAssistFill(
+    'swap.desired',
+    groups.length && canChoose
+      ? (labels) => {
+          const ids = groups.filter((g) => labels.includes(g.studyGroup)).map((g) => g._id);
+          setBefore((b) => b ?? new Set(chosen));
+          setChosen(new Set(ids));
+          setSuggestedIds(ids);
+        }
+      : null
+  );
+  // groups the user ticked themselves (not exactly what Hey Slotify ticked) are their own unsaved choice
+  useAssistDirty(chosen.size > 0 && !sameIds(chosen, suggestedIds));
+  const isSuggested = (id) => Boolean(suggestedIds?.includes(id)) && chosen.has(id);
+  useAssistEvents({
+    // sent by confirm-by-yes: reload (shows the open request)
+    onRefresh: () => {
+      setChosen(new Set());
+      setSuggestedIds(null);
+      setBefore(null);
+      load();
+    },
+    // cancelled / refused: back to the selection before, unless the user changed the ticks since
+    onReset: () => {
+      if (sameIds(chosen, suggestedIds)) setChosen(before ?? new Set());
+      setSuggestedIds(null);
+      setBefore(null);
+    },
+  });
 
   // The tab (?tab=). Default: My requests while I have an open request, else Find a group.
   // Old links (?tab=open, from Home or a notification): Requests for my group when there is a match, else My requests.
@@ -469,11 +508,12 @@ export default function SwapGroupsPage() {
                     {groups.map((g, i) => {
                       const isChosen = chosen.has(g._id);
                       return (
-                        <li key={g._id} className={`m08-grp${isChosen ? ' is-chosen' : ''}`} style={{ '--m08-i': i }} {...assistTarget('swap.group', g.studyGroup)}>
+                        <li key={g._id} className={`m08-grp${isChosen ? ' is-chosen' : ''}${isSuggested(g._id) ? ' hs-suggested' : ''}`} style={{ '--m08-i': i }} {...assistTarget('swap.group', g.studyGroup)}>
                           <div className="m08-grp__head">
                             <span className="m08-grp__who">
                               <span className="m08-grp__label">Swap to</span>
                               <span className="m08-grp__name">{g.studyGroup}</span>
+                              {isSuggested(g._id) && <SuggestedTag />}
                             </span>
                             {wantsMine.has(g.studyGroup) && <span className="m08-grp__match">Matches your request</span>}
                             <Checkbox checked={isChosen} onChange={() => toggle(g._id)} aria-label={`Accept group ${g.studyGroup}`} />
@@ -493,7 +533,7 @@ export default function SwapGroupsPage() {
 
                 {/* Req 35: send the request for the ticked groups */}
                 {groups.length > 0 && (
-                  <div className="m08-sendbar" role="region" aria-label="Your selection">
+                  <div className="m08-sendbar" role="region" aria-label="Your selection" {...assistTarget('swap.send')}>
                     {chosenGroups.length ? (
                       <span>
                         <strong>{groupsText(chosenGroups)}</strong> selected as {chosenGroups.length === 1 ? 'a group' : 'groups'} you would accept

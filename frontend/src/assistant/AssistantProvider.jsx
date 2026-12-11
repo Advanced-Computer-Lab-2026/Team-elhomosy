@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { notifyMutation } from '../api/client';
 import { postChat } from './api';
+import { dispatchAssistantEvent } from './driver/events';
 
 /**
  * "Hey Slotify" state (phase 1). Messages live in MEMORY only: nothing is stored in the browser; a new user or a logout
@@ -36,10 +37,21 @@ export function AssistantProvider({ children }) {
       const reply = data?.reply ?? {};
       setMessages((list) => [
         ...list,
-        { id: nextId++, role: 'assistant', content: String(reply.text ?? ''), cards: Array.isArray(reply.cards) ? reply.cards : [], actions: Array.isArray(reply.actions) ? reply.actions : [], toolsUsed: data?.toolsUsed ?? [] },
+        {
+          id: nextId++,
+          role: 'assistant',
+          content: String(reply.text ?? ''),
+          cards: Array.isArray(reply.cards) ? reply.cards : [],
+          actions: Array.isArray(reply.actions) ? reply.actions : [],
+          ...(Array.isArray(reply.steps) && reply.steps.length && { steps: reply.steps }), // phase 4: played by useAutoRun / "Show me"
+          toolsUsed: data?.toolsUsed ?? [],
+        },
       ]);
-      // a confirmed change really happened: refresh the sidebar counts and the bell, like any change in the app
-      if ((data?.toolsUsed ?? []).includes('confirm_pending_action')) notifyMutation();
+      // phase 4: the pages hear what happened to the proposal (refresh = saved, reset = cancelled / refused)
+      const events = Array.isArray(reply.events) ? reply.events : [];
+      events.forEach(dispatchAssistantEvent);
+      // a confirmed change really SAVED: refresh the sidebar counts and the bell, like any change in the app
+      if (events.includes('refresh')) notifyMutation();
     } catch (err) {
       const code = err?.response?.status;
       if (code === 429) {

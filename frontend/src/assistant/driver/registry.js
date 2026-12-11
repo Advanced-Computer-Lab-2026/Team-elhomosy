@@ -1,6 +1,6 @@
 /**
  * The driver's in-memory state (never stored): which pages have unsaved changes, and what the ghost layer shows.
- * Pages never touch this directly: they use useAssistDirty(dirty) and useAssistTarget(id).
+ * Pages never touch this directly: they use useAssistDirty(dirty), assistTarget(id), useAssistFill(target, filler).
  */
 
 // ---- unsaved forms (auto-run never navigates away from one)
@@ -28,4 +28,19 @@ export const isCurrent = (id) => id === currentPlay;
 export function stopPlay() {
   currentPlay += 1;
   setGhost({ cursor: { visible: false }, ring: null, playing: false });
+}
+
+// ---- replies whose steps could not play because a page had unsaved edits (the reply shows a note + "Show me")
+const blocked = new Set();
+const blockedListeners = new Set();
+export const isBlocked = (msgId) => blocked.has(msgId);
+export function setBlocked(msgId, on) {
+  if (on ? blocked.has(msgId) : !blocked.has(msgId)) return;
+  if (on) blocked.add(msgId);
+  else blocked.delete(msgId);
+  blockedListeners.forEach((cb) => cb());
+}
+export function subscribeBlocked(cb) {
+  blockedListeners.add(cb);
+  return () => blockedListeners.delete(cb);
 }
