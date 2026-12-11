@@ -8,7 +8,7 @@
 .m08-chains__item strong { display: block; font-weight: 600; }
 .m08-chains__item span { color: var(--muted); font-size: 13px; }
 .m08-chains__panel { display: flex; flex-direction: column; gap: var(--space-4); }
-.m08-chains__diagram { width: 100%; max-width: 420px; align-self: center; }
+.m08-chains__diagram { width: 100%; max-width: 420px; max-height: min(420px, calc(100vh - 310px)); min-height: 240px; align-self: center; } /* short enough that the diagram, the table and Approve fit on one screen */
 .m08-chains__diagram text { font: 600 13px var(--font-sans); fill: var(--text); }
 .m08-chains__diagram .node { fill: var(--accent-soft); stroke: var(--primary); stroke-width: 2; }
 .m08-chains__diagram .arrow { stroke: var(--primary); stroke-width: 2.5; fill: none; }
