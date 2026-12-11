@@ -25,6 +25,12 @@ function workingDay(n) {
 /** An instant `minutes` from now, on a 5-minute mark. */
 const fromNow = (minutes) => new Date(Math.ceil((Date.now() + minutes * MINUTE) / (5 * MINUTE)) * 5 * MINUTE);
 
+/** Like fromNow, but when that moment falls on a Friday (the day off, not on the advisor's calendar) the meeting goes to the last working day at `fallback`. */
+function todayOrThursday(minutes, fallback) {
+  const at = fromNow(minutes);
+  return weekdayOf(cairoDay(at)) === FRIDAY ? cairoInstant(workingDay(-1), fallback) : at;
+}
+
 export default async function seedAppointments() {
   const advisor = await User.findOne({ email: 'ahmed.mansour@guc.edu.eg' }).lean();
   const term = await Term.findOne({ isCurrent: true }).lean();
@@ -34,9 +40,9 @@ export default async function seedAppointments() {
     OfficeHourSlot.create({ advisor: advisor._id, term: term._id, start, end: new Date(start.getTime() + MEETING_MINUTES * MINUTE), place: PLACE });
 
   const meetings = [
-    ['Yara Mohsen', fromNow(-90), 'my_schedule', 'booked', 'I have no draft yet. What should I take?'],
-    ['Mostafa Gamal', fromNow(15), 'extra_hours', 'booked', 'Can I add CSEN 605? I think I need extra hours for it.'],
-    ['Laila Hosny', fromNow(40), 'graduation_plan', 'booked', ''],
+    ['Yara Mohsen', todayOrThursday(-90, '09:00'), 'my_schedule', 'booked', 'I have no draft yet. What should I take?'],
+    ['Mostafa Gamal', todayOrThursday(15, '09:40'), 'extra_hours', 'booked', 'Can I add CSEN 605? I think I need extra hours for it.'],
+    ['Laila Hosny', todayOrThursday(40, '10:00'), 'graduation_plan', 'booked', ''],
     ['Dina Wahdan', cairoInstant(workingDay(1), '10:20'), 'my_schedule', 'booked', ''],
     ['Malek Fawzy', cairoInstant(workingDay(2), '11:00'), 'extra_hours', 'booked', 'I want to ask about paying with my installment.'],
     ['Malak Hany', cairoInstant(workingDay(-3), '10:00'), 'my_schedule', 'met', '', 'She will drop the tutorial clash by asking for a slot change.'],
