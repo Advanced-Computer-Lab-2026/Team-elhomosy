@@ -72,36 +72,52 @@ function navEntry(path) {
   return findTarget(`nav.${path}`) ?? document.querySelector(`.ot-sidebar a[href="${attr(path)}"]`);
 }
 
+export const isOpenTarget = (to) => typeof to === 'string' && to.startsWith('/') && !to.startsWith('//');
+export { reducedMotion, glideTo };
+
+/** Scroll to a target, glide to it and ring it for RING_MS (inside play `id`). False when it never showed or the play stopped. */
+export async function ringTarget(id, highlight, reduce, ms = RING_MS) {
+  if (!highlight || !TARGET_ID.test(highlight)) return false;
+  const el = await waitForTarget(highlight);
+  if (!el || !isCurrent(id)) return false;
+  el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  await pause(reduce ? 50 : 350);
+  if (!isCurrent(id)) return false;
+  await glideTo(el, reduce);
+  // the ring follows the element while it shows (the page may still move)
+  const until = Date.now() + ms;
+  while (Date.now() < until && isCurrent(id)) {
+    const r = el.getBoundingClientRect();
+    setGhost({ ring: { top: r.top, left: r.left, width: r.width, height: r.height } });
+    await pause(100);
+  }
+  setGhost({ ring: null });
+  return isCurrent(id);
+}
+
+/** The open step inside play `id`: glide to the sidebar entry, navigate, then ring the optional highlight. */
+export async function openStep(id, { to, highlight }, { navigate, location }, reduce) {
+  const here = `${location?.pathname ?? window.location.pathname}${location?.search ?? window.location.search}`;
+  if (here !== to) {
+    const nav = navEntry(to.split(/[?#]/)[0]);
+    if (nav && !reduce) await glideTo(nav, reduce);
+    if (!isCurrent(id)) return false;
+    navigate(to);
+  }
+  if (highlight) return ringTarget(id, highlight, reduce);
+  return isCurrent(id);
+}
+
 export async function playOpen({ to, highlight } = {}, { navigate, location } = {}) {
-  if (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//')) return;
+  if (!isOpenTarget(to)) return;
   const id = nextPlay();
   const reduce = reducedMotion();
-  const here = `${location?.pathname ?? window.location.pathname}${location?.search ?? window.location.search}`;
-  const path = to.split(/[?#]/)[0];
   setGhost({ playing: true, ring: null, cursor: { ...startPoint(), visible: !reduce } });
   try {
-    if (here !== to) {
-      const nav = navEntry(path);
-      if (nav && !reduce) await glideTo(nav, reduce);
-      if (!isCurrent(id)) return;
-      navigate(to);
-    }
-    if (!highlight || !TARGET_ID.test(highlight)) return;
-    const el = await waitForTarget(highlight);
-    if (!el || !isCurrent(id)) return;
-    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
-    await pause(reduce ? 50 : 350);
-    if (!isCurrent(id)) return;
-    await glideTo(el, reduce);
-    if (!isCurrent(id)) return;
-    // the ring follows the element while it shows (the page may still move)
-    const until = Date.now() + RING_MS;
-    while (Date.now() < until && isCurrent(id)) {
-      const r = el.getBoundingClientRect();
-      setGhost({ ring: { top: r.top, left: r.left, width: r.width, height: r.height } });
-      await pause(100);
-    }
+    await openStep(id, { to, highlight }, { navigate, location }, reduce);
   } finally {
     if (isCurrent(id)) setGhost({ playing: false, ring: null, cursor: { visible: false } });
   }
 }
+
+export { startPoint };
