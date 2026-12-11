@@ -35,7 +35,7 @@ const PREF_KINDS = ['desireddaysoff', 'avoideddays', 'preferreddays', 'avoidedti
 export const TARGETS = Object.freeze({
   weekly_schedule: [new RegExp(`^week\\.slot\\.${DAY}\\.[1-5]$`), new RegExp(`^week\\.course\\.${CODE}$`), 'week.pending', 'week.past', 'week.calendar'],
   preferences: [new RegExp(`^pref\\.(${PREF_KINDS.join('|')})$`), 'pref.note', 'pref.save', 'pref.deadline'],
-  swap_groups: [/^swap\.tab\.(find|requests|mine)$/, /^swap\.group\.[a-z0-9-]{1,20}$/, 'swap.myrequest', 'swap.send'],
+  swap_groups: [/^swap\.tab\.(find|requests|mine)$/, /^swap\.group\.[a-z0-9-]{1,20}$/, 'swap.myrequest', 'swap.send', 'swap.withdraw', /^swap\.(offer|accept)\.[a-z0-9-]{1,20}$/],
   extra_hours: [/^eh\.tab\.(topay|past)$/, /^eh\.request\.eh-[0-9]{4}$/],
   wallet: ['wallet.balance', 'wallet.history'],
   academic_history: ['history.gpa', new RegExp(`^history\\.course\\.${CODE}$`)],
@@ -78,8 +78,20 @@ export function stepTargetProblems(user, steps) {
   return out;
 }
 
-/** Swap Groups: a group is on Find a Group, my open request on My Requests; a tab id names its tab. */
-const swapTab = (id) => (id.startsWith('swap.tab.') ? id.slice('swap.tab.'.length) : id.startsWith('swap.group.') ? 'find' : id === 'swap.myrequest' ? 'mine' : null);
+/**
+ * Swap Groups: a group is on Find a Group, my open request and its Withdraw button on My Requests, a request I could
+ * accept and its accept button on Requests for my group; a tab id names its tab.
+ */
+const swapTab = (id) =>
+  id.startsWith('swap.tab.')
+    ? id.slice('swap.tab.'.length)
+    : id.startsWith('swap.group.') || id === 'swap.send'
+      ? 'find'
+      : id === 'swap.myrequest' || id === 'swap.withdraw'
+        ? 'mine'
+        : /^swap\.(offer|accept)\./.test(id)
+          ? 'requests'
+          : null;
 /** My Extra Hours: a request awaiting a payment choice is under To Pay, every other one under Past Requests (the page's isAwaiting). */
 const extraHoursTab = (id, facts = {}) =>
   id.startsWith('eh.tab.') ? id.slice('eh.tab.'.length) : id.startsWith('eh.request.') && typeof facts.awaiting === 'boolean' ? (facts.awaiting ? 'topay' : 'past') : null;
