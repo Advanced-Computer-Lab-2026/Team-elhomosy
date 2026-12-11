@@ -1059,11 +1059,22 @@ export async function createSwapRequestFor(user, rawDesired) {
  * is completed (req 37) at the same moment can't also be withdrawn.
  */
 export const withdrawSwapRequest = asyncHandler(async (req, res) => {
-  if (!isId(req.params.id)) throw new ApiError(400, 'Invalid swap request');
+  const updated = await withdrawSwapRequestFor(req.user, req.params.id);
+  const [item] = await presentSwapRequests([updated]);
+  res.json({ request: item });
+});
+
+/**
+ * PATCH /swap-requests/:id/withdraw as a plain function (the handler above and the assistant's confirmed
+ * withdraw_swap_request action both use it): expires overdue requests, then withdraws the student's OWN Open request
+ * (conditional update) and sets the workflow to "Swap Withdrawn". Returns the updated request (lean).
+ */
+export async function withdrawSwapRequestFor(user, requestId) {
+  if (!isId(requestId)) throw new ApiError(400, 'Invalid swap request');
   const term = await resolveTerm();
   await expireOverdue(term);
 
-  const request = await SwapRequest.findOne({ _id: req.params.id, student: req.user._id }).lean();
+  const request = await SwapRequest.findOne({ _id: requestId, student: user._id }).lean();
   if (!request) throw new ApiError(404, 'Swap request not found'); // also for someone else's request: never reveal it exists
   if (request.status !== SWAP_STATUSES.OPEN) {
     throw new ApiError(409, `This request is ${request.status.toLowerCase()}, so it can't be withdrawn`);
@@ -1075,11 +1086,9 @@ export const withdrawSwapRequest = asyncHandler(async (req, res) => {
     { new: true }
   ).lean();
   if (!updated) throw new ApiError(409, 'This request is no longer open, so it can\'t be withdrawn');
-  await setWorkflow([req.user._id], 'Swap Withdrawn');
-
-  const [item] = await presentSwapRequests([updated]);
-  res.json({ request: item });
-});
+  await setWorkflow([user._id], 'Swap Withdrawn');
+  return updated;
+}
 
 // ---------------------------------------------------------------- swap requests I can accept   (reqs 36, 37)
 
@@ -1109,17 +1118,32 @@ export const getAvailableSwapRequests = asyncHandler(async (req, res) => {
   const term = await resolveTerm();
   await expireOverdue(term);
   const termInfo = { ...termSummary(term), swapDeadline: term.swapDeadline, swapOpen: swapOpen(term) };
+  const found = await availableSwapsFor(req.user, term);
+  res.json({ term: termInfo, ...found });
+});
 
-  const mine = await processedScheduleOf(req.user._id, term);
-  if (!mine) return res.json({ term: termInfo, items: [] });
-  const myOpen = await SwapRequest.findOne({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN }).lean();
-  if (!myOpen) return res.json({ term: termInfo, items: [], needsOwnRequest: true });
+/** The current term's swap state (read-only): { term, open, deadline }. For the assistant's swap tools. */
+export async function swapTermState() {
+  const term = await resolveTerm();
+  return { term, open: swapOpen(term), deadline: term.swapDeadline ?? null };
+}
+
+/**
+ * The matching part of GET /swap-requests/available as a plain function (read-only; the handler expires overdue
+ * requests first): -> { items } (no processed schedule), { items: [], needsOwnRequest: true } or
+ * { items, needsOwnRequest: false }. Items never carry the requester's identity.
+ */
+export async function availableSwapsFor(user, term) {
+  const mine = await processedScheduleOf(user._id, term);
+  if (!mine) return { items: [] };
+  const myOpen = await SwapRequest.findOne({ student: user._id, term: term._id, status: SWAP_STATUSES.OPEN }).lean();
+  if (!myOpen) return { items: [], needsOwnRequest: true };
   const myCodes = await courseCodesOf(mine.entries);
 
   const candidates = await SwapRequest.find({
     term: term._id,
     status: SWAP_STATUSES.OPEN,
-    student: { $ne: req.user._id },
+    student: { $ne: user._id },
     'desiredGroups.template': mine.template._id, // they want my group
     'currentGroup.template': { $in: myOpen.desiredGroups.map((g) => g.template) }, // and I want theirs
   })
@@ -1143,8 +1167,8 @@ export const getAvailableSwapRequests = asyncHandler(async (req, res) => {
       submittedAt: r.createdAt,
     });
   }
-  res.json({ term: termInfo, items, needsOwnRequest: false });
-});
+  return { items, needsOwnRequest: false };
+}
 
 /**
  * POST /swap-requests/:id/complete (req 37): the logged-in normal student accepts an open swap request and the two
@@ -1157,7 +1181,54 @@ export const getAvailableSwapRequests = asyncHandler(async (req, res) => {
  * Seats need no change: each group loses one student and gains one.
  */
 export const completeSwapRequest = asyncHandler(async (req, res) => {
-  if (!isId(req.params.id)) throw new ApiError(400, 'Invalid swap request');
+  res.json(await completeSwapRequestFor(req.user, req.params.id));
+});
+
+/**
+ * Every check POST /swap-requests/:id/complete makes before completing (req 37), in the same order with the same errors:
+ * the request exists in this term, is not my own and is still Open; my schedule is processed and my group is one it asked
+ * for; the requester is still in the group they asked from; I have my own Open request asking for their group (two-way);
+ * both have the exact same course-code set. Read-only. Inside the transaction it gets the session; the assistant's
+ * accept_swap recheck calls it without one. -> { request, mine, theirs, myRequest }
+ */
+export async function completeSwapChecks(user, requestId, term, session = null) {
+  if (!isId(requestId)) throw new ApiError(400, 'Invalid swap request');
+  const request = await SwapRequest.findById(requestId).session(session);
+  if (!request || !sameId(request.term, term._id)) throw new ApiError(404, 'Swap request not found');
+  if (sameId(request.student, user._id)) throw new ApiError(400, "You can't accept your own swap request");
+  if (request.status !== SWAP_STATUSES.OPEN) throw new ApiError(409, `This request is already ${request.status.toLowerCase()}. Refresh the page`);
+
+  const mine = await processedScheduleOf(user._id, term, session);
+  if (!mine) throw new ApiError(400, 'Your schedule is not processed, so it cannot be swapped');
+  if (!request.desiredGroups.some((g) => sameId(g.template, mine.template._id))) {
+    throw new ApiError(403, 'Your group is not one of the groups this student asked for');
+  }
+  const theirs = await processedScheduleOf(request.student, term, session);
+  if (!theirs || !sameId(theirs.template._id, request.currentGroup.template)) {
+    throw new ApiError(409, "The other student's schedule changed since they asked, so this swap is no longer possible");
+  }
+  // Two-way match only: I must have my own open request that asks for their group
+  const myRequest = await SwapRequest.findOne({ student: user._id, term: term._id, status: SWAP_STATUSES.OPEN }).session(session);
+  if (!myRequest || !myRequest.desiredGroups.some((g) => sameId(g.template, theirs.template._id))) {
+    throw new ApiError(403, "Their group is not one of the groups you asked for, so you can't accept this swap");
+  }
+  // (one at a time: operations inside a transaction must not run in parallel)
+  const myCodes = await courseCodesOf(mine.entries, session);
+  const theirCodes = await courseCodesOf(theirs.entries, session);
+  if (myCodes !== theirCodes || theirCodes !== request.courseCodes.join(',')) {
+    throw new ApiError(409, "Your courses and the other student's courses are no longer the same, so this swap is no longer possible");
+  }
+  return { request, mine, theirs, myRequest };
+}
+
+/**
+ * POST /swap-requests/:id/complete as a plain function (the handler above and the assistant's confirmed accept_swap
+ * action both use it): expires overdue requests, checks the deadline, then in ONE transaction re-runs
+ * completeSwapChecks and swaps the two students (see the handler's comment above), then notifies both.
+ * -> { studyGroup, previousGroup }
+ */
+export async function completeSwapRequestFor(user, requestId) {
+  if (!isId(requestId)) throw new ApiError(400, 'Invalid swap request');
   const term = await resolveTerm();
   await expireOverdue(term);
   if (!swapOpen(term)) throw new ApiError(403, 'The swap deadline has passed, so swaps can no longer be completed');
@@ -1166,37 +1237,13 @@ export const completeSwapRequest = asyncHandler(async (req, res) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
-      const request = await SwapRequest.findById(req.params.id).session(session);
-      if (!request || !sameId(request.term, term._id)) throw new ApiError(404, 'Swap request not found');
-      if (sameId(request.student, req.user._id)) throw new ApiError(400, "You can't accept your own swap request");
-      if (request.status !== SWAP_STATUSES.OPEN) throw new ApiError(409, `This request is already ${request.status.toLowerCase()}. Refresh the page`);
-
-      const mine = await processedScheduleOf(req.user._id, term, session);
-      if (!mine) throw new ApiError(400, 'Your schedule is not processed, so it cannot be swapped');
-      if (!request.desiredGroups.some((g) => sameId(g.template, mine.template._id))) {
-        throw new ApiError(403, 'Your group is not one of the groups this student asked for');
-      }
-      const theirs = await processedScheduleOf(request.student, term, session);
-      if (!theirs || !sameId(theirs.template._id, request.currentGroup.template)) {
-        throw new ApiError(409, "The other student's schedule changed since they asked, so this swap is no longer possible");
-      }
-      // Two-way match only: I must have my own open request that asks for their group
-      const myRequest = await SwapRequest.findOne({ student: req.user._id, term: term._id, status: SWAP_STATUSES.OPEN }).session(session);
-      if (!myRequest || !myRequest.desiredGroups.some((g) => sameId(g.template, theirs.template._id))) {
-        throw new ApiError(403, "Their group is not one of the groups you asked for, so you can't accept this swap");
-      }
-      // (one at a time: operations inside a transaction must not run in parallel)
-      const myCodes = await courseCodesOf(mine.entries, session);
-      const theirCodes = await courseCodesOf(theirs.entries, session);
-      if (myCodes !== theirCodes || theirCodes !== request.courseCodes.join(',')) {
-        throw new ApiError(409, "Your courses and the other student's courses are no longer the same, so this swap is no longer possible");
-      }
+      const { request, mine, theirs, myRequest } = await completeSwapChecks(user, requestId, term, session);
 
       // Only the first valid completion wins: the request must still be Open when we mark it Completed
       const now = new Date();
       const claimed = await SwapRequest.updateOne(
         { _id: request._id, status: SWAP_STATUSES.OPEN },
-        { $set: { status: SWAP_STATUSES.COMPLETED, completedAt: now, completedBy: req.user._id } },
+        { $set: { status: SWAP_STATUSES.COMPLETED, completedAt: now, completedBy: user._id } },
         { session }
       );
       if (claimed.modifiedCount !== 1) throw new ApiError(409, 'Another student already accepted this request. Refresh the page');
@@ -1217,7 +1264,7 @@ export const completeSwapRequest = asyncHandler(async (req, res) => {
 
       const done = { 'student.workflow.status': 'Swap Completed', 'student.workflow.blockingStep': null, 'student.workflow.updatedAt': now };
       await User.updateOne({ _id: request.student }, { $set: { 'student.studyGroup': mine.template.studyGroup, ...done } }, { session });
-      await User.updateOne({ _id: req.user._id }, { $set: { 'student.studyGroup': theirs.template.studyGroup, ...done } }, { session });
+      await User.updateOne({ _id: user._id }, { $set: { 'student.studyGroup': theirs.template.studyGroup, ...done } }, { session });
 
       // My own open request asked for their group (checked above), so this swap completes it too
       myRequest.set({ status: SWAP_STATUSES.COMPLETED, completedAt: now, completedBy: request.student });
@@ -1239,7 +1286,7 @@ export const completeSwapRequest = asyncHandler(async (req, res) => {
       link: '/my-schedule',
     }),
     createNotification({
-      userId: req.user._id,
+      userId: user._id,
       type: NOTIFICATION_TYPES.SWAP_COMPLETED,
       title: 'Swap completed',
       message: `You are now in ${result.to}. Your schedule was updated.`,
@@ -1247,8 +1294,8 @@ export const completeSwapRequest = asyncHandler(async (req, res) => {
     }),
   ]);
 
-  res.json({ studyGroup: result.to, previousGroup: result.from });
-});
+  return { studyGroup: result.to, previousGroup: result.from };
+}
 
 // ---------------------------------------------------------------- /api/templates/preferences/me   (req 57)
 

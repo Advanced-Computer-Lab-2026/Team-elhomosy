@@ -37,7 +37,9 @@ that shows the target, with the `?tab=` the page already reads:
 | Target | Opens |
 | --- | --- |
 | `swap.group.*` | `/swap-groups?tab=find` |
-| `swap.myrequest` | `/swap-groups?tab=mine` |
+| `swap.myrequest`, `swap.withdraw` | `/swap-groups?tab=mine` |
+| `swap.offer.*`, `swap.accept.*` | `/swap-groups?tab=requests` (Requests for My Group) |
+| `swap.send` | `/swap-groups?tab=find` |
 | `swap.tab.find` / `swap.tab.requests` / `swap.tab.mine` | that tab (no ring) |
 | `eh.request.*` | `/my-extra-hours?tab=topay` while it awaits a payment choice, else `?tab=past` |
 | `eh.tab.topay` / `eh.tab.past` | that tab (no ring) |
@@ -87,6 +89,9 @@ useAssistEvents({ onRefresh: refetch, onReset: dropWhatTheAssistantFilledAndTheU
 | Swap Groups | `swap.group.<group>` | a group card on Find a Group | `m08-templates/pages/SwapGroupsPage.jsx` | Habiba Wael (m08) |
 | Swap Groups | `swap.myrequest` | my open request on My Requests | same | Habiba Wael (m08) |
 | Swap Groups | `swap.send` | the selection bar with "Send swap request" (Find a Group) | same | Habiba Wael (m08) |
+| Swap Groups | `swap.withdraw` | the Withdraw button of my open request on My Requests (the one in Find a Group's message is not tagged) | same | Habiba Wael (m08) |
+| Swap Groups | `swap.offer.<group>` | a request I could accept, by the other student's group (Requests for My Group; several from one group share the id, the ring lands on the first = oldest) | same | Habiba Wael (m08) |
+| Swap Groups | `swap.accept.<group>` | its "Take group …" button | same | Habiba Wael (m08) |
 | My Extra Hours | `eh.request.eh-<4 digits>` | a To Pay request card / a past request's reference | `m03-profile/pages/MyExtraHoursPage.jsx` | Salma (m03) |
 | Wallet | `wallet.balance` | the balance summary | `m03-profile/components/WalletBalanceCard.jsx` | Salma (m03) |
 | Wallet | `wallet.history` | the transaction history | `m03-profile/pages/WalletPage.jsx` | Salma (m03) |

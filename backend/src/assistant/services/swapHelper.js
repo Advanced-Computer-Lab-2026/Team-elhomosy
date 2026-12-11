@@ -147,9 +147,11 @@ export function swapConsequence(deadlineLabel) {
   ].join(' ');
 }
 
+/** Pure: a group's week in one line ("7CS2: Thursday off, slots 1–4"). */
+export const shapeLine = (g) => `${g.studyGroup}: ${g.daysOff.length ? `${g.daysOff.join(', ')} off` : 'no day off'}, slots ${g.firstSlot ?? '-'}–${g.lastSlot ?? '-'}`;
+
 /** Pure: the confirm-card rows. */
 export function swapChanges(current, desired, deadlineLabel) {
-  const shapeLine = (g) => `${g.studyGroup}: ${g.daysOff.length ? `${g.daysOff.join(', ')} off` : 'no day off'}, slots ${g.firstSlot ?? '-'}–${g.lastSlot ?? '-'}`;
   return [
     { label: 'Current group', before: shapeLine(current), after: `${current.studyGroup} (until a swap is accepted)` },
     { label: 'Desired groups', before: 'none', after: desired.map(shapeLine).join(' · ') },
@@ -191,3 +193,91 @@ export async function buildSwapProposal(user, groupNumbers, checks) {
   return { templateIds, current, desired, deadlineLabel, changes: swapChanges(current, desired, deadlineLabel) };
 }
 
+
+// ---------------------------------------------------------------- withdraw (req 39) and accept (reqs 36, 37), phase 4c / 4d
+// The page's own functions come in as `deps` (m08-templates.controller.js: swapTermState, availableSwapsFor,
+// completeSwapChecks; all read-only), so this file never reaches a function that writes.
+
+const labelKey = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, '');
+
+/** The student's current group's week (groupShape), or null without a group. */
+async function currentShape(user, term) {
+  const { schedule } = await swapContext(user._id, term);
+  if (!schedule) return null;
+  const mine = await ScheduleTemplate.findById(schedule.template._id).lean();
+  return groupShape({ ...mine, studyGroup: mine.studyGroup || studyGroupLabel(mine) }, await sessionsOf(mine));
+}
+
+/** Pure: the sessions of a presented schedule (availableSwapsFor items' `schedule`: entries with lecture / tutorial / lab parts). */
+export const sessionsOfEntries = (entries) =>
+  (entries ?? []).flatMap((e) => FIELDS.flatMap((f) => (e[f]?.sessions ?? []).map((s) => ({ day: s.day, startTime: s.startTime }))));
+
+/**
+ * The withdraw PROPOSAL (nothing changes): the student's own Open request this term. -> null when there is none, else
+ * { requestId, sentence, changes }. Throws 403 after the swap deadline (the page has already expired the request).
+ */
+export async function buildWithdrawProposal(user, { swapTermState }) {
+  const { term, open } = await swapTermState();
+  const label = deadlineView(term, 'swap').label;
+  if (!open) throw new ApiError(403, `Swaps closed on ${label}: an Open request expires at the deadline, so there is nothing to withdraw`);
+  const request = await SwapRequest.findOne({ student: user._id, term: term._id, status: SWAP_STATUSES.OPEN }).select('currentGroup desiredGroups').lean();
+  if (!request) return null;
+  const desired = (request.desiredGroups ?? []).map((g) => g.studyGroup).join(', ');
+  const sentence = `Your request to move from ${request.currentGroup.studyGroup} to ${desired} will be Withdrawn. You can send a new one until ${label}.`;
+  return {
+    requestId: String(request._id),
+    sentence,
+    changes: [
+      { label: 'Your swap request', before: `Open: ${request.currentGroup.studyGroup} → ${desired}`, after: 'Withdrawn' },
+      { label: 'What happens', before: 'Nothing changes in your schedule', after: sentence },
+    ],
+  };
+}
+
+/**
+ * The two-way matches the page shows under Requests for my group (req 36), WITHOUT anyone's identity: per match only the
+ * requester's group, its week and the groups they asked for. -> { open, needsOwnRequest, matches, deadlineLabel }
+ */
+export async function swapMatches(user, { swapTermState, availableSwapsFor }) {
+  const { term, open } = await swapTermState();
+  const deadlineLabel = deadlineView(term, 'swap').label;
+  if (!open) return { open, needsOwnRequest: false, matches: [], deadlineLabel };
+  const found = await availableSwapsFor(user, term);
+  const matches = (found.items ?? []).map((i) => {
+    const week = groupShape({ studyGroup: i.fromGroup.studyGroup, groupNumber: i.fromGroup.groupNumber }, sessionsOfEntries(i.schedule));
+    return { group: i.fromGroup.studyGroup, theirDesiredGroups: (i.desiredGroups ?? []).map((g) => g.studyGroup), week: shapeLine(week), daysOff: week.daysOff, firstSlot: week.firstSlot, lastSlot: week.lastSlot };
+  });
+  return { open, needsOwnRequest: Boolean(found.needsOwnRequest), matches, deadlineLabel };
+}
+
+/**
+ * The accept PROPOSAL (nothing changes): the OLDEST match from that group (the page's first), checked with the page's own
+ * completeSwapChecks (read-only). -> { requestId, fromGroup, sentence, changes }. Throws the page's ApiErrors, or 409 /
+ * 404 when there is no own Open request / no match from that group.
+ */
+export async function buildAcceptProposal(user, group, { swapTermState, availableSwapsFor, completeSwapChecks }) {
+  const { term, open } = await swapTermState();
+  if (!open) throw new ApiError(403, 'The swap deadline has passed, so swaps can no longer be completed');
+  const found = await availableSwapsFor(user, term);
+  if (found.needsOwnRequest) throw new ApiError(409, 'You can accept a swap only while you have your own Open swap request asking for their group. Send one first.');
+  const match = (found.items ?? []).find((i) => labelKey(i.fromGroup.studyGroup) === labelKey(group));
+  if (!match) throw new ApiError(404, `There is no matching swap request from ${group} right now`);
+  await completeSwapChecks(user, String(match._id), term); // exactly what completing re-checks, without writing
+  const current = await currentShape(user, term);
+  const theirs = groupShape({ studyGroup: match.fromGroup.studyGroup, groupNumber: match.fromGroup.groupNumber }, sessionsOfEntries(match.schedule));
+  const to = match.fromGroup.studyGroup;
+  const from = current?.studyGroup ?? match.yourGroup?.studyGroup;
+  const sentence = `This moves you to ${to} RIGHT AWAY: your whole weekly schedule changes to that group's. The other student moves to ${from}. Both requests become Completed. This can't be undone from the app.`;
+  return {
+    requestId: String(match._id),
+    fromGroup: to,
+    sentence,
+    changes: [
+      { label: 'Your group', before: from, after: to },
+      { label: 'Your weekly schedule', before: current ? shapeLine(current) : from, after: shapeLine(theirs) },
+      { label: 'The other student', before: to, after: from },
+      { label: 'Both swap requests', before: 'Open', after: 'Completed' },
+      { label: 'What happens', before: 'Nothing has changed yet', after: sentence },
+    ],
+  };
+}

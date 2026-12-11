@@ -634,7 +634,7 @@ export default function SwapGroupsPage() {
                               align: 'right',
                               render: (r) =>
                                 r.canWithdraw !== false ? (
-                                  <Button size="sm" variant="secondary" className="m08-openreq__withdraw" onClick={() => setToWithdraw(r)}>
+                                  <Button size="sm" variant="secondary" className="m08-openreq__withdraw" onClick={() => setToWithdraw(r)} {...assistTarget('swap.withdraw')}>
                                     Withdraw
                                   </Button>
                                 ) : null,
@@ -784,7 +784,7 @@ function RequestForMe({ request: a, current, currentSummary, toneOf, failed, clo
   const theirs = useMemo(() => weekSummary(a.schedule), [a.schedule]);
   const others = (a.desiredGroups ?? []).filter((g) => g.studyGroup !== current.studyGroup);
   return (
-    <article className="m08-req" aria-label={`A request from a student in ${a.fromGroup.studyGroup}`}>
+    <article className="m08-req" aria-label={`A request from a student in ${a.fromGroup.studyGroup}`} {...assistTarget('swap.offer', a.fromGroup.studyGroup)}>
       <div className="m08-req__head">
         <h2 className="m08-req__title">
           A student in <span className="m08-req__group">{a.fromGroup.studyGroup}</span> wants to swap
@@ -840,7 +840,7 @@ function RequestForMe({ request: a, current, currentSummary, toneOf, failed, clo
             </button>
             <span className="m08-x-muted m08-req__note">They move into {current.studyGroup}. Your courses stay the same.</span>
             {!closed && (
-              <Button variant="primary" onClick={onTake}>
+              <Button variant="primary" onClick={onTake} {...assistTarget('swap.accept', a.fromGroup.studyGroup)}>
                 Take group {a.fromGroup.studyGroup}
               </Button>
             )}
