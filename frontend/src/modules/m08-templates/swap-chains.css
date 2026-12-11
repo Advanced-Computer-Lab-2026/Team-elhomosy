@@ -10,9 +10,12 @@
 .m08-chains__panel { display: flex; flex-direction: column; gap: var(--space-4); }
 .m08-chains__diagram { width: 100%; max-width: 420px; align-self: center; }
 .m08-chains__diagram text { font: 600 13px var(--font-sans); fill: var(--text); }
-.m08-chains__diagram .node { fill: var(--accent-soft); stroke: var(--primary); stroke-width: 1.5; }
-.m08-chains__diagram .arrow { stroke: var(--primary); stroke-width: 2; fill: none; }
-.m08-chains__diagram .who { font-weight: 400; fill: var(--muted); font-size: 12px; }
+.m08-chains__diagram .node { fill: var(--accent-soft); stroke: var(--primary); stroke-width: 2; }
+.m08-chains__diagram .arrow { stroke: var(--primary); stroke-width: 2.5; fill: none; }
+.m08-chains__diagram .arrow-traveler { fill: var(--primary); stroke: var(--surface); stroke-width: 1.5; pointer-events: none; }
+.m08-chains__diagram .who-pill { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.m08-chains__diagram .who { font-weight: 600; fill: var(--text); font-size: 11px; }
 .m08-chains__moves { width: 100%; border-collapse: collapse; font-size: 14px; }
 .m08-chains__moves th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 10px; background: var(--surface-alt); }
 .m08-chains__moves td { padding: 8px 10px; border-top: 1px solid var(--border); }
+@media (prefers-reduced-motion: reduce) { .m08-chains__diagram .arrow-traveler { display: none; } }

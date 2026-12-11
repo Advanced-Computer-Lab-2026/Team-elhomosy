@@ -421,7 +421,7 @@ export default function SwapGroupsPage() {
           </span>
           <span className="m08-findmsg__status">
             <span className="m08-pulse" aria-hidden="true" />
-            Waiting for a match · Sent {formatDate(openRequest.submittedAt)}
+            Waiting for a swap · Sent {formatDate(openRequest.submittedAt)}
           </span>
           <span>You can only have one request at a time. To pick different groups, withdraw this one first.</span>
         </span>
@@ -520,6 +520,7 @@ export default function SwapGroupsPage() {
                           </div>
                           <SwapWeekThumb sessions={g.summary.sessions} toneOf={toneOf} label={`Week of group ${g.studyGroup}`} />
                           <div className="m08-grp__foot">
+                            {g.isFull && <Badge tone="neutral">Full · you'll move if a swap is found</Badge>}
                             <span className="m08-x-muted">{factsLine(g.summary)}</span>
                             <button type="button" className="m08-link" onClick={() => showWeek(`Group ${g.studyGroup}`, g.summary)}>
                               See full schedule

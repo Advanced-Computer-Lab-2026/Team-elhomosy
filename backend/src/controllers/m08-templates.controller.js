@@ -832,13 +832,14 @@ export const assignStudents = asyncHandler(async (req, res) => {
 
 // ---------------------------------------------------------------- GET /api/templates/swap-destinations   (req 34)
 
-/** The fields a student sees of a study group: its number and full weekly schedule (no seat or student counts). */
+/** Student-visible group details, including whether any course section is full but not its seat counts. */
 const forStudent = (t) => ({
   _id: t._id,
   studyGroup: t.studyGroup,
   major: t.major,
   semester: t.semester,
   groupNumber: t.groupNumber,
+  isFull: t.entries.some((e) => [e.lectureGroup, e.tutorialGroup, e.labGroup].some((g) => g && g.remainingCapacity <= 0)),
   entries: t.entries.map((e) => {
     const part = (g) => (g ? { _id: g._id, type: g.type, groupNumber: g.groupNumber, sessions: g.sessions } : null);
     return { offering: e.offering, course: e.course, lectureGroup: part(e.lectureGroup), tutorialGroup: part(e.tutorialGroup), labGroup: part(e.labGroup) };
