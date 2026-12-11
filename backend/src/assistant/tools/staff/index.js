@@ -19,6 +19,7 @@ import advisorPreferencesSummary from './advisor/preferencesSummary.js';
 import advisorCourseSuggestions from './advisor/courseSuggestions.js';
 import advisorExtraHoursCheck from './advisor/extraHoursCheck.js';
 import advisorDraftRemovalReason from './advisor/draftRemovalReason.js';
+import advisorRemovalPropose from './advisor/removalPropose.js';
 import advisorGraduationCheck from './advisor/graduationCheck.js';
 import coordinatorTodayBriefing from './coordinator/todayBriefing.js';
 import coordinatorPendingDecisions from './coordinator/pendingDecisions.js';
@@ -38,7 +39,7 @@ export default [
   coordinatorFinancialSummary, coordinatorActivityLookup, coordinatorAdvisorOverview,
   advisorWorkQueue, advisorStudentBrief, advisorDraftIssues,
   advisorTodayBriefing, advisorFindStudents, advisorPreferencesSummary, advisorCourseSuggestions,
-  advisorExtraHoursCheck, advisorDraftRemovalReason, advisorGraduationCheck,
+  advisorExtraHoursCheck, advisorDraftRemovalReason, advisorRemovalPropose, advisorGraduationCheck,
   adminTermReadiness, adminWorkQueue, adminOfferingIssues, adminCatalogueGaps, adminImportHelp,
   adminAccountsSummary, adminImpactCheck, adminSystemOverview,
   staffDeadlines,
