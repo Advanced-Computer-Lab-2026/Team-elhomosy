@@ -138,7 +138,7 @@ function AdminHome({ user, data }) {
       forecast.totals.short + forecast.totals.tight > 0 && {
         key: 'seat-outlook',
         n: forecast.totals.short + forecast.totals.tight,
-        title: forecast.totals.short > 0 ? 'Likely short of seats' : 'Seats may get tight',
+        title: forecast.totals.short > 0 ? 'Courses that need more seats' : 'Courses nearly full',
         sub: `${forecast.courses
           .filter((c) => c.outlook?.status === 'short' || c.outlook?.status === 'tight')
           .sort((a, b) => (a.outlook.status === b.outlook.status ? b.expected - a.expected : a.outlook.status === 'short' ? -1 : 1))

@@ -91,7 +91,7 @@ export default function AddGroupsModal({ open, onClose, offering, onSaved, type 
             <span>{`${TYPE_LABEL[after.binding]} seats after saving`}</span>
             <span className="m07-preview__change">
               {before.status === after.status ? STATUS_LABEL[after.status] : `${STATUS_LABEL[before.status]} → ${STATUS_LABEL[after.status]}`}
-              {after.shortBy > 0 ? ` · ${after.shortBy} still short` : ''}
+              {after.shortBy > 0 ? ` · ${after.shortBy} more seats still needed` : ''}
             </span>
             <Badge tone={STATUS_TONE[after.status]}>{STATUS_LABEL[after.status]}</Badge>
           </div>

@@ -6,7 +6,7 @@ import './seat-outlook.css';
  *   the bar        = the seats of one group type (the dark part = seats already taken)
  *   the red zone   = the seats still missing (drawn past the end of the bar)
  *   the needle     = how many students are expected
- *   the pale band  = the range the forecast is sure about (low to high)
+ *   (the range, low to high, is written in the legend only: no extra shading on the bar)
  * It animates in when it appears and whenever the numbers change, so the "Add groups" preview closes the gap in front of you.
  *
  *   <SeatGauge seats={25} taken={0} expected={41} low={33} high={52} status="short" />
@@ -19,16 +19,15 @@ export default function SeatGauge({ seats, taken = 0, expected, low = expected, 
     return () => cancelAnimationFrame(id);
   }, []);
 
-  const scale = Math.max(seats, high, expected, taken, 1) * 1.06;
+  const scale = Math.max(seats, expected, taken, 1) * 1.1;
   const pct = (n) => `${ready ? Math.min(100, (Math.max(0, n) / scale) * 100) : 0}%`;
   const missing = Math.max(0, expected - seats);
-  const text = `${label ? `${label}: ` : ''}${seats} seats, ${expected} students expected (between ${low} and ${high})${missing ? `, ${missing} seats short` : ''}`;
+  const text = `${label ? `${label}: ` : ''}${seats} seats, ${expected} students expected (${low} to ${high})${missing ? `, ${missing} more seats needed` : ''}`;
 
   return (
     <div className={`m07-gauge is-${status}${compact ? ' is-compact' : ''}`} role="img" aria-label={text}>
       <div className="m07-gauge__track">
-        <span className="m07-gauge__range" style={{ left: pct(low), width: pct(Math.max(0, high - low)) }} />
-        <span className="m07-gauge__seats" style={{ width: pct(seats) }}>
+        <span className={`m07-gauge__seats${missing > 0 ? ' has-gap' : ''}`} style={{ width: pct(seats) }}>
           {taken > 0 && <span className="m07-gauge__taken" style={{ width: `${Math.min(100, (taken / Math.max(seats, 1)) * 100)}%` }} />}
         </span>
         {missing > 0 && <span className="m07-gauge__missing" style={{ left: pct(seats), width: pct(missing) }} />}
@@ -45,12 +44,12 @@ export default function SeatGauge({ seats, taken = 0, expected, low = expected, 
           <span>
             <i className="m07-gauge__key is-needle" />
             {expected} expected
-            {high > low ? ` (${low}–${high})` : ''}
+            {high > low ? ` (${low} to ${high})` : ''}
           </span>
           {missing > 0 && (
             <span className="m07-gauge__legend-missing">
               <i className="m07-gauge__key is-missing" />
-              {missing} short
+              {missing} more needed
             </span>
           )}
         </div>

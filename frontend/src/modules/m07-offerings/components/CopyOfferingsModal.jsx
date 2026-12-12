@@ -49,7 +49,7 @@ function SeatLook({ termId, copiedCodes, onReview }) {
     <p className="m07-demandhint">
       <Icon name="users" size={15} />
       <span>
-        {`${look.short + look.tight} of the ${look.total} copied courses may need more seats this term (${look.short} short, ${look.tight} tight). It's an estimate from the students' records. `}
+        {`${look.short + look.tight} of the ${look.total} copied courses may need more seats (${look.short} need seats, ${look.tight} nearly full). It's an estimate. `}
         <Button size="sm" variant="ghost" onClick={onReview}>
           Review them
         </Button>

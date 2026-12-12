@@ -2,8 +2,21 @@ import { useState } from 'react';
 import { Badge, Button, Icon } from '../../../components/ui';
 import M7Modal from './M7Modal';
 import SeatGauge from './SeatGauge';
-import { CONFIDENCE_TEXT, STATUS_LABEL, STATUS_TONE, TYPE_LABEL, plural, summaryText } from '../seatOutlook';
+import { CONFIDENCE_TEXT, KIND_INFO, STATUS_LABEL, STATUS_TONE, TYPE_LABEL, groupOf, plural, shareText, summaryText } from '../seatOutlook';
 import './seat-outlook.css';
+
+/** Rounds the values to whole students so that they add up to `total` (largest remainders get the extra ones). */
+function wholeNumbers(values, total) {
+  const floors = values.map((v) => Math.floor(v));
+  let left = Math.max(0, Math.round(total) - floors.reduce((a, b) => a + b, 0));
+  const order = values.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) {
+    if (left <= 0) break;
+    floors[i] += 1;
+    left -= 1;
+  }
+  return floors;
+}
 
 /**
  * MODULE 7, Demand Forecast: the SEAT OUTLOOK on the right side of Course Offerings (above the groups).
@@ -12,67 +25,80 @@ import './seat-outlook.css';
  *   Short or Tight  a card: one sentence, a Seat Gauge per group type, and one button ("Add 1 tutorial group")
  *   Enough          one quiet line
  *   no outlook      nothing (the forecast could not be worked out, the page works as before)
- * "Why this number?" opens the explanation: who is counted, how sure each part is, and the assumptions.
+ * "Why this number?" opens the explanation: the number with its range, then who is counted and how much each group counts.
  * It is an ESTIMATE and says so: the numbers always carry their range.
  */
 
 function WhyModal({ outlook, onClose }) {
   const t = outlook.types?.[outlook.binding];
+  const rows = outlook.breakdown ?? [];
+  const whole = wholeNumbers(rows.map((r) => r.expected), outlook.expected); // 5 + 1.8 + 0.9 shows as 5 + 2 + 1, adding up to the 8 on top
+  const top = Math.max(...whole, 1);
+  const span = Math.max(outlook.high, outlook.expected, 1);
+  const part = (n) => `${(Math.max(0, n) / span) * 100}%`;
+  const note = [
+    outlook.lastYear && `Last ${outlook.lastYear.termName.split(' ')[0]}: ${outlook.lastYear.used} of ${outlook.lastYear.seats} seats were used.`,
+    outlook.live && 'This term has started, so students already in the groups count as they are.',
+  ].filter(Boolean);
   return (
-    <M7Modal open onClose={onClose} width={640} title="Why this number?" description="An estimate worked out from the students' records and the course rules." footer={<Button onClick={onClose}>Close</Button>}>
+    <M7Modal open onClose={onClose} width={560} title="Why this number?" description="A guess from the students' records, not a promise." footer={<Button onClick={onClose}>Close</Button>}>
       <div className="m07-why">
-        <p className="m07-why__sentence">{summaryText(outlook)}</p>
-
-        <dl className="m07-why__nums">
-          <div className="m07-why__num">
-            <dt>Certain</dt>
-            <dd>{outlook.low}</dd>
+        <section className={`m07-why__hero is-${outlook.status}`}>
+          <div className="m07-why__top">
+            <span className="m07-why__big">{outlook.expected}</span>
+            <span className="m07-why__bigtext">{outlook.live ? 'students in the course' : 'students expected'}</span>
+            <span className="m07-why__sure">{CONFIDENCE_TEXT[outlook.confidence] ?? CONFIDENCE_TEXT.none}</span>
           </div>
-          <div className="m07-why__num">
-            <dt>Expected</dt>
-            <dd>{outlook.expected}</dd>
-          </div>
-          <div className="m07-why__num">
-            <dt>At most</dt>
-            <dd>{outlook.high}</dd>
-          </div>
-        </dl>
-        <p className="m07-why__note">
-          {CONFIDENCE_TEXT[outlook.confidence] ?? CONFIDENCE_TEXT.none}.
-          {outlook.lastYear ? ` Last time this season (${outlook.lastYear.termName}): ${outlook.lastYear.used} of ${outlook.lastYear.seats} seats were used.` : ''}
-          {outlook.live ? ' This term has already started: students already in the groups are counted as they are.' : ''}
-          {t ? ` Compared with the ${TYPE_LABEL[outlook.binding].toLowerCase()} seats, the tightest part of the course.` : ''}
-        </p>
+          {!outlook.live && outlook.high > outlook.low && (
+            <div className="m07-why__range" role="img" aria-label={`${outlook.low} sure, ${outlook.expected} expected, up to ${outlook.high}`}>
+              <div className="m07-why__track">
+                <i className="is-sure" style={{ width: part(outlook.low) }} />
+                <i className="is-maybe" style={{ width: part(outlook.expected - outlook.low) }} />
+                <i className="is-up" style={{ width: part(outlook.high - outlook.expected) }} />
+              </div>
+              <div className="m07-why__ends">
+                <span>{`${outlook.low} sure`}</span>
+                <span>{`up to ${outlook.high}`}</span>
+              </div>
+            </div>
+          )}
+          {t && (
+            <div className="m07-why__seats">
+              <span>{`${TYPE_LABEL[outlook.binding]} seats: ${t.seats}`}</span>
+              <Badge tone={STATUS_TONE[outlook.status]}>{STATUS_LABEL[outlook.status]}</Badge>
+            </div>
+          )}
+        </section>
 
         <div>
           <h4 className="m07-why__h">Who is counted</h4>
-          {outlook.breakdown?.length ? (
+          {rows.length ? (
             <ul className="m07-why__list">
-              {outlook.breakdown.map((row) => (
-                <li key={`${row.kind}-${row.label}`}>
-                  <span>
-                    {row.label}
-                    <span className="m07-why__sub">{` · ${plural(row.students, 'student')}`}</span>
-                  </span>
-                  <span className="m07-why__count">{Number.isInteger(row.expected) ? row.expected : row.expected.toFixed(1)}</span>
-                </li>
-              ))}
+              {rows.map((row, i) => {
+                const info = KIND_INFO[row.kind] ?? { title: row.label, tone: 'maybe', how: () => '' };
+                const each = shareText(row.expected / Math.max(row.students, 1));
+                const group = groupOf(row);
+                return (
+                  <li key={`${row.kind}-${row.label}`} className={`m07-why__row is-${info.tone}`}>
+                    <div className="m07-why__rowhead">
+                      <b>{info.title}</b>
+                      {group && <span className="m07-why__group">{group}</span>}
+                      <span className="m07-why__val">{whole[i]}</span>
+                    </div>
+                    <div className="m07-why__bar">
+                      <i style={{ width: `${(whole[i] / top) * 100}%` }} />
+                    </div>
+                    <p className="m07-why__how">{`${plural(row.students, 'student')}. ${info.how(each, row)}`}</p>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
-            <p className="m07-why__note">Nobody is expected to need this course yet.</p>
+            <p className="m07-why__quiet">Nobody is expected to need this course yet.</p>
           )}
         </div>
 
-        <div>
-          <h4 className="m07-why__h">How it is worked out</h4>
-          <ul className="m07-why__assume">
-            <li>Students who failed the course, are registered, or have it in a submitted or accepted graduation plan are counted in full.</li>
-            <li>Normal students count when their major and next semester match the course: their schedule is fixed.</li>
-            <li>Advising students count at 90%, because their Advisor chooses the courses.</li>
-            <li>A prerequisite still in progress counts by that course's past pass rate.</li>
-            <li>Electives count 35% of the eligible students, because students choose.</li>
-          </ul>
-        </div>
+        {note.length > 0 && <p className="m07-why__quiet">{note.join(' ')}</p>}
       </div>
     </M7Modal>
   );
@@ -119,7 +145,7 @@ export default function SeatOutlook({ outlook, onAdd }) {
     <section className={`m07-outlook is-${outlook.status}`} aria-label="Seat outlook">
       <div className="m07-outlook__head">
         <h3 className="m07-outlook__title">{outlook.live ? 'Seats this term' : 'Seat outlook'}</h3>
-        <span className="m07-outlook__live">{outlook.live ? 'students already in the groups count' : 'an estimate'}</span>
+        <span className="m07-outlook__live">{outlook.live ? 'students already in the groups count' : 'a guess from student records'}</span>
         <Badge tone={STATUS_TONE[outlook.status]}>{STATUS_LABEL[outlook.status]}</Badge>
       </div>
       <p className="m07-outlook__sentence">{summaryText(outlook)}</p>

@@ -7,15 +7,16 @@
 export const TYPE_LABEL = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
 export const TYPE_PLURAL = { lecture: 'lectures', tutorial: 'tutorials', lab: 'labs' };
 
-/** Three states, three plain words, used the same way on every screen. */
-export const STATUS_LABEL = { enough: 'Enough', tight: 'Tight', short: 'Short', nogroups: 'No groups yet' };
+/** Three states, in plain words, used the same way on every screen. */
+export const STATUS_LABEL = { enough: 'Enough seats', tight: 'Nearly full', short: 'Needs seats', nogroups: 'No groups yet' };
 export const STATUS_TONE = { enough: 'success', tight: 'warning', short: 'danger', nogroups: 'neutral' };
 
+/** How sure the estimate is, in a few words (the share of students who are certain). */
 export const CONFIDENCE_TEXT = {
-  high: 'Most of this demand is certain (high confidence)',
-  medium: 'About half of this demand is certain (medium confidence)',
-  low: 'Most of this demand is a guess (low confidence)',
-  none: 'Nobody is expected to need this course yet',
+  high: 'Mostly certain',
+  medium: 'Partly certain',
+  low: 'Mostly a guess',
+  none: 'Nobody expected yet',
 };
 
 export const plural = (n, word, many) => `${n} ${n === 1 ? word : many ?? `${word}s`}`;
@@ -48,16 +49,6 @@ export function previewOutlook(outlook, extra = {}) {
   return { ...outlook, types, binding, expected: b?.expected ?? outlook.expected, high: b?.high ?? outlook.high, status: b ? b.status : outlook.status, shortBy: b ? b.shortBy : 0 };
 }
 
-/** "Tutorials: 16 seats short (expected 41, seats 25)" — the line in "Before you publish". */
-export function checklistText(outlook) {
-  const t = outlook.types?.[outlook.binding];
-  if (!t) return '';
-  const name = TYPE_PLURAL[outlook.binding].replace(/^./, (c) => c.toUpperCase());
-  return outlook.status === 'short'
-    ? `${name}: ${plural(outlook.shortBy, 'seat')} short (expected ${outlook.expected}, seats ${t.seats})`
-    : `${name}: seats are tight (expected ${outlook.expected} of ${t.seats})`;
-}
-
 /** The current term: those students are already in the course, so nothing is "expected". */
 function liveText(outlook) {
   const n = outlook.expected;
@@ -66,18 +57,62 @@ function liveText(outlook) {
   if (!t) return `${who}.`;
   const name = TYPE_PLURAL[outlook.binding];
   if (outlook.status === 'short') return `${who}, but the ${name} have only ${t.seats} seats.`;
-  if (outlook.status === 'tight') return `${who}, and the ${name} have ${t.seats} seats: close to full.`;
+  if (outlook.status === 'tight') return `${who}, and the ${name} have ${t.seats} seats: nearly full.`;
   return `${who}. The seats are enough.`;
 }
 
 /** The sentence under the card title. */
 export function summaryText(outlook) {
   if (outlook.live) return liveText(outlook);
-  const range = outlook.low === outlook.high ? '' : ` (between ${outlook.low} and ${outlook.high})`;
+  const range = outlook.low === outlook.high ? '' : ` (${outlook.low} to ${outlook.high})`;
   const t = outlook.types?.[outlook.binding];
-  if (!t) return `About ${plural(outlook.expected, 'student')} will need this course${range}.`;
+  const who = `About ${plural(outlook.expected, 'student')} will need this course${range}`;
+  if (!t) return `${who}.`;
   const name = TYPE_PLURAL[outlook.binding];
-  if (outlook.status === 'short') return `About ${plural(outlook.expected, 'student')} will need this course${range}, but the ${name} have only ${t.seats} seats: ${plural(outlook.shortBy, 'seat')} short.`;
-  if (outlook.status === 'tight') return `About ${plural(outlook.expected, 'student')} will need this course${range}, and the ${name} have ${t.seats} seats: close to full.`;
-  return `About ${plural(outlook.expected, 'student')} will need this course${range}. The seats are enough.`;
+  // the numbers (seats, students) are on the gauge right under this sentence, so the card only says what it means
+  if (outlook.status === 'short') return `The ${name} need ${plural(outlook.shortBy, 'more seat')}.`;
+  if (outlook.status === 'tight') return `The ${name} are nearly full.`;
+  return `${who}. The seats are enough.`;
 }
+
+/**
+ * How one row of "Who is counted" counts, in plain words. `each` is the share of one student the row counts for
+ * (1 = in full). Used by the "Why this number?" pop-up.
+ */
+export const KIND_INFO = {
+  enrolled: { title: 'Registered this term', tone: 'sure', how: () => 'Already in the course.' },
+  failed: { title: 'Must retake', tone: 'sure', how: () => 'Failed it before, so they need it again.' },
+  plan: { title: 'In a graduation plan', tone: 'sure', how: () => 'A submitted or accepted plan puts it in this term.' },
+  cohort_normal: { title: 'Normal students', tone: 'sure', how: () => 'Fixed schedule, so they all take it.' },
+  cohort_advising: {
+    title: 'Advising students',
+    tone: 'maybe',
+    how: (each, row) => {
+      const b = row?.basis;
+      const lowered = b && each < b.rate - 0.02 ? ' (lowered because a prerequisite is still in progress)' : '';
+      return b?.source === 'history'
+        ? `In past terms advising students took ${percent(b.rate)} of the courses recommended to them (measured on ${b.n} students), so each counts ${each}${lowered}.`
+        : `The advisor chooses their courses, so each counts ${each}${each < 0.89 ? ' (0.9, lowered because a prerequisite is still in progress)' : ''}.`;
+    },
+  },
+  retake: { title: 'May need to retake', tone: 'maybe', how: (each) => `Taking it now. Counts only if they fail: ${each} each.` },
+  elective: {
+    title: 'May choose it',
+    tone: 'guess',
+    how: (each, row) => {
+      const b = row?.basis;
+      if (b?.source === 'history') return `In past terms ${percent(b.rate)} of the students who could take this elective chose it (measured on ${b.n} students), so each counts ${each}.`;
+      if (b?.source === 'pooled') return `Too few past students to measure this one. A typical elective is chosen by about ${percent(b.rate)} of those who could take it, so each counts ${each}.`;
+      return `Electives are a choice: each counts ${each}.`;
+    },
+  },
+};
+
+/** "CS · semester 6" out of the backend's label (it adds a bracket or a colon after it); '' for rows without a group. */
+export const groupOf = (row) => (/semester/.test(row.label) ? row.label.split(/\s*[(:]/)[0].trim() : '');
+
+/** 0.86 becomes "86%". */
+const percent = (n) => `${Math.round(n * 100)}%`;
+
+/** A share like 0.9 or 0.77, without trailing zeros. */
+export const shareText = (n) => String(Math.round(n * 100) / 100);
