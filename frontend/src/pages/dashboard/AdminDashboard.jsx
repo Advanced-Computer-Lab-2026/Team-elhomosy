@@ -139,12 +139,7 @@ function AdminHome({ user, data }) {
         key: 'seat-outlook',
         n: forecast.totals.short + forecast.totals.tight,
         title: forecast.totals.short > 0 ? 'Courses that need more seats' : 'Courses nearly full',
-        sub: `${forecast.courses
-          .filter((c) => c.outlook?.status === 'short' || c.outlook?.status === 'tight')
-          .sort((a, b) => (a.outlook.status === b.outlook.status ? b.expected - a.expected : a.outlook.status === 'short' ? -1 : 1))
-          .slice(0, 2)
-          .map((c) => c.code)
-          .join(', ')}${forecast.totals.short + forecast.totals.tight > 2 ? ` + ${forecast.totals.short + forecast.totals.tight - 2} more` : ''} · ${forecast.term.name} · an estimate`,
+        sub: [forecast.totals.short > 0 && `${forecast.totals.short} need seats`, forecast.totals.tight > 0 && `${forecast.totals.tight} nearly full`].filter(Boolean).join(', ') + ' (an estimate)',
         action: 'Review',
         to: `/offerings?${new URLSearchParams({ term: forecast.term._id, seats: 'short,tight' })}`,
       },
