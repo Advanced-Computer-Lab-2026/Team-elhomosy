@@ -7,7 +7,6 @@ import GroupFormModal from './GroupFormModal';
 import EditOfferingModal from './EditOfferingModal';
 import AddGroupsModal from './AddGroupsModal';
 import SeatOutlook from './SeatOutlook';
-import { checklistText } from '../seatOutlook';
 
 /**
  * MODULE 7: the RIGHT side of the Course offerings page (inside TriageLayout). One offering and all its groups.
@@ -50,20 +49,6 @@ function ReadyToPublish({ offering, onEditDetails, onAddGroups }) {
       fix: offering.groups.length === 0 || missing.length ? ['Add groups', () => onAddGroups(missing[0] ?? 'lecture')] : null,
     },
     { ok: !offering.conflictCount, text: offering.conflictCount ? 'Some groups clash (see above)' : 'No room or lecturer clashes' },
-    // Demand Forecast: only when the seats look short or tight. A warning, never a block: the forecast is an estimate.
-    ...(offering.outlook?.suggestion && (offering.outlook.status === 'short' || offering.outlook.status === 'tight')
-      ? [
-          {
-            ok: false,
-            text: checklistText(offering.outlook),
-            hint: 'You can still publish: this is an estimate',
-            fix: [
-              `Add ${offering.outlook.suggestion.groups} ${TYPE_LABEL[offering.outlook.suggestion.type].toLowerCase()} group${offering.outlook.suggestion.groups === 1 ? '' : 's'}`,
-              () => onAddGroups(offering.outlook.suggestion.type, offering.outlook.suggestion),
-            ],
-          },
-        ]
-      : []),
   ];
   if (items.every((i) => i.ok)) return null; // ready: the Publish button below says the rest
   return (
@@ -73,10 +58,7 @@ function ReadyToPublish({ offering, onEditDetails, onAddGroups }) {
         {items.map((i) => (
           <li key={i.text} className={i.ok ? 'is-ok' : 'is-todo'}>
             <Icon name={i.ok ? 'check' : 'alert'} size={13} />
-            <span className="m07-ready__text">
-              {i.text}
-              {i.hint && <small className="m07-ready__hint">{i.hint}</small>}
-            </span>
+            <span className="m07-ready__text">{i.text}</span>
             {i.fix && (
               <Button size="sm" variant="ghost" onClick={i.fix[1]}>
                 {i.fix[0]}
