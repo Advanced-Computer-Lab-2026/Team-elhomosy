@@ -27,6 +27,8 @@
  *
  *   cd backend
  *   node scripts/demoDemandForecast.js            build the scenario (tell the team first: the database is shared)
+
+ *   node scripts/demoDemandForecast.js --students-only [--dry-run]   ONLY add the students (safe on a shared database)
  *   node scripts/demoDemandForecast.js --status   what the forecast says right now
  *   node scripts/demoDemandForecast.js --reset    undo everything this script did
  */
@@ -78,7 +80,7 @@ function groupsFor(course, seats, allocator) {
 await connectDB();
 BACKUP = path.join(os.tmpdir(), `acl-demand-forecast-backup-${mongoose.connection.name}.json`);
 // never write to the team's shared database by accident (a missing MONGO_URI points here): it needs an explicit flag
-if (mongoose.connection.name === 'acl_team' && mode !== '--status' && !process.argv.includes('--shared')) {
+if (mongoose.connection.name === 'acl_team' && mode !== '--status' && !process.argv.includes('--dry-run') && !process.argv.includes('--shared')) {
   await disconnectDB();
   console.error('Refusing to write to "acl_team", the database the whole team shares. Use your own database (set MONGO_URI), or add --shared if the team agreed.');
   process.exit(1);
@@ -110,6 +112,11 @@ try {
       fs.unlinkSync(BACKUP);
       console.log(`Undone for ${saved.term}: ${saved.capacities.length} capacities restored, ${removed} demo offerings removed.`);
     }
+  } else if (mode === '--students-only') {
+    // The safe way on a shared database: ONLY adds the demo students and their records. It changes no offering, seat, advisor or existing student.
+    const dry = process.argv.includes('--dry-run');
+    const r = await saveCohorts({ currentTerm: await Term.findOne({ isCurrent: true }), dryRun: dry });
+    console.log(dry ? `DRY RUN, nothing written: would add ${r.students} students (${r.advising} advising) with ${r.records} records. ${r.existing} users exist and stay untouched.` : `Added ${r.students} demo students (${r.advising} advising) with ${r.records} records. Nothing else was changed. Undo: node scripts/demoDemandForecast.js --reset`);
   } else if (mode === '--status') {
     const f = await forecastForTerm(term);
     console.log(`${term.name}: ${JSON.stringify(f.totals)}   (live: ${f.live})`);

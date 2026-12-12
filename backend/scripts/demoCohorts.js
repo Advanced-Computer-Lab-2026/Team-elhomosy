@@ -241,7 +241,7 @@ export function buildCohorts({ courses, advisors, takenEmails, takenIds, current
         }
 
         const identity = makeIdentity(cohort.semester);
-        const advisor = advising && advisors.length ? advisors[advisorTurn++ % advisors.length] : null;
+        const advisor = null; // demo students are never assigned to an advisor, so nobody's advisor list or workload changes
         students.push({
           user: {
             fullName: identity.fullName,
@@ -261,7 +261,7 @@ export function buildCohorts({ courses, advisors, takenEmails, takenIds, current
               advisingReasons: reasons,
               assignedAdvisor: advisor?._id ?? null,
               workflow: advising
-                ? { status: 'Not Started', blockingStep: advisor ? 'Advisor must create the draft schedule' : 'Coordinator must assign an advisor', pendingRequestTypes: [], updatedAt: new Date() }
+                ? { status: 'Not Started', blockingStep: 'Coordinator must assign an advisor', pendingRequestTypes: [], updatedAt: new Date() }
                 : { status: null, blockingStep: 'Coordinator must assign a schedule group', pendingRequestTypes: [], updatedAt: new Date() },
             },
           },
@@ -274,7 +274,7 @@ export function buildCohorts({ courses, advisors, takenEmails, takenIds, current
 }
 
 /** Saves the cohorts (users first, then their records). Returns { students, records }. */
-export async function saveCohorts({ currentTerm }) {
+export async function saveCohorts({ currentTerm, dryRun = false }) {
   const [courses, advisors, users] = await Promise.all([
     Course.find().lean(),
     User.find({ role: 'advisor', 'advisor.inAdvisingSystem': true }).select('_id').lean(),
@@ -288,6 +288,8 @@ export async function saveCohorts({ currentTerm }) {
     takenIds: users.map((u) => u.student?.studentId).filter(Boolean),
     currentTerm,
   });
+  const advising = built.filter((b) => b.user.student.studentType === 'advising').length;
+  if (dryRun) return { students: built.length, records: built.reduce((n, b) => n + b.records.length, 0), advising, existing: users.length, dryRun: true };
   const created = await User.create(built.map((b) => b.user)); // create (not insertMany): the password is hashed
   const byCode = new Map(courses.map((c) => [c.code, c]));
   const records = [];
@@ -298,7 +300,7 @@ export async function saveCohorts({ currentTerm }) {
     }
   });
   await AcademicRecord.insertMany(records);
-  return { students: created.length, records: records.length, advising: built.filter((b) => b.user.student.studentType === 'advising').length };
+  return { students: created.length, records: records.length, advising };
 }
 
 /** Removes every demo student (new and old style) and their records. Returns how many students were removed. */
