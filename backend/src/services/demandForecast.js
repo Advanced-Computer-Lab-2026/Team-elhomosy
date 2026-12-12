@@ -485,6 +485,7 @@ export async function forecastForTerm(term) {
       low: d?.low ?? 0,
       high: d?.high ?? 0,
       confidence: d?.confidence ?? 'none',
+      breakdown: d?.rows ?? [], // who is counted: the "Why this number?" pop-up also works for a course with no offering yet
       offeringId: offering ? String(offering._id) : null,
       isPublished: offering ? Boolean(offering.isPublished) : null,
       outlook: outlook ? compactOutlook(outlook) : null,
