@@ -30,14 +30,22 @@
 .m07-row__code {
   font-weight: 700;
 }
-/* drafts: a small grey dot on the left; published rows show nothing extra */
+/* the row's left dot is not used here: a draft says so with a chip beside its code */
 .m07-offerings .ot-tri-row__dot {
-  visibility: hidden;
+  display: none;
 }
-.m07-offerings .ot-tri-row__dot.is-pending {
-  visibility: visible;
-  background: var(--muted);
-  border-color: var(--muted);
+.m07-row__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.m07-draftchip {
+  padding: 0 6px;
+  border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 4px;
+  font: 500 10.5px/16px var(--font-sans);
+  color: var(--muted);
 }
 .m07-error {
   display: inline;
