@@ -46,6 +46,7 @@ function loadHome(signal) {
     noAdvisor: () => soft(get('/students', { type: 'advising', advisor: 'none', limit: 1 }, signal).then((r) => r.total ?? 0)),
     probation: () => soft(get('/notifications/probation-warnings', { limit: 1 }, signal).then((r) => r.total ?? 0)),
     unread: () => readUnread(),
+    forecast: () => soft(get('/offerings/forecast', undefined, signal)), // Demand Forecast: optional, the Home works without it
     details: () => published.then((p) => (p ? Promise.all(p.items.map((o) => get(`/offerings/${o._id}`, undefined, signal).then((r) => r.offering))) : [])),
   }).then((r) => {
     if (r.current?.term && (!r.published || !r.drafts)) throw new Error('Could not load the offerings');
@@ -99,7 +100,7 @@ function AdminHome({ user, data }) {
     );
   }
 
-  const { deadlines, published, drafts, details, noAdvisor, probation } = data;
+  const { deadlines, published, drafts, details, noAdvisor, probation, forecast } = data;
   const termName = term.name ?? `${term.season} ${term.academicYear}`;
   const draftCount = drafts.total ?? 0;
   const publishedCount = published.total ?? 0;
@@ -132,6 +133,21 @@ function AdminHome({ user, data }) {
       // the offerings list has no "missing groups" filter: the first such offering, with "Add groups" open
       to: addGroupLink(missing[0].o, missing[0].types[0]),
     },
+    // Demand Forecast: courses of the term being prepared whose expected students are over, or close to, their seats
+    forecast &&
+      forecast.totals.short + forecast.totals.tight > 0 && {
+        key: 'seat-outlook',
+        n: forecast.totals.short + forecast.totals.tight,
+        title: forecast.totals.short > 0 ? 'Courses that need more seats' : 'Courses nearly full',
+        sub: `${forecast.courses
+          .filter((c) => c.outlook?.status === 'short' || c.outlook?.status === 'tight')
+          .sort((a, b) => (a.outlook.status === b.outlook.status ? b.expected - a.expected : a.outlook.status === 'short' ? -1 : 1))
+          .slice(0, 2)
+          .map((c) => c.code)
+          .join(', ')}${forecast.totals.short + forecast.totals.tight > 2 ? ` + ${forecast.totals.short + forecast.totals.tight - 2} more` : ''} · ${forecast.term.name} · an estimate`,
+        action: 'Review',
+        to: `/offerings?${new URLSearchParams({ term: forecast.term._id, seats: 'short,tight' })}`,
+      },
   ].filter(Boolean);
 
   // ---- Out of seats: courses where every (capped) group of a type has no seat left

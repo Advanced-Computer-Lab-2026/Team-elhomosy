@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Select, Checkbox, Tag, Alert, Note, Spinner, EmptyState, useToast } from '../../../components/ui';
 import M7Modal from './M7Modal';
 import { errorMessage } from '../../../api/client';
-import { fetchCopyPreview, copyOfferings } from '../api';
+import { fetchCopyPreview, copyOfferings, fetchForecast } from '../api';
+import './seat-outlook.css';
 
 /**
  * MODULE 7, req 24: copy a previous term's offerings into the term chosen on the page.
@@ -24,9 +25,64 @@ function groupSummary({ lecture, tutorial, lab }) {
   return parts.length ? parts.join(' · ') : 'No groups';
 }
 
+/**
+ * Demand Forecast: after copying, how many of the copied courses look short of seats (an estimate), with a way to review just those.
+ * Quiet when everything looks fine or when the forecast can't be loaded.
+ */
+function SeatLook({ termId, copiedCodes, onReview }) {
+  const [look, setLook] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchForecast(termId)
+      .then((f) => {
+        if (!alive) return;
+        const mine = f.courses.filter((c) => copiedCodes.has(c.code) && c.outlook);
+        const count = (status) => mine.filter((c) => c.outlook.status === status).length;
+        setLook({ short: count('short'), tight: count('tight'), enough: mine.length - count('short') - count('tight'), total: mine.length });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [termId, copiedCodes]);
+  if (!look || look.total === 0) return null;
+  const needy = look.short + look.tight;
+  const parts = [
+    ['is-short', look.short, 'need seats'],
+    ['is-tight', look.tight, 'nearly full'],
+    ['is-enough', look.enough, 'enough seats'],
+  ];
+  return (
+    <div className="m07-sizebar" aria-label="Seats of the copied courses">
+      <div className="m07-sizebar__top">
+        <span>
+          Seats of the <b>{plural(look.total, 'copied course')}</b> <span className="m07-sizebar__soft">(an estimate)</span>
+        </span>
+        {needy > 0 && (
+          <Button size="sm" variant="secondary" onClick={onReview}>
+            Review the {needy}
+          </Button>
+        )}
+      </div>
+      <div className="m07-sizebar__split" role="img" aria-label={parts.map(([, n, word]) => `${n} ${word}`).join(', ')}>
+        {parts.map(([cls, n]) => n > 0 && <i key={cls} className={cls} style={{ flexGrow: n }} />)}
+      </div>
+      <div className="m07-sizebar__legend">
+        {parts.map(([cls, n, word]) => n > 0 && (
+          <span key={cls}>
+            <i className={`m07-sizebar__dot ${cls}`} />
+            {`${n} ${word}`}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** What happened after copying. */
-function CopyResult({ result }) {
+function CopyResult({ result, termId, onReviewSeats }) {
   const { copied, skipped, conflicts, target } = result;
+  const copiedCodes = useMemo(() => new Set(copied.map((c) => c.course?.code ?? c.course)), [copied]);
   return (
     <div className="ot-col">
       <Alert tone={conflicts.length ? 'warning' : 'success'} title={`${plural(copied.length, 'offering')} copied as drafts into ${target.name}`}>
@@ -58,12 +114,13 @@ function CopyResult({ result }) {
         </div>
       )}
 
-      <Note>The copies are drafts, so they can't be used for schedules yet. Open each one, fix any clashes, then publish it.</Note>
+      {termId && <SeatLook termId={termId} copiedCodes={copiedCodes} onReview={onReviewSeats} />}
+
     </div>
   );
 }
 
-export default function CopyOfferingsModal({ open, onClose, terms = [], target, onCopied }) {
+export default function CopyOfferingsModal({ open, onClose, terms = [], target, onCopied, onReviewSeats }) {
   const toast = useToast();
   const [year, setYear] = useState('');
   const [season, setSeason] = useState('');
@@ -173,7 +230,14 @@ export default function CopyOfferingsModal({ open, onClose, terms = [], target, 
       {error && <Alert tone="danger">{error}</Alert>}
 
       {result ? (
-        <CopyResult result={result} />
+        <CopyResult
+          result={result}
+          termId={target?._id}
+          onReviewSeats={() => {
+            onReviewSeats?.();
+            onClose?.();
+          }}
+        />
       ) : previous.length === 0 ? (
         <Note>There is no earlier term to copy from.</Note>
       ) : (

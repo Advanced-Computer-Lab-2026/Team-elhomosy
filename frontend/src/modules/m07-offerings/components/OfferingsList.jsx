@@ -11,7 +11,7 @@ import { fetchOffering, fetchOfferings, fetchTerms } from '../api';
  */
 
 /** The URL filters this page uses. */
-export const FILTER_KEYS = ['status', 'term'];
+export const FILTER_KEYS = ['status', 'term', 'seats'];
 
 /** Inside "Filters": one status at a time (the API takes status=published | draft). */
 export const STATUS_FILTER = {
@@ -24,13 +24,39 @@ export const STATUS_FILTER = {
   multiple: false,
 };
 
-/** One list row, two lines: the code (mono, bold) and the course name. Drafts get the grey dot and "Draft". */
-export const offeringRow = (o) => ({
-  title: <span className="m07-row__code ot-mono">{o.course.code}</span>,
-  sub: o.course.name,
-  meta: o.isPublished ? null : 'Draft',
-  pending: !o.isPublished,
-});
+/** Demand Forecast: only the offerings that need attention can be listed (the API takes seats=short,tight). */
+export const SEAT_FILTER = {
+  id: 'seats',
+  label: 'Seat outlook',
+  options: [
+    { value: 'short', label: 'Needs seats' },
+    { value: 'tight', label: 'Nearly full' },
+  ],
+  multiple: true,
+};
+
+/**
+ * One list row, two lines: the code (mono, bold) and the course name.
+ * Drafts get a small "Draft" chip beside the code; the right side is only for the seats.
+ * Demand Forecast: a small "Needs seats" or "Nearly full" tag appears on the right ONLY when the forecast says so; courses that are fine show nothing.
+ */
+export const offeringRow = (o) => {
+  const seat = o.outlook?.status === 'short' || o.outlook?.status === 'tight' ? o.outlook.status : null;
+  return {
+    title: (
+      <span className="m07-row__heading">
+        <span className="m07-row__code ot-mono">{o.course.code}</span>
+        {!o.isPublished && <span className="m07-draftchip">Draft</span>}
+      </span>
+    ),
+    sub: o.course.name,
+    meta: seat ? (
+      <span className={`m07-seattag is-${seat}`} title={seat === 'short' ? `About ${o.outlook.expected} students expected, ${o.outlook.shortBy} more than the seats` : 'Seats are close to full'}>
+        {seat === 'short' ? 'Needs seats' : 'Nearly full'}
+      </span>
+    ) : null,
+  };
+};
 
 /**
  * Everything the first view of the page needs, started at the same time: the terms, the list, the term's totals for the

@@ -96,6 +96,17 @@ export async function setPublished(offeringIds, isPublished) {
   return data;
 }
 
+// ---------------------------------------------------------------- Demand Forecast
+
+/**
+ * Expected students against seats for every course of one term (the term being prepared when termId is empty).
+ * An estimate. Returns { term, live, totals: { short, tight, enough }, courses: [{ code, expected, low, high, confidence, offeringId, outlook }], notOffered }.
+ */
+export async function fetchForecast(termId) {
+  const { data } = await api.get('/offerings/forecast', { params: termId ? { term: termId } : {} });
+  return data;
+}
+
 // ---------------------------------------------------------------- copying from a previous term (req 24)
 
 /**
