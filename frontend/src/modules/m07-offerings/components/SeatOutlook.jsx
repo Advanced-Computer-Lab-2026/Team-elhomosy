@@ -29,7 +29,7 @@ function wholeNumbers(values, total) {
  * It is an ESTIMATE and says so: the numbers always carry their range.
  */
 
-function WhyModal({ outlook, onClose }) {
+export function WhyModal({ outlook, onClose }) {
   const t = outlook.types?.[outlook.binding];
   const rows = outlook.breakdown ?? [];
   const whole = wholeNumbers(rows.map((r) => r.expected), outlook.expected); // 5 + 1.8 + 0.9 shows as 5 + 2 + 1, adding up to the 8 on top

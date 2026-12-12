@@ -79,11 +79,6 @@ export default function GroupCardsEditor({ offering, rows, onChange, errors = {}
 
   return (
     <div className="ot-col" style={{ gap: 12 }}>
-      <div className="m07-info">
-        <Icon name="info" size={16} />
-        <span>Each group gets as many weekly sessions as the course needs (2 hours = 1 session), so every card already has the right number of rows.</span>
-      </div>
-
       {rows.map((r) => {
         const name = `${TYPE_LABEL[r.type]} ${r.groupNumber || '?'}`;
         const error = errors[r.key];

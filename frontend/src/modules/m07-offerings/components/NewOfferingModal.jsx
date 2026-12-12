@@ -6,6 +6,8 @@ import { plural } from '../seatOutlook';
 import { TYPE_LABEL } from '../groupText';
 import M7Modal from './M7Modal';
 import GroupWhen from './GroupWhen';
+import SeatMarks from './SeatMarks';
+import { WhyModal } from './SeatOutlook';
 import { InstructorsField, EligibleGroupsField, withDraft } from './OfferingFields';
 import GroupCardsEditor, { makeRow, validateRows, rowsToGroups, problemsToErrors, DEFAULT_CAPACITY } from './GroupCardsEditor';
 import './seat-outlook.css';
@@ -173,6 +175,7 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
   const [rows, setRows] = useState([]);
   const [rowErrors, setRowErrors] = useState({});
   const [busy, setBusy] = useState(null); // 'check' | 'draft' | 'publish'
+  const [why, setWhy] = useState(false);
   const [forecast, setForecast] = useState(() => new Map()); // Demand Forecast: course code -> { expected, low, high } for this term
 
   // Every time it opens: start from step 1 with an empty form and the courses that can still be offered.
@@ -221,6 +224,11 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
   // Demand Forecast: how many students are expected, and groups sized so they would be about 85% full
   const demand = course ? forecast.get(course.code) : null;
   const sized = demand && demand.expected > 0 ? neededTypes.map((t) => ({ type: t, size: DEFAULT_CAPACITY[t], groups: Math.max(1, Math.ceil(demand.expected / (DEFAULT_CAPACITY[t] * 0.85))) })) : [];
+  // the bars follow the cards: the seats of each type against the students expected
+  const seatsOf = (type) => rows.filter((r) => r.type === type).reduce((n, r) => n + (Number(r.maxCapacity) || 0), 0);
+  const statusFor = (seats) => (!demand ? 'enough' : seats < demand.expected ? 'short' : demand.expected >= seats * 0.85 ? 'tight' : 'enough');
+  const worstType = sized.length ? sized.reduce((a, b) => (seatsOf(b.type) < seatsOf(a.type) ? b : a)).type : null;
+  const whyOutlook = demand && worstType ? { ...demand, live: false, status: statusFor(seatsOf(worstType)), binding: worstType, types: { [worstType]: { seats: seatsOf(worstType) } } } : null;
   const useSuggestion = () => {
     let list = [];
     for (const { type, size, groups } of sized) for (let i = 0; i < groups; i += 1) list = [...list, { ...makeRow({ course, groups: [] }, type, list), maxCapacity: String(size) }];
@@ -387,15 +395,6 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
           </div>
           {course && (
             <>
-              {demand && demand.expected > 0 && (
-                <p className="m07-demandhint">
-                  <Icon name="users" size={15} />
-                  <span>
-                    About <b>{plural(demand.expected, 'student')}</b> are expected to need this course in {termName || 'this term'}
-                    {demand.high > demand.low ? ` (between ${demand.low} and ${demand.high})` : ''}. It's an estimate from the students' records.
-                  </span>
-                </p>
-              )}
               <InstructorsField value={instructors} onChange={setInstructors} draft={instructorDraft} onDraftChange={setInstructorDraft} />
               <EligibleGroupsField value={eligible} onChange={setEligible} emptyHint="Nobody yet. Add a major and semester." />
             </>
@@ -404,18 +403,26 @@ export default function NewOfferingModal({ open, termId, onClose, onCreated }) {
       )}
 
       {step === 2 && sized.length > 0 && (
-        <p className="m07-demandhint">
-          <Icon name="users" size={15} />
-          <span>
-            For about <b>{plural(demand.expected, 'student')}</b> we suggest{' '}
-            <b>{sized.map((g) => `${g.groups} ${g.type}${g.groups === 1 ? '' : 's'} of ${g.size}`).join(' · ')}</b>.{' '}
-            <Button size="sm" variant="ghost" onClick={useSuggestion}>
-              Use these
-            </Button>
-          </span>
-        </p>
+        <div className="m07-sizebar">
+          <div className="m07-sizebar__top">
+            <span>
+              About <b>{plural(demand.expected, 'student')}</b> expected{demand.high > demand.low ? ` (${demand.low} to ${demand.high})` : ''} <span className="m07-sizebar__soft">· an estimate</span>
+            </span>
+            <span className="m07-sizebar__actions">
+              <Button size="sm" variant="ghost" onClick={() => setWhy(true)}>
+                Why this number?
+              </Button>
+              <Button size="sm" variant="secondary" onClick={useSuggestion} title={`Suggested: ${sized.map((g) => `${g.groups} ${g.type}${g.groups === 1 ? '' : 's'} of ${g.size}`).join(', ')}`}>
+                Use suggested groups
+              </Button>
+            </span>
+          </div>
+          <SeatMarks expected={demand.expected} items={sized.map(({ type }) => ({ type, label: TYPE_LABEL[type], seats: seatsOf(type), status: statusFor(seatsOf(type)) }))} />
+        </div>
       )}
       {step === 2 && <GroupCardsEditor offering={draftOffering} rows={rows} onChange={setRows} errors={rowErrors} />}
+
+      {why && whyOutlook && <WhyModal outlook={whyOutlook} onClose={() => setWhy(false)} />}
 
       {step === 3 && (
         <div className="ot-col" style={{ gap: 18 }}>

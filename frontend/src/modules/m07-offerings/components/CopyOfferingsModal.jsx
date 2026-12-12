@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Select, Checkbox, Tag, Alert, Note, Spinner, EmptyState, Icon, useToast } from '../../../components/ui';
+import { Button, Select, Checkbox, Tag, Alert, Note, Spinner, EmptyState, useToast } from '../../../components/ui';
 import M7Modal from './M7Modal';
 import { errorMessage } from '../../../api/client';
 import { fetchCopyPreview, copyOfferings, fetchForecast } from '../api';
@@ -37,24 +37,45 @@ function SeatLook({ termId, copiedCodes, onReview }) {
       .then((f) => {
         if (!alive) return;
         const mine = f.courses.filter((c) => copiedCodes.has(c.code) && c.outlook);
-        setLook({ short: mine.filter((c) => c.outlook.status === 'short').length, tight: mine.filter((c) => c.outlook.status === 'tight').length, total: mine.length });
+        const count = (status) => mine.filter((c) => c.outlook.status === status).length;
+        setLook({ short: count('short'), tight: count('tight'), enough: mine.length - count('short') - count('tight'), total: mine.length });
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
   }, [termId, copiedCodes]);
-  if (!look || look.short + look.tight === 0) return null;
+  if (!look || look.total === 0) return null;
+  const needy = look.short + look.tight;
+  const parts = [
+    ['is-short', look.short, 'need seats'],
+    ['is-tight', look.tight, 'nearly full'],
+    ['is-enough', look.enough, 'enough seats'],
+  ];
   return (
-    <p className="m07-demandhint">
-      <Icon name="users" size={15} />
-      <span>
-        {`${look.short + look.tight} of the ${look.total} copied courses may need more seats (${look.short} need seats, ${look.tight} nearly full). It's an estimate. `}
-        <Button size="sm" variant="ghost" onClick={onReview}>
-          Review them
-        </Button>
-      </span>
-    </p>
+    <div className="m07-sizebar" aria-label="Seats of the copied courses">
+      <div className="m07-sizebar__top">
+        <span>
+          Seats of the <b>{plural(look.total, 'copied course')}</b> <span className="m07-sizebar__soft">(an estimate)</span>
+        </span>
+        {needy > 0 && (
+          <Button size="sm" variant="secondary" onClick={onReview}>
+            Review the {needy}
+          </Button>
+        )}
+      </div>
+      <div className="m07-sizebar__split" role="img" aria-label={parts.map(([, n, word]) => `${n} ${word}`).join(', ')}>
+        {parts.map(([cls, n]) => n > 0 && <i key={cls} className={cls} style={{ flexGrow: n }} />)}
+      </div>
+      <div className="m07-sizebar__legend">
+        {parts.map(([cls, n, word]) => n > 0 && (
+          <span key={cls}>
+            <i className={`m07-sizebar__dot ${cls}`} />
+            {`${n} ${word}`}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -95,7 +116,6 @@ function CopyResult({ result, termId, onReviewSeats }) {
 
       {termId && <SeatLook termId={termId} copiedCodes={copiedCodes} onReview={onReviewSeats} />}
 
-      <Note>The copies are drafts, so they can't be used for schedules yet. Open each one, fix any clashes, then publish it.</Note>
     </div>
   );
 }
