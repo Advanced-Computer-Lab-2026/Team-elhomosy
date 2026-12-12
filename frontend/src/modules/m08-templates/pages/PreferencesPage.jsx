@@ -6,6 +6,11 @@ import { fetchMyPreferences, saveMyPreferences } from '../api';
 import { shortDay } from '../schedule';
 import { KIND, KIND_TITLE, emptyPreferences, itemText, rankedKinds } from '../preferences';
 import InlinePicker from '../components/InlinePicker';
+import { assistTarget } from '../../../assistant/driver/assistId';
+import useAssistDirty from '../../../assistant/driver/useAssistDirty';
+import useAssistFill from '../../../assistant/driver/fill';
+import useAssistEvents from '../../../assistant/driver/events';
+import SuggestedTag from '../../../assistant/driver/SuggestedTag';
 import '../preferences.css';
 
 const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' , timeZone: 'Africa/Cairo' });
@@ -125,6 +130,49 @@ export default function PreferencesPage() {
   const open = data?.open;
   const ranked = rankedKinds(draft);
   const dirty = useMemo(() => data && JSON.stringify(bodyOf(draft)) !== JSON.stringify(bodyOf(toDraft(data.preferences))), [data, draft]);
+
+  // Hey Slotify, "watch it fill it in" (frontend/src/assistant/targets.md): what it put into the DRAFT ({ kind | 'note': value })
+  // until saved or reset. A fill never saves: saving happens only through the assistant's confirm-by-yes, or Save here.
+  const [suggested, setSuggested] = useState({});
+  const fillKey = (key) => (value) => {
+    setDraft((d) => (key === 'note' ? { ...d, note: value } : { ...d, [key]: value, priorityOrder: rankedKinds({ ...d, [key]: value }) }));
+    setSuggested((s) => ({ ...s, [key]: value }));
+  };
+  const ready = Boolean(data && open);
+  useAssistFill('pref.desireddaysoff', ready ? fillKey('desiredDaysOff') : null);
+  useAssistFill('pref.avoideddays', ready ? fillKey('avoidedDays') : null);
+  useAssistFill('pref.preferreddays', ready ? fillKey('preferredDays') : null);
+  useAssistFill('pref.avoidedtimeranges', ready ? fillKey('avoidedTimeRanges') : null);
+  useAssistFill('pref.preferredtimeranges', ready ? fillKey('preferredTimeRanges') : null);
+  useAssistFill('pref.preferredgroups', ready ? fillKey('preferredGroups') : null);
+  useAssistFill('pref.note', ready ? fillKey('note') : null);
+  // marked "Suggested by Hey Slotify" while the filled value is not saved yet (any save, here or by confirm, clears it)
+  const isSuggested = (key) => Boolean(data) && Object.hasOwn(suggested, key) && JSON.stringify(toDraft(data.preferences)[key] ?? '') !== JSON.stringify(suggested[key] ?? '');
+  // the user's OWN unsaved edits = the draft differs from saved + what the assistant filled
+  const assistOnly = useMemo(() => data && JSON.stringify(bodyOf(draft)) === JSON.stringify(bodyOf({ ...toDraft(data.preferences), ...suggested })), [data, draft, suggested]);
+  useAssistDirty(dirty && !assistOnly); // unsaved changes of the user's own: Hey Slotify never navigates away or fills by itself
+  useAssistEvents({
+    // saved by confirm-by-yes: show the saved preferences (this clears the suggestions)
+    onRefresh: () =>
+      fetchMyPreferences()
+        .then((res) => {
+          setData(res);
+          setDraft(toDraft(res.preferences));
+          setSuggested({});
+        })
+        .catch((err) => setLoadError(errorMessage(err))),
+    // cancelled / refused: each filled value the user did not change goes back to the saved one
+    onReset: () => {
+      if (!data) return;
+      const saved = toDraft(data.preferences);
+      setDraft((d) => {
+        const next = { ...d };
+        for (const [key, value] of Object.entries(suggested)) if (JSON.stringify(d[key]) === JSON.stringify(value)) next[key] = saved[key];
+        return { ...next, priorityOrder: rankedKinds(next) };
+      });
+      setSuggested({});
+    },
+  });
 
   // ---- the add form
   const pickKind = (key) => {
@@ -347,7 +395,7 @@ export default function PreferencesPage() {
               <div className="pf-list__titles">
                 <h2 id="pf-list-title">My ranked list</h2>
                 {/* the advising deadline, on the card: "Open until 11 Dec 2026" / "Closed on 11 Dec 2026" */}
-                <p className={`pf-deadline${open ? '' : ' is-closed'}`}>
+                <p className={`pf-deadline${open ? '' : ' is-closed'}`} {...assistTarget('pref.deadline')}>
                   {open ? (
                     <>
                       Open until <b>{deadline}</b>
@@ -374,7 +422,8 @@ export default function PreferencesPage() {
                 {ranked.map((key, i) => (
                   <li
                     key={key}
-                    className={`pf-rail__item${dragOver === key && dragging !== key ? ' is-over' : ''}${dragging === key ? ' is-dragging' : ''}`}
+                    {...assistTarget('pref', key)}
+                    className={`pf-rail__item${dragOver === key && dragging !== key ? ' is-over' : ''}${dragging === key ? ' is-dragging' : ''}${isSuggested(key) ? ' hs-suggested' : ''}`}
                     draggable={open}
                     onDragStart={() => setDragging(key)}
                     onDragEnd={() => {
@@ -390,7 +439,7 @@ export default function PreferencesPage() {
                   >
                     <span className={`pf-rail__num${i === 0 ? ' pf-rail__num--first' : ''}`}>{i + 1}</span>
                     <span className="pf-rail__body">
-                      <span className="pf-rail__title">{KIND_TITLE[key]}</span>
+                      <span className="pf-rail__title">{KIND_TITLE[key]}{isSuggested(key) && <SuggestedTag />}</span>
                       <span className="pf-rail__items">
                         {draft[key].map((item, idx) => (
                           <span key={itemText(key, item, groupLabels)} className="pf-rail__value">
@@ -416,9 +465,10 @@ export default function PreferencesPage() {
             )}
 
             {open ? (
-              <div className="pf-note">
+              <div className={`pf-note${isSuggested('note') ? ' hs-suggested' : ''}`} {...assistTarget('pref.note')}>
                 <label htmlFor="pref-note">
                   Note to your advisor
+                  {isSuggested('note') && <SuggestedTag />}
                 </label>
                 <textarea
                   id="pref-note"
@@ -434,7 +484,7 @@ export default function PreferencesPage() {
               </div>
             ) : (
               draft.note && (
-                <div className="pf-note pf-note--read">
+                <div className="pf-note pf-note--read" {...assistTarget('pref.note')}>
                   <span className="pf-note__label">Note to your advisor</span>
                   <p>{draft.note}</p>
                 </div>
@@ -446,7 +496,7 @@ export default function PreferencesPage() {
             {open && (
               <div className="pf-save">
                 {dirty && <span className="pf-save__dirty">Unsaved changes</span>}
-                <Button variant="primary" icon="check" onClick={save} loading={saving} disabled={!dirty || saving}>
+                <Button variant="primary" icon="check" onClick={save} loading={saving} disabled={!dirty || saving} {...assistTarget('pref.save')}>
                   Save preferences
                 </Button>
               </div>

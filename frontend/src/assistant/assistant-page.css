@@ -1,0 +1,149 @@
+/*
+ * "Hey Slotify" full page (/assistant, AssistantPage + PageComposer). Prefix hsp-. Green only: the brand teal and mint.
+ * The page fills the app's main column edge to edge (it cancels .ot-shell__main's padding) and scrolls inside itself,
+ * so the message bar always stays at the bottom of the screen.
+ */
+
+.hsp {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-6));
+}
+@media (max-width: 600px) { .hsp { margin: calc(-1 * var(--space-4)); } }
+
+/* ---------------------------------------------------------------- header: the teal bar */
+.hsp-head {
+  display: flex; align-items: center; gap: var(--space-2); height: 60px; flex: none; padding: 0 var(--space-6);
+  background: linear-gradient(90deg, #0B4F49, #0F766E 55%, #12897A); color: #FFFFFF;
+}
+.hsp-head__title { flex: 1; min-width: 0; margin: 0; font: 700 16px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hsp-head__role { font-weight: 400; font-size: 13px; color: #BFE3DC; }
+.hsp-head__icon {
+  width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.28); border-radius: var(--radius-button); background: rgba(255, 255, 255, 0.12); color: #FFFFFF;
+}
+.hsp-head__icon:hover, .hsp-head__icon.is-on { background: rgba(255, 255, 255, 0.24); }
+.hsp-head__new {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 var(--space-3); cursor: pointer;
+  border: 0; border-radius: var(--radius-button); background: #FFFFFF; color: #0B4F49; font: 600 13px var(--font-sans);
+}
+.hsp-head__new:disabled { opacity: .6; cursor: default; }
+.hsp-head__icon:focus-visible, .hsp-head__new:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+.hsp-head__bell { margin-left: var(--space-1); }
+
+/* ---------------------------------------------------------------- the green background and the centered column */
+.hsp-body {
+  flex: 1; min-height: 0; display: flex;
+  background:
+    radial-gradient(900px 420px at 50% -8%, rgba(45, 190, 160, 0.42), rgba(45, 190, 160, 0) 70%),
+    radial-gradient(700px 380px at 105% 95%, rgba(20, 140, 110, 0.26), rgba(20, 140, 110, 0) 70%),
+    radial-gradient(600px 320px at -5% 80%, rgba(120, 210, 170, 0.30), rgba(120, 210, 170, 0) 70%),
+    #F2F7F6;
+}
+.hsp-column { width: 100%; min-height: 0; display: flex; flex-direction: column; padding-bottom: var(--space-4); }
+/* the scroll area is the FULL width (its scrollbar at the far right); its side padding keeps the messages in a centered 800px column */
+.hsp-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4);
+  padding: var(--space-6) max(var(--space-6), calc((100% - 800px) / 2)) var(--space-4);
+}
+.hsp-composer, .hsp-foot { align-self: center; width: min(800px, calc(100% - 2 * var(--space-6))); }
+.hsp-column--empty .hsp-scroll { justify-content: center; }
+.hsp-foot { margin: var(--space-2) 0 0; text-align: center; font-size: 12px; color: #7A8494; }
+
+/* ---------------------------------------------------------------- first open */
+.hsp-hello { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); }
+.hsp-hello__logo {
+  width: 56px; height: 56px; border-radius: var(--radius-card); display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #2DBEA0, #0F766E); color: #FFFFFF; box-shadow: 0 10px 30px rgba(15, 118, 110, 0.35);
+}
+.hsp-hello__title { margin: var(--space-2) 0 0; font: 700 30px var(--font-sans); letter-spacing: -0.01em; color: var(--text); }
+.hsp-hello__sub { margin: 0; font-size: 15px; color: var(--muted); }
+.hsp-tiles { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin-top: var(--space-4); }
+.hsp-tile {
+  display: flex; align-items: center; gap: var(--space-3); padding: 14px 16px; text-align: left; cursor: pointer;
+  border: 1px solid #DCE9E6; border-radius: 14px; background: var(--surface); box-shadow: 0 6px 20px rgba(16, 31, 44, 0.06);
+  font: 600 14px var(--font-sans); color: var(--text);
+}
+.hsp-tile:hover:not(:disabled) { border-color: var(--primary); }
+.hsp-tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hsp-tile:disabled { opacity: .6; cursor: default; }
+.hsp-tile__icon { flex: 0 0 36px; height: 36px; border-radius: var(--radius-control); display: inline-flex; align-items: center; justify-content: center; }
+.hsp-tile--0 .hsp-tile__icon { background: #DDF3EE; color: #0F766E; }
+.hsp-tile--1 .hsp-tile__icon { background: #D7EFE6; color: #0E7C5A; }
+.hsp-tile--2 .hsp-tile__icon { background: #E4F2D9; color: #4D7C0F; }
+.hsp-tile--3 .hsp-tile__icon { background: #D6F0F0; color: #0E7490; }
+
+/* ---------------------------------------------------------------- the conversation (MessageList, restyled for the page) */
+.hsp .hs-messages { gap: var(--space-5); }
+.hsp .hs-bubble { font-size: 15px; }
+.hsp .hs-bubble--user {
+  max-width: 72%; padding: 10px 16px; border-radius: 18px 18px 6px 18px;
+  background: linear-gradient(135deg, #0F766E, #149C88); box-shadow: 0 6px 18px rgba(15, 118, 110, 0.25);
+}
+.hsp .hs-msg--bot { position: relative; padding-left: 46px; }
+.hsp .hs-msg--bot::before {
+  content: ""; position: absolute; left: 0; top: 2px; width: 32px; height: 32px; border-radius: var(--radius-control);
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.3);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2L11 13'/%3E%3Cpath d='M22 2l-7 20-4-9-9-4 20-7z'/%3E%3C/svg%3E") center / 15px no-repeat,
+    linear-gradient(135deg, #2DBEA0, #0F766E);
+}
+.hsp .hs-bubble--bot { background: transparent; padding: 5px 0 0; line-height: 1.6; }
+.hsp .hs-card { border-color: #DCE9E6; border-radius: 14px; padding: var(--space-3) var(--space-4); box-shadow: 0 6px 20px rgba(16, 31, 44, 0.06); }
+
+/* ---------------------------------------------------------------- the message bar (the mic is inside it) */
+.hsp-composer { display: flex; flex-direction: column; gap: var(--space-2); }
+.hsp-note { display: flex; align-items: center; gap: var(--space-2); }
+.hsp-note > :first-child { flex: 1; }
+.hsp-bar {
+  display: flex; align-items: flex-end; gap: var(--space-2); padding: 8px 8px 8px 18px;
+  border: 1px solid #DCE9E6; border-radius: 18px; background: var(--surface); box-shadow: 0 8px 30px rgba(16, 31, 44, 0.08);
+  transition: border-color .15s, box-shadow .15s;
+}
+.hsp-bar:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft), 0 8px 30px rgba(16, 31, 44, 0.08); }
+.hsp-bar--listening, .hsp-bar--listening:focus-within {
+  align-items: center; border-color: #2DBEA0;
+  box-shadow: 0 0 0 4px rgba(45, 190, 160, 0.22), 0 0 40px rgba(45, 190, 160, 0.35), 0 8px 30px rgba(16, 31, 44, 0.08);
+}
+.hsp-bar--heard { border-color: var(--primary); }
+.hsp-input {
+  flex: 1; min-width: 0; max-height: 160px; resize: none; overflow-y: auto; padding: 9px 0; border: 0; outline: none;
+  background: transparent; color: var(--text); font: 15px/1.5 var(--font-sans);
+}
+.hsp-input::placeholder { color: #8A93A0; }
+
+.hsp-btn {
+  flex: none; height: 38px; min-width: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+  border: 0; border-radius: var(--radius-list); font: 600 13px var(--font-sans);
+}
+.hsp-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hsp-btn:disabled { cursor: default; }
+.hsp-btn--mic { background: #E3F4F0; color: var(--primary); }
+.hsp-btn--mic:hover:not(:disabled) { background: #CDEDE5; }
+.hsp-btn--send { background: linear-gradient(135deg, #14A08B, #0F766E); color: #FFFFFF; box-shadow: 0 4px 12px rgba(15, 118, 110, 0.35); }
+.hsp-btn--send:disabled { background: #E3E8E7; color: #9AA3AE; box-shadow: none; }
+.hsp-btn--primary { background: linear-gradient(135deg, #14A08B, #0F766E); color: #FFFFFF; }
+.hsp-btn--ghost { border: 1px solid var(--border); background: var(--surface); color: #4B5563; }
+.hsp-btn--text { padding: 0 var(--space-3); border: 1px solid var(--border); background: var(--surface); color: #4B5563; }
+
+/* listening */
+.hsp-rec { flex: 0 0 10px; height: 10px; border-radius: var(--radius-pill); background: #DC2626; }
+.hsp-live { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); padding: 6px 0; }
+.hsp-live__text { flex: 1; min-width: 0; font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hsp-live__time { min-width: 34px; font: 600 13px var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.hsp-wave { display: inline-flex; align-items: center; gap: 3px; height: 28px; }
+.hsp-wave span { width: 3px; height: 22px; border-radius: 2px; background: linear-gradient(180deg, #2DBEA0, #0F766E); transform: scaleY(.5); }
+@keyframes hsp-wave { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+@keyframes hsp-blink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@media (prefers-reduced-motion: no-preference) {
+  .hsp-wave span { animation: hsp-wave .9s ease-in-out infinite; }
+  .hsp-rec { animation: hsp-blink 1.2s ease-in-out infinite; }
+}
+
+/* what was heard */
+.hsp-heard {
+  display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; font-size: 13px; color: #0B4F49;
+  border: 1px solid #C9E8E1; border-radius: var(--radius-list); background: linear-gradient(90deg, #DDF3EE, #EAF7F1);
+}
+.hsp-heard > span { flex: 1; min-width: 0; }
+.hsp-heard__discard { border: 0; background: transparent; color: var(--muted); font: 600 13px var(--font-sans); cursor: pointer; }
+.hsp-heard__discard:hover { color: var(--text); }

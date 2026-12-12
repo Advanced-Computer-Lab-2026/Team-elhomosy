@@ -30,7 +30,7 @@ const sessionText = (s) => `${s.day} ${s.startTime}-${s.endTime}`;
 const STUDENT_FIELDS = 'fullName email student.studentId student.major student.currentSemester student.assignedAdvisor';
 
 /** The advising schedule, if this user may work on it (an advisor only on their own students). */
-async function loadSchedule(scheduleId, user, session = null) {
+export async function loadSchedule(scheduleId, user, session = null) {
   if (!mongoose.isValidObjectId(scheduleId)) throw new ApiError(404, 'Schedule not found');
   const schedule = await StudentSchedule.findById(scheduleId).populate('student', STUDENT_FIELDS).session(session);
   if (!schedule || schedule.kind !== 'advising') throw new ApiError(404, 'Schedule not found');
@@ -41,7 +41,7 @@ async function loadSchedule(scheduleId, user, session = null) {
 }
 
 /** The offerings used by the schedule, by id (with course code / name / credit hours). */
-async function loadOfferings(schedule, session = null) {
+export async function loadOfferings(schedule, session = null) {
   const ids = schedule.entries.map((e) => e.offering);
   const offerings = await CourseOffering.find({ _id: { $in: ids } }).populate('course', 'code name creditHours').session(session).lean();
   return new Map(offerings.map((o) => [String(o._id), o]));
@@ -63,7 +63,7 @@ function studentSessions(schedule, offerings, exceptCourseId) {
 }
 
 /** "Sunday 10:00-11:30 clashes with CSEN 703 lecture 1" for every overlap of `group` with `sessions`. */
-const clashesOf = (group, sessions) =>
+export const clashesOf = (group, sessions) =>
   group.sessions.flatMap((s) => sessions.filter((t) => sessionsOverlap(s, t)).map((t) => `${sessionText(s)} clashes with ${t.label} (${sessionText(t)})`));
 
 /** One course row of the draft: which group of each type is chosen, and whether anything is missing. */
@@ -86,7 +86,7 @@ function shapeEntry(entry, offering, linked = new Map()) {
   return row;
 }
 
-function shapeSchedule(schedule, offerings, linked) {
+export function shapeSchedule(schedule, offerings, linked) {
   const s = schedule.student;
   const entries = schedule.entries.map((e) => shapeEntry(e, offerings.get(String(e.offering)), linked));
   return {

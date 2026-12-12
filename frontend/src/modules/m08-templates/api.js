@@ -70,3 +70,13 @@ export const fetchExtraHoursRequest = (id) => api.get(`/templates/extra-hours/${
 export const withdrawExtraHoursRequest = (id) => api.patch(`/templates/extra-hours/${id}/withdraw`).then((r) => r.data.request);
 // Req 87: decision = 'approve' | 'reject'
 export const decideExtraHoursRequest = (id, decision, note) => api.patch(`/templates/extra-hours/${id}/decision`, { decision, note }).then((r) => r.data.request);
+
+// ---------------------------------------------------------------- swap chains (normal students)
+// Loops of 2 to 4 students who can trade groups. Each student accepts or declines; when everybody accepts the swap runs by itself.
+// -> { items: [{ key, size, members: [{ isMe, from, to, accepted }], acceptedCount, iAccepted, myFrom, myTo, schedule }], total }
+export const fetchMySwapChains = () => api.get('/templates/swap-chains/mine').then((r) => r.data);
+// -> { completed, acceptedCount, size, myGroup? }
+export const acceptSwapChain = (key) => api.post(`/templates/swap-chains/${key}/accept`).then((r) => r.data);
+export const withdrawChainAccept = (key) => api.post(`/templates/swap-chains/${key}/withdraw-accept`).then((r) => r.data);
+// the chain is cancelled for everybody; every request stays open for other chains
+export const declineSwapChain = (key) => api.post(`/templates/swap-chains/${key}/decline`).then((r) => r.data);

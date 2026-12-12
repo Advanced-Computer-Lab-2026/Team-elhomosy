@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { createContext, Fragment, useContext, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import api from "../../api/client";
 import { COUNT_TTL, peekShared, sharedRead, subscribeRefresh } from "../../api/sharedRead";
@@ -45,8 +45,20 @@ function useUnreadCount(given, enabled) {
  * "Slot changes › Nour Adel" and leads back to that request; opened from the list, it keeps the list's filters.
  * titleAside (optional): small chips shown on the title's line, after the h1. className: extra class on the header.
  */
+/**
+ * Something the app shell puts in every page header, just before the bell (today: the "Hey Slotify" button, given by
+ * assistant/AssistantFrame.jsx). Only headers that show the bell show it, so a section's own header never repeats it.
+ */
+export const PageHeaderExtraContext = createContext(null);
+
+/** That same thing, for a page that draws its own bell (the home pages, the triage lists): put <PageHeaderExtra /> before it. */
+export function PageHeaderExtra() {
+  return useContext(PageHeaderExtraContext);
+}
+
 export default function PageHeader({ title, subtitle, req, breadcrumbs, actions, titleAside, className, unread: unreadProp, notificationsTo = "/notifications", showBell = true }) {
   const unread = useUnreadCount(unreadProp, showBell);
+  const extra = useContext(PageHeaderExtraContext);
   const location = useLocation();
   const from = useCameFrom();
   const crumbs = smartCrumbs(breadcrumbs, from, location.pathname);
@@ -79,6 +91,7 @@ export default function PageHeader({ title, subtitle, req, breadcrumbs, actions,
       </div>
       <div className="ot-pagehead__actions">
         {actions}
+        {showBell && extra}
         {showBell && (
           <Link to={notificationsTo} className="ot-bell" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
             <Icon name="bell" size={17} />

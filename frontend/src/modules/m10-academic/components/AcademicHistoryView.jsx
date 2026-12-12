@@ -5,6 +5,7 @@ import useStudentRecord from "../useStudentRecord";
 import SemesterCards from "./SemesterCards";
 import RemainingCourses from "./RemainingCourses";
 import MandatoryCandidates from "./MandatoryCandidates";
+import { assistTarget } from "../../../assistant/driver/assistId";
 
 /**
  * MODULE 10: the staff view of one advising student's academic history (advisor, coordinator), inside the page's sheet.
@@ -36,7 +37,7 @@ function CurrentCourses({ current }) {
         rows={current.rows}
         rowKey="courseCode"
         columns={[
-          { key: "courseCode", header: "Code", width: 120, render: (r) => <span className="ot-mono">{r.courseCode}</span> },
+          { key: "courseCode", header: "Code", width: 120, render: (r) => <span className="ot-mono" {...assistTarget("history.course", r.courseCode)}>{r.courseCode}</span> },
           { key: "courseName", header: "Course" },
           { key: "creditHours", header: "Credit hours", align: "right", width: 120 },
         ]}

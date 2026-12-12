@@ -13,6 +13,9 @@ import RemovalRequestModal from './RemovalRequestModal';
 import ExtraHoursModal from './ExtraHoursModal';
 import NewExtraHoursModal from '../../m08-templates/components/NewExtraHoursModal';
 import BachelorProjectControl from '../../m10-academic/components/BachelorProjectControl';
+import { assistTarget } from '../../../assistant/driver/assistId';
+import useAssistFill from '../../../assistant/driver/fill';
+import useAssistEvents from '../../../assistant/driver/events';
 import '../choose-courses.css';
 
 // Database value -> label used by StatusBadge (its colours live in config/statusTones.js)
@@ -108,6 +111,37 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
     };
   }, [askingEh, isAdvisor, studentId]);
   const [saveError, setSaveError] = useState('');
+
+  // Hey Slotify, "watch it fill it in" (frontend/src/assistant/targets.md): it opens THIS course's removal pop-up with the
+  // proposed reason type and note in the pop-up's own state. Nothing is sent from here: the request is created only by the
+  // assistant's confirm-by-yes, or by the pop-up's own Send request.
+  const [suggestedRemoval, setSuggestedRemoval] = useState(null); // { code, reasonType, note } until sent, closed or reset
+  const sameCode = (a, b) => String(a ?? '').replace(/\s+/g, '').toLowerCase() === String(b ?? '').replace(/\s+/g, '').toLowerCase();
+  useAssistFill(
+    'removal.form',
+    isAdvisor
+      ? (value) => {
+          const m = (data.mandatoryCourses ?? []).find((x) => sameCode(x.code, value?.courseCode));
+          if (!m) return;
+          setSuggestedRemoval({ code: m.code, reasonType: value.reasonType, note: value.reason });
+          setRemoving({ code: m.code, name: m.name });
+        }
+      : null
+  );
+  useAssistEvents({
+    // sent by confirm-by-yes: close the pop-up and show "Removal requested"
+    onRefresh: () => {
+      setRemoving(null);
+      setSuggestedRemoval(null);
+      loadRequests();
+      load();
+    },
+    // cancelled / refused: close the pop-up, nothing sent
+    onReset: () => {
+      setRemoving(null);
+      setSuggestedRemoval(null);
+    },
+  });
 
   const student = data.student;
   const { term, schedule, canCreate, credit } = data;
@@ -412,7 +446,7 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
   const row = (r, { node = null, left = null, wide = false, reason = null, muted = false, noRemovalTag = false, unpublished = false, hint = null } = {}) => {
     const rm = r.mandatory && !noRemovalTag ? removals.get(r.code) : null; // noRemovalTag: the "Not offered" list shows no removal status
     return (
-      <li key={r.id} className={`m06-cc-r${muted ? ' is-muted' : ''}${wide ? ' is-state' : ''}`}>
+      <li key={r.id} className={`m06-cc-r${muted ? ' is-muted' : ''}${wide ? ' is-state' : ''}`} {...assistTarget('builder.course', r.code)}>
         <span className="ot-mono m06-cc-r__code">{r.code}</span>
         <span className="m06-cc-r__name">
           <strong title={r.name}>{r.name}</strong>
@@ -929,9 +963,14 @@ export default function ChooseCoursesStep({ data, setData, reload: load, student
         open={Boolean(removing)}
         course={removing}
         studentId={studentId}
-        onClose={() => setRemoving(null)}
+        suggested={suggestedRemoval && removing && sameCode(suggestedRemoval.code, removing.code) ? suggestedRemoval : null}
+        onClose={() => {
+          setRemoving(null);
+          setSuggestedRemoval(null);
+        }}
         onSent={() => {
           setRemoving(null);
+          setSuggestedRemoval(null);
           loadRequests();
         }}
       />

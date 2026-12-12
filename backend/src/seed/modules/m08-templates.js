@@ -2,6 +2,7 @@ import { AcademicRecord, AdvisorAssignment, Course, ExitExamRequest, GraduationP
 import { EXTRA_HOUR_PRICES } from '../../models/ExtraHoursRequest.js';
 import { extraHoursChecks, passesChecks } from '../extraHoursChecks.js';
 import { STUDENT_TYPES } from '../../constants/enums.js';
+import { findSwapChains } from '../../services/swapChains.js';
 import { env } from '../../config/env.js';
 // Same label and clash rule the API uses, so seeded templates follow exactly the rules of reqs 28 and 29
 import { clashes, studyGroupLabel } from '../../controllers/m08-templates.controller.js';
@@ -18,11 +19,12 @@ import { clashes, studyGroupLabel } from '../../controllers/m08-templates.contro
  *    atomic $inc, workflow status 'Schedule Assigned' (req 30)
  *  - 7CS1 / 7CS2 / 7CS3 share the same course set, so Omar Khalil (7CS1) has swap destinations (req 34);
  *    7DMET groups have a different course set, so they are correctly excluded
+ *  - 7DMET1 -> 7DMET2 -> 7DMET3 -> 7DMET1 has a seeded three-student swap chain
  *  - preferences for 3 advising students (reqs 57, 58). Youssef Ibrahim has none on purpose, so the
  *    "no preferences yet" state and a first submission can both be demoed.
  *  - 12 extra normal students in NO study group yet, to demo assigning on the Student groups page (req 30)
  *
- * You only edit the tables below.
+ * Demo fixtures are listed in the tables below.
  */
 
 // One row = one template. Its courses are the published offerings eligible for that major + semester.
@@ -33,7 +35,7 @@ const TEMPLATES = [
   { major: 'CS', semester: 7, groupNumber: 3, published: true }, // no students: an extra swap destination
   { major: 'DMET', semester: 7, groupNumber: 1, published: true },
   { major: 'DMET', semester: 7, groupNumber: 2, published: true },
-  { major: 'DMET', semester: 7, groupNumber: 3, published: true }, // no students: with it, every DMET 703 tutorial is owned
+  { major: 'DMET', semester: 7, groupNumber: 3, published: true }, // used by the seeded swap chain
   // ---- Semester 5 ----
   { major: 'CS', semester: 5, groupNumber: 1, published: true },
   { major: 'CS', semester: 5, groupNumber: 2, published: true },
@@ -78,16 +80,22 @@ const PREFERENCES = {
   },
 };
 
-// Whole-schedule swap requests (reqs 35-39), so "My swap requests" has data and reqs 36/37 have requests to act on.
-// Only two-way matches are listed (req 36): a request shows to me when it wants MY group and comes from a group I asked
-// for in my own open request. Ziad (7CS1) wants 7CS2 and Salma Adel (7CS2) wants 7CS1, so each sees the other's request
-// and either can accept it (req 37). Omar Khalil (7CS1) has none on purpose: he is the account to demo submitting one;
-// once he asks for 7CS2 he sees Salma's request too.
+// Whole-schedule swap requests (reqs 35-39). Ziad (7CS1) and Salma (7CS2) have a two-way match for reqs 36/37.
+// Habiba (7DMET1), Hana (7DMET2), and Nadine (7DMET3) form a three-student loop for the swap-chain demo
+// (Karim Fathy is a deactivated account, so he cannot take part).
+// Omar Khalil (7CS1) has no request on purpose: he is the account to demo submitting one.
 const SWAP_REQUESTS = [
   { student: 'Ziad Hisham', desired: ['7CS2', '7CS3'], status: 'Open', daysAgo: 2 },
   { student: 'Salma Adel', desired: ['7CS1'], status: 'Open', daysAgo: 1 },
   { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Withdrawn', daysAgo: 9, withdrawnDaysAgo: 6 },
-  { student: 'Habiba Walid', desired: ['7DMET2', '7DMET3'], status: 'Open', daysAgo: 1 },
+  { student: 'Habiba Walid', desired: ['7DMET2'], status: 'Open', daysAgo: 2 },
+  { student: 'Hana Mostafa', desired: ['7DMET3'], status: 'Open', daysAgo: 1 },
+  { student: 'Nadine Ibrahim', desired: ['7DMET1'], status: 'Open', daysAgo: 1 },
+];
+
+const SWAP_CHAIN_STUDENTS = [
+  { fullName: 'Nadine Ibrahim', studentId: '58-18947', major: 'DMET', semester: 7, studyGroup: '7DMET3', gpa: 2.2 },
+  { fullName: 'Hana Mostafa', studentId: '58-18953', major: 'DMET', semester: 7, studyGroup: '7DMET2', gpa: 2.4 },
 ];
 
 // Extra-hours requests (reqs 83-87, 96), on top of Module 3's EH-0021..EH-0026 (pending / approved / paid / deferred),
@@ -206,6 +214,28 @@ export default async function seed(ctx) {
     console.warn('  ! Module 8 seed skipped: Module 7 created no published offerings for the current term');
     return;
   }
+
+  const chainStudents = await User.create(
+    SWAP_CHAIN_STUDENTS.map((s) => ({
+      fullName: s.fullName,
+      email: studentEmail(s.fullName),
+      role: 'student',
+      password: env.SEED_PASSWORD,
+      student: {
+        studentId: s.studentId,
+        studentType: STUDENT_TYPES.NORMAL,
+        major: s.major,
+        currentSemester: s.semester,
+        studyGroup: s.studyGroup,
+        gpa: s.gpa,
+        academicStanding: 'good',
+        completedHours: (s.semester - 1) * 30,
+        workflow: { status: null, blockingStep: 'Coordinator must assign a schedule group', updatedAt: new Date() },
+      },
+    }))
+  );
+  ctx.normalStudents.push(...chainStudents);
+  ctx.users.push(...chainStudents);
 
   // Normal students grouped by study group label ("7CS1" -> [students])
   const studentsByGroup = {};
@@ -336,6 +366,18 @@ export default async function seed(ctx) {
     if (row.status === 'Open') openIds.push(student._id);
   }
   await SwapRequest.insertMany(swapDocs, { timestamps: false });
+
+  // Swap chains are found from the open requests above. For the demo, Ziad has already accepted the 7CS1 <-> 7CS2 chain
+  // (he waits for Salma), and Habiba has accepted the 7DMET loop (she waits for Hana and Nadine).
+  const { chains } = await findSwapChains(term._id);
+  for (const name of ['Ziad Hisham', 'Habiba Walid']) {
+    const chain = chains.find((c) => c.moves.some((m) => m.student.fullName === name));
+    if (!chain) continue;
+    await SwapRequest.updateOne(
+      { _id: chain.moves.find((m) => m.student.fullName === name).requestId },
+      { $set: { chainAcceptedKey: chain.key, chainAcceptedAt: new Date() } }
+    );
+  }
   // ---- Extra-hours requests (reqs 83-87, 96) ----
   const extraDocs = [];
   for (const row of EXTRA_HOURS) {

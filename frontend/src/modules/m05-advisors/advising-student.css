@@ -21,7 +21,19 @@
   min-width: 0;
 }
 .m05-sd-head .ot-pagehead__title {
-  padding-right: 52px;
+  padding-right: 96px;
+}
+/* Hey Slotify sits in the corner too, just left of the bell, as its icon only (its label stays for screen readers) */
+.m05-sd-head .hs-launcher {
+  position: absolute;
+  top: 0;
+  right: 44px;
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.m05-sd-head .hs-launcher > span {
+  display: none;
 }
 .m05-sd-head .ot-pagehead__actions {
   width: 0; /* only the bell is left in it, and that one is positioned in the corner */

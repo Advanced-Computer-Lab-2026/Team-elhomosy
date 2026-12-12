@@ -7,6 +7,7 @@ import { NAV_BY_ROLE, navRoleOf } from '../../config/navigation';
 import NavTrail from './NavTrail';
 import PageErrorBoundary from './PageErrorBoundary';
 import ReturnToMeeting from '../../modules/m11-appointments/components/ReturnToMeeting';
+import AssistantFrame from '../../assistant/AssistantFrame'; // "Hey Slotify" panel, docked beside the page
 
 const APP_NAME = 'Slotify';
 
@@ -57,6 +58,7 @@ export default function AppLayout() {
   }
 
   return (
+    <AssistantFrame userId={user?._id}>
     <AppShell
       sidebar={
         <Sidebar
@@ -78,5 +80,6 @@ export default function AppLayout() {
         </FrameContext.Provider>
       </PageErrorBoundary>
     </AppShell>
+    </AssistantFrame>
   );
 }

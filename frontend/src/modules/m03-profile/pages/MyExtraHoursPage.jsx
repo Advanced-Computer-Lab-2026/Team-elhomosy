@@ -7,6 +7,7 @@ import ExtraHoursStatusPath from '../components/ExtraHoursStatusPath';
 import PaymentDocumentModal from '../components/PaymentDocumentModal';
 import { PAYMENT_METHOD_LABELS, SETTLEMENT_OPTION_LABELS, FINANCIAL_STATUS_LABELS } from '../labels';
 import '../house.css';
+import { assistTarget } from '../../../assistant/driver/assistId';
 import '../my-extra-hours.css';
 import { formatMoney as money } from '../../../utils/format';
 
@@ -274,7 +275,7 @@ function ToPayBlock({ request, walletBalance, startOn = null, onSettled }) {
   });
 
   return (
-    <article className="m03-x-topay" aria-labelledby={`${name}-title`}>
+    <article className="m03-x-topay" aria-labelledby={`${name}-title`} {...assistTarget('eh.request', request.reference)}>
       <div className="m03-x-topay__head">
         <h3 id={`${name}-title`} className="m03-x-topay__title">
           {request.reference ?? 'Extra hours request'}
@@ -615,7 +616,7 @@ export default function MyExtraHoursPage() {
                   rowKey="_id"
                   onRowClick={(r) => setParam('request', r._id)}
                   columns={[
-                    { key: 'reference', header: 'Request', width: 130, render: (r) => <span className="ot-mono">{r.reference ?? 'Request'}</span> },
+                    { key: 'reference', header: 'Request', width: 130, render: (r) => <span className="ot-mono" {...assistTarget('eh.request', r.reference)}>{r.reference ?? 'Request'}</span> },
                     {
                       key: 'courses',
                       header: 'Courses',

@@ -1,0 +1,12 @@
+code,name,lecture_hours,tutorial_hours,lab_hours,credit_hours,course_type,faculty,recommended_for,offering_seasons,prerequisites
+IMP 101,Import Test Valid One,2,1,0,3,core,MET,CS:3,Winter;Spring,
+IMP 102,Import Test Valid Two,2,0,2,3,elective,MET,CS:5;DMET:5,Winter,IMP 101
+IMP 103,Import Test Valid Three,3,0,0,3,huma,MET,DMET:2,Summer,
+IMP 104,Bad credit hours,2,1,0,abc,core,MET,CS:3,Winter,
+IMP 105,Bad course type,2,1,0,3,mandatory,MET,CS:3,Winter,
+IMP 106,Bad season,2,1,0,3,core,MET,CS:3,Autumn,
+IMP 107,Bad major and semester,2,1,0,3,core,MET,MECH:3;CS:15,Winter,
+IMP 108,Unknown prerequisite,2,1,0,3,core,MET,CS:4,Winter,ZZZZ 999
+,Missing code,2,1,0,3,core,MET,CS:3,Winter,
+IMP 101,Duplicate of row 2,2,1,0,3,core,MET,CS:3,Winter,
+IMP 109,Own prerequisite,2,1,0,3,core,MET,CS:3,Winter,IMP 109
