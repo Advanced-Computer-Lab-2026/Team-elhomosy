@@ -4,7 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forecastDemand, outlookFor, semesterShift, seatStatus, passRates, normCode } from '../src/services/demandForecast.js';
+import { forecastDemand, outlookFor, semesterShift, seatStatus, passRates, normCode, measureTakeUp, defaultTakeUp, FORECAST_CONFIG } from '../src/services/demandForecast.js';
 
 const WINTER = { season: 'Winter', academicYear: '2026/2027' };
 const SPRING = { season: 'Spring', academicYear: '2026/2027' };
@@ -176,4 +176,80 @@ test('in the live term the seats already taken are never ignored', () => {
   const o = outlookFor({ offering, course: course('X 2', { lectureHours: 0 }), demand: { expected: 3, low: 3, high: 3, locked: 3, confidence: 'high', rows: [] }, live: true });
   assert.equal(o.expected, 25);
   assert.equal(o.status, 'tight');
+});
+
+// ---------------------------------------------------------------- take-up rates measured from past terms
+
+const PAST_SPRING = { academicYear: '2025/2026', season: 'Spring' };
+const record = (studentId, code, term = PAST_SPRING, status = 'passed') => ({ student: studentId, courseCode: code, status, ...term });
+const FILLER = course('FILL 100', { recommendedFor: [] }); // a course nobody is "eligible" for: it only shows a student was enrolled that term
+/** 40 advising students, last Spring in semester 8: `took` of them took SEM 801 (recommended for semester 8). */
+function pastCohort(took, type = 'advising') {
+  const students = Array.from({ length: 40 }, (_, i) => student(`s${i}`, { type, semester: 9 }));
+  const records = students.flatMap((s, i) => [record(s.id, 'FILL 100'), ...(i < took ? [record(s.id, 'SEM 801')] : [])]);
+  return { students, records, courses: [course('SEM 801', { recommendedFor: [{ major: 'CS', semester: 8 }] }), FILLER] };
+}
+
+test('with no history the rates are the defaults, and they say so', () => {
+  const t = measureTakeUp({ students: [], courses: [], records: [], currentTerm: WINTER });
+  assert.deepEqual(t.advising, { rate: FORECAST_CONFIG.ADVISING_TAKE_UP, n: 0, source: 'default' });
+  assert.equal(t.elective('X 1').rate, FORECAST_CONFIG.ELECTIVE_TAKE_UP);
+  assert.equal(defaultTakeUp().advising.source, 'default');
+});
+
+test('the advising rate is measured from the students who could take the course last term', () => {
+  const t = measureTakeUp({ ...pastCohort(34), currentTerm: WINTER });
+  assert.equal(t.advising.source, 'history');
+  assert.equal(t.advising.n, 40);
+  // (34 took + 10 virtual students at 0.9) / (40 + 10)
+  assert.ok(Math.abs(t.advising.rate - 0.86) < 1e-9, `got ${t.advising.rate}`);
+});
+
+test('normal students are not used for the advising rate, and too little history keeps the default', () => {
+  const normal = measureTakeUp({ ...pastCohort(10, 'normal'), currentTerm: WINTER });
+  assert.equal(normal.advising.source, 'default');
+  const few = pastCohort(3);
+  const tiny = measureTakeUp({ students: few.students.slice(0, 5), courses: few.courses, records: few.records, currentTerm: WINTER });
+  assert.equal(tiny.advising.source, 'default', 'only 5 students: not enough to trust');
+});
+
+test('a student who already passed or failed the course is not counted as someone who could take it', () => {
+  const c = pastCohort(0);
+  const before = { academicYear: '2024/2025', season: 'Spring' };
+  c.records.push(record('s0', 'SEM 801', before, 'passed'), record('s1', 'SEM 801', before, 'failed'));
+  const t = measureTakeUp({ ...c, currentTerm: WINTER });
+  assert.equal(t.advising.n, 38, 'two of the 40 are left out: they passed it or must retake it');
+});
+
+test('an elective gets its own measured rate, pulled towards the rate of all electives', () => {
+  const E = course('ELEC 901', { courseType: 'elective', recommendedFor: [{ major: 'CS', semester: 8 }] });
+  const students = Array.from({ length: 40 }, (_, i) => student(`e${i}`, { semester: 9 }));
+  const records = students.flatMap((s, i) => [record(s.id, 'FILL 100'), ...(i < 10 ? [record(s.id, 'ELEC 901')] : [])]);
+  const t = measureTakeUp({ students, courses: [E, FILLER], records, currentTerm: WINTER });
+  const rate = t.elective('ELEC 901');
+  assert.equal(rate.source, 'history');
+  assert.equal(rate.n, 40, 'counted in students, not in course-and-student pairs');
+  assert.ok(rate.rate > 0.2 && rate.rate < 0.3, `10 of 40 took it, so about 0.25, got ${rate.rate}`);
+  assert.equal(t.elective('SOMETHING ELSE').source, 'pooled', 'an elective nobody could take yet uses the pooled rate');
+});
+
+test('the term being registered now is not counted as the past', () => {
+  const c = pastCohort(0);
+  const nowRows = c.students.flatMap((s) => [record(s.id, 'FILL 100', WINTER, 'in_progress')]);
+  const t = measureTakeUp({ ...c, records: nowRows, currentTerm: WINTER });
+  assert.equal(t.advising.source, 'default', 'only this term\'s rows: nothing finished to measure');
+});
+
+test('the forecast uses the measured rate and the row says where it came from', () => {
+  const past = pastCohort(34);
+  // next term these students are in semester 10, so SEM 1001 (recommended for 10) is what they need
+  const target = course('SEM 1001', { recommendedFor: [{ major: 'CS', semester: 10 }] });
+  const takeUp = measureTakeUp({ ...past, currentTerm: WINTER });
+  const out = forecastDemand({ term: SPRING, currentTerm: WINTER, students: past.students, courses: [target], records: [], takeUp });
+  const d = out.get('SEM 1001');
+  assert.equal(d.expected, Math.round(40 * 0.86));
+  assert.equal(d.rows[0].basis.source, 'history');
+  assert.equal(d.rows[0].basis.n, 40);
+  // and without it, the old default of 0.9
+  assert.equal(forecastDemand({ term: SPRING, currentTerm: WINTER, students: past.students, courses: [target] }).get('SEM 1001').expected, 36);
 });

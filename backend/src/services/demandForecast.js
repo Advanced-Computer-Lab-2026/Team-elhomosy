@@ -25,6 +25,9 @@ export const FORECAST_CONFIG = Object.freeze({
   ELECTIVE_TAKE_UP: 0.35, // share of the eligible students who pick one particular elective
   ELECTIVE_HIGH_FACTOR: 2, // the "high" estimate counts twice that share
   TIGHT_RATIO: 0.85, // expected demand of 85% of the seats or more is "tight"
+  TAKE_UP_PRIOR: 10, // how many "virtual" students the default take-up counts for when the rate is measured from history
+  ELECTIVE_COURSE_PRIOR: 6, // an elective's own measured rate is pulled towards the rate of all electives by this many virtual students
+  MIN_HISTORY: 15, // fewer measured students than this: the default is used and said so
   HIGH_CONFIDENCE: 0.7, // share of the demand that is locked
   MEDIUM_CONFIDENCE: 0.4,
 });
@@ -53,6 +56,98 @@ export function semesterShift(currentTerm, targetTerm) {
   let shift = 0;
   for (let o = termOrdinal(currentTerm) + 1; o <= termOrdinal(targetTerm); o++) if (o % 3 !== 2) shift += 1;
   return shift;
+}
+
+// ---------------------------------------------------------------- take-up rates measured from past terms (pure)
+
+/** Season order inside an academic year; makeups sit between Spring and Summer. */
+const SEASON_ORDER = { Winter: 0, Spring: 1, 'First Makeup': 1.5, 'Second Makeup': 1.6, Summer: 2 };
+const recordOrdinal = (r) => startYear(r.academicYear) * 3 + (SEASON_ORDER[r.season] ?? 0);
+const REGULAR = new Set(['Winter', 'Spring']);
+
+/** The rates used when nothing can be measured: the configured defaults, labelled as such. */
+export function defaultTakeUp(config = FORECAST_CONFIG) {
+  return { advising: { rate: config.ADVISING_TAKE_UP, n: 0, source: 'default' }, elective: () => ({ rate: config.ELECTIVE_TAKE_UP, n: 0, source: 'default' }) };
+}
+
+/**
+ * Replaces the two guessed numbers (advising students take 90% of what is recommended, 35% of the eligible students pick one
+ * elective) with rates MEASURED from past terms:
+ *   for every past Winter or Spring term a student has records in, work out the student's semester THEN (from the semester now),
+ *   find the courses recommended for it that the student could take (prerequisites passed, not passed or failed before), and
+ *   count how many of them the student actually took in that term.
+ *   advising  one overall rate (per course is too sparse). A student's CURRENT type stands in for the type at the time.
+ *   elective  one rate per elective, pulled towards the rate of all electives when the elective has few students.
+ * Every rate is pulled towards the default by a few virtual students (like the pass rate), and with fewer than MIN_HISTORY
+ * measured students the default is used. input: { students, courses, records, currentTerm, config }
+ */
+export function measureTakeUp({ students = [], courses = [], records = [], currentTerm = null, config = FORECAST_CONFIG }) {
+  const fallback = defaultTakeUp(config);
+  if (!currentTerm || records.length === 0) return fallback;
+  const byStudent = new Map();
+  for (const r of records) {
+    const id = String(r.student);
+    if (!byStudent.has(id)) byStudent.set(id, []);
+    byStudent.get(id).push(r);
+  }
+  const advising = { took: 0, eligible: 0, people: new Set() };
+  const pooled = { took: 0, eligible: 0 }; // all electives together
+  const perElective = new Map();
+  const nowOrdinal = termOrdinal(currentTerm); // this term is still being registered: only finished terms are measured
+
+  for (const s of students) {
+    const rows = byStudent.get(String(s.id));
+    if (!rows || !s.semester) continue;
+    const terms = new Map(); // ordinal -> { year, season, took: Set(code) } for the student's regular terms
+    for (const r of rows) {
+      if (!REGULAR.has(r.season)) continue;
+      const o = recordOrdinal(r);
+      if (o >= nowOrdinal) continue;
+      const t = terms.get(o) ?? { academicYear: r.academicYear, season: r.season, took: new Set() };
+      t.took.add(normCode(r.courseCode));
+      terms.set(o, t);
+    }
+    for (const [ord, t] of terms) {
+      const semester = s.semester - semesterShift(t, currentTerm);
+      if (semester < 1) continue;
+      const before = (status) => new Set(rows.filter((r) => recordOrdinal(r) < ord && status(r.status)).map((r) => normCode(r.courseCode)));
+      const passed = before((x) => x === 'passed');
+      const failed = before((x) => x === 'failed' || x === 'unattended');
+      for (const course of courses) {
+        const code = normCode(course.code);
+        if (passed.has(code) || failed.has(code)) continue; // done already, or a retake (counted on its own)
+        if (!(course.recommendedFor ?? []).some((r) => r.major === s.major && r.semester === semester)) continue;
+        if ((course.prerequisites ?? []).some((p) => !passed.has(normCode(p)))) continue;
+        const took = t.took.has(code) ? 1 : 0;
+        if (course.courseType === 'elective') {
+          pooled.took += took;
+          pooled.eligible += 1;
+          const e = perElective.get(code) ?? { took: 0, eligible: 0, people: new Set() };
+          e.took += took;
+          e.eligible += 1;
+          e.people.add(String(s.id));
+          perElective.set(code, e);
+        } else if (s.type === 'advising') {
+          advising.took += took;
+          advising.eligible += 1;
+          advising.people.add(String(s.id));
+        }
+      }
+    }
+  }
+
+  const pull = (tally, base, prior) => (tally.took + prior * base) / (tally.eligible + prior);
+  const measured = (tally, base, prior) => (tally.eligible >= config.MIN_HISTORY ? { rate: pull(tally, base, prior), n: tally.people.size, source: 'history' } : null);
+  const advisingRate = measured(advising, config.ADVISING_TAKE_UP, config.TAKE_UP_PRIOR) ?? fallback.advising;
+  const electiveBase = pooled.eligible >= config.MIN_HISTORY ? pull(pooled, config.ELECTIVE_TAKE_UP, config.TAKE_UP_PRIOR) : null;
+  return {
+    advising: advisingRate,
+    elective: (code) => {
+      if (electiveBase === null) return fallback.elective(code);
+      const e = perElective.get(normCode(code)) ?? { took: 0, eligible: 0, people: new Set() };
+      return { rate: pull(e, electiveBase, config.ELECTIVE_COURSE_PRIOR), n: e.people?.size ?? 0, source: e.eligible >= config.MIN_HISTORY ? 'history' : 'pooled' };
+    },
+  };
 }
 
 // ---------------------------------------------------------------- the demand (pure)
@@ -112,7 +207,7 @@ function plannedCourses(plans, term) {
  *   input: { term, currentTerm, students: [{ id, type, major, semester }], courses, records, plans, removals, config }
  *   returns Map(course code -> { locked, likelyWeight, likelyCount, possibleWeight, possibleHigh, rows, expected, low, high, confidence, lockedShare })
  */
-export function forecastDemand({ term, currentTerm = null, students = [], courses = [], records = [], plans = [], removals = [], config = FORECAST_CONFIG }) {
+export function forecastDemand({ term, currentTerm = null, students = [], courses = [], records = [], plans = [], removals = [], config = FORECAST_CONFIG, takeUp = defaultTakeUp(config) }) {
   const shift = semesterShift(currentTerm, term);
   const live = shift === 0; // the target term is the current one: registrations are real, nobody is guessed
   const history = historyOf(records, term);
@@ -124,9 +219,9 @@ export function forecastDemand({ term, currentTerm = null, students = [], course
     if (!out.has(code)) out.set(code, { locked: 0, likelyWeight: 0, likelyCount: 0, possibleWeight: 0, possibleHigh: 0, rows: new Map() });
     return out.get(code);
   };
-  const addRow = (entry, kind, label, weight) => {
+  const addRow = (entry, kind, label, weight, basis = null) => {
     const key = `${kind}|${label}`;
-    const row = entry.rows.get(key) ?? { kind, label, students: 0, expected: 0 };
+    const row = entry.rows.get(key) ?? { kind, label, students: 0, expected: 0, ...(basis ? { basis } : {}) };
     row.students += 1;
     row.expected += weight;
     entry.rows.set(key, row);
@@ -141,9 +236,9 @@ export function forecastDemand({ term, currentTerm = null, students = [], course
       const code = normCode(course.code);
       if (h.passed.has(code)) continue;
       const offered = !course.offeringSeasons?.length || course.offeringSeasons.includes(term.season);
-      const offer = (weight, kind, label) => {
+      const offer = (weight, kind, label, basis = null) => {
         const cur = best.get(code);
-        if (!cur || weight > cur.weight) best.set(code, { weight, kind, label, course });
+        if (!cur || weight > cur.weight) best.set(code, { weight, kind, label, course, basis });
       };
 
       if (h.enrolled.has(code)) offer(1, 'enrolled', 'Already registered this term');
@@ -165,12 +260,14 @@ export function forecastDemand({ term, currentTerm = null, students = [], course
       }
       if (ready <= 0) continue;
       const label = `${s.major} · semester ${semester}`;
-      if (course.courseType === 'elective') offer(config.ELECTIVE_TAKE_UP * ready, 'elective', `${label}: may choose it`);
-      else if (s.type === 'normal') offer(ready, 'cohort_normal', `${label} (normal students, fixed schedule)`);
-      else offer(config.ADVISING_TAKE_UP * ready, 'cohort_advising', `${label} (advising students)`);
+      if (course.courseType === 'elective') {
+        const t = takeUp.elective(code);
+        offer(t.rate * ready, 'elective', `${label}: may choose it`, t);
+      } else if (s.type === 'normal') offer(ready, 'cohort_normal', `${label} (normal students, fixed schedule)`);
+      else offer(takeUp.advising.rate * ready, 'cohort_advising', `${label} (advising students)`, takeUp.advising);
     }
 
-    for (const { weight, kind, label, course } of best.values()) {
+    for (const { weight, kind, label, course, basis } of best.values()) {
       const entry = slot(String(course.code));
       if (LOCKED_KINDS.has(kind) || (kind === 'cohort_normal' && weight >= 0.999)) entry.locked += 1;
       else if (kind === 'elective') {
@@ -180,7 +277,7 @@ export function forecastDemand({ term, currentTerm = null, students = [], course
         entry.likelyWeight += weight;
         entry.likelyCount += 1;
       }
-      addRow(entry, kind, label, weight);
+      addRow(entry, kind, label, weight, basis);
     }
   }
 
@@ -191,7 +288,7 @@ export function forecastDemand({ term, currentTerm = null, students = [], course
     entry.high = Math.max(entry.expected, Math.ceil(entry.locked + entry.likelyCount + entry.possibleHigh));
     entry.lockedShare = raw > 0 ? entry.locked / raw : 0;
     entry.confidence = raw <= 0 ? 'none' : entry.lockedShare >= config.HIGH_CONFIDENCE ? 'high' : entry.lockedShare >= config.MEDIUM_CONFIDENCE ? 'medium' : 'low';
-    entry.rows = [...entry.rows.values()].map((r) => ({ ...r, expected: Math.round(r.expected * 10) / 10 })).sort((a, b) => b.expected - a.expected);
+    entry.rows = [...entry.rows.values()].map((r) => ({ ...r, expected: Math.round(r.expected * 100) / 100 })).sort((a, b) => b.expected - a.expected);
   }
   return out;
 }
@@ -325,8 +422,9 @@ async function computeDemand(term) {
     .filter((u) => u.student?.currentSemester)
     .map((u) => ({ id: String(u._id), type: u.student.studentType, major: u.student.major, semester: u.student.currentSemester }));
 
-  const demand = forecastDemand({ term, currentTerm, students, courses, records, plans, removals });
-  return { term, currentTerm, shift: semesterShift(currentTerm, term), live: semesterShift(currentTerm, term) === 0, demand, courses };
+  const takeUp = measureTakeUp({ students, courses, records, currentTerm });
+  const demand = forecastDemand({ term, currentTerm, students, courses, records, plans, removals, takeUp });
+  return { term, currentTerm, shift: semesterShift(currentTerm, term), live: semesterShift(currentTerm, term) === 0, demand, courses, takeUp };
 }
 
 /** Last year's seats used by the same season of the year before: { termName, used, seats } per course code, or nothing. */
